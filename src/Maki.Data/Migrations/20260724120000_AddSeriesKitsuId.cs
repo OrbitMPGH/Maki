@@ -1,13 +1,10 @@
-using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20260724120000_AddSeriesKitsuId")]
     public partial class AddSeriesKitsuId : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<int>(
@@ -17,12 +14,5 @@ namespace Maki.Data.Migrations
                 nullable: true);
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropColumn(
-                name: "KitsuId",
-                table: "Series");
-        }
     }
 }

@@ -1,134 +1,75 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
-import { http, HttpResponse } from 'msw'
+import { getFail, getHang, getJson, postJson } from '../../.storybook/mocks/api'
 import { settingsMsw } from '../../.storybook/mocks/settings'
-import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
+import { bodyOf, clickBtn, dialogOf, isChecked, isDisabled, isEnabled, noText, seeRole, seeText, textPlay, withMaxWidth, type Scope } from '../../.storybook/storyHelpers'
 import { NotificationsSection } from './NotificationsSection'
 
 const meta = {
-  component: NotificationsSection,
-  tags: ['ai-generated'],
-  parameters: { layout: 'padded', msw: settingsMsw() },
-  decorators: [
-    (Story) => (
-      <div style={{ maxWidth: 980 }}>
-        <Story />
-      </div>
-    ),
-  ],
+  component: NotificationsSection, tags: ['ai-generated'], parameters: { layout: 'padded', msw: settingsMsw() }, decorators: [withMaxWidth(980)],
 } satisfies Meta<typeof NotificationsSection>
-
 export default meta
 type Story = StoryObj<typeof meta>
+type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
 
-async function dialogOf(canvasElement: HTMLElement) {
-  const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
-  await waitFor(() => expect(dialog).toBeVisible())
-  return within(dialog)
+const modal = (
+  waitText: string, btn: string, run: (d: Scope, u: PlayCtx['userEvent'], el: HTMLElement) => Promise<unknown>,
+  idx?: number, override?: Parameters<typeof settingsMsw>[0],
+): Story => ({
+  ...(override ? { parameters: { msw: settingsMsw(override) } } : {}),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await canvas.findByText(waitText)
+    await userEvent.click(idx === undefined ? await canvas.findByRole('button', { name: btn }) : (await canvas.findAllByRole('button', { name: btn }))[idx])
+    const d = await dialogOf(undefined, canvasElement)
+    await waitFor(() => expect(bodyOf(canvasElement).getByRole('dialog')).toBeVisible())
+    await run(d, userEvent, canvasElement)
+  },
+})
+const fillWebhook = async (d: Scope, u: PlayCtx['userEvent']) => {
+  await u.type(await d.findByRole('textbox', { name: 'Name' }), 'Weekend digest')
+  await u.type(await d.findByRole('textbox', { name: 'Webhook URL' }), 'https://discord.com/api/webhooks/1/abc')
 }
 
 export const Connections: Story = {
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Reading room Discord')).toBeVisible()
-    await expect(await canvas.findByText('Phone alerts')).toBeVisible()
-    await expect(await canvas.findByText('Home Assistant')).toBeVisible()
-    await expect((await canvas.findAllByText('Connected'))[0]).toBeVisible()
-    await expect((await canvas.findAllByText('Not tested'))[0]).toBeVisible()
-    await expect((await canvas.findAllByText('Off'))[0]).toBeVisible()
+    await seeText(canvas, 'Reading room Discord', 'Phone alerts', 'Home Assistant')
+    for (const status of ['Connected', 'Not tested', 'Off']) await expect((await canvas.findAllByText(status))[0]).toBeVisible()
   },
 }
-
 export const FailingConnectionShowsItsError: Story = {
   play: async ({ canvas }) => {
-    await canvas.findByText('Phone alerts')
-    const row = (await canvas.findByText('Phone alerts')).closest('.settings-row') as HTMLElement
-    await expect(await within(row).findByText('Failing')).toBeVisible()
-    await expect(await within(row).findByText(/4 misses in a row/)).toBeVisible()
-    await expect(await within(row).findByText('Favourites')).toBeVisible()
+    await seeText(within((await canvas.findByText('Phone alerts')).closest('.settings-row') as HTMLElement), 'Failing', /4 misses in a row/, 'Favourites')
   },
 }
-
-export const Empty: Story = {
-  parameters: { msw: settingsMsw(http.get(api('/notifications'), () => HttpResponse.json([]))) },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('No connections yet')).toBeVisible()
-  },
-}
-
+export const Empty: Story = { parameters: { msw: settingsMsw(getJson('/notifications', [])) }, play: textPlay('No connections yet') }
 export const Loading: Story = {
-  parameters: { msw: settingsMsw(http.get(api('/notifications'), () => neverResolve())) },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('button', { name: 'Add connection' })).toBeVisible()
-    await expect(canvas.queryByText('No connections yet')).toBeNull()
-  },
+  parameters: { msw: settingsMsw(getHang('/notifications')) },
+  play: async ({ canvas }) => { await seeRole(canvas, 'button', 'Add connection'); await noText(canvas, 'No connections yet') },
 }
-
 export const LoadFailed: Story = {
-  parameters: { msw: settingsMsw(http.get(api('/notifications'), () => failWith(500))) },
+  parameters: { msw: settingsMsw(getFail('/notifications')) },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText("Couldn't load notification connections")).toBeVisible()
-    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
-    await expect(canvas.queryByText('No connections yet')).toBeNull()
+    await seeText(canvas, "Couldn't load notification connections"); await seeRole(canvas, 'button', 'Retry'); await noText(canvas, 'No connections yet')
   },
 }
-
-export const EditConnection: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await canvas.findByText('Reading room Discord')
-    await userEvent.click((await canvas.findAllByRole('button', { name: 'Edit connection' }))[0])
-    const dialog = await dialogOf(canvasElement)
-    await waitFor(() => expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue('Reading room Discord'))
-    await waitFor(() => expect(dialog.getByRole('switch', { name: /^Chapter downloaded/ })).toBeChecked())
-    await waitFor(() => expect(dialog.getByRole('switch', { name: /^Series added/ })).not.toBeChecked())
-  },
-}
-
-export const AddConnectionNeedsRequiredFields: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await canvas.findByText('Reading room Discord')
-    await userEvent.click(await canvas.findByRole('button', { name: 'Add connection' }))
-    const dialog = await dialogOf(canvasElement)
-    await waitFor(() => expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled())
-    await waitFor(() => expect(dialog.getByRole('button', { name: 'Test' })).toBeDisabled())
-    await userEvent.type(await dialog.findByRole('textbox', { name: 'Name' }), 'Weekend digest')
-    await userEvent.type(await dialog.findByRole('textbox', { name: 'Webhook URL' }), 'https://discord.com/api/webhooks/1/abc')
-    await waitFor(() => expect(dialog.getByRole('button', { name: 'Save' })).toBeEnabled())
-  },
-}
-
-export const AddConnectionTestAndSave: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await canvas.findByText('Reading room Discord')
-    await userEvent.click(await canvas.findByRole('button', { name: 'Add connection' }))
-    const dialog = await dialogOf(canvasElement)
-    await userEvent.type(await dialog.findByRole('textbox', { name: 'Name' }), 'Weekend digest')
-    await userEvent.type(await dialog.findByRole('textbox', { name: 'Webhook URL' }), 'https://discord.com/api/webhooks/1/abc')
-    await userEvent.click(await dialog.findByRole('button', { name: 'Test' }))
-    await waitFor(() => expect(dialog.getByRole('button', { name: 'Test' })).toBeEnabled())
-    await userEvent.click(await dialog.findByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(within(canvasElement.ownerDocument.body).queryByRole('dialog')).toBeNull())
-  },
-}
-
-export const TestFails: Story = {
-  parameters: {
-    msw: settingsMsw(http.post(api('/notifications/test'), () => HttpResponse.json({ success: false }))),
-  },
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await canvas.findByText('Reading room Discord')
-    await userEvent.click((await canvas.findAllByRole('button', { name: 'Edit connection' }))[0])
-    const dialog = await dialogOf(canvasElement)
-    await userEvent.click(await dialog.findByRole('button', { name: 'Test' }))
-    await waitFor(() => expect(dialog.getByRole('button', { name: 'Test' })).toBeEnabled())
-  },
-}
-
-export const DeleteConnectionConfirm: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await canvas.findByText('Home Assistant')
-    await userEvent.click((await canvas.findAllByRole('button', { name: 'Delete connection' }))[2])
-    const dialog = await dialogOf(canvasElement)
-    await expect(await dialog.findByText('Delete Home Assistant?')).toBeVisible()
-    await expect(await dialog.findByText("Nothing is sent to it any more. This can't be undone.")).toBeVisible()
-  },
-}
+export const EditConnection = modal('Reading room Discord', 'Edit connection', async (d) => {
+  await waitFor(() => expect(d.getByRole('textbox', { name: 'Name' })).toHaveValue('Reading room Discord'))
+  await isChecked(d, 'switch', /^Chapter downloaded/)
+  await isChecked(d, 'switch', /^Series added/, false)
+}, 0)
+export const AddConnectionNeedsRequiredFields = modal('Reading room Discord', 'Add connection', async (d, u) => {
+  await isDisabled(d, 'button', 'Save'); await isDisabled(d, 'button', 'Test')
+  await fillWebhook(d, u)
+  await isEnabled(d, 'button', 'Save')
+})
+export const AddConnectionTestAndSave = modal('Reading room Discord', 'Add connection', async (d, u, el) => {
+  await fillWebhook(d, u)
+  await clickBtn(d, u, 'Test'); await isEnabled(d, 'button', 'Test')
+  await clickBtn(d, u, 'Save')
+  await waitFor(() => expect(bodyOf(el).queryByRole('dialog')).toBeNull())
+})
+export const TestFails = modal('Reading room Discord', 'Edit connection', async (d, u) => {
+  await clickBtn(d, u, 'Test'); await isEnabled(d, 'button', 'Test')
+}, 0, postJson('/notifications/test', { success: false }))
+export const DeleteConnectionConfirm = modal('Home Assistant', 'Delete connection', (d) =>
+  seeText(d, 'Delete Home Assistant?', "Nothing is sent to it any more. This can't be undone."), 2)

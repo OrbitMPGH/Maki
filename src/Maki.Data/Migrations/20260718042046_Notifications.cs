@@ -1,13 +1,10 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20260718042046_Notifications")]
     public partial class Notifications : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateTable(
@@ -32,11 +29,5 @@ namespace Maki.Data.Migrations
                 });
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropTable(
-                name: "Notifications");
-        }
     }
 }

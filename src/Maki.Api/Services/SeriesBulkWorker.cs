@@ -8,23 +8,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Services;
 
-/// <summary>
-/// Runs the operations <see cref="SeriesBulkOperations"/> queues, one series at a time. Each series
-/// gets its own scope set up as the caller (user, data scope, language), with the account, permissions,
-/// root folders and content rating read again from the database, so a series the caller can no longer
-/// see is refused as gone and an account that lost the action stops the job. Any other failure is
-/// recorded against that series without stopping the rest. Progress goes to the caller's own SignalR
-/// group as <c>seriesBulkProgress</c>.
-/// </summary>
-public sealed class SeriesBulkWorker(
-    SeriesBulkOperations operations,
-    IServiceScopeFactory scopeFactory,
-    EventBroadcaster events,
-    ILogger<SeriesBulkWorker> logger) : BackgroundService
+public sealed class SeriesBulkWorker(SeriesBulkOperations operations, IServiceScopeFactory scopeFactory,
+    EventBroadcaster events, ILogger<SeriesBulkWorker> logger) : BackgroundService
 {
     private static readonly TimeSpan PushEvery = TimeSpan.FromMilliseconds(500);
 
-    /// <summary>Pushes carry only the first few failures; the status endpoint has the full list.</summary>
     private const int PushedFailures = 20;
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
@@ -35,19 +23,13 @@ public sealed class SeriesBulkWorker(
         while (!stoppingToken.IsCancellationRequested)
         {
             SeriesBulkOperation operation;
-            try
-            {
-                operation = await operations.ReadAsync(files, stoppingToken);
-            }
+            try { operation = await operations.ReadAsync(files, stoppingToken); }
             catch (OperationCanceledException)
             {
                 return;
             }
 
-            try
-            {
-                await RunAsync(operation, stoppingToken);
-            }
+            try { await RunAsync(operation, stoppingToken); }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
                 return;
@@ -70,10 +52,7 @@ public sealed class SeriesBulkWorker(
         var lastPush = DateTime.UtcNow;
         foreach (var seriesId in operation.SeriesIds)
         {
-            if (ct.IsCancellationRequested)
-            {
-                break;
-            }
+            if (ct.IsCancellationRequested) break;
 
             string? title, error;
             bool revoked;
@@ -108,14 +87,12 @@ public sealed class SeriesBulkWorker(
         await PushAsync(operation);
     }
 
-    /// <summary>The permission the single endpoint behind each action asks for.</summary>
     private static MakiPermission Required(SeriesBulkAction action) => action switch
     {
         SeriesBulkAction.SearchMissing => MakiPermission.DownloadChapters,
         _ => MakiPermission.EditMetadata,
     };
 
-    /// <returns><c>Revoked</c> when the caller may no longer run the action, which ends the operation.</returns>
     private async Task<(string? Title, string? Error, bool Revoked)> RunOneAsync(
         SeriesBulkOperation operation, int seriesId, CancellationToken ct)
     {
@@ -134,9 +111,7 @@ public sealed class SeriesBulkWorker(
             .FirstOrDefaultAsync(ct);
         if (account is null || account.Disabled || account.PendingSetup ||
             !account.Permissions.Grants(Required(operation.Action)))
-        {
             return (null, localizer.Get("error.seriesBulk.accessRevoked"), true);
-        }
 
         IReadOnlySet<int> folders = account.AllRootFolders
             ? new HashSet<int>()
@@ -144,9 +119,7 @@ public sealed class SeriesBulkWorker(
             .ToHashSet();
         if (operation.Action == SeriesBulkAction.Move && !account.AllRootFolders &&
             operation.RootFolderId is { } target && !folders.Contains(target))
-        {
             return (null, localizer.Get("error.seriesBulk.accessRevoked"), true);
-        }
 
         services.GetRequiredService<CurrentUserContext>().Set(caller.UserId, account.UserName ?? caller.UserName,
             account.Permissions, account.AllRootFolders, folders, account.MaxContentRating);
@@ -160,10 +133,7 @@ public sealed class SeriesBulkWorker(
         {
             // Through the scoped db.Series, so the root-folder filter applies again at run time.
             series = await db.Series.Include(s => s.RootFolder).FirstOrDefaultAsync(s => s.Id == seriesId, ct);
-            if (series is null)
-            {
-                return (null, localizer.Get("error.seriesRename.notFound"), false);
-            }
+            if (series is null) return (null, localizer.Get("error.seriesRename.notFound"), false);
 
             var key = operation.Action switch
             {
@@ -186,10 +156,7 @@ public sealed class SeriesBulkWorker(
 
     private static async Task<string?> RefreshAsync(IServiceProvider services, Series series, CancellationToken ct)
     {
-        if (series.ArchivedAt is not null)
-        {
-            return Text(services, "error.series.archived");
-        }
+        if (series.ArchivedAt is not null) return Text(services, "error.series.archived");
 
         await services.GetRequiredService<ChapterSyncService>().SyncSeriesAsync(series.Id, ct);
         return null;
@@ -197,10 +164,7 @@ public sealed class SeriesBulkWorker(
 
     private async Task<string?> RescanAsync(IServiceProvider services, Series series, CancellationToken ct)
     {
-        if (series.RootFolder is null)
-        {
-            return Text(services, "error.series.noRootFolder");
-        }
+        if (series.RootFolder is null) return Text(services, "error.series.noRootFolder");
 
         if (series.ArchivedAt is null)
         {
@@ -223,16 +187,11 @@ public sealed class SeriesBulkWorker(
     {
         var refresh = services.GetRequiredService<SeriesMetadataRefreshService>();
         if (await refresh.LookupAsync(series, ct) is not { } metadata)
-        {
             return Text(services, "error.series.metadataRefreshFailed");
-        }
 
         await refresh.ApplyAsync(series, metadata, includeCover: true, SeriesMetadataField.None, ct,
             reloadSeries: () => SeriesMetadataLocks.ReloadAsync(db, series, ct));
-        if (db.Entry(series).State == EntityState.Detached)
-        {
-            return Text(services, "error.seriesRename.notFound");
-        }
+        if (db.Entry(series).State == EntityState.Detached) return Text(services, "error.seriesRename.notFound");
 
         await db.SaveChangesAsync(ct);
         await refresh.PublishChangesAsync(ct);
@@ -248,10 +207,7 @@ public sealed class SeriesBulkWorker(
     private static async Task<string?> SearchMissingAsync(
         IServiceProvider services, MakiDbContext db, Series series, int userId, CancellationToken ct)
     {
-        if (series.ArchivedAt is not null)
-        {
-            return Text(services, "error.series.archived");
-        }
+        if (series.ArchivedAt is not null) return Text(services, "error.series.archived");
 
         var chapters = await db.Chapters.Where(c => c.SeriesId == series.Id).ToListAsync(ct);
         var result = await services.GetRequiredService<DownloadQueueService>().EnqueueChaptersAsync(
@@ -271,10 +227,7 @@ public sealed class SeriesBulkWorker(
         IServiceProvider services, SeriesBulkOperation operation, Series series, CancellationToken ct)
     {
         // Already there is what the caller asked for, so it is not a failure.
-        if (series.RootFolderId == operation.RootFolderId)
-        {
-            return null;
-        }
+        if (series.RootFolderId == operation.RootFolderId) return null;
 
         var result = await services.GetRequiredService<SeriesMoveService>()
             .MoveAsync(series.Id, operation.RootFolderId!.Value, operation.MoveFiles, ct);

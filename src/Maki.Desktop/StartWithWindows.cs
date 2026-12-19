@@ -1,8 +1,8 @@
+using System.Security;
 using Microsoft.Win32;
 
 namespace Maki.Desktop;
 
-/// <summary>The per-user Run key, so starting at sign-in needs no admin rights.</summary>
 internal static class StartWithWindows
 {
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -17,20 +17,12 @@ internal static class StartWithWindows
     public static void Set(bool enabled)
     {
         using var key = Registry.CurrentUser.CreateSubKey(RunKey);
-        if (enabled)
-            key.SetValue(ValueName, $"\"{LauncherPath()}\"");
-        else
-            key.DeleteValue(ValueName, throwOnMissingValue: false);
+        if (enabled) key.SetValue(ValueName, $"\"{LauncherPath()}\"");
+        else key.DeleteValue(ValueName, throwOnMissingValue: false);
     }
 
-    /// <summary>
-    /// The uninstall hook's half. Only an entry pointing into this install is removed, because a
-    /// copy in another folder uses the same name. An uninstall that runs elevated also clears the
-    /// entry for any other signed-in user who switched it on.
-    /// </summary>
     public static void RemoveForThisInstall()
     {
-        // The folder above current\, matched as a prefix so the stub and current\ both count.
         var root = Path.GetDirectoryName(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar))! + Path.DirectorySeparatorChar;
         RemoveIfOurs(() => Registry.CurrentUser.OpenSubKey(RunKey, writable: true), root);
         foreach (var sid in Registry.Users.GetSubKeyNames())
@@ -45,16 +37,10 @@ internal static class StartWithWindows
             if (key?.GetValue(ValueName) is string value && value.Trim('"').StartsWith(root, StringComparison.OrdinalIgnoreCase))
                 key.DeleteValue(ValueName, throwOnMissingValue: false);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-        {
-        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException) { }
     }
 
-    /// <summary>
-    /// Velopack installs each version under <c>current\</c> and keeps a stub of the same name in the
-    /// folder above that always starts the installed version. Pointing the Run key at the stub keeps
-    /// it valid across updates.
-    /// </summary>
+    // Point Run key at Velopack's parent stub so it stays valid across current\ updates.
     private static string LauncherPath()
     {
         var exe = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Maki.exe");
@@ -62,9 +48,7 @@ internal static class StartWithWindows
         if (Path.GetFileName(folder).Equals("current", StringComparison.OrdinalIgnoreCase)
             && Path.GetDirectoryName(folder) is { } root
             && File.Exists(Path.Combine(root, Path.GetFileName(exe))))
-        {
             return Path.Combine(root, Path.GetFileName(exe));
-        }
 
         return exe;
     }

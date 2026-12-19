@@ -1,66 +1,47 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
+import { expect, waitFor } from 'storybook/test'
 import { statsPageBase } from '../../.storybook/mocks/insights'
+import { bodyOf, clickRole, isChecked, isEnabled, noRole, rolePlay, route, seeRole, seeText } from '../../.storybook/storyHelpers'
 import StatsPage from './StatsPage'
 
 const meta = {
-  component: StatsPage,
-  tags: ['ai-generated'],
-  parameters: { layout: 'fullscreen', router: { initialEntries: ['/stats'] }, msw: statsPageBase() },
+  component: StatsPage, tags: ['ai-generated'],
+  parameters: { layout: 'fullscreen', ...route('/stats'), msw: statsPageBase() },
 } satisfies Meta<typeof StatsPage>
-
 export default meta
 type Story = StoryObj<typeof meta>
 
 export const Default: Story = {
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('heading', { name: 'Stats' })).toBeVisible()
-    await expect(await canvas.findByText('Day by day')).toBeVisible()
-    await expect(await canvas.findByText('Hour of day and weekday')).toBeVisible()
-    await expect(await canvas.findByText('Finish rate')).toBeVisible()
-    await expect(await canvas.findByText('Growth')).toBeVisible()
-    await expect(await canvas.findByText('Level 12')).toBeVisible()
+    await seeRole(canvas, 'heading', 'Stats')
+    await seeText(canvas, 'Day by day', 'Hour of day and weekday', 'Finish rate', 'Growth', 'Level 12')
   },
 }
-
-/** An admin with other accounts on the instance can look at a reader's numbers; Rewind is only for your own. */
 export const AdminReaderPicker: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const picker = await canvas.findByRole('combobox', { name: 'Reader' })
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Play Rewind' })).toBeEnabled())
+    await isEnabled(canvas, 'button', 'Play Rewind')
     await userEvent.click(picker)
-    await userEvent.click(await within(canvasElement.ownerDocument.body).findByRole('option', { name: 'Rin' }))
-    await expect(canvas.queryByRole('button', { name: 'Play Rewind' })).toBeNull()
+    await clickRole(bodyOf(canvasElement), userEvent, 'option', 'Rin')
+    await noRole(canvas, 'button', 'Play Rewind')
   },
 }
-
 export const Reader: Story = {
   parameters: { auth: 'reader', msw: statsPageBase() },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Day by day')).toBeVisible()
-    await expect(canvas.queryByRole('combobox', { name: 'Reader' })).toBeNull()
-  },
+  play: async ({ canvas }) => { await seeText(canvas, 'Day by day'); await noRole(canvas, 'combobox', 'Reader') },
 }
-
 export const AllTime: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('radio', { name: 'All time' }))
-    await waitFor(() => expect(canvas.getByRole('radio', { name: 'All time' })).toBeChecked())
-    await expect(await canvas.findByText('Day by day')).toBeVisible()
+    await clickRole(canvas, userEvent, 'radio', 'All time')
+    await isChecked(canvas, 'radio', 'All time')
+    await seeText(canvas, 'Day by day')
   },
 }
-
 export const YearDrillDown: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('radio', { name: 'Year' }))
+    await clickRole(canvas, userEvent, 'radio', 'Year')
     await waitFor(() => expect(canvas.getByRole('combobox', { name: 'Year' })).toHaveValue('2026'))
     await waitFor(() => expect(canvas.getByRole('combobox', { name: 'Month' })).toHaveValue('Whole year'))
   },
 }
-
-export const DeepLinkedSection: Story = {
-  parameters: { router: { initialEntries: ['/stats?section=progress'] }, msw: statsPageBase() },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('region', { name: 'Progress' })).toBeVisible()
-  },
-}
+export const DeepLinkedSection: Story = { parameters: { ...route('/stats?section=progress'), msw: statsPageBase() }, play: rolePlay('region', 'Progress') }

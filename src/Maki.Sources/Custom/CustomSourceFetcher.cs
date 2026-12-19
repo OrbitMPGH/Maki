@@ -1,8 +1,3 @@
-using Maki.Core.Configuration;
-using Maki.Core.Http;
-using Maki.Core.Http.Proxy;
-using Microsoft.Extensions.Logging;
-
 namespace Maki.Sources.Custom;
 
 /// <summary>

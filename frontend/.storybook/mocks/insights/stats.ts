@@ -1,16 +1,6 @@
 import type {
-  Achievement,
-  ActivityDroppedSeries,
-  ActivitySeriesEvent,
-  ActivityStats,
-  ActivityTimelinePoint,
-  HeatmapDay,
-  LeaderboardRow,
-  LibraryComposition,
-  LibraryGrowth,
-  ProgressSettings,
-  ProgressSummary,
-  ReadingBehaviour,
+  Achievement, ActivityDroppedSeries, ActivitySeriesEvent, ActivityStats, ActivityTimelinePoint,
+  HeatmapDay, LeaderboardRow, LibraryComposition, LibraryGrowth, ProgressSettings, ProgressSummary, ReadingBehaviour,
 } from '../../../src/api/hooks'
 import type { StatsInsightsDto, StatsStandingDto } from '../../../src/api/stats'
 import type { UserSummary } from '../../../src/api/auth'
@@ -18,17 +8,12 @@ import { adminMe, cover, daysAgo, readerMe } from '../api'
 import { catalogue, seriesById } from '../shared'
 
 export type StatsKind = 'rich' | 'sparse' | 'untracked'
-
-/** Deterministic 0..1 noise, so a chart keeps its shape between runs. */
 export const noise = (i: number) => ((i * 9301 + 49297) % 233280) / 233280
 
 const DAY = 86_400_000
 const utc = (iso: string) => new Date(`${iso}T00:00:00Z`)
 const ymd = (d: Date) => d.toISOString().slice(0, 10)
-
-/** Requests for a window that ends before this are the "previous period" fetch. */
 const PREVIOUS_CUTOFF = '2026-10-15'
-
 const ref = (id: number) => ({ seriesId: id, title: seriesById(id).title, coverUrl: cover(id) })
 
 function timelineFor(from: string, to: string, scale: number): ActivityTimelinePoint[] {
@@ -40,320 +25,127 @@ function timelineFor(from: string, to: string, scale: number): ActivityTimelineP
     for (let i = 0; i < days; i++) {
       const n = noise(i + 3)
       const chapters = n < 0.3 ? 0 : Math.round((1 + Math.floor(n * 9)) * scale)
-      points.push({
-        bucket: ymd(new Date(start.getTime() + i * DAY)),
-        chaptersRead: chapters,
-        chaptersDownloaded: chapters > 0 ? Math.round(chapters * 0.6) : 0,
-        seriesAdded: i % 11 === 0 ? 1 : 0,
-        readingSeconds: chapters * 410,
-      })
+      points.push({ bucket: ymd(new Date(start.getTime() + i * DAY)), chaptersRead: chapters, chaptersDownloaded: chapters > 0 ? Math.round(chapters * 0.6) : 0, seriesAdded: i % 11 === 0 ? 1 : 0, readingSeconds: chapters * 410 })
     }
     return points
   }
   const cursor = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1))
-  let i = 0
-  while (cursor <= end) {
+  for (let i = 0; cursor <= end; i++) {
     const chapters = Math.round((20 + Math.floor(noise(i + 7) * 70)) * scale)
-    points.push({
-      bucket: `${cursor.getUTCFullYear()}-${String(cursor.getUTCMonth() + 1).padStart(2, '0')}`,
-      chaptersRead: chapters,
-      chaptersDownloaded: Math.round(chapters * 0.8),
-      seriesAdded: 1 + (i % 3),
-      readingSeconds: chapters * 395,
-    })
+    points.push({ bucket: `${cursor.getUTCFullYear()}-${String(cursor.getUTCMonth() + 1).padStart(2, '0')}`, chaptersRead: chapters, chaptersDownloaded: Math.round(chapters * 0.8), seriesAdded: 1 + (i % 3), readingSeconds: chapters * 395 })
     cursor.setUTCMonth(cursor.getUTCMonth() + 1)
-    i++
   }
   return points
 }
 
-export const feedFinished: ActivitySeriesEvent[] = [2, 10].map((id, i) => ({
-  ...ref(id),
-  at: daysAgo(3 + i * 9),
-  providerId: `mb-${seriesById(id).mangaBakaId}`,
-}))
-export const feedAdded: ActivitySeriesEvent[] = [9, 11, 3].map((id, i) => ({
-  ...ref(id),
-  at: daysAgo(5 + i * 6),
-  providerId: `mb-${seriesById(id).mangaBakaId}`,
-}))
-export const feedRemoved: ActivitySeriesEvent[] = [12, 3].map((id, i) => ({
-  ...ref(id),
-  at: daysAgo(15 + i * 9),
-  providerId: `mb-${seriesById(id).mangaBakaId}`,
-}))
+const feedEv = (ids: number[], start: number, step: number): ActivitySeriesEvent[] =>
+  ids.map((id, i) => ({ ...ref(id), at: daysAgo(start + i * step), providerId: `mb-${seriesById(id).mangaBakaId}` }))
+
+export const feedFinished = feedEv([2, 10], 3, 9)
+export const feedAdded = feedEv([9, 11, 3], 5, 6)
+export const feedRemoved = feedEv([12, 3], 15, 9)
 export const feedDropped: ActivityDroppedSeries[] = [
   { ...ref(7), droppedAt: daysAgo(14), lastProgressAt: daysAgo(21), maxChapter: 12 },
   { ...ref(11), droppedAt: daysAgo(9), lastProgressAt: daysAgo(34), maxChapter: 20 },
 ]
 
 export function activityFor(from: string, to: string, kind: StatsKind): ActivityStats {
-  const base = { from, to }
-  const zero = {
-    chaptersRead: 0,
-    volumesRead: 0,
-    chaptersDownloaded: 0,
-    seriesAdded: 0,
-    seriesRemoved: 0,
-    seriesFinished: 0,
-    seriesDropped: 0,
-    readingSeconds: 0,
-    daysActive: 0,
-    pagesRead: 0,
-    seriesStarted: 0,
-  }
-  if (kind === 'untracked') {
-    return {
-      ...base,
-      readTrackingAvailable: false,
-      totals: zero,
-      timeline: [],
-      topRead: [],
-      leastRead: [],
-      topGenres: [],
-      topTags: [],
-      finished: [],
-      added: [],
-      removed: [],
-      dropped: [],
-      topByTime: [],
-    }
-  }
+  const zero = { chaptersRead: 0, volumesRead: 0, chaptersDownloaded: 0, seriesAdded: 0, seriesRemoved: 0, seriesFinished: 0, seriesDropped: 0, readingSeconds: 0, daysActive: 0, pagesRead: 0, seriesStarted: 0 }
+  const empty: ActivityStats = { from, to, readTrackingAvailable: false, totals: zero, timeline: [], topRead: [], leastRead: [], topGenres: [], topTags: [], finished: [], added: [], removed: [], dropped: [], topByTime: [] }
+  if (kind === 'untracked') return empty
   if (kind === 'sparse') {
     return {
-      ...base,
-      readTrackingAvailable: true,
+      ...empty, readTrackingAvailable: true,
       totals: { ...zero, chaptersRead: 4, readingSeconds: 1500, daysActive: 2, pagesRead: 96, seriesStarted: 1, seriesAdded: 2 },
-      timeline: [
-        { bucket: '2026-10-17', chaptersRead: 3, chaptersDownloaded: 3, seriesAdded: 2, readingSeconds: 1100 },
-        { bucket: '2026-10-18', chaptersRead: 1, chaptersDownloaded: 0, seriesAdded: 0, readingSeconds: 400 },
-      ],
-      topRead: [{ seriesId: 5, title: seriesById(5).title, coverUrl: cover(5), count: 4 }],
-      leastRead: [],
-      topGenres: [{ name: 'Romance', weight: 4 }],
-      topTags: [],
-      finished: [],
-      added: [{ ...ref(5), at: daysAgo(2), providerId: null }],
-      removed: [],
-      dropped: [],
-      topByTime: [{ seriesId: 5, title: seriesById(5).title, seconds: 1500, coverUrl: cover(5) }],
+      timeline: [{ bucket: '2026-10-17', chaptersRead: 3, chaptersDownloaded: 3, seriesAdded: 2, readingSeconds: 1100 }, { bucket: '2026-10-18', chaptersRead: 1, chaptersDownloaded: 0, seriesAdded: 0, readingSeconds: 400 }],
+      topRead: [{ ...ref(5), count: 4 }], topGenres: [{ name: 'Romance', weight: 4 }],
+      added: [{ ...ref(5), at: daysAgo(2), providerId: null }], topByTime: [{ ...ref(5), seconds: 1500 }],
     }
   }
-
   const scale = to <= PREVIOUS_CUTOFF ? 0.8 : 1
   const timeline = timelineFor(from, to, scale)
   const chaptersRead = timeline.reduce((sum, p) => sum + p.chaptersRead, 0)
   const readingSeconds = timeline.reduce((sum, p) => sum + p.readingSeconds, 0)
   const daily = timeline.length > 0 && timeline[0].bucket.length === 10
   const daysActive = daily ? timeline.filter((p) => p.chaptersRead > 0).length : Math.round(chaptersRead / 4.2)
-  const share = (fraction: number) => Math.max(1, Math.round(chaptersRead * fraction))
-
+  const share = (f: number) => Math.max(1, Math.round(chaptersRead * f))
   return {
-    ...base,
-    readTrackingAvailable: true,
+    from, to, readTrackingAvailable: true,
     totals: {
-      chaptersRead,
-      volumesRead: Math.round(chaptersRead / 12),
-      chaptersDownloaded: timeline.reduce((sum, p) => sum + p.chaptersDownloaded, 0),
-      seriesAdded: timeline.reduce((sum, p) => sum + p.seriesAdded, 0),
-      seriesRemoved: 2,
-      seriesFinished: Math.round(2 * scale),
-      seriesDropped: 2,
-      readingSeconds,
-      daysActive,
-      pagesRead: chaptersRead * 24,
-      seriesStarted: Math.round(5 * scale),
+      chaptersRead, volumesRead: Math.round(chaptersRead / 12), chaptersDownloaded: timeline.reduce((s, p) => s + p.chaptersDownloaded, 0),
+      seriesAdded: timeline.reduce((s, p) => s + p.seriesAdded, 0), seriesRemoved: 2, seriesFinished: Math.round(2 * scale),
+      seriesDropped: 2, readingSeconds, daysActive, pagesRead: chaptersRead * 24, seriesStarted: Math.round(5 * scale),
     },
     timeline,
-    topRead: [
-      [1, 0.32],
-      [6, 0.22],
-      [5, 0.17],
-      [9, 0.12],
-      [3, 0.09],
-    ].map(([id, f]) => ({ seriesId: id, title: seriesById(id).title, coverUrl: cover(id), count: share(f) })),
-    leastRead: [
-      [7, 0.01],
-      [11, 0.01],
-      [2, 0.02],
-    ].map(([id, f]) => ({ seriesId: id, title: seriesById(id).title, coverUrl: cover(id), count: share(f) })),
-    topGenres: [
-      { name: 'Fantasy', weight: 54 },
-      { name: 'Adventure', weight: 31 },
-      { name: 'Romance', weight: 22 },
-      { name: 'Drama', weight: 19 },
-      { name: 'Action', weight: 14 },
-      { name: 'Slice of Life', weight: 9 },
-    ],
-    topTags: [
-      { name: 'Found Family', weight: 40 },
-      { name: 'Travel', weight: 33 },
-      { name: 'Magic', weight: 28 },
-      { name: 'Seaside', weight: 17 },
-      { name: 'Regression', weight: 15 },
-      { name: 'Royalty', weight: 11 },
-      { name: 'Dungeon', weight: 6 },
-      { name: 'Letters', weight: 4 },
-    ],
-    finished: feedFinished,
-    added: feedAdded,
-    removed: feedRemoved,
-    dropped: feedDropped,
-    topByTime: [
-      [1, 0.34],
-      [6, 0.2],
-      [5, 0.18],
-    ].map(([id, f]) => ({ seriesId: id, title: seriesById(id).title, seconds: Math.round(readingSeconds * f), coverUrl: cover(id) })),
+    topRead: [[1, 0.32], [6, 0.22], [5, 0.17], [9, 0.12], [3, 0.09]].map(([id, f]) => ({ ...ref(id), count: share(f) })),
+    leastRead: [[7, 0.01], [11, 0.01], [2, 0.02]].map(([id, f]) => ({ ...ref(id), count: share(f) })),
+    topGenres: [['Fantasy', 54], ['Adventure', 31], ['Romance', 22], ['Drama', 19], ['Action', 14], ['Slice of Life', 9]].map(([name, weight]) => ({ name: name as string, weight: weight as number })),
+    topTags: [['Found Family', 40], ['Travel', 33], ['Magic', 28], ['Seaside', 17], ['Regression', 15], ['Royalty', 11], ['Dungeon', 6], ['Letters', 4]].map(([name, weight]) => ({ name: name as string, weight: weight as number })),
+    finished: feedFinished, added: feedAdded, removed: feedRemoved, dropped: feedDropped,
+    topByTime: [[1, 0.34], [6, 0.2], [5, 0.18]].map(([id, f]) => ({ ...ref(id), seconds: Math.round(readingSeconds * f) })),
   }
 }
 
-/** Enough finished events to pass the feed's first page of twenty. */
 export const longFeed: ActivityStats = {
   ...activityFor('2026-09-20', '2026-10-19', 'rich'),
-  finished: Array.from({ length: 24 }, (_, i) => {
-    const entry = catalogue[i % catalogue.length]
-    return { ...ref(entry.id), at: daysAgo(i + 1), providerId: null }
-  }),
+  finished: Array.from({ length: 24 }, (_, i) => ({ ...ref(catalogue[i % catalogue.length].id), at: daysAgo(i + 1), providerId: null })),
 }
 
-/** Evenings heavy, weekends heavier, almost nothing in the small hours. */
-function rhythmBuckets(): number[] {
-  const out: number[] = []
-  for (let day = 0; day < 7; day++) {
-    for (let hour = 0; hour < 24; hour++) {
-      const evening = hour >= 20 || hour <= 1 ? 1 : hour >= 12 && hour <= 14 ? 0.35 : hour >= 7 && hour <= 8 ? 0.2 : 0.03
-      const weekend = day >= 5 ? 1.6 : 1
-      out.push(Math.round(evening * weekend * (900 + noise(day * 24 + hour) * 2400)))
-    }
-  }
-  return out
-}
-
-export const richRhythm = rhythmBuckets()
+export const richRhythm: number[] = Array.from({ length: 168 }, (_, idx) => {
+  const day = Math.floor(idx / 24)
+  const hour = idx % 24
+  const evening = hour >= 20 || hour <= 1 ? 1 : hour >= 12 && hour <= 14 ? 0.35 : hour >= 7 && hour <= 8 ? 0.2 : 0.03
+  return Math.round(evening * (day >= 5 ? 1.6 : 1) * (900 + noise(idx) * 2400))
+})
 
 export function insightsFor(from: string, to: string, kind: StatsKind): StatsInsightsDto {
   const base = { from, to, timeZone: 'UTC' }
   if (kind !== 'rich') {
     return {
       ...base,
-      rhythm: {
-        secondsByWeekdayHour: Array.from({ length: 168 }, () => 0),
-        totalSeconds: 0,
-        primeStartHour: null,
-        primeShare: null,
-        busiestWeekday: null,
-        weekendShare: null,
-      },
-      sittings: null,
-      taste: { lean: [], types: [], demographics: [], eras: [] },
-      bookmarksAdded: 0,
+      rhythm: { secondsByWeekdayHour: Array.from({ length: 168 }, () => 0), totalSeconds: 0, primeStartHour: null, primeShare: null, busiestWeekday: null, weekendShare: null },
+      sittings: null, taste: { lean: [], types: [], demographics: [], eras: [] }, bookmarksAdded: 0,
     }
   }
   return {
     ...base,
-    rhythm: {
-      secondsByWeekdayHour: richRhythm,
-      totalSeconds: richRhythm.reduce((a, b) => a + b, 0),
-      primeStartHour: 21,
-      primeShare: 0.41,
-      busiestWeekday: 5,
-      weekendShare: 0.38,
-    },
+    rhythm: { secondsByWeekdayHour: richRhythm, totalSeconds: richRhythm.reduce((a, b) => a + b, 0), primeStartHour: 21, primeShare: 0.41, busiestWeekday: 5, weekendShare: 0.38 },
     sittings: { count: 64, medianSeconds: 1380, longestSeconds: 9300, longestStartedAt: daysAgo(12), perWeek: 5.6, chaptersPerSittingMedian: 3.5 },
     taste: {
       lean: [
-        { name: 'Fantasy', readShare: 0.34, libraryShare: 0.21 },
-        { name: 'Romance', readShare: 0.18, libraryShare: 0.12 },
-        { name: 'Adventure', readShare: 0.16, libraryShare: 0.14 },
-        { name: 'Slice of Life', readShare: 0.08, libraryShare: 0.13 },
-        { name: 'Comedy', readShare: 0.04, libraryShare: 0.11 },
-        { name: 'Sports', readShare: 0.01, libraryShare: 0.09 },
-        { name: 'Horror', readShare: 0.07, libraryShare: 0.05 },
-        { name: 'Mystery', readShare: 0.12, libraryShare: 0.15 },
+        { name: 'Fantasy', readShare: 0.34, libraryShare: 0.21 }, { name: 'Romance', readShare: 0.18, libraryShare: 0.12 },
+        { name: 'Adventure', readShare: 0.16, libraryShare: 0.14 }, { name: 'Slice of Life', readShare: 0.08, libraryShare: 0.13 },
+        { name: 'Comedy', readShare: 0.04, libraryShare: 0.11 }, { name: 'Sports', readShare: 0.01, libraryShare: 0.09 },
+        { name: 'Horror', readShare: 0.07, libraryShare: 0.05 }, { name: 'Mystery', readShare: 0.12, libraryShare: 0.15 },
       ],
-      types: [
-        { name: 'Manga', count: 312 },
-        { name: 'Manhwa', count: 148 },
-        { name: 'Manhua', count: 37 },
-      ],
-      demographics: [
-        { name: 'Shounen', count: 190 },
-        { name: 'Seinen', count: 120 },
-        { name: 'Josei', count: 64 },
-        { name: '', count: 45 },
-      ],
-      eras: [
-        { decade: 2010, chapters: 120 },
-        { decade: 2020, chapters: 310 },
-        { decade: 2000, chapters: 38 },
-        { decade: null, chapters: 12 },
-      ],
+      types: [{ name: 'Manga', count: 312 }, { name: 'Manhwa', count: 148 }, { name: 'Manhua', count: 37 }],
+      demographics: [{ name: 'Shounen', count: 190 }, { name: 'Seinen', count: 120 }, { name: 'Josei', count: 64 }, { name: '', count: 45 }],
+      eras: [{ decade: 2010, chapters: 120 }, { decade: 2020, chapters: 310 }, { decade: 2000, chapters: 38 }, { decade: null, chapters: 12 }],
     },
     bookmarksAdded: 7,
   }
 }
 
 const behaviour = (rich: boolean): ReadingBehaviour => ({
-  seriesStarted: rich ? 24 : 1,
-  seriesFinished: rich ? 9 : 0,
-  finishRate: rich ? 0.375 : null,
-  medianStopPoint: rich ? 0.34 : null,
-  medianSecondsPerChapter: rich ? 420 : null,
-  timedChapters: rich ? 640 : 0,
-  chaptersRead: rich ? 1284 : 4,
-  readingDays: rich ? 118 : 2,
-  medianChaptersPerReadingDay: rich ? 6 : null,
-  biggestDayCount: rich ? 38 : null,
-  biggestDay: rich ? '2026-08-09' : null,
-  savoured: rich
-    ? [
-        { ...ref(10), value: '', measure: 1180 },
-        { ...ref(1), value: '', measure: 960 },
-        { ...ref(5), value: '', measure: 780 },
-      ]
-    : [],
-  devoured: rich
-    ? [
-        { ...ref(8), value: '', measure: 130 },
-        { ...ref(2), value: '', measure: 190 },
-      ]
-    : [],
-  abandoned: rich
-    ? [
-        { ...ref(7), value: '', measure: 0 },
-        { ...ref(11), value: '', measure: 0 },
-        { ...ref(12), value: '', measure: 0 },
-      ]
-    : [],
-  stopPointHistogram: rich ? [3, 4, 3, 2, 1, 1, 0, 1, 0, 0] : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-  generatedAt: daysAgo(0),
+  seriesStarted: rich ? 24 : 1, seriesFinished: rich ? 9 : 0, finishRate: rich ? 0.375 : null,
+  medianStopPoint: rich ? 0.34 : null, medianSecondsPerChapter: rich ? 420 : null, timedChapters: rich ? 640 : 0,
+  chaptersRead: rich ? 1284 : 4, readingDays: rich ? 118 : 2, medianChaptersPerReadingDay: rich ? 6 : null,
+  biggestDayCount: rich ? 38 : null, biggestDay: rich ? '2026-08-09' : null,
+  savoured: rich ? [[10, 1180], [1, 960], [5, 780]].map(([id, measure]) => ({ ...ref(id), value: '', measure })) : [],
+  devoured: rich ? [[8, 130], [2, 190]].map(([id, measure]) => ({ ...ref(id), value: '', measure })) : [],
+  abandoned: rich ? [7, 11, 12].map((id) => ({ ...ref(id), value: '', measure: 0 })) : [],
+  stopPointHistogram: rich ? [3, 4, 3, 2, 1, 1, 0, 1, 0, 0] : Array(10).fill(0), generatedAt: daysAgo(0),
 })
 
 export function standingFor(kind: StatsKind): StatsStandingDto {
   if (kind !== 'rich') {
-    return {
-      behaviour: behaviour(false),
-      backlog: { unreadChapters: 0, seriesWithUnread: 0, hoursAtPace: null, top: [] },
-      midway: [],
-      creators: [],
-      ratings: null,
-      seriesFullyRead: 0,
-    }
+    return { behaviour: behaviour(false), backlog: { unreadChapters: 0, seriesWithUnread: 0, hoursAtPace: null, top: [] }, midway: [], creators: [], ratings: null, seriesFullyRead: 0 }
   }
   return {
     behaviour: behaviour(true),
     backlog: {
-      unreadChapters: 482,
-      seriesWithUnread: 7,
-      hoursAtPace: 56,
-      top: [
-        { ...ref(8), read: 0, unread: 210 },
-        { ...ref(7), read: 12, unread: 108 },
-        { ...ref(3), read: 40, unread: 48 },
-        { ...ref(6), read: 150, unread: 53 },
-        { ...ref(11), read: 20, unread: 37 },
-        { ...ref(1), read: 131, unread: 11 },
-      ],
+      unreadChapters: 482, seriesWithUnread: 7, hoursAtPace: 56,
+      top: [[8, 0, 210], [7, 12, 108], [3, 40, 48], [6, 150, 53], [11, 20, 37], [1, 131, 11]].map(([id, read, unread]) => ({ ...ref(id), read, unread })),
     },
     midway: [
       { ...ref(3), read: 40, held: 88, etaSeconds: 20_160, lastReadAt: daysAgo(2) },
@@ -368,26 +160,16 @@ export function standingFor(kind: StatsKind): StatsStandingDto {
       { name: 'Studio Lark', story: false, art: true, seriesRead: 1, chaptersRead: 150 },
     ],
     ratings: {
-      meanGap: 0.6,
-      rated: 7,
-      series: [
-        { ...ref(10), yours: 9.5, community: 8.9 },
-        { ...ref(1), yours: 9, community: 8.2 },
-        { ...ref(5), yours: 8, community: 8.4 },
-        { ...ref(6), yours: 6, community: 7.5 },
-        { ...ref(12), yours: 5, community: 6.1 },
-        { ...ref(2), yours: 8, community: 8 },
-      ],
+      meanGap: 0.6, rated: 7,
+      series: [[10, 9.5, 8.9], [1, 9, 8.2], [5, 8, 8.4], [6, 6, 7.5], [12, 5, 6.1], [2, 8, 8]].map(([id, yours, community]) => ({ ...ref(id), yours, community })),
     },
     seriesFullyRead: 9,
   }
 }
 
 export const sourceUsage = [
-  { name: 'MangaDex', files: 612, bytes: 18_400_000_000 },
-  { name: 'Asura Scans', files: 291, bytes: 9_100_000_000 },
-  { name: 'Comick', files: 203, bytes: 5_600_000_000 },
-  { name: 'Weeb Central', files: 44, bytes: 1_100_000_000 },
+  { name: 'MangaDex', files: 612, bytes: 18_400_000_000 }, { name: 'Asura Scans', files: 291, bytes: 9_100_000_000 },
+  { name: 'Comick', files: 203, bytes: 5_600_000_000 }, { name: 'Weeb Central', files: 44, bytes: 1_100_000_000 },
   { name: 'torrent', files: 12, bytes: 3_900_000_000 },
 ]
 
@@ -398,12 +180,11 @@ export const sourceReliability = [
   { name: 'torrent', completed: 4, failed: 0, medianSecondsToComplete: 1260 },
 ]
 
-/** A point per day up to 62 days, else per month, ending at `to`, like the server. */
 export function libraryGrowthFor(from: string, to: string, kind: 'rich' | 'empty'): LibraryGrowth[] {
   if (kind === 'empty') return []
   const start = new Date(`${from}T00:00:00`)
   const end = new Date(`${to}T00:00:00`)
-  const byDay = Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1 <= 62
+  const byDay = Math.round((end.getTime() - start.getTime()) / DAY) + 1 <= 62
   const pad = (n: number) => String(n).padStart(2, '0')
   const points: LibraryGrowth[] = []
   let series = 40
@@ -415,13 +196,7 @@ export function libraryGrowthFor(from: string, to: string, kind: 'rich' | 'empty
     series += seriesAdded
     bytes += bytesAdded
     const month = `${cursor.getFullYear()}-${pad(cursor.getMonth() + 1)}`
-    points.push({
-      bucket: byDay ? `${month}-${pad(cursor.getDate())}` : month,
-      seriesAdded,
-      cumulative: series,
-      bytesAdded,
-      cumulativeBytes: bytes,
-    })
+    points.push({ bucket: byDay ? `${month}-${pad(cursor.getDate())}` : month, seriesAdded, cumulative: series, bytesAdded, cumulativeBytes: bytes })
     if (byDay) cursor.setDate(cursor.getDate() + 1)
     else cursor.setMonth(cursor.getMonth() + 1)
   }
@@ -432,69 +207,25 @@ export function libraryFor(kind: 'rich' | 'empty'): LibraryComposition {
   if (kind === 'empty') {
     return {
       totals: { seriesCount: 0, monitoredCount: 0, completedCount: 0, chapterCount: 0, downloadedChapterCount: 0, fileCount: 0, totalBytes: 0 },
-      byType: [],
-      byStatus: [],
-      bySource: [],
-      topGenres: [],
-      largest: [],
-      byContentRating: [],
-      sourceReliability: [],
-      requests: { allUsers: false, open: 0, resolved90d: 0, medianResolveHours: null },
-      monitorCatches: 0,
+      byType: [], byStatus: [], bySource: [], topGenres: [], largest: [], byContentRating: [], sourceReliability: [],
+      requests: { allUsers: false, open: 0, resolved90d: 0, medianResolveHours: null }, monitorCatches: 0,
     }
   }
   return {
     totals: { seriesCount: 98, monitoredCount: 71, completedCount: 24, chapterCount: 6420, downloadedChapterCount: 5873, fileCount: 1162, totalBytes: 38_100_000_000 },
-    byType: [
-      { name: 'Manga', count: 61 },
-      { name: 'Manhwa', count: 26 },
-      { name: 'Manhua', count: 9 },
-      { name: 'unknown', count: 2 },
-    ],
-    byStatus: [
-      { name: 'Ongoing', count: 52 },
-      { name: 'Completed', count: 30 },
-      { name: 'Hiatus', count: 9 },
-      { name: 'Cancelled', count: 7 },
-    ],
+    byType: [{ name: 'Manga', count: 61 }, { name: 'Manhwa', count: 26 }, { name: 'Manhua', count: 9 }, { name: 'unknown', count: 2 }],
+    byStatus: [{ name: 'Ongoing', count: 52 }, { name: 'Completed', count: 30 }, { name: 'Hiatus', count: 9 }, { name: 'Cancelled', count: 7 }],
     bySource: sourceUsage,
-    topGenres: [
-      { name: 'Fantasy', count: 41 },
-      { name: 'Action', count: 33 },
-      { name: 'Romance', count: 27 },
-      { name: 'Slice of Life', count: 22 },
-      { name: 'Drama', count: 18 },
-      { name: 'Comedy', count: 15 },
-    ],
-    largest: [
-      { ...ref(8), files: 210, bytes: 6_400_000_000 },
-      { ...ref(6), files: 203, bytes: 5_100_000_000 },
-      { ...ref(1), files: 142, bytes: 3_800_000_000 },
-      { ...ref(2), files: 96, bytes: 2_200_000_000 },
-    ],
-    byContentRating: [
-      { name: 'Safe', count: 64 },
-      { name: 'Suggestive', count: 22 },
-      { name: 'unknown', count: 12 },
-    ],
-    sourceReliability,
-    requests: { allUsers: true, open: 3, resolved90d: 11, medianResolveHours: 18 },
-    monitorCatches: 134,
+    topGenres: [{ name: 'Fantasy', count: 41 }, { name: 'Action', count: 33 }, { name: 'Romance', count: 27 }, { name: 'Slice of Life', count: 22 }, { name: 'Drama', count: 18 }, { name: 'Comedy', count: 15 }],
+    largest: [[8, 210, 6_400_000_000], [6, 203, 5_100_000_000], [1, 142, 3_800_000_000], [2, 96, 2_200_000_000]].map(([id, files, bytes]) => ({ ...ref(id), files, bytes })),
+    byContentRating: [{ name: 'Safe', count: 64 }, { name: 'Suggestive', count: 22 }, { name: 'unknown', count: 12 }],
+    sourceReliability, requests: { allUsers: true, open: 3, resolved90d: 11, medianResolveHours: 18 }, monitorCatches: 134,
   }
 }
 
 const ach = (a: Partial<Achievement> & Pick<Achievement, 'key' | 'name' | 'description' | 'icon'>): Achievement => ({
-  track: 'Reader',
-  graded: true,
-  hidden: false,
-  tier: 0,
-  tierName: null,
-  value: 0,
-  nextThreshold: null,
-  tiers: [10, 50, 200, 1000],
-  unlockedAt: null,
-  unlockId: null,
-  ...a,
+  track: 'Reader', graded: true, hidden: false, tier: 0, tierName: null, value: 0, nextThreshold: null,
+  tiers: [10, 50, 200, 1000], unlockedAt: null, unlockId: null, ...a,
 })
 
 export const achievements: Achievement[] = [
@@ -527,18 +258,10 @@ export const leaderboard: LeaderboardRow[] = [
 export const progressSettings: ProgressSettings = { enabled: true, showStreaks: true, showOnLeaderboard: true, timeZone: 'Europe/Amsterdam' }
 
 export const progressSummaryRich: ProgressSummary = {
-  enabled: true,
-  showStreaks: true,
+  enabled: true, showStreaks: true,
   level: { level: 12, xp: 4820, intoLevel: 320, levelSpan: 700, nextLevelXp: 5200, progress: 320 / 700 },
-  chaptersRead: 1284,
-  readingSeconds: 213_000,
-  seriesFinished: 9,
-  daysRead: 118,
-  currentStreak: 6,
-  longestStreak: 31,
-  earned: 8,
-  total: achievements.length,
-  recent: achievements.slice(0, 2),
+  chaptersRead: 1284, readingSeconds: 213_000, seriesFinished: 9, daysRead: 118, currentStreak: 6, longestStreak: 31,
+  earned: 8, total: achievements.length, recent: achievements.slice(0, 2),
   goals: [
     { id: 1, period: 'Day', metric: 'Chapters', target: 5, progress: 5 },
     { id: 2, period: 'Week', metric: 'Minutes', target: 300, progress: 184 },
@@ -547,19 +270,9 @@ export const progressSummaryRich: ProgressSummary = {
 }
 
 export const progressSummaryNewcomer: ProgressSummary = {
-  ...progressSummaryRich,
-  level: { level: 1, xp: 40, intoLevel: 40, levelSpan: 100, nextLevelXp: 100, progress: 0.4 },
-  chaptersRead: 4,
-  readingSeconds: 1500,
-  seriesFinished: 0,
-  daysRead: 2,
-  currentStreak: 2,
-  longestStreak: 2,
-  earned: 0,
-  recent: [],
-  goals: [],
+  ...progressSummaryRich, level: { level: 1, xp: 40, intoLevel: 40, levelSpan: 100, nextLevelXp: 100, progress: 0.4 },
+  chaptersRead: 4, readingSeconds: 1500, seriesFinished: 0, daysRead: 2, currentStreak: 2, longestStreak: 2, earned: 0, recent: [], goals: [],
 }
-
 export const progressSummaryOff: ProgressSummary = { ...progressSummaryRich, enabled: false }
 
 const userBase = { disabled: false, pendingSetup: false, createdAt: daysAgo(400), lastLoginAt: daysAgo(0) }

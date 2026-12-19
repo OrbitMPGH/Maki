@@ -1,9 +1,5 @@
-using System.Globalization;
-using Microsoft.Data.Sqlite;
-
 namespace Maki.Metadata;
 
-/// <summary>Lineage and format metadata read from a downloaded recommendation artifact's <c>meta</c> table.</summary>
 internal sealed record ArtifactLineageInfo(
     int FormatVersion,
     string? BundleVersion,
@@ -11,16 +7,8 @@ internal sealed record ArtifactLineageInfo(
     string? ReserveSpec,
     DateTime? GeneratedAtUtc);
 
-/// <summary>Checks every downloaded artifact runs before it replaces the live file.</summary>
 internal static class ArtifactChecks
 {
-    /// <summary>
-    /// Refuses a file that holds per-user reading tables. The reading-list artifacts are derived from
-    /// a working database with one row per user per series read, which sits in the same folder as the
-    /// export on the machine that builds them. Refusing it does not undo a publish, but it stops every
-    /// install that would otherwise download and keep a copy. Matched by prefix rather than by a list
-    /// of names, so a working table nobody remembered to list is caught too.
-    /// </summary>
     public static void RefusePerUserTables(SqliteConnection conn, string workingDatabaseOwner)
     {
         using var personal = conn.CreateCommand();
@@ -49,19 +37,9 @@ internal static class ArtifactChecks
         }
     }
 
-    /// <summary>
-    /// Refuses an artifact whose geometry/scoring <c>formatVersion</c> exceeds what this build of
-    /// Maki supports. Older files without a <c>meta</c> table or without <c>meta.formatVersion</c>
-    /// default to format version 1 so already-published artifacts stay readable; query failures or
-    /// malformed declared values fail closed.
-    /// </summary>
     public static void RequireCompatibleFormat(SqliteConnection conn, int maxSupportedFormatVersion, string what)
     {
-        if (!TryReadMetaStrict(conn, "formatVersion", out var raw))
-        {
-            return;
-        }
-
+        if (!TryReadMetaStrict(conn, "formatVersion", out var raw)) return;
         if (string.IsNullOrWhiteSpace(raw)
             || !int.TryParse(raw.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var version)
             || version < 1)
@@ -77,21 +55,11 @@ internal static class ArtifactChecks
         }
     }
 
-    /// <summary>
-    /// Refuses an evaluation artifact built with <c>--exclude-reserve</c> (or inheriting a
-    /// reserve-excluded upstream item space via <c>tasteReserveSpec</c>). Full-population shipped
-    /// artifacts omit those keys or set them to <c>none</c>; query failures or malformed declared
-    /// values fail closed.
-    /// </summary>
     public static void RefuseReservedBuild(SqliteConnection conn, string what)
     {
         foreach (var key in new[] { "reserveSpec", "tasteReserveSpec" })
         {
-            if (!TryReadMetaStrict(conn, key, out var raw))
-            {
-                continue;
-            }
-
+            if (!TryReadMetaStrict(conn, key, out var raw)) continue;
             if (string.IsNullOrWhiteSpace(raw)
                 || !raw.Trim().Equals("none", StringComparison.OrdinalIgnoreCase))
             {
@@ -110,11 +78,7 @@ internal static class ArtifactChecks
 
     public static ArtifactLineageInfo? ReadLineage(string dbPath)
     {
-        if (!File.Exists(dbPath))
-        {
-            return null;
-        }
-
+        if (!File.Exists(dbPath)) return null;
         try
         {
             using var conn = new SqliteConnection($"Data Source={dbPath};Mode=ReadOnly;Pooling=False");
@@ -155,11 +119,6 @@ internal static class ArtifactChecks
         return cmd.ExecuteScalar() is not null;
     }
 
-    /// <summary>
-    /// Reads <c>meta.value</c> for <paramref name="key"/> without swallowing SQLite errors.
-    /// Returns <see langword="false"/> only when the legacy <c>meta</c> table or the requested key
-    /// is genuinely absent. Any schema corruption or I/O error propagates so installers fail closed.
-    /// </summary>
     private static bool TryReadMetaStrict(SqliteConnection conn, string key, out string? value)
     {
         if (!HasMetaTable(conn))

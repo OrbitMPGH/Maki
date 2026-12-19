@@ -6,38 +6,18 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Services;
 
-/// <summary>
-/// Deletes chapter files on purpose: the file goes, the chapter rows and everyone's reads stay, and
-/// <see cref="Chapter.FileRemovedAt"/> keeps the chapters from being downloaded again. Shared by the
-/// chapter table's "Delete file", the Files tab and automatic cleanup so all three agree on what a
-/// deletion leaves behind and on when a file is too shared to touch.
-/// </summary>
-public class ChapterFileDeletion(
-    MakiDbContext db,
-    ReaderArchiveCache archives,
-    TimeProvider time,
-    RecycleBinService bin,
-    ILogger<ChapterFileDeletion> logger)
+public class ChapterFileDeletion(MakiDbContext db, ReaderArchiveCache archives, TimeProvider time,
+    RecycleBinService bin, ILogger<ChapterFileDeletion> logger)
 {
     public RecycleBinService Bin => bin;
 
     public sealed record Result(int Deleted, int Kept, int Failed, int ChaptersRemoved);
 
-    /// <summary>
-    /// Which of <paramref name="absolutePaths"/> another <see cref="ChapterFile"/> row still points at,
-    /// ignoring the rows in <paramref name="leaving"/>. Compared as absolute paths across every root
-    /// folder, because two roots can nest (<c>/manga</c> and <c>/manga/shonen</c>) and name one file
-    /// by two different relative paths. Query filters are off: a row in a root folder the current
-    /// user cannot see still holds the file.
-    /// </summary>
     public async Task<HashSet<string>> ClaimedAsync(
         IReadOnlyCollection<string> absolutePaths, IReadOnlySet<int> leaving, CancellationToken ct)
     {
         var claimed = new HashSet<string>(LibraryPaths.FolderComparer);
-        if (absolutePaths.Count == 0)
-        {
-            return claimed;
-        }
+        if (absolutePaths.Count == 0) return claimed;
 
         var wanted = absolutePaths.ToHashSet(LibraryPaths.FolderComparer);
         var names = absolutePaths.Select(Path.GetFileName).OfType<string>().ToHashSet(LibraryPaths.FolderComparer);
@@ -53,8 +33,7 @@ public class ChapterFileDeletion(
         var rows = await (from f in files
                           join s in db.Series.IgnoreQueryFilters() on f.SeriesId equals s.Id
                           select new { f.Id, f.RelativePath, s.RootFolderId })
-            .AsNoTracking()
-            .ToListAsync(ct);
+            .AsNoTracking().ToListAsync(ct);
 
         foreach (var row in rows)
         {
@@ -62,32 +41,16 @@ public class ChapterFileDeletion(
                 !names.Contains(Path.GetFileName(LibraryPaths.ComparisonKey(row.RelativePath))) ||
                 !roots.TryGetValue(row.RootFolderId, out var rootPath) ||
                 LibraryPaths.Resolve(rootPath, row.RelativePath) is not { } absolute)
-            {
                 continue;
-            }
 
-            if (wanted.Contains(absolute))
-            {
-                claimed.Add(absolute);
-            }
+            if (wanted.Contains(absolute)) claimed.Add(absolute);
         }
 
         return claimed;
     }
 
-    /// <summary>
-    /// Up to this many names, <see cref="ClaimedAsync"/> reads only the rows a LIKE pattern per name
-    /// matches. EF sends each pattern as its own parameter and SQLite scans the table once per
-    /// pattern, so past a handful (a series delete passes every file in the folder) reading every
-    /// row once is cheaper and stays under SQLite's parameter limit.
-    /// </summary>
     internal const int NamePrefilterLimit = 16;
 
-    /// <summary>
-    /// A LIKE pattern for every stored path that may end in <paramref name="name"/>, so only those rows
-    /// are read. SQLite folds case for ASCII only, so any other character is a wildcard here and the
-    /// exact comparison stays in <see cref="ClaimedAsync"/>.
-    /// </summary>
     private static string NamePattern(string name)
     {
         var pattern = new StringBuilder("%");
@@ -99,10 +62,7 @@ public class ChapterFileDeletion(
                 continue;
             }
 
-            if (rune.Value is '%' or '_' or '\\')
-            {
-                pattern.Append('\\');
-            }
+            if (rune.Value is '%' or '_' or '\\') pattern.Append('\\');
 
             pattern.Append((char)rune.Value);
         }
@@ -110,40 +70,26 @@ public class ChapterFileDeletion(
         return pattern.ToString();
     }
 
-    /// <summary>A file about to lose its row. <see cref="AbsolutePath"/> is null when it resolves outside the root or through a linked folder.</summary>
     public sealed record DiskTarget(string RelativePath, string? AbsolutePath, bool Claimed)
     {
         public bool Deletable => AbsolutePath is not null && !Claimed;
     }
 
-    /// <summary>
-    /// Resolves <paramref name="relativePaths"/> for deletion and checks each against
-    /// <see cref="ClaimedAsync"/>. For callers that remove rows outright: they save the rows first
-    /// and only then pass each <see cref="DiskTarget.Deletable"/> path to <see cref="DeleteFromDisk"/>,
-    /// so a failed save never leaves rows behind for files already gone.
-    /// </summary>
     public async Task<List<DiskTarget>> TargetsAsync(
         string rootPath, IEnumerable<string> relativePaths, IReadOnlySet<int> leaving, CancellationToken ct)
     {
         var resolved = relativePaths
-            .Select(p => (Relative: p, Absolute: LibraryPaths.ResolveForDelete(rootPath, p)))
-            .ToList();
+            .Select(p => (Relative: p, Absolute: LibraryPaths.ResolveForDelete(rootPath, p))).ToList();
         var claimed = await ClaimedAsync(resolved.Select(r => r.Absolute).OfType<string>().ToList(), leaving, ct);
         return resolved
             .Select(r => new DiskTarget(r.Relative, r.Absolute, r.Absolute is not null && claimed.Contains(r.Absolute)))
             .ToList();
     }
 
-    /// <summary>Deletes one file resolved by <see cref="TargetsAsync"/>. A folder already gone counts as deleted.</summary>
     public bool DeleteFromDisk(string absolutePath)
     {
-        try
-        {
-            File.Delete(absolutePath);
-        }
-        catch (DirectoryNotFoundException)
-        {
-        }
+        try { File.Delete(absolutePath); }
+        catch (DirectoryNotFoundException) { }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             logger.LogWarning(ex, "Could not delete {File}", absolutePath);
@@ -153,31 +99,11 @@ public class ChapterFileDeletion(
         return true;
     }
 
-    /// <summary>
-    /// Deletes <paramref name="files"/>, all belonging to <paramref name="series"/>, and marks every
-    /// chapter on them removed. The caller holds the series lock. A file another row still claims
-    /// (<see cref="ClaimedAsync"/>) stays on disk: this series lets go of it and the other keeps it.
-    /// A file that can't be deleted keeps its row and links, so the table never says a file is gone
-    /// that is still there.
-    /// <para>
-    /// With <paramref name="binReason"/> the files go to the recycle bin instead of being deleted. The
-    /// caller checks <see cref="RecycleBinService.SameVolume"/> first. Entries are saved before any
-    /// file moves, and a row is removed only once its file is in the bin.
-    /// </para>
-    /// <para>
-    /// <paramref name="automatic"/> is read file cleanup: its chapters are also marked
-    /// <see cref="Chapter.FileAutoRemoved"/> and stop being wanted, so the list shows them as cleaned up
-    /// and turning Wanted back on is how a user asks for the file again.
-    /// </para>
-    /// </summary>
     public async Task<Result> DeleteAsync(
         Series series, IReadOnlyList<ChapterFile> files, CancellationToken ct, RecycleReason? binReason = null,
         bool automatic = false)
     {
-        if (files.Count == 0)
-        {
-            return new Result(0, 0, 0, 0);
-        }
+        if (files.Count == 0) return new Result(0, 0, 0, 0);
 
         // An unmounted share reads as every file already deleted, which would let go of the rows and
         // mark the chapters removed while the files are still there.
@@ -199,8 +125,7 @@ public class ChapterFileDeletion(
             .ToLookup(c => c.ChapterFileId!.Value);
 
         var resolved = files.ToDictionary(f => f.Id, f => LibraryPaths.ResolveForDelete(series.RootFolder.Path, f.RelativePath));
-        var claimed = await ClaimedAsync(
-            resolved.Values.OfType<string>().ToList(), fileIds.ToHashSet(), ct);
+        var claimed = await ClaimedAsync( resolved.Values.OfType<string>().ToList(), fileIds.ToHashSet(), ct);
 
         var now = time.GetUtcNow().UtcDateTime;
         int deleted = 0, kept = 0, failed = 0, chaptersRemoved = 0;
@@ -212,10 +137,7 @@ public class ChapterFileDeletion(
                 chapter.ChapterFileId = null;
                 chapter.FileRemovedAt = now;
                 chapter.FileAutoRemoved = automatic;
-                if (automatic)
-                {
-                    chapter.Wanted = false;
-                }
+                if (automatic) chapter.Wanted = false;
 
                 chaptersRemoved++;
             }
@@ -264,10 +186,7 @@ public class ChapterFileDeletion(
                 // Already gone from disk: nothing to keep, so the row just goes.
                 deleted++;
             }
-            else if (DeleteFromDisk(absolute))
-            {
-                deleted++;
-            }
+            else if (DeleteFromDisk(absolute)) deleted++;
             else
             {
                 failed++;
@@ -301,5 +220,42 @@ public class ChapterFileDeletion(
         // The disk has already changed, so an aborted request or a shutdown must not leave rows pointing at deleted files.
         await db.SaveChangesAsync(CancellationToken.None);
         return new Result(deleted, kept, failed, chaptersRemoved);
+    }
+}
+
+public static class ChapterNoteCleanup
+{
+    public static async Task ForgetAuthorAsync(MakiDbContext db, int userId, CancellationToken ct)
+    {
+        var own = await db.ChapterNotes.IgnoreQueryFilters().Where(n => n.AuthorId == userId).ToListAsync(ct);
+        if (own.Count == 0) return;
+
+        var rootIds = own.Where(n => n.ParentId == null).Select(n => n.Id).ToList();
+        var answered = (await db.ChapterNotes.IgnoreQueryFilters()
+                .Where(n => n.ParentId != null && rootIds.Contains(n.ParentId.Value) && n.AuthorId != userId)
+                .Select(n => n.ParentId!.Value)
+                .Distinct()
+                .ToListAsync(ct))
+            .ToHashSet();
+
+        foreach (var note in own)
+        {
+            if (note.ParentId is null && answered.Contains(note.Id))
+            {
+                note.Body = string.Empty;
+                note.DeletedAt ??= DateTime.UtcNow;
+            }
+            else db.ChapterNotes.Remove(note);
+        }
+
+        var ownReplyIds = own.Where(n => n.ParentId != null).Select(n => n.Id).ToList();
+        var foreignParents = own
+            .Where(n => n.ParentId is { } p && !rootIds.Contains(p))
+            .Select(n => n.ParentId!.Value).Distinct().ToList();
+        var emptied = await db.ChapterNotes.IgnoreQueryFilters()
+            .Where(r => foreignParents.Contains(r.Id) && r.DeletedAt != null &&
+                        !db.ChapterNotes.IgnoreQueryFilters().Any(c => c.ParentId == r.Id && !ownReplyIds.Contains(c.Id)))
+            .ToListAsync(ct);
+        db.ChapterNotes.RemoveRange(emptied);
     }
 }

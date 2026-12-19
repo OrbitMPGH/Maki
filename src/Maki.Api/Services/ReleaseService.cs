@@ -10,78 +10,37 @@ using Microsoft.EntityFrameworkCore;
 namespace Maki.Api.Services;
 
 public record ReleaseDto(
-    string Guid,
-    string Title,
-    long Size,
-    string Indexer,
-    int? Seeders,
-    int? Leechers,
-    string Protocol,
-    string? DownloadUrl,
-    string? MagnetUrl,
-    string? InfoUrl,
-    string? InfoHash = null)
+    string Guid, string Title, long Size, string Indexer, int? Seeders, int? Leechers,
+    string Protocol, string? DownloadUrl, string? MagnetUrl, string? InfoUrl, string? InfoHash = null)
 {
-    /// <summary>
-    /// How the release reads against the series' upgrade profile. Filled only on search results, and
-    /// only when the series resolves to a profile.
-    /// </summary>
     public Dtos.ReleaseParsedDto? Parsed { get; init; }
 }
 
-/// <summary>
-/// A release as a client sees it. The download link is the indexer's proxy URL and carries its API key,
-/// so it stays on the server; a grab names the release by guid and the server resolves the link.
-/// </summary>
+// Client-safe release view; download URLs carry indexer API keys and stay server-side.
 public record ReleaseResultDto(
-    string Guid,
-    string Title,
-    long Size,
-    string Indexer,
-    int? Seeders,
-    int? Leechers,
-    string Protocol,
-    string? InfoUrl,
-    string? InfoHash,
-    Dtos.ReleaseParsedDto? Parsed)
+    string Guid, string Title, long Size, string Indexer, int? Seeders, int? Leechers,
+    string Protocol, string? InfoUrl, string? InfoHash, Dtos.ReleaseParsedDto? Parsed)
 {
-    public static ReleaseResultDto From(ReleaseDto release, Dtos.ReleaseParsedDto? parsed) => new(
-        IndexerLinks.WithoutApiKey(release.Guid)!, release.Title, release.Size, release.Indexer, release.Seeders,
-        release.Leechers, release.Protocol, IndexerLinks.WithoutApiKey(release.InfoUrl),
-        release.InfoHash, parsed);
+    public static ReleaseResultDto From(ReleaseDto r, Dtos.ReleaseParsedDto? parsed) => new(
+        IndexerLinks.WithoutApiKey(r.Guid)!, r.Title, r.Size, r.Indexer, r.Seeders,
+        r.Leechers, r.Protocol, IndexerLinks.WithoutApiKey(r.InfoUrl), r.InfoHash, parsed);
 }
 
-/// <summary><see cref="Tried"/> lists every query sent, in order, so the dialog can say what an empty search covered.</summary>
-/// <param name="MinSeeders">The fewest seeders Maki takes a release with on its own, so the dialog can mark the ones below it.</param>
 public record ReleaseSearchResponse(
     string Query, IReadOnlyList<string> Tried, IReadOnlyList<ReleaseResultDto> Releases,
     int MinSeeders = UpgradeOptions.DefaultMinSeeders);
 
-/// <summary>
-/// Payload persisted on torrent queue items (DownloadQueueItem.ReleaseInfoJson). <see cref="ContentPath"/>
-/// is where the client said the finished download is, as the client sees it (before the path map), so
-/// the files can still be found once the client no longer lists the torrent. <see cref="AddedBeforeGrab"/>
-/// says the client already had the torrent when Maki grabbed it (a duplicate add the client accepted, or a
-/// torrent claimed by name), so it is the user's and Maki never removes it; null until the poll first sees it.
-/// </summary>
 public record ReleaseInfo(
-    string Guid,
-    string Title,
-    string Indexer,
-    string? TorrentHash,
-    string? ContentPath = null,
-    bool? AddedBeforeGrab = null);
+    string Guid, string Title, string Indexer, string? TorrentHash,
+    string? ContentPath = null, bool? AddedBeforeGrab = null);
 
 public record ReleaseSearchResult(string Query, IReadOnlyList<ReleaseDto> Releases)
 {
     public IReadOnlyList<string> Tried { get; init; } = [Query];
-
-    /// <summary>The backend that answered; release guids and links only mean something to it.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public IndexerBackend Backend { get; init; }
 }
 
-/// <summary>A release search or grab refused for a reason the caller can show, with its catalogue key.</summary>
 public sealed class ReleaseRefusedException(string key, string message) : InvalidOperationException(message)
 {
     public const string SeriesNotFound = "error.release.seriesNotFound";
@@ -89,43 +48,31 @@ public sealed class ReleaseRefusedException(string key, string message) : Invali
     public const string IndexerNotConfigured = "error.release.indexerNotConfigured";
     public const string DownloadClientNotConfigured = "error.release.downloadClientNotConfigured";
     public const string SeriesArchived = "error.series.archived";
-
     public string Key { get; } = key;
 }
 
 public class ReleaseService(
-    MakiDbContext db,
-    IndexerRegistry indexers,
-    TorrentClientRegistry torrentClients,
-    SettingsService settings,
-    ILogger<ReleaseService> logger,
-    TorrentPollState? pollState = null,
-    DownloadDiskHold? diskHold = null)
+    MakiDbContext db, IndexerRegistry indexers, TorrentClientRegistry torrentClients,
+    SettingsService settings, ILogger<ReleaseService> logger,
+    TorrentPollState? pollState = null, DownloadDiskHold? diskHold = null)
 {
     public virtual async Task<ReleaseSearchResult> SearchAsync(int seriesId, string? query = null, CancellationToken ct = default)
     {
         var series = await db.Series.FindAsync([seriesId], ct)
             ?? throw new ReleaseRefusedException(ReleaseRefusedException.SeriesNotFound, "Series not found");
         if (series.ArchivedAt is not null)
-        {
             throw new ReleaseRefusedException(ReleaseRefusedException.SeriesArchived, "Series is archived");
-        }
 
         var indexerSettings = await GetIndexerSettingsAsync(ct);
         var indexer = indexers.For(indexerSettings.Backend);
-
         var candidates = string.IsNullOrWhiteSpace(query)
             ? SearchQuery.WithFallbacks(series.Title, series.OriginalTitle, series.AltTitles).ToList()
             : [query.Trim()];
 
-        // A series with Japanese chapters is only done searching once a Japanese release has turned up: an
-        // English title that finds an English pack must not stop the search before the Japanese title is
-        // tried. Any other series stops at the first query with results, as before.
-        var wanted = string.IsNullOrWhiteSpace(query)
-            ? await WantedLanguageAsync(seriesId, ct)
-            : null;
+        // Series with Japanese chapters keep falling back until a Japanese release turns up.
+        var wanted = string.IsNullOrWhiteSpace(query) ? await WantedLanguageAsync(seriesId, ct) : null;
         var attempted = candidates[0];
-        var tried = new List<string>();
+        List<string> tried = [];
         string? firstHit = null;
         var done = false;
         var found = new Dictionary<string, ReleaseDto>(StringComparer.Ordinal);
@@ -140,31 +87,17 @@ public class ReleaseService(
                     r.Guid, r.Title, r.Size, r.Indexer, r.Seeders, r.Leechers,
                     r.Protocol, r.DownloadUrl, r.MagnetUrl, r.InfoUrl, r.InfoHash))
                 .ToList();
-            foreach (var release in fresh)
-            {
-                found.TryAdd(release.Guid, release);
-            }
-
-            if (fresh.Count > 0)
-            {
-                firstHit ??= candidate;
-            }
-
+            foreach (var release in fresh) found.TryAdd(release.Guid, release);
+            if (fresh.Count > 0) firstHit ??= candidate;
             if (found.Count > 0 && (wanted is null || found.Values.Any(r => ReleaseLanguage.Detect(r.Title) == wanted)))
             {
                 done = true;
                 break;
             }
-
-            if (fresh.Count == 0)
-            {
-                logger.LogInformation("No releases for '{Query}'", candidate);
-            }
+            if (fresh.Count == 0) logger.LogInformation("No releases for '{Query}'", candidate);
         }
 
         var results = found.Values.OrderByDescending(r => r.Seeders ?? 0).ToList();
-        // Nothing found anywhere: the main title, not the last fallback, so the box doesn't read as if
-        // only an alt title was searched.
         return new ReleaseSearchResult(done ? attempted : firstHit ?? candidates[0], results)
         {
             Backend = indexerSettings.Backend,
@@ -172,84 +105,52 @@ public class ReleaseService(
         };
     }
 
-    /// <summary>"ja" when any of the series' chapters is marked Japanese, otherwise null.</summary>
     private async Task<string?> WantedLanguageAsync(int seriesId, CancellationToken ct)
     {
         var languages = await db.Chapters.AsNoTracking()
             .Where(c => c.SeriesId == seriesId && c.Language != null)
-            .Select(c => c.Language!)
-            .Distinct()
-            .ToListAsync(ct);
+            .Select(c => c.Language!).Distinct().ToListAsync(ct);
         return languages.Any(l => l.Split('-', '_')[0].Equals(ReleaseLanguage.Japanese, StringComparison.OrdinalIgnoreCase))
-            ? ReleaseLanguage.Japanese
-            : null;
+            ? ReleaseLanguage.Japanese : null;
     }
 
-    /// <param name="origin">What asked for it; an unattended grab notifies, a click does not.</param>
-    /// <param name="queuedByUserId">Who clicked, or null for the volume search.</param>
-    /// <param name="upgradeInfoJson">A serialised <c>TorrentUpgradeInfo</c> when the grab replaces files.</param>
     public virtual async Task<DownloadQueueItem> GrabAsync(
         int seriesId, ReleaseDto release, DownloadOrigin origin, int? queuedByUserId, string? upgradeInfoJson,
         CancellationToken ct = default)
     {
-        var series = await db.Series
-            .Where(s => s.Id == seriesId)
-            .Select(s => new { s.ArchivedAt })
-            .FirstOrDefaultAsync(ct)
+        var series = await db.Series.Where(s => s.Id == seriesId).Select(s => new { s.ArchivedAt }).FirstOrDefaultAsync(ct)
             ?? throw new ReleaseRefusedException(ReleaseRefusedException.SeriesNotFound, "Series not found");
-
-        // The queue's own backstop never sees this row: it is inserted here, not through an Enqueue method.
         if (series.ArchivedAt is not null)
-        {
             throw new ReleaseRefusedException(ReleaseRefusedException.SeriesArchived, "Series is archived");
-        }
-
         if (diskHold is not null) await diskHold.ThrowIfGrabHeldAsync(db, seriesId, ct);
 
         var client = await GetClientSettingsAsync(ct);
         if (release.MagnetUrl is null && release.DownloadUrl is null)
-        {
             throw new ReleaseRefusedException(ReleaseRefusedException.NoDownloadLink, "Release has no download link");
-        }
 
         var hash = await AddToClientAsync(release, client, ct);
-
         var item = new DownloadQueueItem
         {
-            SeriesId = seriesId,
-            Protocol = AcquisitionProtocol.Torrent,
-            Status = QueueStatus.Downloading,
+            SeriesId = seriesId, Protocol = AcquisitionProtocol.Torrent, Status = QueueStatus.Downloading,
             Title = release.Title,
             ReleaseInfoJson = JsonSerializer.Serialize(new ReleaseInfo(release.Guid, release.Title, release.Indexer, hash)),
-            QueuedAt = DateTime.UtcNow,
-            SortOrder = await DownloadQueueService.NextSortOrderAsync(db, ct),
-            Origin = origin,
-            QueuedByUserId = queuedByUserId,
-            UpgradeInfoJson = upgradeInfoJson
+            QueuedAt = DateTime.UtcNow, SortOrder = await DownloadQueueService.NextSortOrderAsync(db, ct),
+            Origin = origin, QueuedByUserId = queuedByUserId, UpgradeInfoJson = upgradeInfoJson
         };
         db.DownloadQueue.Add(item);
         await db.SaveChangesAsync(ct);
         pollState?.TorrentAdded();
 
-        logger.LogInformation("Grabbed '{Title}' from {Indexer} for series {SeriesId}",
-            release.Title, release.Indexer, seriesId);
+        logger.LogInformation("Grabbed '{Title}' from {Indexer} for series {SeriesId}", release.Title, release.Indexer, seriesId);
         return item;
     }
 
-    /// <summary>
-    /// Adds the release and returns its infohash, so the completed-download job can find the torrent by
-    /// hash. A .torrent link is fetched and uploaded rather than handed to the client as a URL, because
-    /// a URL may leave the hash unknown and the job then has to guess which torrent is this one by when
-    /// it was added, which fails when the client already had it. Only when the fetch fails does the URL
-    /// go over as before, with whatever hash the client reports for it.
-    /// </summary>
+    // Fetch .torrent files so we know the infohash up front; fall back to passing the URL on failure.
     private async Task<string?> AddToClientAsync(ReleaseDto release, TorrentClientSettings client, CancellationToken ct)
     {
         var driver = torrentClients.For(client.Kind);
         if (release.MagnetUrl is { } magnet)
-        {
             return await driver.AddAsync(client, magnet, ct) ?? TorrentInfoHash.FromMagnet(magnet) ?? NormalizedInfoHash(release.InfoHash);
-        }
 
         var url = release.DownloadUrl!;
         TorrentLink? link = null;
@@ -268,63 +169,43 @@ public class ReleaseService(
         }
 
         if (link?.Magnet is { } redirected)
-        {
-            return await driver.AddAsync(client, redirected, ct) ?? TorrentInfoHash.FromMagnet(redirected)
-                ?? NormalizedInfoHash(release.InfoHash);
-        }
-
+            return await driver.AddAsync(client, redirected, ct) ?? TorrentInfoHash.FromMagnet(redirected) ?? NormalizedInfoHash(release.InfoHash);
         if (link?.File is { } file && TorrentInfoHash.FromTorrentFile(file) is { } hash)
         {
             await driver.AddFileAsync(client, file, hash, ct);
             return hash;
         }
-
         if (link is not null)
-        {
             logger.LogWarning("The download link for '{Title}' did not serve a torrent file; handing {Client} the link instead",
                 release.Title, client.Kind.DisplayName());
-        }
 
         return await driver.AddAsync(client, url, ct) ?? NormalizedInfoHash(release.InfoHash);
     }
 
-    /// <summary>The indexer's own hash, for a URL add the client reported nothing for, in the form the clients list.</summary>
     private static string? NormalizedInfoHash(string? hash) =>
         string.IsNullOrWhiteSpace(hash) ? null : TorrentInfoHash.FromMagnet($"xt=urn:btih:{hash.Trim()}");
 
     public virtual Task<IndexerBackend> ActiveBackendAsync(CancellationToken ct) =>
         IndexerSettingsStore.ActiveBackendAsync(settings, ct);
 
-    /// <summary>The active backend's settings; refused when its URL or API key is missing.</summary>
     public async Task<IndexerSettings> GetIndexerSettingsAsync(CancellationToken ct)
     {
         var indexerSettings = await IndexerSettingsStore.LoadAsync(settings, ct);
-        if (!indexerSettings.IsConfigured)
-        {
-            throw new ReleaseRefusedException(
-                ReleaseRefusedException.IndexerNotConfigured,
+        return indexerSettings.IsConfigured
+            ? indexerSettings
+            : throw new ReleaseRefusedException(ReleaseRefusedException.IndexerNotConfigured,
                 $"{indexerSettings.Backend.DisplayName()} is not configured (Settings, Downloads, Indexer)");
-        }
-
-        return indexerSettings;
     }
 
     public async Task<TorrentClientSettings> GetClientSettingsAsync(CancellationToken ct)
     {
         var client = await DownloadClientSettingsStore.LoadAsync(settings, ct);
-        if (string.IsNullOrWhiteSpace(client.Url))
-        {
-            throw new ReleaseRefusedException(
-                ReleaseRefusedException.DownloadClientNotConfigured, "No download client is configured (Settings, Downloads)");
-        }
-
-        return client;
+        return !string.IsNullOrWhiteSpace(client.Url)
+            ? client
+            : throw new ReleaseRefusedException(ReleaseRefusedException.DownloadClientNotConfigured,
+                "No download client is configured (Settings, Downloads)");
     }
 
-    /// <summary>
-    /// Optional prefix rewrite from the download path the client reports to the one Maki can
-    /// read, for when the client runs in a container with different mounts.
-    /// </summary>
     public async Task<(string? From, string? To)> GetClientPathMapAsync(CancellationToken ct) => (
         await settings.GetAsync(SettingKeys.DownloadClientPathMapFrom, ct),
         await settings.GetAsync(SettingKeys.DownloadClientPathMapTo, ct));

@@ -1,9 +1,3 @@
-using System.Globalization;
-using AngleSharp.Dom;
-using Maki.Core.Parsing;
-using Maki.Core.Sources.Custom;
-using Maki.Sources.Common;
-
 namespace Maki.Sources.Custom.Inference;
 
 /// <summary>

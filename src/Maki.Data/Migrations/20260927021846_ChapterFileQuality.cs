@@ -1,14 +1,10 @@
-﻿using System;
-using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20260927021846_ChapterFileQuality")]
     public partial class ChapterFileQuality : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<string>(
@@ -67,44 +63,5 @@ namespace Maki.Data.Migrations
                 filter: "MeasuredAtUtc IS NULL");
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropIndex(
-                name: "IX_ChapterFiles_MeasuredAtUtc",
-                table: "ChapterFiles");
-
-            migrationBuilder.DropColumn(
-                name: "Group",
-                table: "ChapterSourceLinks");
-
-            migrationBuilder.DropColumn(
-                name: "Group",
-                table: "ChapterFiles");
-
-            migrationBuilder.DropColumn(
-                name: "ImageFormat",
-                table: "ChapterFiles");
-
-            migrationBuilder.DropColumn(
-                name: "MeasuredAtUtc",
-                table: "ChapterFiles");
-
-            migrationBuilder.DropColumn(
-                name: "MedianHeight",
-                table: "ChapterFiles");
-
-            migrationBuilder.DropColumn(
-                name: "MedianWidth",
-                table: "ChapterFiles");
-
-            migrationBuilder.DropColumn(
-                name: "PageCount",
-                table: "ChapterFiles");
-
-            migrationBuilder.DropColumn(
-                name: "Tier",
-                table: "ChapterFiles");
-        }
     }
 }

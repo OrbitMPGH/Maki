@@ -1,13 +1,9 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
     public partial class TorrentQueueSupport : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AlterColumn<int>(
@@ -51,34 +47,5 @@ namespace Maki.Data.Migrations
                 "DELETE FROM DownloadQueue WHERE SeriesId = 0;");
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropForeignKey(
-                name: "FK_DownloadQueue_Series_SeriesId",
-                table: "DownloadQueue");
-
-            migrationBuilder.DropIndex(
-                name: "IX_DownloadQueue_SeriesId",
-                table: "DownloadQueue");
-
-            migrationBuilder.DropColumn(
-                name: "SeriesId",
-                table: "DownloadQueue");
-
-            migrationBuilder.DropColumn(
-                name: "Title",
-                table: "DownloadQueue");
-
-            migrationBuilder.AlterColumn<int>(
-                name: "ChapterId",
-                table: "DownloadQueue",
-                type: "INTEGER",
-                nullable: false,
-                defaultValue: 0,
-                oldClrType: typeof(int),
-                oldType: "INTEGER",
-                oldNullable: true);
-        }
     }
 }

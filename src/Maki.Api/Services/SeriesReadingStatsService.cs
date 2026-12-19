@@ -8,28 +8,10 @@ namespace Maki.Api.Services;
 
 public record SeriesReadingTimeBucket(string Bucket, int Seconds);
 
-public record SeriesReadingStats(
-    int Seconds,
-    int TimedChapters,
-    int? ChapterMedianSeconds,
-    int? ElsewhereMedianSeconds,
-    int Sittings,
-    DateTime FirstReadAt,
-    DateTime LastReadAt,
-    string BucketUnit,
+public record SeriesReadingStats(int Seconds, int TimedChapters, int? ChapterMedianSeconds,
+    int? ElsewhereMedianSeconds, int Sittings, DateTime FirstReadAt, DateTime LastReadAt, string BucketUnit,
     IReadOnlyList<SeriesReadingTimeBucket> Timeline);
 
-/// <summary>
-/// One user's reading time in one series, for the series page's "Your reading" panel. Only the
-/// built-in reader records time, so a series read through Kavita, OPDS or any other app has none
-/// and gets null: the panel is absent rather than a box of zeros.
-/// <para>
-/// The total and the per-chapter pace come from <see cref="ChapterProgress.ReadSeconds"/>, which is
-/// current to the last report. Sittings and the timeline come from the
-/// <see cref="StatsEventType.ReadingTime"/> log, which is dated but lags by up to one unflushed chunk
-/// and is filtered out while a series is fully incognito.
-/// </para>
-/// </summary>
 public class SeriesReadingStatsService(MakiDbContext db, IUserSettingsStore userSettings)
 {
     private const int MinimumSamples = 3;
@@ -44,10 +26,7 @@ public class SeriesReadingStatsService(MakiDbContext db, IUserSettingsStore user
             .Where(p => p.UserId == userId && p.SeriesId == seriesId && p.ReadSeconds > 0)
             .Select(p => new { p.ReadSeconds, p.Completed, p.Watched, p.StartedAt, p.UpdatedAt })
             .ToListAsync(ct);
-        if (rows.Count == 0)
-        {
-            return null;
-        }
+        if (rows.Count == 0) return null;
 
         var paced = rows.Where(r => r.Completed && !r.Watched).Select(r => r.ReadSeconds).ToList();
 
@@ -60,10 +39,7 @@ public class SeriesReadingStatsService(MakiDbContext db, IUserSettingsStore user
             .Where(x => scrolling
                 ? x.Type == SeriesTypes.Manhua || x.Type == SeriesTypes.Manhwa
                 : x.Type != SeriesTypes.Manhua && x.Type != SeriesTypes.Manhwa)
-            .OrderByDescending(x => x.UpdatedAt)
-            .Select(x => x.ReadSeconds)
-            .Take(100)
-            .ToListAsync(ct);
+            .OrderByDescending(x => x.UpdatedAt).Select(x => x.ReadSeconds).Take(100).ToListAsync(ct);
 
         var events = await db.VisibleStatsEvents().AsNoTracking()
             .Where(e => e.UserId == userId && e.SeriesId == seriesId &&
@@ -77,10 +53,7 @@ public class SeriesReadingStatsService(MakiDbContext db, IUserSettingsStore user
         foreach (var e in events)
         {
             var start = e.Timestamp.AddSeconds(-e.Value);
-            if (sittingEnd is null || start > sittingEnd.Value + ReadingSessionService.Gap)
-            {
-                sittings++;
-            }
+            if (sittingEnd is null || start > sittingEnd.Value + ReadingSessionService.Gap) sittings++;
 
             sittingEnd = sittingEnd is { } end && end > e.Timestamp ? end : e.Timestamp;
         }
@@ -89,10 +62,7 @@ public class SeriesReadingStatsService(MakiDbContext db, IUserSettingsStore user
             ? events[0].Timestamp.AddSeconds(-events[0].Value)
             : rows.Min(r => r.StartedAt);
         var lastRead = rows.Max(r => r.UpdatedAt);
-        if (events.Count > 0 && events[^1].Timestamp > lastRead)
-        {
-            lastRead = events[^1].Timestamp;
-        }
+        if (events.Count > 0 && events[^1].Timestamp > lastRead) lastRead = events[^1].Timestamp;
 
         var zone = await UserTimeZone.ResolveAsync(userSettings, userId, ct);
         var (unit, timeline) = events.Count == 0
@@ -111,10 +81,6 @@ public class SeriesReadingStatsService(MakiDbContext db, IUserSettingsStore user
             timeline);
     }
 
-    /// <summary>
-    /// Weeks (Monday first) from the first read to this week, at least eight so a new series does not
-    /// draw one bar across the whole panel. Past 26 weeks it switches to months, the last 24 of them.
-    /// </summary>
     internal static (string Unit, IReadOnlyList<SeriesReadingTimeBucket> Buckets) Timeline(
         IReadOnlyList<(DateTime At, int Seconds)> events, TimeZoneInfo zone, DateTime nowUtc)
     {
@@ -167,8 +133,6 @@ public class SeriesReadingStatsService(MakiDbContext db, IUserSettingsStore user
     {
         values.Sort();
         var middle = values.Count / 2;
-        return values.Count % 2 == 0
-            ? (int)Math.Round((values[middle - 1] + values[middle]) / 2d)
-            : values[middle];
+        return values.Count % 2 == 0 ? (int)Math.Round((values[middle - 1] + values[middle]) / 2d) : values[middle];
     }
 }

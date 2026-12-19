@@ -7,37 +7,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Services;
 
-/// <summary>
-/// Seeds the starter formats and upgrade profiles, once. Gated by an AppConfig marker rather than
-/// by an empty table, so an admin who deletes them does not get them back on the next restart.
-/// Anything whose name is already taken is left alone. <see cref="BestCopyFromAnySource"/> becomes
-/// the default profile unless an admin already picked one; files only change once the instance
-/// upgrade switch is on.
-/// </summary>
-/// <remarks>
-/// The profiles share their format scores and weights and differ only in how far they upgrade, which
-/// the names and descriptions say. Sharpness and compression are scored by <see cref="MeasuredQuality"/>
-/// at weight 10, so a copy with twice the image data per pixel is 10 points ahead, and MinScoreDelta 5
-/// ignores differences under about 40%. A higher tier still wins at up to 10 points lower: an
-/// official copy with half the data per pixel replaces a scanlation, one with a quarter does not.
-/// No starter replaces an Unknown file: that is mostly an imported library, and the lowest tier,
-/// so the first aggregator scrape would win.
-/// <para>
-/// An instance seeded under <see cref="PreviousMarkerKey"/> has its untouched starters (still at
-/// version 1) renamed and described in place; edited ones, and ones an admin deleted, are left be.
-/// </para>
-/// <para>
-/// <see cref="BestCopyFromAnySource"/> came later, under its own <see cref="AnySourceMarkerKey"/>, so
-/// an instance seeded before it gets it once too. It groups every scraped tier together so score
-/// alone decides, with Volume left above on its own: torrents are scored before anything is
-/// measured, so inside the group a volume would almost never win.
-/// </para>
-/// <para>
-/// The descriptions were later cut to fit two lines of the Discover add card. Under
-/// <see cref="ShortDescriptionsMarkerKey"/>, a starter still carrying one of its old descriptions
-/// word for word gets the short one; any other text is the admin's and stays.
-/// </para>
-/// </remarks>
 public class UpgradeProfileSeeder(MakiDbContext db, ILogger<UpgradeProfileSeeder> logger)
 {
     public const string MarkerKey = "upgrades.seeded.v3";
@@ -48,7 +17,6 @@ public class UpgradeProfileSeeder(MakiDbContext db, ILogger<UpgradeProfileSeeder
     public const int MeasuredWeight = 10;
     public const int MaxTierScoreDrop = 10;
 
-    /// <summary>Above any score a file can reach, so the cutoff is never met and a better copy is always taken.</summary>
     public const int NeverStopScore = 10000;
 
     public const string RawOrMachineTranslated = "Raw or machine translated";
@@ -124,10 +92,7 @@ public class UpgradeProfileSeeder(MakiDbContext db, ILogger<UpgradeProfileSeeder
 
     private async Task SeedStartersAsync(CancellationToken ct)
     {
-        if (await db.AppConfig.AnyAsync(c => c.Key == MarkerKey, ct))
-        {
-            return;
-        }
+        if (await db.AppConfig.AnyAsync(c => c.Key == MarkerKey, ct)) return;
 
         var seededBefore = await db.AppConfig.AnyAsync(c => c.Key == PreviousMarkerKey, ct);
         var formats = await db.QualityFormats.ToDictionaryAsync(f => f.Name, StringComparer.OrdinalIgnoreCase, ct);
@@ -147,8 +112,7 @@ public class UpgradeProfileSeeder(MakiDbContext db, ILogger<UpgradeProfileSeeder
         }
 
         var scores = Scores
-            .Where(s => formats.ContainsKey(s.Format))
-            .Select(s => new FormatScore(formats[s.Format].Id, s.Score))
+            .Where(s => formats.ContainsKey(s.Format)).Select(s => new FormatScore(formats[s.Format].Id, s.Score))
             .ToList();
         var profiles = await db.UpgradeProfiles.ToListAsync(ct);
         UpgradeProfile? Named(string? name) =>
@@ -169,10 +133,7 @@ public class UpgradeProfileSeeder(MakiDbContext db, ILogger<UpgradeProfileSeeder
                 continue;
             }
 
-            if (seededBefore)
-            {
-                continue;
-            }
+            if (seededBefore) continue;
 
             var profile = NewProfile(starter.Name, starter.Description, starter.Cutoff, starter.Upgrades, scores);
             db.UpgradeProfiles.Add(profile);
@@ -188,17 +149,13 @@ public class UpgradeProfileSeeder(MakiDbContext db, ILogger<UpgradeProfileSeeder
 
     private async Task AddAnySourceAsync(CancellationToken ct)
     {
-        if (await db.AppConfig.AnyAsync(c => c.Key == AnySourceMarkerKey, ct))
-        {
-            return;
-        }
+        if (await db.AppConfig.AnyAsync(c => c.Key == AnySourceMarkerKey, ct)) return;
 
         if (!await db.UpgradeProfiles.AnyAsync(p => p.Name.ToLower() == BestCopyFromAnySource.ToLower(), ct))
         {
             var formats = await db.QualityFormats.ToDictionaryAsync(f => f.Name, StringComparer.OrdinalIgnoreCase, ct);
             var scores = Scores
-                .Where(s => formats.ContainsKey(s.Format))
-                .Select(s => new FormatScore(formats[s.Format].Id, s.Score))
+                .Where(s => formats.ContainsKey(s.Format)).Select(s => new FormatScore(formats[s.Format].Id, s.Score))
                 .ToList();
             var profile = NewProfile(BestCopyFromAnySource, AnySourceDescription, QualityTier.Official, true, scores);
             profile.UpgradeUntilScore = NeverStopScore;
@@ -223,9 +180,7 @@ public class UpgradeProfileSeeder(MakiDbContext db, ILogger<UpgradeProfileSeeder
                 });
             }
             else if (string.IsNullOrWhiteSpace(defaultId.Value))
-            {
                 defaultId.Value = profile.Id.ToString(CultureInfo.InvariantCulture);
-            }
         }
 
         db.AppConfig.Add(new AppConfigEntry { Key = AnySourceMarkerKey, Value = DateTime.UtcNow.ToString("O") });
@@ -234,10 +189,7 @@ public class UpgradeProfileSeeder(MakiDbContext db, ILogger<UpgradeProfileSeeder
 
     private async Task ShortenDescriptionsAsync(CancellationToken ct)
     {
-        if (await db.AppConfig.AnyAsync(c => c.Key == ShortDescriptionsMarkerKey, ct))
-        {
-            return;
-        }
+        if (await db.AppConfig.AnyAsync(c => c.Key == ShortDescriptionsMarkerKey, ct)) return;
 
         var shortText = Profiles.ToDictionary(p => p.Name, p => p.Description, StringComparer.OrdinalIgnoreCase);
         shortText[BestCopyFromAnySource] = AnySourceDescription;
@@ -246,9 +198,7 @@ public class UpgradeProfileSeeder(MakiDbContext db, ILogger<UpgradeProfileSeeder
             if (profile.Description is { } text
                 && LongDescriptions.TryGetValue(profile.Name, out var old)
                 && old.Contains(text, StringComparer.Ordinal))
-            {
                 profile.Description = shortText[profile.Name];
-            }
         }
 
         db.AppConfig.Add(new AppConfigEntry { Key = ShortDescriptionsMarkerKey, Value = DateTime.UtcNow.ToString("O") });

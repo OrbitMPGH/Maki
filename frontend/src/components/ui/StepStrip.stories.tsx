@@ -1,10 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent } from 'storybook/test'
+import { clickBtn } from '../../../.storybook/storyHelpers'
 import { StepStrip } from './StepStrip'
 
 const meta = {
-  component: StepStrip,
-  tags: ['ai-generated'],
+  component: StepStrip, tags: ['ai-generated'],
   args: {
     label: 'Import progress',
     steps: [
@@ -25,40 +25,16 @@ export const Strip: Story = {
     await expect(items[1].querySelector('[aria-current="step"]')).not.toBeNull()
   },
 }
-
 export const Clickable: Story = {
-  args: {
-    onSelect: fn(),
-    steps: [
-      { label: 'Site', state: 'done' },
-      { label: 'Selectors', state: 'current' },
-      { label: 'Details', state: 'todo', disabled: true },
-    ],
-  },
+  args: { onSelect: fn(), steps: [{ label: 'Site', state: 'done' }, { label: 'Selectors', state: 'current' }, { label: 'Details', state: 'todo', disabled: true }] },
   play: async ({ canvas, args }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /Site/ }))
-    await expect(args.onSelect).toHaveBeenCalledWith(0)
+    await clickBtn(canvas, userEvent, /Site/); await expect(args.onSelect).toHaveBeenCalledWith(0)
     await expect(await canvas.findByRole('button', { name: /Details/ })).toBeDisabled()
   },
 }
-
 export const Rail: Story = {
-  args: {
-    layout: 'rail',
-    label: 'Setup steps',
-    steps: [
-      { label: 'Welcome', state: 'done' },
-      { label: 'Library', hint: 'No folder yet', tone: 'warn', state: 'current' },
-      { label: 'Discovery', state: 'todo' },
-    ],
-  },
+  args: { layout: 'rail', label: 'Setup steps', steps: [{ label: 'Welcome', state: 'done' }, { label: 'Library', hint: 'No folder yet', tone: 'warn', state: 'current' }, { label: 'Discovery', state: 'todo' }] },
 }
-
 export const Five: Story = {
-  args: {
-    steps: ['Source', 'Format', 'Options', 'Estimate', 'Review'].map((label, i) => ({
-      label,
-      state: i < 2 ? 'done' : i === 2 ? 'current' : 'todo',
-    })),
-  },
+  args: { steps: ['Source', 'Format', 'Options', 'Estimate', 'Review'].map((label, i) => ({ label, state: i < 2 ? 'done' : i === 2 ? 'current' : 'todo' })) },
 }

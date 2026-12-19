@@ -1,11 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import {
-  Button,
-  Group,
-  Text,
-  VisuallyHidden,
-} from '@mantine/core'
+import { Button, Group, Text, VisuallyHidden } from '@mantine/core'
 import { IconArrowLeft, IconBell, IconBellCheck } from '../lib/icons'
 import { useLingui } from '@lingui/react/macro'
 import { msg, plural } from '@lingui/core/macro'
@@ -22,11 +17,7 @@ import {
 import { ApiError } from '../api/client'
 import { useFollowToggle } from '../api/following'
 import { CatalogueFilterBar, useCatalogueFilterSlots } from '../components/CatalogueFilterBar'
-import {
-  useBrowseSortOptions,
-  useCatalogueFilters,
-  useLiveApply,
-} from '../components/CatalogueFilters'
+import { useBrowseSortOptions, useCatalogueFilters, useLiveApply } from '../components/CatalogueFilters'
 import { Results } from '../components/CatalogueBrowser'
 import { NextPageSkeleton, PosterSkeletons } from '../components/PosterSkeletons'
 import type { ShortlistSource } from '../api/shortlist'
@@ -50,18 +41,9 @@ import { Callout } from '../components/ui/Callout'
 import { pageScroller } from '../lib/pageScroll'
 
 const PAGE_SIZE = 60
-// Creator links come from Discover's detail card, so a page opened cold walks back there.
 const DISCOVER_FALLBACK = { to: '/discover', label: msg`Discover` }
 const MAX_WORKS = 600
 
-/**
- * One author, artist or studio and everything they are credited on.
- *
- * A route rather than a modal. Junji Ito has around eighty works and Shueisha has twelve thousand,
- * which needs a grid, filters and paging; and it is reached from inside `DiscoverDetailModal`,
- * which is itself already opened from behind another modal on Discover. Navigating instead of
- * stacking keeps that at two layers, and makes the page linkable.
- */
 export default function CreatorPage() {
   const { t } = useLingui()
   const renderLabel = useLabel()
@@ -69,20 +51,11 @@ export default function CreatorPage() {
   const { name = '' } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
   const role = searchParams.get('role')
-  // The API matches roles case-insensitively, so ?role=Author scopes the grid too.
   const roleKey = role?.trim().toLowerCase() || null
-  // A follow notification links here with the new series' MangaBaka id. It may be too new to be
-  // rated, and unrated series are not in the searchable part of the catalogue this page lists, so
-  // it opens as the detail card rather than waiting for a card on the grid to click.
   const openId = searchParams.get('open')
-  // React Router already decodes path params, so this is the name as typed. Decoding it again
-  // throws URIError on a name carrying a literal '%' ("100% Orange"), which blanks the page, and
-  // silently rewrites one where the '%' happens to be followed by two hex digits.
-  // Trimmed once here: a whitespace-only name (`/creator/%20`) is not a real creator and every
-  // other use below (scope key, request, page title) reads this same trimmed value.
+  // React Router already decodes path params; re-decoding throws on names with literal '%'.
   const decoded = name.trim()
 
-  // Named for the back link on any series opened from this page.
   usePageLabel(decoded)
   useDocumentTitle(decoded)
   const back = useBackTarget(DISCOVER_FALLBACK)
@@ -94,8 +67,6 @@ export default function CreatorPage() {
   )
 
   const prefs = useViewPrefs('discover')
-  // Scoped per creator, so coming back to Junji Ito restores his filters and not the ones left on
-  // the last studio looked at.
   const scope = `creator:${decoded}:${role ?? ''}`
   const catalogue = useCatalogueFilters(undefined, scope)
   const [applied, setApplied] = usePageState<RecommendationFilters>(`${scope}:applied`, {})
@@ -104,30 +75,21 @@ export default function CreatorPage() {
   useLiveApply(catalogue.build, setApplied)
   const filterSlots = useCatalogueFilterSlots(catalogue.controls, { creators: true })
 
-  // New filters start the list over, but not on mount: restored filters arrive looking like a
-  // change, and resetting there would drop pages loaded before opening one of the results.
   const filtersAsMounted = useUnchangedSinceMount([applied])
   useEffect(() => {
-    if (filtersAsMounted) return
-    setPages(1)
+    if (!filtersAsMounted) setPages(1)
   }, [filtersAsMounted, applied, setPages])
+
   const [detailItem, setDetailItem] = useState<RecommendationItem | null>(null)
   const savedFrom = useMemo<ShortlistSource>(() => ({ savedFrom: 'creator', savedFromDetail: decoded }), [decoded])
 
-  // Clicking a credit on this page navigates to the same route with a different name, so React
-  // Router re-renders rather than unmounting and the previous creator's modal would otherwise
-  // survive over the new page. The filters, sort and paging are keyed on `scope`, so
-  // usePageState swaps them for the new creator's remembered ones (or the defaults) by itself.
-  //
-  // Only on an actual change of creator: on mount this holds whatever the last visit left.
+  // Navigating between creators reuses this route instance; clear any open modal from the previous creator.
   const sameCreator = useUnchangedSinceMount([decoded, role])
   useEffect(() => {
-    if (sameCreator) return
-    setDetailItem(null)
+    if (!sameCreator) setDetailItem(null)
   }, [sameCreator, decoded, role])
 
   const appliedCount = Object.keys(applied).length
-
   const request = useMemo(
     () => ({
       name: decoded,
@@ -140,8 +102,6 @@ export default function CreatorPage() {
   )
 
   const { data, isFetching, isPlaceholderData, error, refetch } = useCreator(decoded.length > 0 ? request : null)
-  // Followed under the catalogue's own spelling, and the role the page was opened for: following
-  // Shueisha from its studio page must not also follow a person who happens to share the name.
   const followRole = roleKey === 'author' || roleKey === 'artist' || roleKey === 'studio' ? roleKey : null
   const followCredit: CatalogueCredit | null = data ? { name: data.name, role: followRole } : null
   const follow = useFollowToggle(followCredit)
@@ -149,21 +109,18 @@ export default function CreatorPage() {
   const seriesIdFor = useSeriesIdLookup()
 
   useEffect(() => {
-    if (!openId || !/^\d+$/.test(openId)) return
-    setDetailItem(recommendationStub(openId))
+    if (openId && /^\d+$/.test(openId)) setDetailItem(recommendationStub(openId))
   }, [openId])
 
   const closeDetail = () => {
     setDetailItem(null)
-    if (openId) {
-      const next = new URLSearchParams(searchParams)
-      next.delete('open')
-      setSearchParams(next, { replace: true })
-    }
+    if (!openId) return
+    const next = new URLSearchParams(searchParams)
+    next.delete('open')
+    setSearchParams(next, { replace: true })
   }
 
-  // The header's figures need every work, not the filtered page on screen. The page's own answer
-  // serves when it is unfiltered and already complete; otherwise one capped, unfiltered read.
+  // Header figures need all works; reuse the page response if unfiltered & complete, else fetch an unfiltered overview.
   const pageCoversAll = appliedCount === 0 && data != null && !isPlaceholderData && data.items.length < request.limit
   const overviewRequest = useMemo(
     () => (decoded.length > 0 ? { name: decoded, role, sort: 'popular' as BrowseSort, limit: MAX_WORKS } : null),
@@ -171,11 +128,8 @@ export default function CreatorPage() {
   )
   const { data: overview, isError: overviewFailed } = useCreator(pageCoversAll || data == null ? null : overviewRequest)
   const works = pageCoversAll ? data.items : overview && overview.items.length < MAX_WORKS ? overview.items : null
-  // Until the page and, when filtered, the overview answer, the strip keeps its four labels.
   const figuresLoading = !data || (!pageCoversAll && overviewRequest != null && overview === undefined && !overviewFailed)
   const figures = useMemo(() => {
-    // Before the first page, the usual four cells. Once it is here, only the cells the full list can
-    // fill: past the cap there is no list, and a page with years or scores means the list has them.
     if (!data || figuresLoading) {
       const labels = [t`Titles`]
       if (!data || data.workCount < MAX_WORKS) labels.push(t`In library`)
@@ -198,8 +152,7 @@ export default function CreatorPage() {
   }, [data, works, figuresLoading, seriesIdFor, t])
 
   const items = data?.items ?? []
-  const canLoadMore =
-    items.length >= PAGE_SIZE * (isPlaceholderData ? pages - 1 : pages) && items.length < MAX_WORKS
+  const canLoadMore = items.length >= PAGE_SIZE * (isPlaceholderData ? pages - 1 : pages) && items.length < MAX_WORKS
   const loadingMore = canLoadMore && isFetching && items.length < PAGE_SIZE * pages
   const hasMore = canLoadMore && !isFetching && !isPlaceholderData
 
@@ -216,29 +169,21 @@ export default function CreatorPage() {
     return () => observer.disconnect()
   }, [sentinel, hasMore, setPages, items.length])
 
-  if (decoded.length === 0) {
-    return (
-      <SurfaceFrame width="full" pageStyle="editorial">
-        {backLink}
-        <PageHeader title={t`Creator`} />
-        <EmptyState
-          art="missing"
-          title={t`Not a valid creator name`}
-          description={t`This link is missing the creator's name.`}
-          actionLabel={t`Back to Discover`}
-          actionTo="/discover"
-        />
-      </SurfaceFrame>
-    )
-  }
-
-  if (error) {
+  if (decoded.length === 0 || error) {
     const notFound = error instanceof ApiError && error.status === 404
     return (
       <SurfaceFrame width="full" pageStyle="editorial">
         {backLink}
-        <PageHeader title={decoded} />
-        {notFound ? (
+        <PageHeader title={decoded || t`Creator`} />
+        {decoded.length === 0 ? (
+          <EmptyState
+            art="missing"
+            title={t`Not a valid creator name`}
+            description={t`This link is missing the creator's name.`}
+            actionLabel={t`Back to Discover`}
+            actionTo="/discover"
+          />
+        ) : notFound ? (
           <EmptyState
             art="missing"
             title={t`No such creator`}
@@ -258,21 +203,20 @@ export default function CreatorPage() {
     )
   }
 
-  // Named for Lingui: a member access would extract as an unlabelled {0}.
+  // Named for Lingui so plural() extracts named placeholders instead of {0}.
   const workCount = data?.workCount ?? 0
   const shownCount = items.length
+  const following = Boolean(data && follow.following)
 
   return (
     <SurfaceFrame width="full" pageStyle="editorial">
       {backLink}
       <PageHeader
         title={data?.name ?? decoded}
-        // The roles sit with the name they describe; beside Follow they read as more buttons.
         description={
           data ? (
             <span className="creator-header-meta">
               {data.roles.map((r) => {
-                // Opened for one of several roles, the grid lists only that role's works.
                 const scoped = r === roleKey && data.roles.length > 1
                 return (
                   <TagChip key={r} size="sm" active={scoped || undefined} aria-current={scoped || undefined}>
@@ -284,33 +228,28 @@ export default function CreatorPage() {
               })}
             </span>
           ) : (
-            // An unseen chip keeps the roles' line, so the figures below do not drop when they land.
             <span className="creator-header-meta" aria-hidden style={{ visibility: 'hidden' }}>
               <TagChip size="sm">{'\u00a0'}</TagChip>
             </span>
           )
         }
         actions={
-          data ? (
-            <Button
-              variant={follow.following ? 'light' : 'default'}
-              leftSection={follow.following ? <IconBellCheck size={16} /> : <IconBell size={16} />}
-              loading={follow.pending}
-              disabled={!follow.ready}
-              onClick={follow.toggle}
-              title={
-                follow.following
+          <Button
+            variant={following ? 'light' : 'default'}
+            leftSection={following ? <IconBellCheck size={16} /> : <IconBell size={16} />}
+            loading={Boolean(data && follow.pending)}
+            disabled={!data || !follow.ready}
+            onClick={data ? follow.toggle : undefined}
+            title={
+              data
+                ? follow.following
                   ? t`Stop showing their new titles on Home and Discover`
                   : t`Show their newest titles in a rail on Home and Discover`
-              }
-            >
-              {follow.following ? t`Following` : t`Follow`}
-            </Button>
-          ) : (
-            <Button variant="default" leftSection={<IconBell size={16} />} disabled>
-              {t`Follow`}
-            </Button>
-          )
+                : undefined
+            }
+          >
+            {following ? t`Following` : t`Follow`}
+          </Button>
         }
       />
 
@@ -340,26 +279,17 @@ export default function CreatorPage() {
         <ViewPrefsControls prefs={prefs} />
       </Group>
 
-      {isFetching && !data && (
-        <PosterSkeletons density={prefs.density} viewMode={prefs.viewMode} />
-      )}
+      {isFetching && !data && <PosterSkeletons density={prefs.density} viewMode={prefs.viewMode} />}
 
       {data && items.length === 0 && (
         <EmptyState
           title={appliedCount > 0 ? t`No matches` : t`Nothing to show`}
-          description={
-            appliedCount > 0
-              ? undefined
-              : t`Nothing of theirs is in the searchable part of the catalogue.`
-          }
+          description={appliedCount > 0 ? undefined : t`Nothing of theirs is in the searchable part of the catalogue.`}
         />
       )}
 
       {items.length > 0 && (
-        <div
-          className="filter-results"
-          data-stale={(!loadingMore && isPlaceholderData) || undefined}
-        >
+        <div className="filter-results" data-stale={(!loadingMore && isPlaceholderData) || undefined}>
           <Results items={items} prefs={prefs} seriesIdFor={seriesIdFor} onOpen={setDetailItem} savedFrom={savedFrom} />
           {loadingMore && <NextPageSkeleton density={prefs.density} viewMode={prefs.viewMode} />}
           {hasMore && <div ref={setSentinel} className="recommended-stream-sentinel" aria-hidden />}

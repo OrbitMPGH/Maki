@@ -1,8 +1,3 @@
-using System.Text.RegularExpressions;
-using AngleSharp.Dom;
-using Maki.Core.Sources.Custom;
-using Maki.Sources.Common;
-
 namespace Maki.Sources.Custom.Inference;
 
 /// <summary>

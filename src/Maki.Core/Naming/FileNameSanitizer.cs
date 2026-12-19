@@ -1,7 +1,3 @@
-using System.Globalization;
-using System.Security.Cryptography;
-using System.Text;
-
 namespace Maki.Core.Naming;
 
 public static class FileNameSanitizer
@@ -15,33 +11,19 @@ public static class FileNameSanitizer
         "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
     };
 
-    /// <summary>
-    /// UTF-8 bytes a sanitized name may take. ext4 and btrfs cap a name at 255 bytes, and Maki adds
-    /// to it afterwards: a language suffix, the extension, ".partial", a " [mb-id]" or " (2)"
-    /// collision suffix, and the id prefix of a trashed file.
-    /// </summary>
+    // Leaves headroom under ext4/btrfs 255-byte limit for language suffix, extension, ".partial", collision suffix, and trash prefix.
     public const int MaxBytes = 200;
-
     private const int TailBytes = 48;
 
-    /// <summary>Makes a string safe to use as a folder or file name on Windows and Linux.</summary>
     public static string Sanitize(string name)
     {
         var result = name;
         foreach (var c in InvalidChars)
-        {
             result = result.Replace(c.ToString(), string.Empty);
-        }
 
-        // Control chars and trailing dots and spaces are invalid on Windows; a leading dot hides
-        // the name on Linux, and Maki's own import and health scans skip dot folders.
-        result = TrimEdges(new string(result.Where(c => !char.IsControl(c)).ToArray()));
-        if (result.Length == 0)
-        {
-            return "_";
-        }
-
-        return AvoidReserved(Shorten(result));
+        // Control chars and trailing dots/spaces are invalid on Windows; leading dots hide files on Linux and are skipped by scans.
+        result = TrimEdges(string.Concat(result.Where(c => !char.IsControl(c))));
+        return result.Length == 0 ? "_" : AvoidReserved(Shorten(result));
     }
 
     private static string TrimEdges(string value)
@@ -51,13 +33,11 @@ public static class FileNameSanitizer
         {
             trimmed = value;
             value = value.Trim().Trim('.');
-        }
-        while (value.Length != trimmed.Length);
-
+        } while (value.Length != trimmed.Length);
         return value;
     }
 
-    /// <summary>"AUX" and "aux.foo" both name the device on Windows, so the part before the first dot decides.</summary>
+    // "AUX" and "aux.foo" both name the device on Windows, so the stem before the first dot decides.
     private static string AvoidReserved(string value)
     {
         var dot = value.IndexOf('.');
@@ -65,17 +45,10 @@ public static class FileNameSanitizer
         return ReservedNames.Contains(stem) ? stem + "_" + value[stem.Length..] : value;
     }
 
-    /// <summary>
-    /// Keeps the start and the end of an over-long name, since the end is where a chapter format puts
-    /// the volume and chapter, and joins them with a hash of the whole name so two names that differ
-    /// only in the dropped middle stay apart.
-    /// </summary>
     private static string Shorten(string value)
     {
         if (Encoding.UTF8.GetByteCount(value) <= MaxBytes)
-        {
             return value;
-        }
 
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)))[..8].ToLowerInvariant();
         var joint = $" ~{hash} ";
@@ -88,12 +61,9 @@ public static class FileNameSanitizer
     private static List<string> TextElements(string value)
     {
         var elements = new List<string>();
-        var enumerator = StringInfo.GetTextElementEnumerator(value);
-        while (enumerator.MoveNext())
-        {
-            elements.Add(enumerator.GetTextElement());
-        }
-
+        var e = StringInfo.GetTextElementEnumerator(value);
+        while (e.MoveNext())
+            elements.Add(e.GetTextElement());
         return elements;
     }
 
@@ -105,18 +75,11 @@ public static class FileNameSanitizer
         {
             bytes += Encoding.UTF8.GetByteCount(element);
             if (bytes > maxBytes)
-            {
                 break;
-            }
-
             taken.Add(element);
         }
-
         if (reverse)
-        {
             taken.Reverse();
-        }
-
         return string.Concat(taken);
     }
 }

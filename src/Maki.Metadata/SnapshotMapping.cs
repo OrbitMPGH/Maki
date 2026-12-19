@@ -1,30 +1,15 @@
 using System.Collections.Concurrent;
 using System.IO.MemoryMappedFiles;
-using Maki.Core.Io;
 using Microsoft.Win32.SafeHandles;
 
 namespace Maki.Metadata;
 
-/// <summary>
-/// A snapshot file mapped read-only into the address space, which <see cref="Column{T}"/> slices
-/// point into. Opened with <see cref="FileShare.Delete"/>, so on Windows the file can still be
-/// deleted while mapped (which is how <see cref="SnapshotFile.Save"/> replaces it); on Linux a
-/// rename or unlink never touches a live mapping anyway.
-///
-/// <para>
-/// Unmapping is the dangerous part. Every column holding this object keeps it alive, but a span
-/// taken from a column does not, so the last index referencing a mapping can become unreachable
-/// while a scan still reads a span of it. The finalizer therefore never unmaps: it retires the view
-/// and a timer unmaps it <see cref="Grace"/> later, long after any synchronous span has gone.
-/// </para>
-/// </summary>
 internal sealed unsafe class SnapshotMapping
 {
     private static readonly TimeSpan Grace = TimeSpan.FromSeconds(60);
     private static readonly ConcurrentQueue<(SafeMemoryMappedViewHandle View, string Path, FileStamp Stamp, long Due)> Retired = new();
     private static readonly Timer Sweeper = new(_ => Sweep(), null, Timeout.Infinite, Timeout.Infinite);
     private static readonly ConcurrentDictionary<string, PathState> Paths = new(StringComparer.Ordinal);
-
     private readonly MemoryMappedFile _file;
     private readonly MemoryMappedViewAccessor _accessor;
     private readonly SafeMemoryMappedViewHandle _view;
@@ -48,7 +33,6 @@ internal sealed unsafe class SnapshotMapping
 
     public long Length { get; }
 
-    /// <summary>The mapped file, or null when it does not exist or is empty.</summary>
     public static SnapshotMapping? Open(string path)
     {
         path = Path.GetFullPath(path);
@@ -58,11 +42,7 @@ internal sealed unsafe class SnapshotMapping
             var state = Paths.GetOrAdd(path, _ => new PathState());
             lock (state)
             {
-                if (state.Removed)
-                {
-                    continue;
-                }
-
+                if (state.Removed) continue;
                 return OpenLocked(path, state);
             }
         }
@@ -133,24 +113,13 @@ internal sealed unsafe class SnapshotMapping
         }
     }
 
-    /// <summary>A stream over the mapped bytes, for the header and the parts that are parsed.</summary>
     public UnmanagedMemoryStream CreateStream() => new(Pointer, Length);
-
-    /// <summary>
-    /// Unmaps now. Only for a mapping no column has escaped from: a load that came to nothing.
-    /// </summary>
     public void Dispose() => Release(drop: false);
-
-    /// <summary>Unmaps now as a swept retirement would, page cache drop included, for tests.</summary>
     internal bool ReleaseAsRetired() => Release(drop: true);
 
     private bool Release(bool drop)
     {
-        if (Interlocked.Exchange(ref _released, 1) != 0)
-        {
-            return false;
-        }
-
+        if (Interlocked.Exchange(ref _released, 1) != 0) return false;
         GC.SuppressFinalize(this);
         Unmap(_view);
         var dropped = Forget(_path, drop ? _stamp : null);
@@ -168,7 +137,6 @@ internal sealed unsafe class SnapshotMapping
         }
     }
 
-    /// <summary>Unmaps every retired view whose grace is up, and re-arms for the rest.</summary>
     internal static void Sweep()
     {
         var now = Environment.TickCount64;
@@ -186,28 +154,15 @@ internal sealed unsafe class SnapshotMapping
         }
     }
 
-    /// <summary>How many retired views are still waiting out their grace, for tests.</summary>
     internal static int RetiredCount => Retired.Count;
 
-    /// <summary>
-    /// Counts one mapping of the path gone. With a stamp, drops the file's pages when it was the last
-    /// mapping and the file at the path is still the one that was mapped; true when it dropped.
-    /// </summary>
     private static bool Forget(string path, FileStamp? stamp)
     {
-        if (!Paths.TryGetValue(path, out var state))
-        {
-            return false;
-        }
-
+        if (!Paths.TryGetValue(path, out var state)) return false;
         lock (state)
         {
             state.Live--;
-            if (state.Live > 0)
-            {
-                return false;
-            }
-
+            if (state.Live > 0) return false;
             var dropped = false;
             if (stamp is { } mapped && StampOf(path) == mapped)
             {

@@ -1,75 +1,47 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor, within } from 'storybook/test'
-import { http, HttpResponse } from 'msw'
+import { expect, fn } from 'storybook/test'
+import { spyJson } from '../../../.storybook/mocks/api'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { api } from '../../../.storybook/mocks/api'
+import { clickBtn, dialogOf, isDisabled, isEnabled, noText, seeText, type Scope } from '../../../.storybook/storyHelpers'
 import type { RootFolderPathCheck } from '../../api/hooks'
 import { RootFolderPathModal } from './RootFolderPathModal'
 
 const folder = { id: 1, path: '/library/manga', freeSpace: 412_000_000_000, accessible: true }
-
 const check = (path: string): RootFolderPathCheck => ({
-  id: 1,
-  oldPath: folder.path,
-  path,
-  series: 24,
-  foldersFound: 24,
-  foldersMissing: 0,
-  missingFolders: [],
-  busy: [],
-  warnings: [],
+  id: 1, oldPath: folder.path, path, series: 24, foldersFound: 24, foldersMissing: 0, missingFolders: [], busy: [], warnings: [],
 })
 
 const meta = {
   component: RootFolderPathModal,
   tags: ['ai-generated'],
   args: { folder, onClose: fn() },
-  parameters: {
-    msw: settingsMsw(
-      http.post(api('/rootfolder/:id/path/check'), async ({ request }) => {
-        const { path } = (await request.json()) as { path: string }
-        return HttpResponse.json(check(path))
-      }),
-    ),
-  },
+  parameters: { msw: settingsMsw(spyJson<{ path: string }>('post', '/rootfolder/:id/path/check', () => {}, ({ path }) => check(path))) },
 } satisfies Meta<typeof RootFolderPathModal>
 
 export default meta
 type Story = StoryObj<typeof meta>
+type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
 
-const modalOf = async (canvasElement: HTMLElement) =>
-  within(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Change root folder path' }))
+const story = (run: (m: Scope, ctx: PlayCtx) => Promise<void>): Story => ({
+  play: async (ctx) => run(await dialogOf('Change root folder path', ctx.canvasElement), ctx),
+})
 
-/** Save is held until a check has run, and the footer says so. */
-export const NotCheckedYet: Story = {
-  play: async ({ canvasElement }) => {
-    const modal = await modalOf(canvasElement)
-    await expect(await modal.findByText('Check the new path before saving.')).toBeVisible()
-    await expect(modal.getByRole('button', { name: 'Save path' })).toBeDisabled()
-  },
-}
-
-/** Checking the path the folder already has leaves Save off, with the reason in the footer. */
-export const SamePath: Story = {
-  play: async ({ canvasElement, userEvent }) => {
-    const modal = await modalOf(canvasElement)
-    await expect(await modal.findByRole('textbox', { name: 'New path' })).toHaveValue(folder.path)
-    await userEvent.click(modal.getByRole('button', { name: 'Check' }))
-    await expect(await modal.findByText("This is already the root folder's path.")).toBeVisible()
-    await expect(modal.getByRole('button', { name: 'Save path' })).toBeDisabled()
-  },
-}
-
-/** A checked new path clears the footer and turns Save on. */
-export const ReadyToSave: Story = {
-  play: async ({ canvasElement, userEvent }) => {
-    const modal = await modalOf(canvasElement)
-    const field = await modal.findByRole('textbox', { name: 'New path' })
-    await userEvent.clear(field)
-    await userEvent.type(field, '/mnt/new/manga')
-    await userEvent.click(modal.getByRole('button', { name: 'Check' }))
-    await expect(await modal.findByText('All 24 series folders are there.')).toBeVisible()
-    await waitFor(() => expect(modal.getByRole('button', { name: 'Save path' })).toBeEnabled())
-    await expect(modal.queryByText('Check the new path before saving.')).toBeNull()
-  },
-}
+export const NotCheckedYet = story(async (m) => {
+  await seeText(m, 'Check the new path before saving.')
+  await isDisabled(m, 'button', 'Save path')
+})
+export const SamePath = story(async (m, { userEvent }) => {
+  await expect(await m.findByRole('textbox', { name: 'New path' })).toHaveValue(folder.path)
+  await clickBtn(m, userEvent, 'Check')
+  await seeText(m, "This is already the root folder's path.")
+  await isDisabled(m, 'button', 'Save path')
+})
+export const ReadyToSave = story(async (m, { userEvent }) => {
+  const field = await m.findByRole('textbox', { name: 'New path' })
+  await userEvent.clear(field)
+  await userEvent.type(field, '/mnt/new/manga')
+  await clickBtn(m, userEvent, 'Check')
+  await seeText(m, 'All 24 series folders are there.')
+  await isEnabled(m, 'button', 'Save path')
+  await noText(m, 'Check the new path before saving.')
+})

@@ -1,12 +1,4 @@
-using System.Globalization;
-using System.Net.Http.Headers;
-using System.Text.Json;
-using Maki.Core.Http;
 using Maki.Core.Images;
-using Maki.Core.Parsing;
-using Maki.Core.Sources;
-using Maki.Sources.Common;
-
 namespace Maki.Sources.MangaDenizi;
 
 /// <summary>

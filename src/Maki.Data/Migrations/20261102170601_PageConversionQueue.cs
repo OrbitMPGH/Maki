@@ -1,14 +1,10 @@
-﻿using System;
-using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20261102170601_PageConversionQueue")]
     public partial class PageConversionQueue : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<DateTime>(
@@ -24,7 +20,6 @@ namespace Maki.Data.Migrations
                 filter: "ConversionQueuedAtUtc IS NOT NULL");
         }
 
-        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropIndex(

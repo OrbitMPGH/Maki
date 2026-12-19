@@ -2,31 +2,17 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor } from 'storybook/test'
 import { links } from '../../.storybook/mocks/series'
 import { catalogue } from '../../.storybook/mocks/shared'
+import { seeRole, seeText } from '../../.storybook/storyHelpers'
 import { MetadataLinks } from './MetadataLinks'
 
-const meta = {
-  component: MetadataLinks,
-  tags: ['ai-generated'],
-  args: { links: links(catalogue[0]) },
-} satisfies Meta<typeof MetadataLinks>
-
+const meta = { component: MetadataLinks, tags: ['ai-generated'], args: { links: links(catalogue[0]) } } satisfies Meta<typeof MetadataLinks>
 export default meta
 type Story = StoryObj<typeof meta>
 
 export const Default: Story = {
-  play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getAllByRole('link')).toHaveLength(3))
-    await expect(await canvas.findByRole('link', { name: /open on anilist/i })).toBeVisible()
-  },
+  play: async ({ canvas }) => { await waitFor(() => expect(canvas.getAllByRole('link')).toHaveLength(3)); await seeRole(canvas, 'link', /open on anilist/i) },
 }
-
-export const Empty: Story = {
-  args: { links: [] },
-  play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.queryAllByRole('link')).toHaveLength(0))
-  },
-}
-
+export const Empty: Story = { args: { links: [] }, play: async ({ canvas }) => { await waitFor(() => expect(canvas.queryAllByRole('link')).toHaveLength(0)) } }
 export const WithScores: Story = {
   args: {
     links: [
@@ -36,8 +22,5 @@ export const WithScores: Story = {
       { site: 'mangadex', url: 'https://mangadex.org/title/1' },
     ],
   },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('8.62')).toBeVisible()
-    await expect(canvas.getAllByRole('link')).toHaveLength(4)
-  },
+  play: async ({ canvas }) => { await seeText(canvas, '8.62'); await expect(canvas.getAllByRole('link')).toHaveLength(4) },
 }

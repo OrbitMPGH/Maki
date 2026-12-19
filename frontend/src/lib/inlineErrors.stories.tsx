@@ -4,31 +4,16 @@ import { Text } from '@mantine/core'
 import { expect, waitFor, within } from 'storybook/test'
 import { ListState, SkeletonRows } from '../components/ui/ListState'
 
-/** A failed first load says so once: inline when the list shows it, otherwise as the global toast. */
-const meta: Meta = {
-  title: 'Lib/Inline errors',
-  tags: ['ai-generated'],
-  parameters: { layout: 'padded' },
-}
-
+const meta: Meta = { title: 'Lib/Inline errors', tags: ['ai-generated'], parameters: { layout: 'padded' } }
 export default meta
 type Story = StoryObj
 
 const failing = (message: string) => () => Promise.reject(new Error(message))
-
-const toastsSaying = (text: string) =>
-  [...document.querySelectorAll('.maki-toast')].filter((toast) => toast.textContent?.includes(text))
-
-/** Longer than the 250ms the query toast waits for an inline claim. */
-const pastTheClaimWindow = () => new Promise((resolve) => setTimeout(resolve, 600))
+const toastsSaying = (text: string) => [...document.querySelectorAll('.maki-toast')].filter((t) => t.textContent?.includes(text))
 
 function FailingList() {
   const query = useQuery({ queryKey: ['story', 'inline-list'], queryFn: failing('The rules file is locked') })
-  return (
-    <ListState query={query} skeleton={<SkeletonRows />} errorTitle="Couldn't load your rules" empty={null}>
-      <Text>Rows</Text>
-    </ListState>
-  )
+  return <ListState query={query} skeleton={<SkeletonRows />} errorTitle="Couldn't load your rules" empty={null}><Text>Rows</Text></ListState>
 }
 
 export const ListShowsItsOwnError: Story = {
@@ -36,7 +21,7 @@ export const ListShowsItsOwnError: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('alert')).toHaveTextContent("Couldn't load your rules")
     await expect(canvas.getByText('The rules file is locked')).toBeVisible()
-    await pastTheClaimWindow()
+    await new Promise((r) => setTimeout(r, 600))
     await expect(toastsSaying('The rules file is locked')).toHaveLength(0)
   },
 }

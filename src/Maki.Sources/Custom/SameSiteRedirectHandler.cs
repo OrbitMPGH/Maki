@@ -1,5 +1,3 @@
-using System.Net;
-
 namespace Maki.Sources.Custom;
 
 /// <summary>

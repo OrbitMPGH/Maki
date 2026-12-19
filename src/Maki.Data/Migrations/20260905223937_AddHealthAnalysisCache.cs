@@ -1,14 +1,10 @@
-﻿using System;
-using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20260905223937_AddHealthAnalysisCache")]
     public partial class AddHealthAnalysisCache : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateTable(
@@ -50,14 +46,5 @@ namespace Maki.Data.Migrations
                 column: "FileId");
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropTable(
-                name: "HealthAnalyses");
-
-            migrationBuilder.DropTable(
-                name: "HealthFileVersions");
-        }
     }
 }

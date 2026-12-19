@@ -1,221 +1,107 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
-import { http, HttpResponse } from 'msw'
-import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
+import { getFail, getHang, getJson } from '../../.storybook/mocks/api'
 import { paletteSeries } from '../../.storybook/mocks/shell/series'
+import { bodyOf, clickBtn, clickRole, noRole, noText, seeRole, seeText, type Scope } from '../../.storybook/storyHelpers'
 import { ALL_ITEMS } from '../nav'
 import CommandPalette from './CommandPalette'
 
 const INPUT_NAME = 'Jump to a series, page or setting…'
-
 const meta = {
-  component: CommandPalette,
-  tags: ['ai-generated'],
-  args: { navItems: ALL_ITEMS },
-  parameters: {
-    layout: 'centered',
-    msw: [http.get(api('/series'), () => HttpResponse.json(paletteSeries))],
-  },
+  component: CommandPalette, tags: ['ai-generated'], args: { navItems: ALL_ITEMS },
+  parameters: { layout: 'centered', msw: [getJson('/series', paletteSeries)] },
 } satisfies Meta<typeof CommandPalette>
-
 export default meta
 type Story = StoryObj<typeof meta>
+type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
 
-export const Closed: Story = {
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('button', { name: /^Search/ })).toBeVisible()
-    await expect(await canvas.findByText('Search')).toBeVisible()
+const paletteStory = (run: (b: Scope, input: HTMLElement, ctx: PlayCtx) => Promise<void>, query?: string, extra?: Omit<Story, 'play'>): Story => ({
+  ...extra,
+  play: async (ctx) => {
+    await clickBtn(ctx.canvas, ctx.userEvent, /^Search/)
+    const b = bodyOf(ctx.canvasElement)
+    const input = await b.findByRole('combobox', { name: INPUT_NAME })
+    if (query) await ctx.userEvent.type(input, query)
+    await run(b, input, ctx)
   },
+})
+const shortcutPlay = (before?: (ctx: PlayCtx) => Promise<unknown>): Story['play'] => async (ctx) => {
+  await before?.(ctx)
+  await ctx.userEvent.keyboard('{Control>}k{/Control}')
+  await waitFor(async () => expect(await bodyOf(ctx.canvasElement).findByRole('combobox', { name: INPUT_NAME })).toBeVisible())
 }
 
-export const Opened: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Search/ }))
-    const body = within(canvasElement.ownerDocument.body)
-    const input = await body.findByRole('combobox', { name: INPUT_NAME })
-    await waitFor(() => expect(input).toHaveFocus())
-    // With nothing typed the palette lists every page, Notifications included.
-    await waitFor(async () => expect(await body.findByRole('option', { name: /Library/ })).toBeVisible())
-    await waitFor(() => expect(body.getAllByRole('option')).toHaveLength(ALL_ITEMS.length + 1))
-    await expect(body.getByRole('option', { name: /Notifications/ })).toBeVisible()
-  },
-}
-
-export const OpenedWithShortcut: Story = {
-  play: async ({ canvasElement, userEvent }) => {
-    await userEvent.keyboard('{Control>}k{/Control}')
-    const body = within(canvasElement.ownerDocument.body)
-    await waitFor(async () => expect(await body.findByRole('combobox', { name: INPUT_NAME })).toBeVisible())
-  },
-}
-
-/** The shortcut still opens the palette while the cursor sits in a text field elsewhere on the page. */
+export const Closed: Story = { play: async ({ canvas }) => { await seeRole(canvas, 'button', /^Search/); await seeText(canvas, 'Search') } }
+export const Opened = paletteStory(async (b, input) => {
+  await waitFor(() => expect(input).toHaveFocus())
+  await waitFor(async () => expect(await b.findByRole('option', { name: /Library/ })).toBeVisible())
+  await waitFor(() => expect(b.getAllByRole('option')).toHaveLength(ALL_ITEMS.length + 1))
+  await expect(b.getByRole('option', { name: /Notifications/ })).toBeVisible()
+})
+export const OpenedWithShortcut: Story = { play: shortcutPlay() }
 export const OpenedWithShortcutFromField: Story = {
-  decorators: [
-    (Story) => (
-      <>
-        <input aria-label="Filter library" />
-        <Story />
-      </>
-    ),
-  ],
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('textbox', { name: 'Filter library' }))
-    await userEvent.keyboard('{Control>}k{/Control}')
-    const body = within(canvasElement.ownerDocument.body)
-    await waitFor(async () => expect(await body.findByRole('combobox', { name: INPUT_NAME })).toBeVisible())
-  },
+  decorators: [(Story) => (<><input aria-label="Filter library" /><Story /></>)],
+  play: shortcutPlay(({ canvas, userEvent }) => clickRole(canvas, userEvent, 'textbox', 'Filter library')),
 }
-
-export const SearchSeries: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Search/ }))
-    const body = within(canvasElement.ownerDocument.body)
-    await userEvent.type(await body.findByRole('combobox', { name: INPUT_NAME }), 'moon')
-    await waitFor(async () => expect(await body.findByRole('option', { name: /Paper Moon Detective/ })).toBeVisible())
-    // The status sits under the title, and the last row hands the text to Add series.
-    await expect(await within(await body.findByRole('option', { name: /Paper Moon Detective/ })).findByText('Hiatus')).toBeVisible()
-    await expect(await body.findByRole('option', { name: /Search for “moon”/ })).toBeVisible()
-  },
-}
-
-/** A match through another title shows that title under the shown one, with the match marked. */
-export const SearchByOtherTitle: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Search/ }))
-    const body = within(canvasElement.ownerDocument.body)
-    await userEvent.type(await body.findByRole('combobox', { name: INPUT_NAME }), '紙の月')
-    const option = await body.findByRole('option', { name: /Paper Moon Detective/ })
-    await expect(await within(option).findByText('紙の月')).toHaveProperty('tagName', 'MARK')
-    await expect(option).toHaveTextContent('紙の月探偵')
-  },
-}
-
-export const SearchSetting: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Search/ }))
-    const body = within(canvasElement.ownerDocument.body)
-    await userEvent.type(await body.findByRole('combobox', { name: INPUT_NAME }), 'appearance')
-    await waitFor(() => expect(body.getAllByRole('option').some((o) => /Settings ›/.test(o.textContent ?? ''))).toBe(true))
-  },
-}
-
-export const ArrowKeysMoveSelection: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Search/ }))
-    const body = within(canvasElement.ownerDocument.body)
-    const input = await body.findByRole('combobox', { name: INPUT_NAME })
-    await userEvent.type(input, 'a')
-    const options = await body.findAllByRole('option')
-    await waitFor(() => expect(options[0]).toHaveAttribute('aria-selected', 'true'))
-    await userEvent.keyboard('{ArrowDown}')
-    await waitFor(() => expect(body.getAllByRole('option')[1]).toHaveAttribute('aria-selected', 'true'))
-    await userEvent.keyboard('{ArrowUp}{ArrowUp}')
-    await waitFor(() => expect(body.getAllByRole('option').at(-1)).toHaveAttribute('aria-selected', 'true'))
-  },
-}
-
-export const NoSeriesMatch: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Search/ }))
-    const body = within(canvasElement.ownerDocument.body)
-    await userEvent.type(await body.findByRole('combobox', { name: INPUT_NAME }), 'zzzqx')
-    // A title that is not in the library still gets a way into the Add page.
-    const options = await body.findAllByRole('option')
-    await waitFor(() => expect(options).toHaveLength(1))
-    await waitFor(() => expect(options[0]).toHaveTextContent('Search for “zzzqx”'))
-    await waitFor(() => expect(options[0]).toHaveTextContent('Add series'))
-  },
-}
-
-export const ReaderSeesRequest: Story = {
-  parameters: { auth: 'reader' },
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Search/ }))
-    const body = within(canvasElement.ownerDocument.body)
-    await userEvent.type(await body.findByRole('combobox', { name: INPUT_NAME }), 'zzzqx')
-    await waitFor(() => expect(body.getByRole('option', { name: /Search for/ })).toHaveTextContent('Request series'))
-  },
-}
-
-export const LibraryStillLoading: Story = {
-  args: { navItems: [] },
-  parameters: { msw: [http.get(api('/series'), () => neverResolve())] },
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Search/ }))
-    const body = within(canvasElement.ownerDocument.body)
-    await userEvent.type(await body.findByRole('combobox', { name: INPUT_NAME }), 'zzzqx')
-    await waitFor(() => expect(canvasElement.ownerDocument.querySelector('[aria-busy]')).not.toBeNull())
-    await expect(body.queryByText('No matches')).toBeNull()
-  },
-}
-
-export const LibraryFailed: Story = {
-  parameters: { msw: [http.get(api('/series'), () => failWith(500))] },
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Search/ }))
-    const body = within(canvasElement.ownerDocument.body)
-    await userEvent.type(await body.findByRole('combobox', { name: INPUT_NAME }), 'lantern')
-    await expect(await body.findByText("Couldn't search your library")).toBeVisible()
-    await expect(body.getByRole('button', { name: 'Retry' })).toBeVisible()
-    await expect(body.queryByText('No matches')).toBeNull()
-  },
-}
-
-// Notifications has no sidebar item, so it is listed even when the caller passes no pages.
-export const NotificationsWithoutNavItems: Story = {
-  args: { navItems: [] },
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Search/ }))
-    const body = within(canvasElement.ownerDocument.body)
-    await waitFor(async () => expect(await body.findByRole('option', { name: /Notifications/ })).toBeVisible())
-    await waitFor(() => expect(body.getAllByRole('option')).toHaveLength(1))
-  },
-}
-
-/** A plain letter bound to search types into a field instead, and Enter bound to it still presses a focused button. */
+export const SearchSeries = paletteStory(async (b) => {
+  const option = await b.findByRole('option', { name: /Paper Moon Detective/ })
+  await waitFor(() => expect(option).toBeVisible())
+  await seeText(within(option), 'Hiatus')
+  await seeRole(b, 'option', /Search for “moon”/)
+}, 'moon')
+export const SearchByOtherTitle = paletteStory(async (b) => {
+  const option = await b.findByRole('option', { name: /Paper Moon Detective/ })
+  await expect(await within(option).findByText('紙の月')).toHaveProperty('tagName', 'MARK')
+  await expect(option).toHaveTextContent('紙の月探偵')
+}, '紙の月')
+export const SearchSetting = paletteStory(async (b) => {
+  await waitFor(() => expect(b.getAllByRole('option').some((o) => /Settings ›/.test(o.textContent ?? ''))).toBe(true))
+}, 'appearance')
+export const ArrowKeysMoveSelection = paletteStory(async (b, _i, { userEvent }) => {
+  const options = await b.findAllByRole('option')
+  await waitFor(() => expect(options[0]).toHaveAttribute('aria-selected', 'true'))
+  await userEvent.keyboard('{ArrowDown}')
+  await waitFor(() => expect(b.getAllByRole('option')[1]).toHaveAttribute('aria-selected', 'true'))
+  await userEvent.keyboard('{ArrowUp}{ArrowUp}')
+  await waitFor(() => expect(b.getAllByRole('option').at(-1)).toHaveAttribute('aria-selected', 'true'))
+}, 'a')
+export const NoSeriesMatch = paletteStory(async (b) => {
+  const options = await b.findAllByRole('option')
+  await waitFor(() => { expect(options).toHaveLength(1); expect(options[0]).toHaveTextContent('Search for “zzzqx”'); expect(options[0]).toHaveTextContent('Add series') })
+}, 'zzzqx')
+export const ReaderSeesRequest = paletteStory(async (b) => {
+  await waitFor(() => expect(b.getByRole('option', { name: /Search for/ })).toHaveTextContent('Request series'))
+}, 'zzzqx', { parameters: { auth: 'reader' } })
+export const LibraryStillLoading = paletteStory(async (b, _i, { canvasElement }) => {
+  await waitFor(() => expect(canvasElement.ownerDocument.querySelector('[aria-busy]')).not.toBeNull())
+  await noText(b, 'No matches')
+}, 'zzzqx', { args: { navItems: [] }, parameters: { msw: [getHang('/series')] } })
+export const LibraryFailed = paletteStory(async (b) => {
+  await seeText(b, "Couldn't search your library")
+  await expect(b.getByRole('button', { name: 'Retry' })).toBeVisible()
+  await noText(b, 'No matches')
+}, 'lantern', { parameters: { msw: [getFail('/series', 500)] } })
+export const NotificationsWithoutNavItems = paletteStory(async (b) => {
+  await waitFor(async () => expect(await b.findByRole('option', { name: /Notifications/ })).toBeVisible())
+  await waitFor(() => expect(b.getAllByRole('option')).toHaveLength(1))
+}, undefined, { args: { navItems: [] } })
 export const ReboundKeysLeaveTypingAndButtonsAlone: Story = {
-  parameters: {
-    msw: [
-      http.get(api('/series'), () => HttpResponse.json(paletteSeries)),
-      http.get(api('/settings/shortcuts'), () => HttpResponse.json({ bindings: { 'app.search': ['j', 'Enter'] } })),
-    ],
-  },
-  decorators: [
-    (Story) => (
-      <>
-        <input aria-label="Filter library" />
-        <button type="button" onClick={(event) => (event.currentTarget.textContent = 'Pressed')}>
-          Press me
-        </button>
-        <Story />
-      </>
-    ),
-  ],
+  parameters: { msw: [getJson('/series', paletteSeries), getJson('/settings/shortcuts', { bindings: { 'app.search': ['j', 'Enter'] } })] },
+  decorators: [(Story) => (<><input aria-label="Filter library" /><button type="button" onClick={(e) => (e.currentTarget.textContent = 'Pressed')}>Press me</button><Story /></>)],
   play: async ({ canvas, canvasElement, userEvent }) => {
-    const body = within(canvasElement.ownerDocument.body)
     await waitFor(() => expect(canvas.getByRole('button', { name: /^Search/ })).toHaveTextContent('J'))
-    await userEvent.click(canvas.getByRole('textbox', { name: 'Filter library' }))
+    await clickRole(canvas, userEvent, 'textbox', 'Filter library')
     await userEvent.keyboard('jo')
     await expect(canvas.getByRole('textbox', { name: 'Filter library' })).toHaveValue('jo')
     canvas.getByRole('button', { name: 'Press me' }).focus()
     await userEvent.keyboard('{Enter}')
     await waitFor(() => expect(canvas.getByRole('button', { name: 'Pressed' })).toBeVisible())
-    await expect(body.queryByRole('combobox', { name: INPUT_NAME })).toBeNull()
+    await noRole(bodyOf(canvasElement), 'combobox', INPUT_NAME)
   },
 }
-
-/** Once there is text, a clear button empties the field and hands focus back to it. */
-export const ClearsTheQuery: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Search/ }))
-    const body = within(canvasElement.ownerDocument.body)
-    const input = await body.findByRole('combobox', { name: INPUT_NAME })
-    await expect(body.queryByRole('button', { name: 'Clear search' })).toBeNull()
-    await userEvent.type(input, 'moon')
-    await userEvent.click(await body.findByRole('button', { name: 'Clear search' }))
-    await waitFor(() => expect(input).toHaveValue(''))
-    await waitFor(() => expect(input).toHaveFocus())
-    await waitFor(() => expect(body.getAllByRole('option')).toHaveLength(ALL_ITEMS.length + 1))
-  },
-}
+export const ClearsTheQuery = paletteStory(async (b, input, { userEvent }) => {
+  await noRole(b, 'button', 'Clear search')
+  await userEvent.type(input, 'moon')
+  await clickBtn(b, userEvent, 'Clear search')
+  await waitFor(() => { expect(input).toHaveValue(''); expect(input).toHaveFocus(); expect(b.getAllByRole('option')).toHaveLength(ALL_ITEMS.length + 1) })
+})

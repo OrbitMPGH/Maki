@@ -1,169 +1,54 @@
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+  type QueryClient,
+} from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { api } from './client'
+import { api, apiDelete, apiPost, qs } from './client'
+import { invalidateAll, useApiMutation, useApiQuery } from './queryHelpers'
 import { useSaveSettingsRecord } from './settingsRecord'
 
-/**
- * Mirrors `InboxEventType` on the server, in camelCase. Append only, the values are persisted as
- * preference keys, so renaming one drops everybody's stored setting for it.
- */
 export type InboxEventType =
-  | 'newChapterAvailable'
-  | 'smartDownloadQueued'
-  | 'chapterDownloaded'
-  | 'downloadFailed'
-  | 'achievementUnlocked'
-  | 'levelUp'
-  | 'requestSubmitted'
-  | 'requestApproved'
-  | 'requestRejected'
-  | 'requestEdited'
-  | 'healthIssue'
-  | 'updateAvailable'
-  | 'importFinished'
-  | 'backupFinished'
-  | 'sourceMatchFinished'
-  | 'importListFinished'
-  | 'followedCreatorRelease'
-  | 'chapterUpgraded'
-  | 'upgradeRestoreFailed'
-  | 'torrentProposalPending'
-  | 'volumeUpgraded'
-  | 'accountSecurity'
-  | 'seriesStatusChanged'
-  | 'noteReply'
-  | 'customSourceUpdated'
-  | 'chapterDelisted'
-  | 'newRelatedWork'
-  | 'upscalingGpuFound'
-  | 'discoverWeekly'
+  | 'newChapterAvailable' | 'smartDownloadQueued' | 'chapterDownloaded' | 'downloadFailed'
+  | 'achievementUnlocked' | 'levelUp' | 'requestSubmitted' | 'requestApproved' | 'requestRejected'
+  | 'requestEdited' | 'healthIssue' | 'updateAvailable' | 'importFinished' | 'backupFinished'
+  | 'sourceMatchFinished' | 'importListFinished' | 'followedCreatorRelease' | 'chapterUpgraded'
+  | 'upgradeRestoreFailed' | 'torrentProposalPending' | 'volumeUpgraded' | 'accountSecurity'
+  | 'seriesStatusChanged' | 'noteReply' | 'customSourceUpdated' | 'chapterDelisted'
+  | 'newRelatedWork' | 'upscalingGpuFound' | 'discoverWeekly'
 
 export type InboxLevel = 'info' | 'warning' | 'error'
 
 export interface InboxItem {
-  id: number
-  type: InboxEventType
-  level: InboxLevel
-  title: string
-  body: string
-  seriesId: number | null
-  chapterId: number | null
-  /** A path inside the app, e.g. `/series/42`. Null when there is nowhere to go. */
-  url: string | null
-  /**
-   * The series' poster, when the notification names one that still exists and is visible to you.
-   * Resolved server-side per request, so it is null for a deleted series rather than a broken image.
-   */
-  coverUrl: string | null
-  createdAt: string
-  read: boolean
-  /** An unlocked achievement's icon key and tier (0 when ungraded), drawn as its badge. */
-  badge?: { icon: string; tier: number } | null
-  /** How many events this row stands for: repeats of an unread series notification fold into it. */
-  repeatCount?: number
+  id: number; type: InboxEventType; level: InboxLevel; title: string; body: string
+  seriesId: number | null; chapterId: number | null; url: string | null; coverUrl: string | null
+  createdAt: string; read: boolean; badge?: { icon: string; tier: number } | null; repeatCount?: number
 }
 
-export interface InboxPage {
-  items: InboxItem[]
-  unread: number
-  /** Pass back as `before` for the next page. Null once the feed is exhausted. */
-  nextCursor: number | null
-}
+export interface InboxPage { items: InboxItem[]; unread: number; nextCursor: number | null }
+export interface InboxPrefs { types: Record<string, boolean>; toasts: boolean; seriesDefault: string }
+export interface InboxPush extends Omit<InboxItem, 'read' | 'coverUrl'> { unread: number; stack?: string | null }
 
-export interface InboxPrefs {
-  types: Record<string, boolean>
-  toasts: boolean
-  /**
-   * What a series left on "Default" means: "All" (every new chapter) or "Reading" (only series you
-   * are partway through). Server-side names, matching `SeriesNotificationMode`.
-   */
-  seriesDefault: string
-}
-
-/**
- * What arrives over SignalR: the row, plus the recipient's new unread count.
- * <p>
- * No `coverUrl`, the push only drives the badge and the toast, neither of which shows one, and the
- * feed is refetched anyway. Resolving a poster on the raise path would mean a query per recipient.
- */
-export interface InboxPush extends Omit<InboxItem, 'read' | 'coverUrl'> {
-  unread: number
-  /** Names the stack a series notification folds into; null for one that never stacks. */
-  stack?: string | null
-}
-
-/**
- * Grouping for the settings card and the page's filter chips. Purely presentational, the server
- * knows nothing about these buckets, and an event type missing from here simply isn't offered.
- * `accountSecurity` is left out on purpose: a sign-in alert stays on and has no filter chip.
- */
-/**
- * `id` is the filter value and the React key; `label` is what a reader sees. They were one string
- * until translation made that impossible: a Swedish chip cannot also be the value compared against
- * the stored filter. Descriptors, not strings, for the reason given on the table below.
- */
 export const INBOX_CATEGORIES: {
-  id: string
-  label: MessageDescriptor
-  types: InboxEventType[]
-  adminOnly?: boolean
-  /** Hidden in single-user mode, where nobody else is there to file or answer one. */
-  multiUserOnly?: boolean
+  id: string; label: MessageDescriptor; types: InboxEventType[]; adminOnly?: boolean; multiUserOnly?: boolean
 }[] = [
-  {
-    id: 'library',
-    label: msg`Library`,
-    types: [
-      'newChapterAvailable',
-      'seriesStatusChanged',
-      'sourceMatchFinished',
-      'importListFinished',
-      'chapterDelisted',
-    ],
-  },
+  { id: 'library', label: msg`Library`, types: ['newChapterAvailable', 'seriesStatusChanged', 'sourceMatchFinished', 'importListFinished', 'chapterDelisted'] },
   { id: 'discover', label: msg`Discover`, types: ['followedCreatorRelease', 'newRelatedWork', 'discoverWeekly'] },
-  {
-    id: 'downloads',
-    label: msg`Downloads`,
-    types: [
-      'chapterDownloaded',
-      'downloadFailed',
-      'chapterUpgraded',
-      'upgradeRestoreFailed',
-      'torrentProposalPending',
-      'volumeUpgraded',
-    ],
-  },
+  { id: 'downloads', label: msg`Downloads`, types: ['chapterDownloaded', 'downloadFailed', 'chapterUpgraded', 'upgradeRestoreFailed', 'torrentProposalPending', 'volumeUpgraded'] },
   { id: 'progress', label: msg`Progress`, types: ['achievementUnlocked', 'levelUp'] },
-  {
-    id: 'requests',
-    label: msg`Requests`,
-    types: ['requestSubmitted', 'requestApproved', 'requestRejected', 'requestEdited'],
-    multiUserOnly: true,
-  },
-  {
-    id: 'notes',
-    label: msg`Notes`,
-    types: ['noteReply'],
-    multiUserOnly: true,
-  },
-  {
-    id: 'system',
-    label: msg`System`,
-    types: ['healthIssue', 'updateAvailable', 'importFinished', 'backupFinished', 'customSourceUpdated', 'upscalingGpuFound'],
-    adminOnly: true,
-  },
+  { id: 'requests', label: msg`Requests`, types: ['requestSubmitted', 'requestApproved', 'requestRejected', 'requestEdited'], multiUserOnly: true },
+  { id: 'notes', label: msg`Notes`, types: ['noteReply'], multiUserOnly: true },
+  { id: 'system', label: msg`System`, types: ['healthIssue', 'updateAvailable', 'importFinished', 'backupFinished', 'customSourceUpdated', 'upscalingGpuFound'], adminOnly: true },
 ]
 
-export function visibleInboxCategories(isAdmin: boolean, singleUser: boolean) {
-  return INBOX_CATEGORIES.filter((c) => (!c.adminOnly || isAdmin) && (!c.multiUserOnly || !singleUser))
-}
+export const visibleInboxCategories = (isAdmin: boolean, singleUser: boolean) =>
+  INBOX_CATEGORIES.filter((c) => (!c.adminOnly || isAdmin) && (!c.multiUserOnly || !singleUser))
 
-/**
- * Descriptors, not strings: this table is built once when the module loads, so a rendered string
- * here would be stuck in whichever language was active at that moment. Render with `useLabel()`.
- */
 export const INBOX_TYPE_LABELS: Record<InboxEventType, MessageDescriptor> = {
   newChapterAvailable: msg`New chapters available`,
   smartDownloadQueued: msg`Smart download queued chapters`,
@@ -196,11 +81,6 @@ export const INBOX_TYPE_LABELS: Record<InboxEventType, MessageDescriptor> = {
   discoverWeekly: msg`Discover Weekly is ready`,
 }
 
-/**
- * Shown under the label on the settings card, same table shape as `INBOX_TYPE_LABELS` and for the
- * same reason: a rendered string here would be frozen in whichever language was active when the
- * module loaded. Only event types that need more than their label carry an entry.
- */
 export const INBOX_TYPE_DESCRIPTIONS: Partial<Record<InboxEventType, MessageDescriptor>> = {
   followedCreatorRelease: msg`Follow someone from their creator page.`,
   newRelatedWork: msg`When the catalogue lists a new work related to a series you read.`,
@@ -211,273 +91,210 @@ export const INBOX_TYPE_DESCRIPTIONS: Partial<Record<InboxEventType, MessageDesc
   discoverWeekly: msg`Once a week, when new picks arrive. Never names the titles.`,
 }
 
-/** Only ever admin-visible, so the settings card hides these for everyone else. */
 export const INBOX_ADMIN_ONLY: InboxEventType[] = [
-  'requestSubmitted',
-  'healthIssue',
-  'updateAvailable',
-  'importFinished',
-  'backupFinished',
-  'upgradeRestoreFailed',
-  'upscalingGpuFound',
+  'requestSubmitted', 'healthIssue', 'updateAvailable', 'importFinished',
+  'backupFinished', 'upgradeRestoreFailed', 'upscalingGpuFound',
 ]
+
+const FEED_KEY = ['inbox', 'feed'] as const
+export const INBOX_UNREAD_KEY = ['inbox', 'unread']
+const INBOX_KEYS = [FEED_KEY, INBOX_UNREAD_KEY] as const
 
 export function useInbox(filter?: { unreadOnly?: boolean; type?: InboxEventType | null }, enabled = true) {
   const unreadOnly = filter?.unreadOnly ?? false
   const type = filter?.type ?? null
-
   return useInfiniteQuery({
     queryKey: ['inbox', 'feed', unreadOnly, type],
     initialPageParam: null as number | null,
-    queryFn: ({ pageParam }) => {
-      const params = new URLSearchParams()
-      if (pageParam != null) params.set('before', String(pageParam))
-      if (unreadOnly) params.set('unreadOnly', 'true')
-      if (type) params.set('type', type)
-      const qs = params.toString()
-      return api<InboxPage>(`/inbox${qs ? `?${qs}` : ''}`)
-    },
+    queryFn: ({ pageParam }) =>
+      api<InboxPage>(`/inbox${qs({ before: pageParam, unreadOnly: unreadOnly || undefined, type })}`),
     getNextPageParam: (last) => last.nextCursor,
     enabled,
-    // Unread only narrows the same feed, so the last one stays up while the other loads.
     placeholderData: keepPreviousData,
   })
 }
 
-export const INBOX_UNREAD_KEY = ['inbox', 'unread']
+export const useInboxUnread = () =>
+  useApiQuery<{ count: number }>(INBOX_UNREAD_KEY, '/inbox/unread-count', { refetchInterval: 300_000 })
 
-/**
- * The header badge. Its own query rather than reading the feed's `unread`, so the bell has a number
- * before anyone opens it. The SignalR push patches this directly; the interval is the safety net for
- * a dropped connection.
- */
-export function useInboxUnread() {
-  return useQuery({
-    queryKey: INBOX_UNREAD_KEY,
-    queryFn: () => api<{ count: number }>('/inbox/unread-count'),
-    refetchInterval: 300_000,
-  })
-}
+type FeedEntry = [readonly unknown[], InfiniteData<InboxPage> | undefined]
+type RemovedItem = { key: readonly unknown[]; pageIndex: number; itemIndex: number; item: InboxItem }
 
 let activeInboxMutations = 0
 
+async function beginInboxMutation(qc: QueryClient): Promise<FeedEntry[]> {
+  activeInboxMutations++
+  await Promise.all([qc.cancelQueries({ queryKey: FEED_KEY }), qc.cancelQueries({ queryKey: INBOX_UNREAD_KEY })])
+  return qc.getQueriesData<InfiniteData<InboxPage>>({ queryKey: FEED_KEY })
+}
+
+function endInboxMutation(qc: QueryClient) {
+  activeInboxMutations = Math.max(0, activeInboxMutations - 1)
+  if (activeInboxMutations === 0) invalidateAll(qc, INBOX_KEYS)
+}
+
+const isUnreadInFeeds = (feeds: FeedEntry[], id: number) =>
+  feeds.some(([, data]) => data?.pages.some((p) => p.items.some((i) => i.id === id && !i.read)))
+
+function adjustUnread(qc: QueryClient, delta: number, createIfMissing = false) {
+  qc.setQueryData<{ count: number }>(INBOX_UNREAD_KEY, (curr) =>
+    curr ? { count: Math.max(0, curr.count + delta) } : createIfMissing ? { count: Math.max(0, delta) } : curr,
+  )
+}
+
+function restoreRemoved(qc: QueryClient, removed: RemovedItem[], bumpUnread: boolean) {
+  for (const { key, pageIndex, itemIndex, item } of removed) {
+    qc.setQueryData<InfiniteData<InboxPage>>(key, (curr) => {
+      if (!curr?.pages[pageIndex] || curr.pages.some((p) => p.items.some((e) => e.id === item.id))) return curr
+      return {
+        ...curr,
+        pages: curr.pages.map((page, idx) => {
+          const unread = bumpUnread ? page.unread + 1 : page.unread
+          if (idx !== pageIndex) return bumpUnread ? { ...page, unread } : page
+          const items = [...page.items]
+          items.splice(Math.min(itemIndex, items.length), 0, item)
+          return { ...page, unread, items }
+        }),
+      }
+    })
+  }
+}
+
 export function useMarkInboxRead() {
-  const queryClient = useQueryClient()
+  const qc = useQueryClient()
   return useMutation({
     mutationKey: ['inbox', 'mutate', 'read'],
-    mutationFn: (id: number) => api<void>(`/inbox/${id}/read`, { method: 'POST' }),
+    mutationFn: (id: number) => apiPost<void>(`/inbox/${id}/read`),
     onMutate: async (id) => {
-      activeInboxMutations++
-      await Promise.all([
-        queryClient.cancelQueries({ queryKey: ['inbox', 'feed'] }),
-        queryClient.cancelQueries({ queryKey: ['inbox', 'unread'] }),
-      ])
-      const feeds = queryClient.getQueriesData<InfiniteData<InboxPage>>({ queryKey: ['inbox', 'feed'] })
-      let wasUnread = false
-      for (const [, data] of feeds) {
-        if (data?.pages.some((p) => p.items.some((item) => item.id === id && !item.read))) {
-          wasUnread = true
-          break
-        }
-      }
-      const removedFromUnreadOnly: Array<{
-        key: readonly unknown[]
-        pageIndex: number
-        itemIndex: number
-        item: InboxItem
-      }> = []
+      const feeds = await beginInboxMutation(qc)
+      const wasUnread = isUnreadInFeeds(feeds, id)
+      const removed: RemovedItem[] = []
       for (const [key, data] of feeds) {
         if (!data) continue
         const unreadOnly = key[2] === true
-        queryClient.setQueryData<InfiniteData<InboxPage>>(key, {
+        qc.setQueryData<InfiniteData<InboxPage>>(key, {
           ...data,
           pages: data.pages.map((page, pageIndex) => {
-            if (unreadOnly) {
-              const itemIndex = page.items.findIndex((item) => item.id === id)
-              if (itemIndex !== -1) {
-                removedFromUnreadOnly.push({ key, pageIndex, itemIndex, item: page.items[itemIndex] })
-              }
-              return {
-                ...page,
-                unread: wasUnread ? Math.max(0, page.unread - 1) : page.unread,
-                items: itemIndex === -1 ? page.items : [...page.items.slice(0, itemIndex), ...page.items.slice(itemIndex + 1)],
-              }
-            }
+            const unread = wasUnread ? Math.max(0, page.unread - 1) : page.unread
+            if (!unreadOnly) return { ...page, unread, items: page.items.map((i) => (i.id === id ? { ...i, read: true } : i)) }
+            const itemIndex = page.items.findIndex((i) => i.id === id)
+            if (itemIndex !== -1) removed.push({ key, pageIndex, itemIndex, item: page.items[itemIndex] })
             return {
               ...page,
-              unread: wasUnread ? Math.max(0, page.unread - 1) : page.unread,
-              items: page.items.map((item) => (item.id === id ? { ...item, read: true } : item)),
+              unread,
+              items: itemIndex === -1 ? page.items : [...page.items.slice(0, itemIndex), ...page.items.slice(itemIndex + 1)],
             }
           }),
         })
       }
-      if (wasUnread) {
-        queryClient.setQueryData<{ count: number }>(['inbox', 'unread'], (curr) =>
-          curr ? { count: Math.max(0, curr.count - 1) } : curr,
-        )
-      }
-      return { id, wasUnread, removedFromUnreadOnly }
+      if (wasUnread) adjustUnread(qc, -1)
+      return { id, wasUnread, removed }
     },
-    onError: (_err, _id, context) => {
-      if (!context) return
-      // Targeted rollback: preserve any newer SignalR notifications that arrived while in flight.
-      queryClient.setQueriesData<InfiniteData<InboxPage>>({ queryKey: ['inbox', 'feed'] }, (data) => {
-        if (!data) return data
-        return {
-          ...data,
-          pages: data.pages.map((page) => ({
-            ...page,
-            unread: context.wasUnread ? page.unread + 1 : page.unread,
-            items: page.items.map((item) => (item.id === context.id && context.wasUnread ? { ...item, read: false } : item)),
-          })),
-        }
-      })
-      for (const { key, pageIndex, itemIndex, item } of context.removedFromUnreadOnly) {
-        queryClient.setQueryData<InfiniteData<InboxPage>>(key, (curr) => {
-          if (!curr || !curr.pages[pageIndex]) return curr
-          if (curr.pages.some((p) => p.items.some((existing) => existing.id === item.id))) return curr
-          const pages = curr.pages.map((page, idx) => {
-            if (idx !== pageIndex) return page
-            const items = [...page.items]
-            items.splice(Math.min(itemIndex, items.length), 0, item)
-            return { ...page, items }
-          })
-          return { ...curr, pages }
-        })
-      }
-      if (context.wasUnread) {
-        queryClient.setQueryData<{ count: number }>(['inbox', 'unread'], (curr) =>
-          curr ? { count: curr.count + 1 } : curr,
-        )
-      }
+    onError: (_err, _id, ctx) => {
+      if (!ctx) return
+      // Targeted rollback preserves newer SignalR notifications that arrived while in flight.
+      qc.setQueriesData<InfiniteData<InboxPage>>({ queryKey: FEED_KEY }, (data) =>
+        data
+          ? {
+              ...data,
+              pages: data.pages.map((page) => ({
+                ...page,
+                unread: ctx.wasUnread ? page.unread + 1 : page.unread,
+                items: page.items.map((i) => (i.id === ctx.id && ctx.wasUnread ? { ...i, read: false } : i)),
+              })),
+            }
+          : data,
+      )
+      restoreRemoved(qc, ctx.removed, false)
+      if (ctx.wasUnread) adjustUnread(qc, 1)
     },
-    // A repeat replaces a stacked row under a new id, so a click can name one that is gone (404).
-    // Refetching either way shows the replacement instead of a list that silently did nothing.
-    onSettled: () => {
-      activeInboxMutations = Math.max(0, activeInboxMutations - 1)
-      if (activeInboxMutations === 0) invalidateInbox(queryClient)
-    },
+    // Stacked repeats replace the row id (404), so always refetch once mutations settle.
+    onSettled: () => endInboxMutation(qc),
     meta: { inlineNotFound: true },
   })
 }
 
 export function useMarkAllInboxRead() {
-  const queryClient = useQueryClient()
+  const qc = useQueryClient()
   return useMutation({
     mutationKey: ['inbox', 'mutate', 'read-all'],
-    mutationFn: () => api<{ marked: number }>('/inbox/read-all', { method: 'POST' }),
+    mutationFn: () => apiPost<{ marked: number }>('/inbox/read-all'),
     onMutate: async () => {
-      activeInboxMutations++
-      await Promise.all([
-        queryClient.cancelQueries({ queryKey: ['inbox', 'feed'] }),
-        queryClient.cancelQueries({ queryKey: ['inbox', 'unread'] }),
-      ])
-      const feeds = queryClient.getQueriesData<InfiniteData<InboxPage>>({ queryKey: ['inbox', 'feed'] })
-      const unreadDelta = queryClient.getQueryData<{ count: number }>(['inbox', 'unread'])?.count ?? 0
+      const feeds = await beginInboxMutation(qc)
+      const unreadDelta = qc.getQueryData<{ count: number }>(INBOX_UNREAD_KEY)?.count ?? 0
       const markedIds = new Set<number>()
-      const clearedUnreadFeeds: Array<{ key: readonly unknown[]; pages: InboxPage[] }> = []
+      const clearedUnreadFeeds: { key: readonly unknown[]; pages: InboxPage[] }[] = []
       for (const [key, data] of feeds) {
         if (!data) continue
         const unreadOnly = key[2] === true
-        if (unreadOnly) {
-          clearedUnreadFeeds.push({ key, pages: data.pages })
-        }
-        for (const page of data.pages) {
-          for (const item of page.items) {
-            if (!item.read) markedIds.add(item.id)
-          }
-        }
-        queryClient.setQueryData<InfiniteData<InboxPage>>(key, {
+        if (unreadOnly) clearedUnreadFeeds.push({ key, pages: data.pages })
+        for (const page of data.pages) for (const item of page.items) if (!item.read) markedIds.add(item.id)
+        qc.setQueryData<InfiniteData<InboxPage>>(key, {
           ...data,
           pages: data.pages.map((page) => ({
             ...page,
             unread: 0,
-            items: unreadOnly ? [] : page.items.map((item) => (item.read ? item : { ...item, read: true })),
+            items: unreadOnly ? [] : page.items.map((i) => (i.read ? i : { ...i, read: true })),
             nextCursor: unreadOnly ? null : page.nextCursor,
           })),
         })
       }
-      queryClient.setQueryData<{ count: number }>(['inbox', 'unread'], { count: 0 })
+      qc.setQueryData<{ count: number }>(INBOX_UNREAD_KEY, { count: 0 })
       return { markedIds, unreadDelta, clearedUnreadFeeds }
     },
-    onError: (_err, _vars, context) => {
-      if (!context) return
-      // Targeted rollback: flip only the items we marked and preserve any newer SignalR arrivals.
-      queryClient.setQueriesData<InfiniteData<InboxPage>>({ queryKey: ['inbox', 'feed'] }, (data) => {
-        if (!data) return data
-        return {
-          ...data,
-          pages: data.pages.map((page) => ({
-            ...page,
-            unread: page.unread + context.unreadDelta,
-            items: page.items.map((item) => (context.markedIds.has(item.id) ? { ...item, read: false } : item)),
-          })),
-        }
-      })
-      for (const { key, pages } of context.clearedUnreadFeeds) {
-        queryClient.setQueryData<InfiniteData<InboxPage>>(key, (curr) => {
+    onError: (_err, _vars, ctx) => {
+      if (!ctx) return
+      qc.setQueriesData<InfiniteData<InboxPage>>({ queryKey: FEED_KEY }, (data) =>
+        data
+          ? {
+              ...data,
+              pages: data.pages.map((page) => ({
+                ...page,
+                unread: page.unread + ctx.unreadDelta,
+                items: page.items.map((i) => (ctx.markedIds.has(i.id) ? { ...i, read: false } : i)),
+              })),
+            }
+          : data,
+      )
+      for (const { key, pages } of ctx.clearedUnreadFeeds) {
+        qc.setQueryData<InfiniteData<InboxPage>>(key, (curr) => {
           if (!curr) return curr
           const currentIds = new Set(curr.pages.flatMap((p) => p.items.map((i) => i.id)))
-          const restored = pages.map((oldPage, idx) => {
-            const livePage = curr.pages[idx]
-            const existing = livePage?.items ?? []
-            const missing = oldPage.items.filter((i) => !currentIds.has(i.id))
-            return {
-              ...oldPage,
-              unread: (livePage?.unread ?? 0) + oldPage.unread,
-              items: [...existing, ...missing],
-            }
-          })
-          return { ...curr, pages: restored }
+          return {
+            ...curr,
+            pages: pages.map((oldPage, idx) => {
+              const live = curr.pages[idx]
+              return {
+                ...oldPage,
+                unread: (live?.unread ?? 0) + oldPage.unread,
+                items: [...(live?.items ?? []), ...oldPage.items.filter((i) => !currentIds.has(i.id))],
+              }
+            }),
+          }
         })
       }
-      if (context.unreadDelta > 0) {
-        queryClient.setQueryData<{ count: number }>(['inbox', 'unread'], (curr) => ({
-          count: (curr?.count ?? 0) + context.unreadDelta,
-        }))
-      }
+      if (ctx.unreadDelta > 0) adjustUnread(qc, ctx.unreadDelta, true)
     },
-    onSettled: () => {
-      activeInboxMutations = Math.max(0, activeInboxMutations - 1)
-      if (activeInboxMutations === 0) invalidateInbox(queryClient)
-    },
+    onSettled: () => endInboxMutation(qc),
   })
 }
 
 export function useDismissInbox() {
-  const queryClient = useQueryClient()
+  const qc = useQueryClient()
   return useMutation({
     mutationKey: ['inbox', 'mutate', 'dismiss'],
-    mutationFn: (id: number) => api<void>(`/inbox/${id}`, { method: 'DELETE' }),
+    mutationFn: (id: number) => apiDelete<void>(`/inbox/${id}`),
     onMutate: async (id) => {
-      activeInboxMutations++
-      await Promise.all([
-        queryClient.cancelQueries({ queryKey: ['inbox', 'feed'] }),
-        queryClient.cancelQueries({ queryKey: ['inbox', 'unread'] }),
-      ])
-      const feeds = queryClient.getQueriesData<InfiniteData<InboxPage>>({ queryKey: ['inbox', 'feed'] })
-      let wasUnread = false
-      const removedFrom: Array<{
-        key: readonly unknown[]
-        pageIndex: number
-        itemIndex: number
-        item: InboxItem
-      }> = []
-      for (const [, data] of feeds) {
-        if (data?.pages.some((p) => p.items.some((item) => item.id === id && !item.read))) {
-          wasUnread = true
-          break
-        }
-      }
+      const feeds = await beginInboxMutation(qc)
+      const wasUnread = isUnreadInFeeds(feeds, id)
+      const removed: RemovedItem[] = []
       for (const [key, data] of feeds) {
         if (!data) continue
-        queryClient.setQueryData<InfiniteData<InboxPage>>(key, {
+        qc.setQueryData<InfiniteData<InboxPage>>(key, {
           ...data,
           pages: data.pages.map((page, pageIndex) => {
-            const itemIndex = page.items.findIndex((item) => item.id === id)
-            if (itemIndex !== -1) {
-              removedFrom.push({ key, pageIndex, itemIndex, item: page.items[itemIndex] })
-            }
+            const itemIndex = page.items.findIndex((i) => i.id === id)
+            if (itemIndex !== -1) removed.push({ key, pageIndex, itemIndex, item: page.items[itemIndex] })
             return {
               ...page,
               unread: wasUnread ? Math.max(0, page.unread - 1) : page.unread,
@@ -486,51 +303,21 @@ export function useDismissInbox() {
           }),
         })
       }
-      if (wasUnread) {
-        queryClient.setQueryData<{ count: number }>(['inbox', 'unread'], (curr) =>
-          curr ? { count: Math.max(0, curr.count - 1) } : curr,
-        )
-      }
-      return { wasUnread, removedFrom }
+      if (wasUnread) adjustUnread(qc, -1)
+      return { wasUnread, removed }
     },
-    onError: (_err, _id, context) => {
-      if (!context) return
-      // Targeted rollback: re-insert only the failed item without overwriting concurrent updates.
-      for (const { key, pageIndex, itemIndex, item } of context.removedFrom) {
-        queryClient.setQueryData<InfiniteData<InboxPage>>(key, (curr) => {
-          if (!curr || !curr.pages[pageIndex]) return curr
-          if (curr.pages.some((p) => p.items.some((existing) => existing.id === item.id))) return curr
-          const pages = curr.pages.map((page, idx) => {
-            const nextUnread = context.wasUnread ? page.unread + 1 : page.unread
-            if (idx !== pageIndex) return { ...page, unread: nextUnread }
-            const items = [...page.items]
-            items.splice(Math.min(itemIndex, items.length), 0, item)
-            return { ...page, unread: nextUnread, items }
-          })
-          return { ...curr, pages }
-        })
-      }
-      if (context.wasUnread) {
-        queryClient.setQueryData<{ count: number }>(['inbox', 'unread'], (curr) =>
-          curr ? { count: curr.count + 1 } : curr,
-        )
-      }
+    onError: (_err, _id, ctx) => {
+      if (!ctx) return
+      restoreRemoved(qc, ctx.removed, ctx.wasUnread)
+      if (ctx.wasUnread) adjustUnread(qc, 1)
     },
-    onSettled: () => {
-      activeInboxMutations = Math.max(0, activeInboxMutations - 1)
-      if (activeInboxMutations === 0) invalidateInbox(queryClient)
-    },
+    onSettled: () => endInboxMutation(qc),
     meta: { inlineNotFound: true },
   })
 }
 
-export function useClearInbox() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: () => api<{ deleted: number }>('/inbox', { method: 'DELETE' }),
-    onSuccess: () => invalidateInbox(queryClient),
-  })
-}
+export const useClearInbox = () =>
+  useApiMutation(() => apiDelete<{ deleted: number }>('/inbox'), { invalidate: INBOX_KEYS })
 
 export const inboxPrefsQuery = {
   queryKey: ['inbox', 'prefs'],
@@ -538,22 +325,10 @@ export const inboxPrefsQuery = {
   staleTime: 60_000,
 } as const
 
-/**
- * Always comes back merged, so every event type this build knows has an entry even for a user who
- * has never opened the settings card.
- */
-export function useInboxPrefs() {
-  return useQuery(inboxPrefsQuery)
-}
+export const useInboxPrefs = () => useQuery(inboxPrefsQuery)
 
-export function useSaveInboxPrefs() {
-  return useSaveSettingsRecord<InboxPrefs>(['inbox', 'prefs'], '/inbox/prefs', undefined, {
+export const useSaveInboxPrefs = () =>
+  useSaveSettingsRecord<InboxPrefs>(['inbox', 'prefs'], '/inbox/prefs', undefined, {
     optimistic: true,
     merge: (current, patch) => ({ ...current, ...patch, types: { ...current.types, ...patch.types } }),
   })
-}
-
-function invalidateInbox(queryClient: ReturnType<typeof useQueryClient>) {
-  void queryClient.invalidateQueries({ queryKey: ['inbox', 'feed'] })
-  void queryClient.invalidateQueries({ queryKey: ['inbox', 'unread'] })
-}

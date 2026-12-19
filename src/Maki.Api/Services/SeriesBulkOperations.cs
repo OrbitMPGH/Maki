@@ -5,32 +5,11 @@ using Maki.Data;
 
 namespace Maki.Api.Services;
 
-public enum SeriesBulkAction
-{
-    Refresh,
-    Rescan,
-    RefreshMetadata,
-    SearchMissing,
-    Rename,
-    Move,
-}
+public enum SeriesBulkAction { Refresh, Rescan, RefreshMetadata, SearchMissing, Rename, Move }
 
-/// <summary>
-/// Who queued a bulk operation, captured at request time. Every series runs in a fresh scope set up
-/// as this caller, so root-folder scoping, permission checks and the error language match the
-/// single endpoint the client used to call once per series.
-/// </summary>
-public sealed record SeriesBulkCaller(
-    int UserId,
-    string UserName,
-    MakiPermission Permissions,
-    bool AllRootFolders,
-    IReadOnlySet<int> RootFolderIds,
-    string MaxContentRating,
-    bool ScopeUnrestricted,
-    int ScopeUserId,
-    bool ScopeAllRootFolders,
-    string Locale)
+public sealed record SeriesBulkCaller(int UserId, string UserName, MakiPermission Permissions, bool AllRootFolders,
+    IReadOnlySet<int> RootFolderIds, string MaxContentRating, bool ScopeUnrestricted, int ScopeUserId,
+    bool ScopeAllRootFolders, string Locale)
 {
     public static SeriesBulkCaller From(ICurrentUser user, DataScope scope, string locale) => new(
         user.UserId, user.UserName, user.Permissions, user.AllRootFolders, user.RootFolderIds.ToHashSet(),
@@ -39,15 +18,8 @@ public sealed record SeriesBulkCaller(
 
 public sealed record SeriesBulkFailure(int SeriesId, string? Title, string Error);
 
-public sealed record SeriesBulkStatus(
-    Guid OperationId,
-    string Action,
-    string State,
-    int Total,
-    int Done,
-    int Succeeded,
-    int Failed,
-    IReadOnlyList<SeriesBulkFailure> Failures);
+public sealed record SeriesBulkStatus(Guid OperationId, string Action, string State, int Total, int Done,
+    int Succeeded, int Failed, IReadOnlyList<SeriesBulkFailure> Failures);
 
 public sealed class SeriesBulkOperation
 {
@@ -90,14 +62,8 @@ public sealed class SeriesBulkOperation
         lock (_lock)
         {
             _done++;
-            if (error is null)
-            {
-                _succeeded++;
-            }
-            else
-            {
-                _failures.Add(new SeriesBulkFailure(seriesId, title, error));
-            }
+            if (error is null) _succeeded++;
+            else _failures.Add(new SeriesBulkFailure(seriesId, title, error));
         }
     }
 
@@ -120,20 +86,8 @@ public sealed class SeriesBulkOperation
     }
 }
 
-/// <summary>
-/// The Library's bulk bar used to call a per-series endpoint once per selected series, so 2,000
-/// selected meant 2,000 requests from the browser and a tab that had to stay open. The bulk
-/// endpoints validate the ids, queue one operation here and return; <see cref="SeriesBulkWorker"/>
-/// works through it one series at a time and pushes progress to the caller.
-/// <para>
-/// Two lanes, each one operation at a time: file operations (move, rename) and everything else.
-/// A long refresh of the whole library must not hold back a rename, and two file operations must
-/// never run at once. Operations live in memory only; a restart drops whatever was still queued.
-/// </para>
-/// </summary>
 public sealed class SeriesBulkOperations
 {
-    /// <summary>Largest id list one request may carry. The client sends bigger selections in chunks.</summary>
     public const int MaxSeries = 5000;
 
     private static readonly TimeSpan KeepFinished = TimeSpan.FromHours(1);
@@ -163,7 +117,6 @@ public sealed class SeriesBulkOperations
         return operation;
     }
 
-    /// <summary>The caller's own operation, or null. Nobody else learns another user's operation exists.</summary>
     public SeriesBulkOperation? Get(Guid id, int userId)
     {
         Prune();
@@ -172,35 +125,23 @@ public sealed class SeriesBulkOperations
 
     public bool TryCancel(Guid id, int userId)
     {
-        if (Get(id, userId) is not { } operation)
-        {
-            return false;
-        }
+        if (Get(id, userId) is not { } operation) return false;
 
         operation.Cancel.Cancel();
         return true;
     }
 
-    /// <summary>
-    /// Whether a bulk move, rename or rescan is queued or running, for anything that must not change
-    /// paths under it. A rescan reads the root path too, and one that saw the old path would drop rows.
-    /// </summary>
     public bool HasActiveFileOperation() =>
         _operations.Values.Any(o => (IsFileOperation(o.Action) || o.Action == SeriesBulkAction.Rescan) && !o.IsFinished);
 
-    /// <summary>Cancels anyone's operation, for an admin on the Health page. False when there is no such operation.</summary>
     public bool TryCancelAny(Guid id)
     {
-        if (!_operations.TryGetValue(id, out var operation) || operation.IsFinished)
-        {
-            return false;
-        }
+        if (!_operations.TryGetValue(id, out var operation) || operation.IsFinished) return false;
 
         operation.Cancel.Cancel();
         return true;
     }
 
-    /// <summary>Every operation still queued or running, whoever started it.</summary>
     public IReadOnlyList<SeriesBulkOperation> Active() => [.. _operations.Values.Where(o => !o.IsFinished)];
 
     public ValueTask<SeriesBulkOperation> ReadAsync(bool files, CancellationToken ct) =>
@@ -211,10 +152,7 @@ public sealed class SeriesBulkOperations
         var cutoff = DateTime.UtcNow - KeepFinished;
         foreach (var (id, operation) in _operations)
         {
-            if (operation.FinishedAt is { } finished && finished < cutoff)
-            {
-                _operations.TryRemove(id, out _);
-            }
+            if (operation.FinishedAt is { } finished && finished < cutoff) _operations.TryRemove(id, out _);
         }
     }
 }

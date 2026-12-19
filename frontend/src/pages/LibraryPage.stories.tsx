@@ -1,113 +1,96 @@
 import { useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
-import type { Meta, StoryObj } from '@storybook/react-vite'
+import type { Decorator, Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
-import { http, HttpResponse } from 'msw'
-import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
+import { getFail, getHang, getJson } from '../../.storybook/mocks/api'
 import { archivedLibraryHandlers, libraryHandlers, seedLibraryPrefs } from '../../.storybook/mocks/library'
+import { bodyOf, clickBtn, clickRole, dialogOf, noRole, noText, openDialog, phoneViewport, route, seeRole, seeRoles, seeText, textPlay, type Scope } from '../../.storybook/storyHelpers'
 import { getConnectivity, onConnectivityChange, setConnectivity } from '../lib/connectivity'
 import LibraryPage from './LibraryPage'
 
 const meta = {
   component: LibraryPage,
   tags: ['ai-generated'],
-  parameters: {
-    layout: 'fullscreen',
-    router: { initialEntries: ['/library'] },
-    // Home answers /series and /rootfolder first in the shared defaults, so the library set rides along here.
-    msw: libraryHandlers,
-  },
+  parameters: { layout: 'fullscreen', ...route('/library'), msw: libraryHandlers },
   beforeEach: () => seedLibraryPrefs(),
 } satisfies Meta<typeof LibraryPage>
 
 export default meta
 type Story = StoryObj<typeof meta>
+type Ctx = Parameters<NonNullable<Story['play']>>[0]
 
-const body = (canvasElement: HTMLElement) => within(canvasElement.ownerDocument.body)
+const archivedRoute = route('/library/archived', ['/library/archived'])
+const archived = { args: { scope: 'archived' as const }, parameters: { ...archivedRoute, msw: archivedLibraryHandlers } }
+const prefs = (page: Record<string, unknown>, extra?: Parameters<typeof seedLibraryPrefs>[0]) => ({ beforeEach: () => seedLibraryPrefs({ ...extra, page }) })
+const withMsw = (...h: typeof libraryHandlers) => ({ msw: [...h, ...libraryHandlers] })
+const tableStory = (play: (ctx: Ctx) => Promise<void>, page?: Record<string, unknown>): Story => ({
+  beforeEach: () => seedLibraryPrefs({ view: 'table', ...(page ? { page } : {}) }),
+  play: async (ctx) => { await ctx.canvas.findByRole('table', { name: 'Library' }); await play(ctx) },
+})
+const drawerStory = (play: (drawer: Scope, ctx: Ctx) => Promise<void>, page?: Record<string, unknown>): Story => ({
+  ...prefs({ 'filters-open': true, ...page }),
+  play: async (ctx) => play(await dialogOf('Filters', ctx.canvasElement), ctx),
+})
 
 function LocationProbe() {
   const { search } = useLocation()
   return <output data-testid="location" hidden>{search}</output>
 }
+const withProbe: Decorator = (Story) => (<><LocationProbe /><Story /></>)
 
-export const Grid: Story = {
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('link', { name: /Lanterns Over Kasumi/ })).toBeVisible()
-    // Unfiltered, the figure strip carries the total and the toolbar shows no count.
-    expect(canvas.queryByText(/ of 14$/)).toBeNull()
-  },
-}
-
-/**
- * The Archived view: three archived cards, one with files removed and one with chapters read past.
- * Each card keeps its rating, date and badges on one wrapping line, and the library's saved filters
- * stay out of this view.
- */
-export const ArchivedView: Story = {
-  args: { scope: 'archived' },
-  parameters: { router: { path: '/library/archived', initialEntries: ['/library/archived'] }, msw: archivedLibraryHandlers },
-  play: async ({ canvas, canvasElement }) => {
-    await expect(await canvas.findByRole('link', { name: /The Ninth Kitchen/ })).toBeVisible()
-    await expect(await canvas.findByRole('link', { name: /Paper Moon Detective/ })).toBeVisible()
-    await expect(canvas.queryByRole('link', { name: /Lanterns Over Kasumi/ })).toBeNull()
-    await waitFor(() => expect(canvas.getAllByText(/^Archived \w+ \d+, \d{4}$/)).toHaveLength(3))
-    await expect(await canvas.findByText('Files removed', { selector: '.mantine-Badge-label' })).toBeVisible()
-    await expect(await canvas.findByText('2 skipped')).toBeVisible()
-    const facts = [...canvasElement.querySelectorAll('.archived-card-facts')]
-    await expect(facts).toHaveLength(3)
-    for (const line of facts) await expect(line.textContent).toMatch(/Archived \w+ \d+, \d{4}/)
-    await expect(canvas.queryByText(/^Read \d+ of \d+$/)).toBeNull()
-    await expect(canvasElement.querySelector('.library-saved-label')).toBeNull()
-    await expect(canvas.queryByText('Ongoing and behind')).toBeNull()
-  },
-}
-
-export const ArchivedViewList: Story = {
-  args: { scope: 'archived' },
-  parameters: { router: { path: '/library/archived', initialEntries: ['/library/archived'] }, msw: archivedLibraryHandlers },
-  beforeEach: () => seedLibraryPrefs({ view: 'list' }),
-  play: async ({ canvasElement }) => {
-    await waitFor(() => expect(canvasElement.querySelectorAll('.archived-row')).toHaveLength(3))
-  },
-}
-
-export const ArchivedRestoreAsksAboutFiles: Story = {
-  args: { scope: 'archived' },
-  parameters: { router: { path: '/library/archived', initialEntries: ['/library/archived'] }, msw: archivedLibraryHandlers },
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await canvas.findByRole('link', { name: /Under the Willow Gate/ })
-    await userEvent.click(await canvas.findByRole('button', { name: 'Actions for Under the Willow Gate' }))
-    await userEvent.click(await body(canvasElement).findByRole('menuitem', { name: 'Restore to library' }))
-    const dialog = await body(canvasElement).findByRole('dialog')
-    await expect(await within(dialog).findByText('Download the 75 removed chapters again?')).toBeVisible()
-  },
-}
-
-export const NothingArchived: Story = {
-  args: { scope: 'archived' },
-  parameters: { router: { path: '/library/archived', initialEntries: ['/library/archived'] } },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Nothing archived')).toBeVisible()
-  },
-}
-
-// Every API response flips connectivity back to online, so the offline story pins it while mounted.
 function ForceOffline({ children }: { children: React.ReactNode }) {
   useEffect(() => {
-    const pin = () => {
-      if (getConnectivity() === 'online') setConnectivity('offline')
-    }
+    const pin = () => { if (getConnectivity() === 'online') setConnectivity('offline') }
     pin()
     const stop = onConnectivityChange(pin)
-    return () => {
-      stop()
-      setConnectivity('online')
-    }
+    return () => { stop(); setConnectivity('online') }
   }, [])
   return <>{children}</>
 }
 
-/** Offline with nothing on this device: every card is dimmed and says it is not available. */
+export const Grid: Story = {
+  play: async ({ canvas }) => {
+    await seeRole(canvas, 'link', /Lanterns Over Kasumi/)
+    expect(canvas.queryByText(/ of 14$/)).toBeNull()
+  },
+}
+
+export const ArchivedView: Story = {
+  ...archived,
+  play: async ({ canvas, canvasElement }) => {
+    await seeRoles(canvas, 'link', /The Ninth Kitchen/, /Paper Moon Detective/)
+    await noRole(canvas, 'link', /Lanterns Over Kasumi/)
+    await waitFor(() => expect(canvas.getAllByText(/^Archived \w+ \d+, \d{4}$/)).toHaveLength(3))
+    await expect(await canvas.findByText('Files removed', { selector: '.mantine-Badge-label' })).toBeVisible()
+    await seeText(canvas, '2 skipped')
+    const facts = [...canvasElement.querySelectorAll('.archived-card-facts')]
+    await expect(facts).toHaveLength(3)
+    for (const line of facts) await expect(line.textContent).toMatch(/Archived \w+ \d+, \d{4}/)
+    await noText(canvas, /^Read \d+ of \d+$/, 'Ongoing and behind')
+    await expect(canvasElement.querySelector('.library-saved-label')).toBeNull()
+  },
+}
+
+export const ArchivedViewList: Story = {
+  ...archived,
+  beforeEach: () => seedLibraryPrefs({ view: 'list' }),
+  play: async ({ canvasElement }) => { await waitFor(() => expect(canvasElement.querySelectorAll('.archived-row')).toHaveLength(3)) },
+}
+
+export const ArchivedRestoreAsksAboutFiles: Story = {
+  ...archived,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await canvas.findByRole('link', { name: /Under the Willow Gate/ })
+    await clickBtn(canvas, userEvent, 'Actions for Under the Willow Gate')
+    await clickRole(bodyOf(canvasElement), userEvent, 'menuitem', 'Restore to library')
+    await seeText(await dialogOf(undefined, canvasElement), 'Download the 75 removed chapters again?')
+  },
+}
+
+export const NothingArchived: Story = { args: { scope: 'archived' }, parameters: archivedRoute, play: textPlay('Nothing archived') }
+export const Loading: Story = { parameters: withMsw(getHang('/series')) }
+export const NoReadTracking: Story = { parameters: withMsw(getJson('/reader/used', { used: false })) }
+
 export const OfflineNothingSaved: Story = {
   decorators: [(Story) => <ForceOffline><Story /></ForceOffline>],
   play: async ({ canvas }) => {
@@ -118,134 +101,90 @@ export const OfflineNothingSaved: Story = {
 
 export const ListView: Story = {
   beforeEach: () => seedLibraryPrefs({ view: 'list' }),
-  play: async ({ canvasElement }) => {
-    await waitFor(() => expect(canvasElement.querySelectorAll('.series-row')).toHaveLength(14))
-  },
+  play: async ({ canvasElement }) => { await waitFor(() => expect(canvasElement.querySelectorAll('.series-row')).toHaveLength(14)) },
 }
 
-export const TableView: Story = {
-  beforeEach: () => seedLibraryPrefs({ view: 'table' }),
-  play: async ({ canvas, canvasElement }) => {
-    await canvas.findByRole('table', { name: 'Library' })
-    await waitFor(() => expect(canvasElement.querySelectorAll('.library-table-body > [role="row"]')).toHaveLength(14))
-    await waitFor(() => expect(canvas.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
-      'Title', 'Status', 'Chapters', 'Unread', 'Last read', 'Latest release', 'Size on disk', 'Sources',
-    ]))
-  },
-}
+export const TableView: Story = tableStory(async ({ canvas, canvasElement }) => {
+  await waitFor(() => expect(canvasElement.querySelectorAll('.library-table-body > [role="row"]')).toHaveLength(14))
+  await waitFor(() => expect(canvas.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+    'Title', 'Status', 'Chapters', 'Unread', 'Last read', 'Latest release', 'Size on disk', 'Sources',
+  ]))
+})
 
-/** A header with a Library sort sets it; clicking it again reverses it. Sources has no sort and is not a button. */
-export const TableHeaderSorts: Story = {
-  beforeEach: () => seedLibraryPrefs({ view: 'table' }),
-  play: async ({ canvas, userEvent }) => {
-    await canvas.findByRole('table', { name: 'Library' })
-    await userEvent.click(await canvas.findByRole('button', { name: 'Title' }))
-    const title = () => canvas.getAllByRole('columnheader').find((h) => h.textContent === 'Title')
-    await waitFor(() => expect(title()).toHaveAttribute('aria-sort', 'ascending'))
-    await userEvent.click(await canvas.findByRole('button', { name: 'Title' }))
-    await waitFor(() => expect(title()).toHaveAttribute('aria-sort', 'descending'))
-    expect(canvas.queryByRole('button', { name: 'Sources' })).toBeNull()
-  },
-}
+export const TableHeaderSorts: Story = tableStory(async ({ canvas, userEvent }) => {
+  const title = () => canvas.getAllByRole('columnheader').find((h) => h.textContent === 'Title')
+  await clickBtn(canvas, userEvent, 'Title')
+  await waitFor(() => expect(title()).toHaveAttribute('aria-sort', 'ascending'))
+  await clickBtn(canvas, userEvent, 'Title')
+  await waitFor(() => expect(title()).toHaveAttribute('aria-sort', 'descending'))
+  expect(canvas.queryByRole('button', { name: 'Sources' })).toBeNull()
+})
 
-export const TableColumnPicker: Story = {
-  beforeEach: () => seedLibraryPrefs({ view: 'table' }),
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await canvas.findByRole('table', { name: 'Library' })
-    await userEvent.click(await canvas.findByRole('button', { name: 'Columns' }))
-    const dialog = await body(canvasElement).findByRole('dialog', { name: 'Columns' })
-    await userEvent.click(await within(dialog).findByRole('checkbox', { name: 'Tags' }))
-    await userEvent.click(await within(dialog).findByRole('checkbox', { name: 'Size on disk' }))
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Move Tags up' }))
-    await waitFor(() =>
-      expect(JSON.parse(localStorage.getItem('library-table-columns') ?? '[]')).toEqual([
-        'status', 'chapters', 'unread', 'lastRead', 'released', 'tags', 'sources',
-      ]),
-    )
-    await waitFor(() => expect(canvas.getAllByRole('columnheader').at(-2)?.textContent).toBe('Tags'))
-  },
-}
+export const TableColumnPicker: Story = tableStory(async ({ canvas, canvasElement, userEvent }) => {
+  const d = await openDialog(canvas, userEvent, 'Columns', 'Columns', canvasElement)
+  await clickRole(d, userEvent, 'checkbox', 'Tags')
+  await clickRole(d, userEvent, 'checkbox', 'Size on disk')
+  await clickBtn(d, userEvent, 'Move Tags up')
+  await waitFor(() => expect(JSON.parse(localStorage.getItem('library-table-columns') ?? '[]')).toEqual([
+    'status', 'chapters', 'unread', 'lastRead', 'released', 'tags', 'sources',
+  ]))
+  await waitFor(() => expect(canvas.getAllByRole('columnheader').at(-2)?.textContent).toBe('Tags'))
+})
 
-export const TableColumnResize: Story = {
-  beforeEach: () => seedLibraryPrefs({ view: 'table' }),
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await canvas.findByRole('table', { name: 'Library' })
-    const box = (col: string) => canvasElement.querySelector(`.library-table-th[data-col="${col}"]`)!.getBoundingClientRect()
-    const rowBox = (col: string) =>
-      canvasElement.querySelector(`.library-table-body > [role="row"] [data-col="${col}"]`)!.getBoundingClientRect()
-    const stored = () => JSON.parse(localStorage.getItem('library-table-widths') ?? '{}')
-    const titleWidth = box('title').width
-    const statusLeft = box('status').left
+export const TableColumnResize: Story = tableStory(async ({ canvas, canvasElement, userEvent }) => {
+  const box = (col: string) => canvasElement.querySelector(`.library-table-th[data-col="${col}"]`)!.getBoundingClientRect()
+  const rowBox = (col: string) => canvasElement.querySelector(`.library-table-body > [role="row"] [data-col="${col}"]`)!.getBoundingClientRect()
+  const stored = () => JSON.parse(localStorage.getItem('library-table-widths') ?? '{}')
+  const titleWidth = box('title').width
+  const statusLeft = box('status').left
+  ;(await canvas.findByRole('separator', { name: 'Resize Title column' })).focus()
+  await userEvent.keyboard('{ArrowLeft}')
+  await waitFor(() => expect(stored().title).toBeLessThan(Math.round(titleWidth)))
+  const shrunk = Math.round(titleWidth) - stored().title
+  await waitFor(() => expect(box('status').left).toBeCloseTo(statusLeft - shrunk, 0))
+  await waitFor(() => expect(rowBox('status').left).toBeCloseTo(statusLeft - shrunk, 0))
+  const chaptersLeft = box('chapters').left
+  const status = await canvas.findByRole('separator', { name: 'Resize Status column' })
+  status.focus()
+  await userEvent.keyboard('{ArrowRight}{ArrowRight}')
+  await waitFor(() => expect(stored().status).toBe(160))
+  await waitFor(() => expect(box('chapters').left).toBeCloseTo(chaptersLeft + 32, 0))
+  await waitFor(() => expect(box('status').left).toBeCloseTo(statusLeft - shrunk, 0))
+  await userEvent.dblClick(status)
+  await userEvent.dblClick(await canvas.findByRole('separator', { name: 'Resize Title column' }))
+  await waitFor(() => expect(localStorage.getItem('library-table-widths')).toBeNull())
+  await waitFor(() => expect(box('status').left).toBeCloseTo(statusLeft, 0))
+})
 
-    // Shrinking Title pins it and pulls every column after it left, rows included.
-    ;(await canvas.findByRole('separator', { name: 'Resize Title column' })).focus()
-    await userEvent.keyboard('{ArrowLeft}')
-    await waitFor(() => expect(stored().title).toBeLessThan(Math.round(titleWidth)))
-    const shrunk = Math.round(titleWidth) - stored().title
-    await waitFor(() => expect(box('status').left).toBeCloseTo(statusLeft - shrunk, 0))
-    await waitFor(() => expect(rowBox('status').left).toBeCloseTo(statusLeft - shrunk, 0))
-
-    // Widening Status pushes the next column right and leaves Status where it is.
-    const chaptersLeft = box('chapters').left
-    const status = await canvas.findByRole('separator', { name: 'Resize Status column' })
-    status.focus()
-    await userEvent.keyboard('{ArrowRight}{ArrowRight}')
-    await waitFor(() => expect(stored().status).toBe(160))
-    await waitFor(() => expect(box('chapters').left).toBeCloseTo(chaptersLeft + 32, 0))
-    await waitFor(() => expect(box('status').left).toBeCloseTo(statusLeft - shrunk, 0))
-
-    // Double-click resets: Status to its default, Title back to filling the row.
-    await userEvent.dblClick(status)
-    await userEvent.dblClick(await canvas.findByRole('separator', { name: 'Resize Title column' }))
-    await waitFor(() => expect(localStorage.getItem('library-table-widths')).toBeNull())
-    await waitFor(() => expect(box('status').left).toBeCloseTo(statusLeft, 0))
-  },
-}
-
-export const TableSelectRangeWithShift: Story = {
-  beforeEach: () => seedLibraryPrefs({ view: 'table' }),
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await canvas.findByRole('table', { name: 'Library' })
-    await userEvent.click(await canvas.findByRole('button', { name: /^select$/i }))
-    const rows = () => [...canvasElement.querySelectorAll<HTMLElement>('.library-table-body > [role="row"]')]
-    await waitFor(() => expect(rows().length).toBe(14))
-    await userEvent.click(rows()[1].querySelector('[data-col="status"]')!)
-    await expect(await canvas.findByText('1 selected')).toBeVisible()
-    await userEvent.keyboard('{Shift>}')
-    await userEvent.click(rows()[4].querySelector('[data-col="status"]')!)
-    await userEvent.keyboard('{/Shift}')
-    await expect(await canvas.findByText('4 selected')).toBeVisible()
-    await waitFor(() => expect(rows()[0]).not.toHaveAttribute('data-selected'))
-  },
-}
+export const TableSelectRangeWithShift: Story = tableStory(async ({ canvas, canvasElement, userEvent }) => {
+  await clickBtn(canvas, userEvent, /^select$/i)
+  const rows = () => [...canvasElement.querySelectorAll<HTMLElement>('.library-table-body > [role="row"]')]
+  await waitFor(() => expect(rows().length).toBe(14))
+  await userEvent.click(rows()[1].querySelector('[data-col="status"]')!)
+  await seeText(canvas, '1 selected')
+  await userEvent.keyboard('{Shift>}')
+  await userEvent.click(rows()[4].querySelector('[data-col="status"]')!)
+  await userEvent.keyboard('{/Shift}')
+  await seeText(canvas, '4 selected')
+  await waitFor(() => expect(rows()[0]).not.toHaveAttribute('data-selected'))
+})
 
 export const TableViewFromTheLink: Story = {
-  decorators: [
-    (Story) => (
-      <>
-        <LocationProbe />
-        <Story />
-      </>
-    ),
-  ],
-  parameters: { router: { initialEntries: ['/library?view=table'] } },
+  decorators: [withProbe],
+  parameters: route('/library?view=table'),
   play: async ({ canvas, canvasElement, userEvent }) => {
     await canvas.findByRole('table', { name: 'Library' })
-    // The link does not change what this browser remembers.
     expect(localStorage.getItem('library-view')).toBeNull()
-    await userEvent.click(await canvas.findByRole('radio', { name: 'List view' }))
-    const probe = () => canvasElement.ownerDocument.querySelector('[data-testid="location"]')
-    await waitFor(() => expect(probe()?.textContent).toBe('?view=list'))
+    await clickRole(canvas, userEvent, 'radio', 'List view')
+    await waitFor(() => expect(canvasElement.ownerDocument.querySelector('[data-testid="location"]')?.textContent).toBe('?view=list'))
   },
 }
 
-/** Grouped by status from a link: one header per status, and a fold is remembered by the browser. */
 export const GroupedByStatus: Story = {
-  parameters: { router: { initialEntries: ['/library?groupBy=status'] } },
+  parameters: route('/library?groupBy=status'),
   play: async ({ canvasElement, userEvent }) => {
     await waitFor(() => expect(canvasElement.querySelector('.library-groups')).not.toBeNull())
-    const groups = within(canvasElement.querySelector<HTMLElement>('.library-groups')!)
-    const ongoing = await groups.findByRole('button', { name: /^Ongoing/ })
+    const ongoing = await within(canvasElement.querySelector<HTMLElement>('.library-groups')!).findByRole('button', { name: /^Ongoing/ })
     await waitFor(() => expect(ongoing).toHaveAttribute('aria-expanded', 'true'))
     const cards = () => canvasElement.querySelectorAll('.cover-card').length
     await waitFor(() => expect(cards()).toBe(14))
@@ -256,145 +195,99 @@ export const GroupedByStatus: Story = {
   },
 }
 
-/** By tag, a series with two tags is listed under both, and untagged series close the list. */
-export const GroupedByTagInTable: Story = {
-  beforeEach: () => seedLibraryPrefs({ view: 'table', page: { 'group-by': 'tag' } }),
-  play: async ({ canvas, canvasElement }) => {
-    await canvas.findByRole('table', { name: 'Library' })
-    const names = () => [...canvasElement.querySelectorAll('.library-group-name')].map((n) => n.textContent)
-    await waitFor(() =>
-      expect(names()).toEqual(['Comfort reads', 'Favourites', 'Shared with Sam', 'To re-read', 'Waiting for volume', 'No tag']),
-    )
-    await waitFor(() => expect(canvas.getAllByRole('link', { name: /Lanterns Over Kasumi/ })).toHaveLength(2))
-  },
-}
+export const GroupedByTagInTable: Story = tableStory(async ({ canvas, canvasElement }) => {
+  const names = () => [...canvasElement.querySelectorAll('.library-group-name')].map((n) => n.textContent)
+  await waitFor(() => expect(names()).toEqual(['Comfort reads', 'Favourites', 'Shared with Sam', 'To re-read', 'Waiting for volume', 'No tag']))
+  await waitFor(() => expect(canvas.getAllByRole('link', { name: /Lanterns Over Kasumi/ })).toHaveLength(2))
+}, { 'group-by': 'tag' })
 
 export const GroupByWritesTheLink: Story = {
-  decorators: [
-    (Story) => (
-      <>
-        <LocationProbe />
-        <Story />
-      </>
-    ),
-  ],
+  decorators: [withProbe],
   play: async ({ canvas, canvasElement, userEvent }) => {
     await canvas.findByRole('link', { name: /Lanterns Over Kasumi/ })
-    await userEvent.click(await canvas.findByRole('button', { name: 'Group by' }))
-    await userEvent.click(await body(canvasElement).findByRole('menuitemradio', { name: 'Type' }))
-    const probe = () => canvasElement.ownerDocument.querySelector('[data-testid="location"]')
-    await waitFor(() => expect(probe()?.textContent).toContain('groupBy=type'))
-    await expect(await canvas.findByRole('button', { name: /^Manga/ })).toBeVisible()
+    await clickBtn(canvas, userEvent, 'Group by')
+    await clickRole(bodyOf(canvasElement), userEvent, 'menuitemradio', 'Type')
+    await waitFor(() => expect(canvasElement.ownerDocument.querySelector('[data-testid="location"]')?.textContent).toContain('groupBy=type'))
+    await seeRole(canvas, 'button', /^Manga/)
   },
 }
 
 export const DensityChoiceIsKept: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await canvas.findByRole('link', { name: /Lanterns Over Kasumi/ })
-    await userEvent.click(await canvas.findByRole('button', { name: 'More options' }))
-    await userEvent.click(await body(canvasElement).findByRole('menuitem', { name: 'Compact' }))
+    await clickBtn(canvas, userEvent, 'More options')
+    await clickRole(bodyOf(canvasElement), userEvent, 'menuitem', 'Compact')
     await waitFor(() => expect(localStorage.getItem('library-density')).toBe('compact'))
-
-    await userEvent.click(await canvas.findByRole('button', { name: 'More options' }))
-    const compact = await body(canvasElement).findByRole('menuitem', { name: 'Compact' })
-    await waitFor(() => expect(compact).toHaveAttribute('aria-current', 'true'))
+    await clickBtn(canvas, userEvent, 'More options')
+    await waitFor(async () => expect(await bodyOf(canvasElement).findByRole('menuitem', { name: 'Compact' })).toHaveAttribute('aria-current', 'true'))
   },
-}
-
-export const Loading: Story = {
-  parameters: { msw: [http.get(api('/series'), () => neverResolve()), ...libraryHandlers] },
 }
 
 export const LoadError: Story = {
-  parameters: { msw: [http.get(api('/series'), () => failWith(500, 'The database is locked')), ...libraryHandlers] },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Failed to load library')).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Retry' })).toBeVisible()
-  },
+  parameters: withMsw(getFail('/series', 500, 'The database is locked')),
+  play: async ({ canvas }) => { await seeText(canvas, 'Failed to load library'); await seeRole(canvas, 'button', 'Retry') },
 }
 
 export const EmptyLibrary: Story = {
-  parameters: { msw: [http.get(api('/series'), () => HttpResponse.json([])), ...libraryHandlers] },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Your library is empty')).toBeVisible()
-    await expect(await canvas.findByRole('link', { name: /Import a folder/ })).toBeVisible()
-  },
-}
-
-export const NoReadTracking: Story = {
-  parameters: { msw: [http.get(api('/reader/used'), () => HttpResponse.json({ used: false })), ...libraryHandlers] },
+  parameters: withMsw(getJson('/series', [])),
+  play: async ({ canvas }) => { await seeText(canvas, 'Your library is empty'); await seeRole(canvas, 'link', /Import a folder/) },
 }
 
 export const ReaderView: Story = {
   parameters: { auth: 'reader' },
   play: async ({ canvas }) => {
     await canvas.findByRole('link', { name: /Lanterns Over Kasumi/ })
-    await expect(await canvas.findByRole('link', { name: 'Request series' })).toBeVisible()
+    await seeRole(canvas, 'link', 'Request series')
     await expect(canvas.queryByRole('link', { name: 'Add series' })).not.toBeInTheDocument()
   },
 }
 
 export const PhoneLayout: Story = {
-  parameters: { viewport: { defaultViewport: 'mobile1' } },
-  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  ...phoneViewport,
   play: async ({ canvas, canvasElement }) => {
-    await expect(await canvas.findByRole('button', { name: 'Filters' })).toBeVisible()
-    // Two posters a row at Default density: the third card starts a new row.
+    await seeRole(canvas, 'button', 'Filters')
     await canvas.findByRole('link', { name: /Lanterns Over Kasumi/ })
-    const cards = [...canvasElement.querySelectorAll('.cover-card')].slice(0, 3)
-    const tops = cards.map((c) => Math.round(c.getBoundingClientRect().top))
+    const tops = [...canvasElement.querySelectorAll('.cover-card')].slice(0, 3).map((c) => Math.round(c.getBoundingClientRect().top))
     await expect(tops[0]).toBe(tops[1])
     await expect(tops[2]).toBeGreaterThan(tops[0])
   },
 }
 
 export const SearchMatches: Story = {
-  beforeEach: () => seedLibraryPrefs({ page: { query: 'kasumi' } }),
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('1 of 14')).toBeVisible()
-    await expect(canvas.queryByRole('link', { name: /The Ninth Kitchen/ })).not.toBeInTheDocument()
-  },
+  ...prefs({ query: 'kasumi' }),
+  play: async ({ canvas }) => { await seeText(canvas, '1 of 14'); await expect(canvas.queryByRole('link', { name: /The Ninth Kitchen/ })).not.toBeInTheDocument() },
 }
 
 export const SearchToleratesTypos: Story = {
-  beforeEach: () => seedLibraryPrefs({ page: { query: 'lantrens over kasmui' } }),
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('1 of 14')).toBeVisible()
-    await expect(await canvas.findByRole('link', { name: /Lanterns Over Kasumi/ })).toBeVisible()
-  },
+  ...prefs({ query: 'lantrens over kasmui' }),
+  play: async ({ canvas }) => { await seeText(canvas, '1 of 14'); await seeRole(canvas, 'link', /Lanterns Over Kasumi/) },
 }
 
 export const NoMatches: Story = {
-  beforeEach: () => seedLibraryPrefs({ page: { query: 'zzzz nothing like this' } }),
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('No matches')).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Clear all filters' })).toBeVisible()
-  },
+  ...prefs({ query: 'zzzz nothing like this' }),
+  play: async ({ canvas }) => { await seeText(canvas, 'No matches'); await seeRole(canvas, 'button', 'Clear all filters') },
 }
 
 export const OngoingAndBehind: Story = {
-  beforeEach: () => seedLibraryPrefs({ page: { status: 'Ongoing', completeness: 'behind', sort: 'incomplete' } }),
+  ...prefs({ status: 'Ongoing', completeness: 'behind', sort: 'incomplete' }),
   play: async ({ canvas, userEvent }) => {
-    await expect(await canvas.findByText('5 of 14')).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Save filter' })).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: 'Clear' }))
+    await seeText(canvas, '5 of 14')
+    await seeRole(canvas, 'button', 'Save filter')
+    await clickBtn(canvas, userEvent, 'Clear')
     await waitFor(() => expect(canvas.queryByText('5 of 14')).toBeNull())
   },
 }
 
 export const SortedByTitleReversed: Story = {
-  beforeEach: () => seedLibraryPrefs({ page: { sort: 'title', 'sort-dir': 'desc' } }),
-  play: async ({ canvasElement }) => {
-    await waitFor(() => expect(canvasElement.querySelector('.cover-title')).toHaveTextContent('untitled_import_0042'))
-  },
+  ...prefs({ sort: 'title', 'sort-dir': 'desc' }),
+  play: async ({ canvasElement }) => { await waitFor(() => expect(canvasElement.querySelector('.cover-title')).toHaveTextContent('untitled_import_0042')) },
 }
 
 export const ReverseSortOrder: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    // Newest first by default: the freshly imported series leads.
     await waitFor(() => expect(canvasElement.querySelector('.cover-title')).toHaveTextContent('untitled_import_0042'))
-    await userEvent.click(await canvas.findByRole('button', { name: /^Sort by/ }))
-    await userEvent.click(await body(canvasElement).findByRole('menuitem', { name: /Reverse sort order/ }))
+    await clickBtn(canvas, userEvent, /^Sort by/)
+    await clickRole(bodyOf(canvasElement), userEvent, 'menuitem', /Reverse sort order/)
     await waitFor(() => expect(canvasElement.querySelector('.cover-title')).toHaveTextContent('Under the Willow Gate'))
   },
 }
@@ -402,97 +295,65 @@ export const ReverseSortOrder: Story = {
 export const ManageTagsFromMenu: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await canvas.findByRole('link', { name: /Lanterns Over Kasumi/ })
-    await userEvent.click(await canvas.findByRole('button', { name: 'More options' }))
-    await userEvent.click(await body(canvasElement).findByRole('menuitem', { name: 'Manage tags' }))
-    const dialog = await body(canvasElement).findByRole('dialog', { name: 'Manage tags' })
-    await expect(await within(dialog).findByText('Favourites')).toBeVisible()
+    await clickBtn(canvas, userEvent, 'More options')
+    await clickRole(bodyOf(canvasElement), userEvent, 'menuitem', 'Manage tags')
+    await seeText(await dialogOf('Manage tags', canvasElement), 'Favourites')
   },
 }
 
-export const FilterDrawer: Story = {
-  beforeEach: () => seedLibraryPrefs({ page: { 'filters-open': true } }),
-  play: async ({ canvasElement, userEvent }) => {
-    const drawer = await body(canvasElement).findByRole('dialog', { name: 'Filters' })
-    await waitFor(async () => expect(await within(drawer).findByText('14 series')).toBeVisible())
-    await userEvent.click(await within(drawer).findByRole('button', { name: /^Chapters/ }))
-    await waitFor(async () => expect(await within(drawer).findByRole('textbox', { name: 'Minimum chapters' })).toBeVisible())
-    await userEvent.click(await within(drawer).findByRole('button', { name: 'Back Chapters' }))
-    await userEvent.click(await within(drawer).findByRole('button', { name: /^Your tags/ }))
-    await expect(await within(drawer).findByRole('switch', { name: /Untagged only/ })).toBeInTheDocument()
-  },
-}
+export const FilterDrawer: Story = drawerStory(async (drawer, { userEvent }) => {
+  await waitFor(async () => expect(await drawer.findByText('14 series')).toBeVisible())
+  await clickBtn(drawer, userEvent, /^Chapters/)
+  await waitFor(async () => expect(await drawer.findByRole('textbox', { name: 'Minimum chapters' })).toBeVisible())
+  await clickBtn(drawer, userEvent, 'Back Chapters')
+  await clickBtn(drawer, userEvent, /^Your tags/)
+  await expect(await drawer.findByRole('switch', { name: /Untagged only/ })).toBeInTheDocument()
+})
 
-export const FilterDrawerWithActiveFilters: Story = {
-  beforeEach: () =>
-    seedLibraryPrefs({
-      page: {
-        'filters-open': true,
-        status: 'Ongoing',
-        types: ['manhwa'],
-        tags: ['4'],
-        genres: ['Fantasy'],
-      },
-    }),
-  play: async ({ canvasElement }) => {
-    const drawer = await body(canvasElement).findByRole('dialog', { name: 'Filters' })
-    await waitFor(async () => expect(await within(drawer).findByText('1 series')).toBeVisible())
-    await waitFor(() => expect(within(drawer).getByRole('button', { name: 'Reset' })).toBeEnabled())
-    await waitFor(() => expect(within(drawer).getByRole('button', { name: 'Ongoing', pressed: true })).toBeVisible())
-  },
-}
+export const FilterDrawerWithActiveFilters: Story = drawerStory(async (drawer) => {
+  await waitFor(async () => expect(await drawer.findByText('1 series')).toBeVisible())
+  await waitFor(() => expect(drawer.getByRole('button', { name: 'Reset' })).toBeEnabled())
+  await waitFor(() => expect(drawer.getByRole('button', { name: 'Ongoing', pressed: true })).toBeVisible())
+}, { status: 'Ongoing', types: ['manhwa'], tags: ['4'], genres: ['Fantasy'] })
 
-export const FilterDrawerClearAll: Story = {
-  beforeEach: () => seedLibraryPrefs({ page: { 'filters-open': true, status: 'Completed', monitored: 'unmonitored' } }),
-  play: async ({ canvasElement, userEvent }) => {
-    const drawer = await body(canvasElement).findByRole('dialog', { name: 'Filters' })
-    await waitFor(async () => expect(await within(drawer).findByText(/^[0-9] series$/)).toBeVisible())
-    await userEvent.click(await within(drawer).findByRole('button', { name: 'Reset' }))
-    await waitFor(async () => expect(await within(drawer).findByText('14 series')).toBeVisible())
-  },
-}
+export const FilterDrawerClearAll: Story = drawerStory(async (drawer, { userEvent }) => {
+  await waitFor(async () => expect(await drawer.findByText(/^[0-9] series$/)).toBeVisible())
+  await clickBtn(drawer, userEvent, 'Reset')
+  await waitFor(async () => expect(await drawer.findByText('14 series')).toBeVisible())
+}, { status: 'Completed', monitored: 'unmonitored' })
 
-export const FilterDrawerChipAndRowAgree: Story = {
-  beforeEach: () => seedLibraryPrefs({ page: { 'filters-open': true } }),
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    const drawer = await body(canvasElement).findByRole('dialog', { name: 'Filters' })
-    await userEvent.click(await within(drawer).findByRole('button', { name: 'Ongoing', pressed: false }))
-    await waitFor(() => expect(canvas.getByText(/ of 14$/)).toBeVisible())
-    await userEvent.click(await within(drawer).findByRole('button', { name: /^Monitoring/ }))
-    await userEvent.click(await within(drawer).findByRole('radio', { name: 'Unmonitored' }))
-    await waitFor(() => expect(within(drawer).getByRole('button', { name: /^Monitoring Unmonitored/ })).toHaveFocus())
-    await userEvent.keyboard('{Escape}')
-    await expect(body(canvasElement).queryByRole('dialog', { name: 'Filters' })).toBeNull()
-  },
-}
+export const FilterDrawerChipAndRowAgree: Story = drawerStory(async (drawer, { canvas, canvasElement, userEvent }) => {
+  await userEvent.click(await drawer.findByRole('button', { name: 'Ongoing', pressed: false }))
+  await waitFor(() => expect(canvas.getByText(/ of 14$/)).toBeVisible())
+  await clickBtn(drawer, userEvent, /^Monitoring/)
+  await clickRole(drawer, userEvent, 'radio', 'Unmonitored')
+  await waitFor(() => expect(drawer.getByRole('button', { name: /^Monitoring Unmonitored/ })).toHaveFocus())
+  await userEvent.keyboard('{Escape}')
+  await noRole(bodyOf(canvasElement), 'dialog', 'Filters')
+})
 
-export const FilterDrawerEscapeStepsBack: Story = {
-  beforeEach: () => seedLibraryPrefs({ page: { 'filters-open': true } }),
-  play: async ({ canvasElement, userEvent }) => {
-    const drawer = await body(canvasElement).findByRole('dialog', { name: 'Filters' })
-    await userEvent.click(await within(drawer).findByRole('button', { name: /^Year/ }))
-    await waitFor(() => expect(within(drawer).getByRole('button', { name: 'Back Year' })).toHaveFocus())
-    await userEvent.keyboard('{Escape}')
-    await waitFor(() => expect(within(drawer).getByRole('button', { name: /^Year/ })).toHaveFocus())
-    await expect(body(canvasElement).getByRole('dialog', { name: 'Filters' })).toBeVisible()
-  },
-}
+export const FilterDrawerEscapeStepsBack: Story = drawerStory(async (drawer, { canvasElement, userEvent }) => {
+  await clickBtn(drawer, userEvent, /^Year/)
+  await waitFor(() => expect(drawer.getByRole('button', { name: 'Back Year' })).toHaveFocus())
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(drawer.getByRole('button', { name: /^Year/ })).toHaveFocus())
+  await expect(bodyOf(canvasElement).getByRole('dialog', { name: 'Filters' })).toBeVisible()
+})
 
-/** Every active filter shows as a chip under the bar; removing one drops just that filter. */
 export const ActiveFilterChips: Story = {
-  beforeEach: () => seedLibraryPrefs({ page: { status: 'Ongoing', completeness: 'behind' } }),
+  ...prefs({ status: 'Ongoing', completeness: 'behind' }),
   play: async ({ canvas, userEvent }) => {
-    await expect(await canvas.findByText('5 of 14')).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: /^Remove filter: Behind/ }))
+    await seeText(canvas, '5 of 14')
+    await clickBtn(canvas, userEvent, /^Remove filter: Behind/)
     await waitFor(() => expect(canvas.queryByRole('button', { name: /^Remove filter: Behind/ })).toBeNull())
-    await expect(await canvas.findByRole('button', { name: /^Remove filter: Ongoing/ })).toBeVisible()
+    await seeRole(canvas, 'button', /^Remove filter: Ongoing/)
   },
 }
 
 export const SavedFilterChips: Story = {
   play: async ({ canvas, userEvent }) => {
-    const chip = await canvas.findByRole('button', { name: 'Ongoing and behind' })
-    await userEvent.click(chip)
-    await expect(await canvas.findByText('5 of 14')).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Clear' })).toBeVisible()
+    await clickBtn(canvas, userEvent, 'Ongoing and behind')
+    await seeText(canvas, '5 of 14')
+    await seeRole(canvas, 'button', 'Clear')
   },
 }

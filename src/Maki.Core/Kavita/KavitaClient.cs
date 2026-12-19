@@ -1,16 +1,7 @@
-using System.Net;
-using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Text.Json.Nodes;
-using System.Text.Json.Serialization;
 
 namespace Maki.Core.Kavita;
 
-/// <summary>
-/// Minimal Kavita client: plugin authentication (connection test + JWT for admin
-/// endpoints), the scan-folder endpoint so Kavita picks up new chapters
-/// immediately, and series cover/metadata push (Komf-style).
-/// </summary>
 public class KavitaClient(IHttpClientFactory httpClientFactory)
 {
     public const string HttpClientName = "kavita";
@@ -22,12 +13,23 @@ public class KavitaClient(IHttpClientFactory httpClientFactory)
         [property: JsonPropertyName("lowestFolderPath")] string? LowestFolderPath,
         [property: JsonPropertyName("coverImageLocked")] bool CoverImageLocked);
 
+    public record KavitaLibrary(
+        [property: JsonPropertyName("id")] int Id,
+        [property: JsonPropertyName("name")] string? Name);
+
+    public record KavitaSeriesSummary(
+        [property: JsonPropertyName("id")] int Id,
+        [property: JsonPropertyName("name")] string? Name,
+        [property: JsonPropertyName("localizedName")] string? LocalizedName,
+        [property: JsonPropertyName("libraryId")] int LibraryId,
+        [property: JsonPropertyName("pages")] int Pages,
+        [property: JsonPropertyName("pagesRead")] int PagesRead);
+
     private record AuthResponse([property: JsonPropertyName("token")] string? Token);
 
     private readonly SemaphoreSlim _tokenLock = new(1, 1);
     private (string Key, string Token, DateTime FetchedAt)? _token;
 
-    /// <summary>Validates URL + API key via Kavita's plugin authentication endpoint.</summary>
     public async Task<bool> PingAsync(string baseUrl, string apiKey, CancellationToken ct = default)
     {
         try
@@ -35,34 +37,16 @@ public class KavitaClient(IHttpClientFactory httpClientFactory)
             await GetTokenAsync(baseUrl, apiKey, force: true, ct);
             return true;
         }
-        catch
-        {
-            return false;
-        }
+        catch { return false; }
     }
 
-    /// <summary>
-    /// Asks Kavita to scan one folder. The path must be how *Kavita* sees the
-    /// library (map it with <see cref="Paths.PathRemapper"/> when Maki and Kavita
-    /// mount the library differently); Kavita matches it against its library
-    /// folders and schedules a scan (it runs ~1 minute later).
-    /// </summary>
     public async Task ScanFolderAsync(string baseUrl, string apiKey, string folderPath, CancellationToken ct = default)
     {
-        var client = CreateClient(baseUrl);
-        using var response = await client.PostAsJsonAsync(
+        using var response = await CreateClient(baseUrl).PostAsJsonAsync(
             "api/Library/scan-folder", new { apiKey, folderPath }, ct);
         response.EnsureSuccessStatusCode();
     }
 
-    /// <summary>
-    /// Finds the Kavita series for a series folder: filters by exact name (any of
-    /// the given candidates — pass both the display title and the sanitized folder
-    /// name, since Kavita parses its name from file names where e.g. colons are
-    /// stripped), then verifies against the folder path Kavita recorded (falls
-    /// back to the single name match when Kavita didn't expose a folder path).
-    /// Null when Kavita hasn't scanned the series in yet.
-    /// </summary>
     public async Task<KavitaSeries?> FindSeriesAsync(
         string baseUrl, string apiKey, IEnumerable<string> seriesNames, string kavitaFolderPath,
         CancellationToken ct = default)
@@ -78,41 +62,15 @@ public class KavitaClient(IHttpClientFactory httpClientFactory)
             sortOptions = new { sortField = 1, isAscending = true }
         };
 
-        using var response = await SendAuthedAsync(baseUrl, apiKey,
-            client => client.PostAsJsonAsync("api/Series/all-v2", filter, ct), ct);
-        response.EnsureSuccessStatusCode();
-        var matches = await response.Content.ReadFromJsonAsync<List<KavitaSeries>>(cancellationToken: ct) ?? [];
-
-        return matches.FirstOrDefault(s =>
-                   PathsEqual(s.FolderPath, kavitaFolderPath) || PathsEqual(s.LowestFolderPath, kavitaFolderPath))
-               ?? (matches.Count == 1 ? matches[0] : null);
+        var matches = await PostJsonAsync<List<KavitaSeries>>(baseUrl, apiKey, "api/Series/all-v2", filter, ct) ?? [];
+        return matches.FirstOrDefault(s => PathsEqual(s.FolderPath, kavitaFolderPath) || PathsEqual(s.LowestFolderPath, kavitaFolderPath))
+            ?? (matches.Count == 1 ? matches[0] : null);
     }
 
-    public record KavitaLibrary(
-        [property: JsonPropertyName("id")] int Id,
-        [property: JsonPropertyName("name")] string? Name);
+    public async Task<List<KavitaLibrary>> GetLibrariesAsync(string baseUrl, string apiKey, CancellationToken ct = default) =>
+        await GetJsonAsync<List<KavitaLibrary>>(baseUrl, apiKey, "api/Library/libraries", ct) ?? [];
 
-    /// <summary>The libraries the API key's user can see, for picking which ones to scrobble.</summary>
-    public async Task<List<KavitaLibrary>> GetLibrariesAsync(
-        string baseUrl, string apiKey, CancellationToken ct = default)
-    {
-        using var response = await SendAuthedAsync(baseUrl, apiKey,
-            client => client.GetAsync("api/Library/libraries", ct), ct);
-        response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<List<KavitaLibrary>>(cancellationToken: ct) ?? [];
-    }
-
-    public record KavitaSeriesSummary(
-        [property: JsonPropertyName("id")] int Id,
-        [property: JsonPropertyName("name")] string? Name,
-        [property: JsonPropertyName("localizedName")] string? LocalizedName,
-        [property: JsonPropertyName("libraryId")] int LibraryId,
-        [property: JsonPropertyName("pages")] int Pages,
-        [property: JsonPropertyName("pagesRead")] int PagesRead);
-
-    /// <summary>Every series Kavita knows, with the aggregate page counts (paginated FilterV2).</summary>
-    public async Task<List<KavitaSeriesSummary>> GetAllSeriesAsync(
-        string baseUrl, string apiKey, CancellationToken ct = default)
+    public async Task<List<KavitaSeriesSummary>> GetAllSeriesAsync(string baseUrl, string apiKey, CancellationToken ct = default)
     {
         var filter = new
         {
@@ -122,196 +80,137 @@ public class KavitaClient(IHttpClientFactory httpClientFactory)
             sortOptions = new { sortField = 1, isAscending = true }
         };
 
-        var all = new List<KavitaSeriesSummary>();
+        List<KavitaSeriesSummary> all = [];
         const int pageSize = 200;
         const int maxPages = 1000;
         int? previousFirstId = null;
         for (var page = 1; page <= maxPages; page++)
         {
-            using var response = await SendAuthedAsync(baseUrl, apiKey,
-                client => client.PostAsJsonAsync($"api/Series/all-v2?PageNumber={page}&PageSize={pageSize}", filter, ct), ct);
-            response.EnsureSuccessStatusCode();
-            var batch = await response.Content.ReadFromJsonAsync<List<KavitaSeriesSummary>>(cancellationToken: ct) ?? [];
-            // A proxy or Kavita version that drops the paging query string answers every page with the
-            // same list, so a page that opens on the previous page's first series ends the walk.
+            var batch = await PostJsonAsync<List<KavitaSeriesSummary>>(
+                baseUrl, apiKey, $"api/Series/all-v2?PageNumber={page}&PageSize={pageSize}", filter, ct) ?? [];
+            // Stop if proxy/server drops paging query params and repeats the previous page.
             if (batch.Count > 0 && batch[0].Id == previousFirstId)
-            {
                 return all;
-            }
-
             all.AddRange(batch);
             if (batch.Count < pageSize)
-            {
                 return all;
-            }
-
             previousFirstId = batch[0].Id;
         }
-
         return all;
     }
 
-    /// <summary>The volumes/chapters tree with per-chapter page counts and read progress.</summary>
     public async Task<List<KavitaProgress.KavitaVolumeDto>> GetVolumesAsync(
-        string baseUrl, string apiKey, int kavitaSeriesId, CancellationToken ct = default)
-    {
-        using var response = await SendAuthedAsync(baseUrl, apiKey,
-            client => client.GetAsync($"api/Series/volumes?seriesId={kavitaSeriesId}", ct), ct);
-        response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<List<KavitaProgress.KavitaVolumeDto>>(cancellationToken: ct) ?? [];
-    }
+        string baseUrl, string apiKey, int kavitaSeriesId, CancellationToken ct = default) =>
+        await GetJsonAsync<List<KavitaProgress.KavitaVolumeDto>>(baseUrl, apiKey, $"api/Series/volumes?seriesId={kavitaSeriesId}", ct) ?? [];
 
-    /// <summary>One series by id, with the same fields as <see cref="GetAllSeriesAsync"/>. Null when Kavita no longer has it.</summary>
     public async Task<KavitaSeriesSummary?> GetSeriesAsync(
         string baseUrl, string apiKey, int kavitaSeriesId, CancellationToken ct = default)
     {
-        using var response = await SendAuthedAsync(baseUrl, apiKey,
-            client => client.GetAsync($"api/Series/{kavitaSeriesId}", ct), ct);
+        using var response = await SendAuthedAsync(baseUrl, apiKey, c => c.GetAsync($"api/Series/{kavitaSeriesId}", ct), ct);
         if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.NoContent)
-        {
             return null;
-        }
-
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<KavitaSeriesSummary>(cancellationToken: ct);
     }
 
-    /// <summary>The library a Kavita series belongs to; needed to write reading progress.</summary>
-    public async Task<int?> GetSeriesLibraryIdAsync(
-        string baseUrl, string apiKey, int kavitaSeriesId, CancellationToken ct = default)
-    {
-        using var response = await SendAuthedAsync(baseUrl, apiKey,
-            client => client.GetAsync($"api/Series/{kavitaSeriesId}", ct), ct);
-        response.EnsureSuccessStatusCode();
-        var series = await response.Content.ReadFromJsonAsync<JsonObject>(cancellationToken: ct);
-        return series?["libraryId"]?.GetValue<int>();
-    }
+    public async Task<int?> GetSeriesLibraryIdAsync(string baseUrl, string apiKey, int kavitaSeriesId, CancellationToken ct = default) =>
+        (await GetJsonAsync<JsonObject>(baseUrl, apiKey, $"api/Series/{kavitaSeriesId}", ct))?["libraryId"]?.GetValue<int>();
 
-    /// <summary>
-    /// Writes reading progress for the API key's own Kavita user, as if they had read to
-    /// <paramref name="pageNum"/> in that chapter. Used only by the opt-in reader push-back.
-    /// </summary>
-    public async Task SaveReadingProgressAsync(
+    public Task SaveReadingProgressAsync(
         string baseUrl, string apiKey, int libraryId, int kavitaSeriesId, int volumeId, int chapterId,
-        int pageNum, CancellationToken ct = default)
+        int pageNum, CancellationToken ct = default) =>
+        PostAuthedAsync(baseUrl, apiKey, "api/Reader/progress",
+            new { libraryId, seriesId = kavitaSeriesId, volumeId, chapterId, pageNum }, ct);
+
+    public async Task<List<string>> GetWebLinksAsync(string baseUrl, string apiKey, int kavitaSeriesId, CancellationToken ct = default)
     {
-        using var response = await SendAuthedAsync(baseUrl, apiKey,
-            client => client.PostAsJsonAsync("api/Reader/progress",
-                new
-                {
-                    libraryId,
-                    seriesId = kavitaSeriesId,
-                    volumeId,
-                    chapterId,
-                    pageNum,
-                }, ct), ct);
+        var raw = (await GetSeriesMetadataAsync(baseUrl, apiKey, kavitaSeriesId, ct))?["webLinks"]?.GetValue<string>() ?? string.Empty;
+        return [.. raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+    }
+
+    public Task UploadSeriesCoverAsync(string baseUrl, string apiKey, int kavitaSeriesId, byte[] image, CancellationToken ct = default) =>
+        PostAuthedAsync(baseUrl, apiKey, "api/Upload/series",
+            new { id = kavitaSeriesId, url = Convert.ToBase64String(image), fileName = string.Empty, lockCover = true }, ct);
+
+    public Task<JsonObject?> GetSeriesMetadataAsync(string baseUrl, string apiKey, int kavitaSeriesId, CancellationToken ct = default) =>
+        GetJsonAsync<JsonObject>(baseUrl, apiKey, $"api/Series/metadata?seriesId={kavitaSeriesId}", ct);
+
+    public Task UpdateSeriesMetadataAsync(string baseUrl, string apiKey, JsonObject seriesMetadata, CancellationToken ct = default) =>
+        PostAuthedAsync(baseUrl, apiKey, "api/Series/metadata", new JsonObject { ["seriesMetadata"] = seriesMetadata }, ct);
+
+    public Task<string> GetAccessTokenAsync(string baseUrl, string apiKey, bool force, CancellationToken ct = default) =>
+        GetTokenAsync(baseUrl, apiKey, force, ct);
+
+    private async Task<T?> GetJsonAsync<T>(string baseUrl, string apiKey, string url, CancellationToken ct)
+    {
+        using var response = await SendAuthedAsync(baseUrl, apiKey, c => c.GetAsync(url, ct), ct);
         response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<T>(cancellationToken: ct);
     }
 
-    /// <summary>The series' web links (comma-separated in Kavita's metadata; Maki pushes these).</summary>
-    public async Task<List<string>> GetWebLinksAsync(
-        string baseUrl, string apiKey, int kavitaSeriesId, CancellationToken ct = default)
+    private async Task<T?> PostJsonAsync<T>(string baseUrl, string apiKey, string url, object body, CancellationToken ct)
     {
-        var metadata = await GetSeriesMetadataAsync(baseUrl, apiKey, kavitaSeriesId, ct);
-        var raw = metadata?["webLinks"]?.GetValue<string>() ?? string.Empty;
-        return raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
-    }
-
-    /// <summary>Replaces the series cover with the given image and locks it so scans keep it.</summary>
-    public async Task UploadSeriesCoverAsync(
-        string baseUrl, string apiKey, int kavitaSeriesId, byte[] image, CancellationToken ct = default)
-    {
-        using var response = await SendAuthedAsync(baseUrl, apiKey,
-            client => client.PostAsJsonAsync("api/Upload/series",
-                new { id = kavitaSeriesId, url = Convert.ToBase64String(image), fileName = string.Empty, lockCover = true }, ct), ct);
+        using var response = await SendAuthedAsync(baseUrl, apiKey, c => c.PostAsJsonAsync(url, body, ct), ct);
         response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<T>(cancellationToken: ct);
     }
 
-    /// <summary>Full Kavita series metadata as JSON — patch fields and send back via <see cref="UpdateSeriesMetadataAsync"/>.</summary>
-    public async Task<JsonObject?> GetSeriesMetadataAsync(
-        string baseUrl, string apiKey, int kavitaSeriesId, CancellationToken ct = default)
+    private async Task PostAuthedAsync(string baseUrl, string apiKey, string url, object body, CancellationToken ct)
     {
-        using var response = await SendAuthedAsync(baseUrl, apiKey,
-            client => client.GetAsync($"api/Series/metadata?seriesId={kavitaSeriesId}", ct), ct);
-        response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<JsonObject>(cancellationToken: ct);
-    }
-
-    public async Task UpdateSeriesMetadataAsync(
-        string baseUrl, string apiKey, JsonObject seriesMetadata, CancellationToken ct = default)
-    {
-        using var response = await SendAuthedAsync(baseUrl, apiKey,
-            client => client.PostAsJsonAsync("api/Series/metadata",
-                new JsonObject { ["seriesMetadata"] = seriesMetadata }, ct), ct);
+        using var response = await SendAuthedAsync(baseUrl, apiKey, c => c.PostAsJsonAsync(url, body, ct), ct);
         response.EnsureSuccessStatusCode();
     }
 
     private static bool PathsEqual(string? a, string? b) =>
-        a is not null && b is not null &&
-        string.Equals(Normalize(a), Normalize(b), StringComparison.OrdinalIgnoreCase);
+        a is not null && b is not null && string.Equals(Normalize(a), Normalize(b), StringComparison.OrdinalIgnoreCase);
 
     private static string Normalize(string path) => path.Replace('\\', '/').TrimEnd('/');
 
-    /// <summary>Sends an admin request with the cached JWT, re-authenticating once on 401.</summary>
     private async Task<HttpResponseMessage> SendAuthedAsync(
         string baseUrl, string apiKey, Func<HttpClient, Task<HttpResponseMessage>> send, CancellationToken ct)
     {
-        var client = CreateClient(baseUrl);
-        client.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue("Bearer", await GetTokenAsync(baseUrl, apiKey, force: false, ct));
-        var response = await send(client);
+        var response = await send(await CreateAuthedClientAsync(baseUrl, apiKey, force: false, ct));
         if (response.StatusCode != HttpStatusCode.Unauthorized)
-        {
             return response;
-        }
 
         response.Dispose();
-        var retryClient = CreateClient(baseUrl);
-        retryClient.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue("Bearer", await GetTokenAsync(baseUrl, apiKey, force: true, ct));
-        return await send(retryClient);
+        return await send(await CreateAuthedClientAsync(baseUrl, apiKey, force: true, ct));
     }
 
-    /// <summary>The API key's JWT, for Kavita's SignalR hub, which takes it as a query parameter.</summary>
-    public Task<string> GetAccessTokenAsync(string baseUrl, string apiKey, bool force, CancellationToken ct = default) =>
-        GetTokenAsync(baseUrl, apiKey, force, ct);
+    private async Task<HttpClient> CreateAuthedClientAsync(string baseUrl, string apiKey, bool force, CancellationToken ct)
+    {
+        var client = CreateClient(baseUrl);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", await GetTokenAsync(baseUrl, apiKey, force, ct));
+        return client;
+    }
 
     private async Task<string> GetTokenAsync(string baseUrl, string apiKey, bool force, CancellationToken ct)
     {
         var key = $"{baseUrl}|{apiKey}";
-        if (!force && _token is { } cached && cached.Key == key &&
-            DateTime.UtcNow - cached.FetchedAt < TimeSpan.FromHours(6))
-        {
-            return cached.Token;
-        }
+        if (CachedToken(key, force) is { } token)
+            return token;
 
         await _tokenLock.WaitAsync(ct);
         try
         {
-            if (!force && _token is { } raced && raced.Key == key &&
-                DateTime.UtcNow - raced.FetchedAt < TimeSpan.FromHours(6))
-            {
-                return raced.Token;
-            }
+            if (CachedToken(key, force) is { } raced)
+                return raced;
 
-            var client = CreateClient(baseUrl);
-            using var response = await client.PostAsync(
+            using var response = await CreateClient(baseUrl).PostAsync(
                 $"api/Plugin/authenticate?apiKey={Uri.EscapeDataString(apiKey)}&pluginName=Maki", null, ct);
             response.EnsureSuccessStatusCode();
             var auth = await response.Content.ReadFromJsonAsync<AuthResponse>(cancellationToken: ct);
             if (string.IsNullOrEmpty(auth?.Token))
-            {
                 throw new InvalidOperationException("Kavita returned no token");
-            }
 
             _token = (key, auth.Token, DateTime.UtcNow);
             return auth.Token;
         }
-        finally
-        {
-            _tokenLock.Release();
-        }
+        finally { _tokenLock.Release(); }
     }
+
+    private string? CachedToken(string key, bool force) =>
+        !force && _token is { } c && c.Key == key && DateTime.UtcNow - c.FetchedAt < TimeSpan.FromHours(6) ? c.Token : null;
 
     private HttpClient CreateClient(string baseUrl)
     {

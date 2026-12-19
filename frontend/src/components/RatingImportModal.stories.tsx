@@ -1,99 +1,43 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor, within } from 'storybook/test'
-import { http } from 'msw'
-import { api, failWith } from '../../.storybook/mocks/api'
-import {
-  importEmpty,
-  importFailed,
-  importReady,
-  importRunning,
-  ratingImportHandlers,
-} from '../../.storybook/mocks/insights'
+import { expect, fn, waitFor } from 'storybook/test'
+import { failApi } from '../../.storybook/mocks/api'
+import { importEmpty, importFailed, importReady, importRunning, ratingImportHandlers } from '../../.storybook/mocks/insights'
+import { bodyOf, clickBtn, clickRole, isDisabled, isEnabled, noRole, seeRole, seeText, type Scope } from '../../.storybook/storyHelpers'
 import { RatingImportModal } from './RatingImportModal'
 
 const meta = {
-  component: RatingImportModal,
-  tags: ['ai-generated'],
-  parameters: { layout: 'fullscreen' },
+  component: RatingImportModal, tags: ['ai-generated'], parameters: { layout: 'fullscreen' },
   args: { service: 'anilist', label: 'AniList', opened: true, onClose: fn() },
 } satisfies Meta<typeof RatingImportModal>
-
 export default meta
 type Story = StoryObj<typeof meta>
+type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
 
-const bodyOf = (canvasElement: HTMLElement) => within(canvasElement.ownerDocument.body)
+const modal = (run: (b: Scope, u: PlayCtx['userEvent'], onClose: PlayCtx['args']['onClose']) => Promise<unknown>, extra?: Partial<Story>): Story => ({
+  ...extra,
+  play: async ({ args, canvasElement, userEvent }) => { await run(bodyOf(canvasElement), userEvent, args.onClose) },
+})
+const importState = (data: Parameters<typeof ratingImportHandlers>[0], text: string | RegExp, retry = false) => modal(async (b) => {
+  await seeText(b, text); if (retry) await seeRole(b, 'button', 'Retry')
+}, { parameters: { msw: ratingImportHandlers(data) } })
 
-export const Ready: Story = {
-  play: async ({ canvasElement }) => {
-    const body = bodyOf(canvasElement)
-    await expect(await body.findByRole('dialog', { name: 'Import ratings from AniList' })).toBeVisible()
-    await expect(await body.findByText('6 of 6 selected')).toBeVisible()
-    await waitFor(() => expect(body.getByRole('button', { name: 'Apply 6' })).toBeEnabled())
-  },
-}
-
-export const ApplyingASelection: Story = {
-  play: async ({ canvasElement, userEvent, args }) => {
-    const body = bodyOf(canvasElement)
-    await body.findByText('6 of 6 selected')
-    await userEvent.click(await body.findByRole('checkbox', { name: 'Lanterns Over Kasumi' }))
-    await userEvent.click(await body.findByRole('checkbox', { name: 'Snowfield Letters' }))
-    await expect(await body.findByText('4 of 6 selected')).toBeVisible()
-    await userEvent.click(await body.findByRole('button', { name: 'Apply 4' }))
-    await expect(await body.findByText('Imported 4 ratings')).toBeVisible()
-    await waitFor(() => expect(args.onClose).toHaveBeenCalled())
-  },
-}
-
-export const SelectNone: Story = {
-  play: async ({ canvasElement, userEvent }) => {
-    const body = bodyOf(canvasElement)
-    await body.findByText('6 of 6 selected')
-    await userEvent.click(await body.findByRole('checkbox', { name: 'Select all' }))
-    await expect(await body.findByText('0 of 6 selected')).toBeVisible()
-    await waitFor(() => expect(body.getByRole('button', { name: 'Apply' })).toBeDisabled())
-  },
-}
-
-export const ReadingFromTracker: Story = {
-  parameters: { msw: ratingImportHandlers(importRunning) },
-  play: async ({ canvasElement }) => {
-    await expect(await bodyOf(canvasElement).findByText('Reading your ratings from AniList…')).toBeVisible()
-  },
-}
-
-export const NothingDiffers: Story = {
-  parameters: { msw: ratingImportHandlers(importEmpty) },
-  play: async ({ canvasElement }) => {
-    await expect(await bodyOf(canvasElement).findByText('Nothing to import')).toBeVisible()
-  },
-}
-
-/** The tracker answered, but with an error of its own. */
-export const TrackerError: Story = {
-  parameters: { msw: ratingImportHandlers(importFailed) },
-  play: async ({ canvasElement }) => {
-    const body = bodyOf(canvasElement)
-    await expect(await body.findByText(/AniList refused the saved token/)).toBeVisible()
-    await expect(await body.findByRole('button', { name: 'Retry' })).toBeVisible()
-  },
-}
-
-export const RequestFailed: Story = {
-  parameters: {
-    msw: [
-      http.post(api('/scrobble/import-ratings/:service/preview'), () => failWith(502, 'Could not reach AniList.')),
-      ...ratingImportHandlers(importReady),
-    ],
-  },
-  play: async ({ canvasElement }) => {
-    await expect(await bodyOf(canvasElement).findByText('Could not reach AniList.')).toBeVisible()
-  },
-}
-
-export const Closed: Story = {
-  args: { opened: false },
-  play: async ({ canvasElement }) => {
-    await expect(bodyOf(canvasElement).queryByRole('dialog')).toBeNull()
-  },
-}
+export const Ready = modal(async (b) => {
+  await seeRole(b, 'dialog', 'Import ratings from AniList'); await seeText(b, '6 of 6 selected'); await isEnabled(b, 'button', 'Apply 6')
+})
+export const ApplyingASelection = modal(async (b, u, onClose) => {
+  await b.findByText('6 of 6 selected')
+  await clickRole(b, u, 'checkbox', 'Lanterns Over Kasumi'); await clickRole(b, u, 'checkbox', 'Snowfield Letters')
+  await seeText(b, '4 of 6 selected'); await clickBtn(b, u, 'Apply 4'); await seeText(b, 'Imported 4 ratings')
+  await waitFor(() => expect(onClose).toHaveBeenCalled())
+})
+export const SelectNone = modal(async (b, u) => {
+  await b.findByText('6 of 6 selected'); await clickRole(b, u, 'checkbox', 'Select all')
+  await seeText(b, '0 of 6 selected'); await isDisabled(b, 'button', 'Apply')
+})
+export const ReadingFromTracker = importState(importRunning, 'Reading your ratings from AniList…')
+export const NothingDiffers = importState(importEmpty, 'Nothing to import')
+export const TrackerError = importState(importFailed, /AniList refused the saved token/, true)
+export const RequestFailed = modal((b) => seeText(b, 'Could not reach AniList.'), {
+  parameters: { msw: [failApi('post', '/scrobble/import-ratings/:service/preview', 502, 'Could not reach AniList.'), ...ratingImportHandlers(importReady)] },
+})
+export const Closed = modal((b) => noRole(b, 'dialog'), { args: { opened: false } })

@@ -1,61 +1,28 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Button } from '@mantine/core'
 import { expect, fn } from 'storybook/test'
+import { noRole, rolePlay } from '../../../.storybook/storyHelpers'
 import { Note } from './Note'
 
 const meta = {
-  component: Note,
-  tags: ['ai-generated'],
+  component: Note, tags: ['ai-generated'],
   args: { children: 'Two chapters want one name. Add the chapter language to the format.' },
 } satisfies Meta<typeof Note>
 
 export default meta
 type Story = StoryObj<typeof meta>
 
-export const Warn: Story = {
-  args: { tone: 'warn' },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('status')).toHaveAttribute('data-tone', 'warn')
-  },
-}
-
+export const Warn: Story = { args: { tone: 'warn' }, play: async ({ canvas }) => { await expect(await canvas.findByRole('status')).toHaveAttribute('data-tone', 'warn') } }
 export const Danger: Story = {
   args: { tone: 'danger' },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('status')).toHaveAttribute('data-tone', 'danger')
-    await expect(canvas.queryByRole('alert')).toBeNull()
-  },
+  play: async ({ canvas }) => { await expect(await canvas.findByRole('status')).toHaveAttribute('data-tone', 'danger'); await noRole(canvas, 'alert') },
 }
-
-export const DangerAsAlert: Story = {
-  args: { tone: 'danger', role: 'alert' },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('alert')).toBeVisible()
-  },
-}
-
+export const DangerAsAlert: Story = { args: { tone: 'danger', role: 'alert' }, play: rolePlay('alert') }
 export const Info: Story = { args: { tone: 'info' } }
-
 export const Ok: Story = { args: { tone: 'ok' } }
-
 export const Neutral: Story = { args: { tone: 'neutral' } }
-
-export const WithAction: Story = {
-  args: {
-    tone: 'info',
-    action: (
-      <Button size="compact-xs" variant="subtle">
-        Restart now
-      </Button>
-    ),
-  },
-}
-
+export const WithAction: Story = { args: { tone: 'info', action: <Button size="compact-xs" variant="subtle">Restart now</Button> } }
 export const Dismissable: Story = {
   args: { tone: 'danger', closeLabel: 'Dismiss', onClose: fn() },
-  play: async ({ canvas, args }) => {
-    const close = await canvas.findByRole('button', { name: 'Dismiss' })
-    close.click()
-    await expect(args.onClose).toHaveBeenCalled()
-  },
+  play: async ({ canvas, args }) => { ;(await canvas.findByRole('button', { name: 'Dismiss' })).click(); await expect(args.onClose).toHaveBeenCalled() },
 }

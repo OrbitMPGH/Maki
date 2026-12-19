@@ -1,63 +1,27 @@
-using System.IO.Compression;
 using Maki.Core.Paths;
 using Maki.Core.Reading;
 using SharpCompress.Archives;
 
 namespace Maki.Core.Import;
 
-/// <summary>
-/// Finds the comics in a completed download or an import folder. A release is not always a tidy
-/// set of CBZs: plain zip and RAR are both common, an older set is often just the page images in a
-/// folder per volume, and a .cbr holding one .rar per chapter happens too. Nothing here extracts
-/// anything — it lists entry names, so scanning a whole root folder stays cheap and the import
-/// plan can be shown before a single byte is written.
-/// </summary>
+/// <summary>Lists comics in a download or import folder without extracting anything.</summary>
 public static class ComicSourceScanner
 {
-    /// <summary>Zip entries are separated with "/" by spec; a RAR written on Windows is not.</summary>
-    private const char Backslash = (char)92;
-
-    /// <summary>Already a zip container, whatever the extension says.</summary>
-    private static readonly HashSet<string> ZipExtensions =
-        new(StringComparer.OrdinalIgnoreCase) { ".cbz", ".zip" };
-
-    /// <summary>Readable, but has to be written back out as a zip.</summary>
-    private static readonly HashSet<string> RepackExtensions =
-        new(StringComparer.OrdinalIgnoreCase) { ".cbr", ".rar", ".cb7", ".7z", ".cbt", ".tar" };
+    private static readonly HashSet<string> ZipExtensions = new(StringComparer.OrdinalIgnoreCase) { ".cbz", ".zip" };
+    private static readonly HashSet<string> RepackExtensions = new(StringComparer.OrdinalIgnoreCase) { ".cbr", ".rar", ".cb7", ".7z", ".cbt", ".tar" };
 
     public static bool IsArchive(string path)
     {
-        var extension = System.IO.Path.GetExtension(path);
+        var extension = Path.GetExtension(path);
         return ZipExtensions.Contains(extension) || RepackExtensions.Contains(extension);
     }
 
-    /// <summary>An archive, or a PDF, anything the scanner can turn into (or place as) a comic.</summary>
     private static bool IsArchiveOrPdf(string path) => IsArchive(path) || ComicFile.IsPdf(path);
 
-    /// <summary>
-    /// Whether the file is a zip container, judged by its leading bytes and never by its
-    /// extension. Scene releases carry ".cbz" on 7z and RAR data often enough that the name cannot
-    /// be trusted: opened as a zip such a file reads as empty and the import drops it, and placed
-    /// as it is it would be a CBZ no reader can open. Anything without a zip header goes to
-    /// SharpCompress, whose autodetect also covers the containers with no magic of their own (an
-    /// old-style tar), so the extension has nothing left to decide.
-    /// </summary>
+    // Judges zip containers by magic bytes rather than extension because scene releases mislabel 7z/RAR as .cbz.
     internal static bool IsZipContainer(string path) =>
         ArchiveSignature.Sniff(path) == ArchiveSignature.Container.Zip;
 
-    /// <summary>
-    /// Every comic under <paramref name="contentPath"/>, one per produced file name.
-    /// <para>
-    /// The walk is recursive but the import is flat: everything lands in the series folder under
-    /// its own name, so two sources that would produce the same name can never both be imported —
-    /// the second would find the first already there and link the same bytes twice. Dropping it
-    /// here is what keeps the plan honest about that.
-    /// </para>
-    /// <para>
-    /// <paramref name="rootName"/> names loose pages lying directly in <paramref name="contentPath"/>
-    /// as if the folder had that name, for a preview of a folder that is renamed before it is built.
-    /// </para>
-    /// </summary>
     public static IReadOnlyList<ComicSource> Scan(string contentPath, string? rootName = null)
     {
         List<ComicSource> found = [];
@@ -70,37 +34,21 @@ public static class ComicSourceScanner
             foreach (var file in LibraryPaths.EnumerateFilesNoLinks(contentPath)
                          .Where(IsArchiveOrPdf)
                          .OrderBy(f => f, StringComparer.Ordinal))
-            {
                 found.AddRange(FromArchive(file));
-            }
 
             found.AddRange(LooseImageFolders(contentPath, rootName));
         }
 
+        // Deduplicate by stem so "X.pdf" and "X.cbz" or "X.cbr" and "X.cbz" pick the most ready source.
         return found
-            // Without the extension so "X.pdf" and the "X.cbz" a previous import made of it
-            // collide too, not only two archive kinds that would both produce "X.cbz".
-            .GroupBy(s => System.IO.Path.GetFileNameWithoutExtension(s.Name), StringComparer.OrdinalIgnoreCase)
-            // A folder holding both "X.cbr" and the "X.cbz" a previous import made of it wants the
-            // finished one, whichever way round the two sort. Ready-to-place kinds (Cbz/Zip/Pdf)
-            // outrank one that still needs repacking, and Cbz outranks the other ready kinds.
+            .GroupBy(s => Path.GetFileNameWithoutExtension(s.Name), StringComparer.OrdinalIgnoreCase)
             .Select(g => g.OrderBy(Preference).First())
             .ToList();
     }
 
-    /// <summary>
-    /// Which of two comics producing one name is used, lowest first: a CBZ, then another kind that
-    /// is placed as it is (zip, PDF), then one that has to be repacked. Shared with the import
-    /// preview, which has to pick the way a scan of the merged folder will.
-    /// </summary>
     public static int Preference(ComicSource source) =>
         !source.IsReadyToPlace ? 2 : source.Kind == ComicSourceKind.Cbz ? 0 : 1;
 
-    /// <summary>
-    /// What the path actually held, for an error message when none of it was a comic: the three most
-    /// common file extensions with their counts, empty when there was nothing. "No comics found" on
-    /// its own reads exactly like a download that arrived empty.
-    /// </summary>
     public static IReadOnlyList<(string Extension, int Count)> Census(string contentPath)
     {
         string[] files = File.Exists(contentPath) ? [contentPath]
@@ -108,7 +56,7 @@ public static class ComicSourceScanner
             : [];
 
         return files
-            .Select(f => System.IO.Path.GetExtension(f).ToLowerInvariant())
+            .Select(f => Path.GetExtension(f).ToLowerInvariant())
             .Where(e => e.Length > 0)
             .GroupBy(e => e, StringComparer.Ordinal)
             .OrderByDescending(g => g.Count())
@@ -122,18 +70,12 @@ public static class ComicSourceScanner
     {
         if (ComicFile.IsPdf(path))
         {
-            // 0 pages means unreadable (encrypted, corrupt, not really a PDF), same treatment as
-            // an archive that yields no images: silently dropped rather than imported empty.
-            var pageCount = PdfReader.PageCount(path);
-            return pageCount > 0
+            return PdfReader.PageCount(path) > 0
                 ? [new ComicSource(PdfName(path), ComicSourceKind.Pdf, path, new FileInfo(path).Length, [])]
                 : [];
         }
 
-        if (!IsArchive(path))
-        {
-            return [];
-        }
+        if (!IsArchive(path)) return [];
 
         var isZip = IsZipContainer(path);
         var entries = Entries(path, isZip);
@@ -145,48 +87,47 @@ public static class ComicSourceScanner
 
         if (pages.Count > 0)
         {
-            // Kind follows the bytes, not the name: a 7z called ".cbz" is a repack, and a zip
-            // called ".rar" is placed as it is. Only a real zip under the ".cbz" name is a CBZ.
             var kind = !isZip
                 ? ComicSourceKind.Repack
-                : System.IO.Path.GetExtension(path).Equals(".cbz", StringComparison.OrdinalIgnoreCase)
-                    ? ComicSourceKind.Cbz
-                    : ComicSourceKind.Zip;
-
+                : Path.GetExtension(path).Equals(".cbz", StringComparison.OrdinalIgnoreCase)
+                    ? ComicSourceKind.Cbz : ComicSourceKind.Zip;
             return [new ComicSource(CbzName(path), kind, path, new FileInfo(path).Length, pages)];
         }
 
-        // No pages of its own: an archive of archives, one per chapter. Each inner one is its own
-        // comic, and its entries stay unlisted because reaching them means extracting it.
+        // Archive of nested archives (one per chapter).
         return entries
             .Where(e => IsArchive(e.Name) && !CbzReader.IsMacMetadata(e.Name))
-            .Select(e => new ComicSource(
-                CbzName(e.Name), ComicSourceKind.Repack, path, e.Size, [], e.Name))
+            .Select(e => new ComicSource(CbzName(e.Name), ComicSourceKind.Repack, path, e.Size, [], e.Name))
             .ToList();
     }
 
-    private static IEnumerable<ComicSource> LooseImageFolders(string root, string? rootName) =>
-        LibraryPaths.EnumerateDirectoriesNoLinks(root)
-            .Append(root)
-            .OrderBy(d => d, StringComparer.Ordinal)
-            .Select(directory => new
-            {
-                Directory = directory,
-                Files = Directory.GetFiles(directory).Where(f => !LibraryPaths.IsLink(f)).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList()
-            })
-            // A folder holding an archive or a PDF is that comic's, not a loose set: the images
-            // beside it are as likely to be a cover or a sample as they are to be a chapter nobody
-            // packed.
-            .Where(x => x.Files.Any(f => CbzReader.IsImage(f)) && !x.Files.Any(IsArchiveOrPdf))
-            .Select(x => new ComicSource(
-                (rootName is not null && string.Equals(x.Directory, root, StringComparison.Ordinal) ? rootName : new DirectoryInfo(x.Directory).Name) +
-                ".cbz",
-                ComicSourceKind.LooseImages,
-                x.Directory,
-                x.Files.Where(CbzReader.IsImage).Sum(f => new FileInfo(f).Length),
-                x.Files.Where(CbzReader.IsImage).Select(System.IO.Path.GetFileName).ToList()!));
+    private static IEnumerable<ComicSource> LooseImageFolders(string root, string? rootName)
+    {
+        foreach (var directory in LibraryPaths.EnumerateDirectoriesNoLinks(root)
+                     .Append(root)
+                     .OrderBy(d => d, StringComparer.Ordinal))
+        {
+            var files = Directory.GetFiles(directory)
+                .Where(f => !LibraryPaths.IsLink(f))
+                .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            // Skip folders holding an archive/PDF; loose images beside one are usually covers or samples.
+            if (files.Any(IsArchiveOrPdf)) continue;
 
-    /// <summary>Entry name and uncompressed size for every file in an archive; empty if unreadable.</summary>
+            var images = files.Where(CbzReader.IsImage).ToList();
+            if (images.Count == 0) continue;
+
+            var name = (rootName is not null && string.Equals(directory, root, StringComparison.Ordinal)
+                ? rootName : new DirectoryInfo(directory).Name) + ".cbz";
+            yield return new ComicSource(
+                name,
+                ComicSourceKind.LooseImages,
+                directory,
+                images.Sum(f => new FileInfo(f).Length),
+                images.Select(Path.GetFileName).ToList()!);
+        }
+    }
+
     internal static IReadOnlyList<(string Name, long Size)> Entries(string path, bool isZip)
     {
         try
@@ -194,10 +135,7 @@ public static class ComicSourceScanner
             if (isZip)
             {
                 using var zip = ZipFile.OpenRead(path);
-                return zip.Entries
-                    .Where(e => e.Name.Length > 0)
-                    .Select(e => (e.FullName, e.Length))
-                    .ToList();
+                return zip.Entries.Where(e => e.Name.Length > 0).Select(e => (e.FullName, e.Length)).ToList();
             }
 
             using var archive = ArchiveFactory.OpenArchive(path);
@@ -206,19 +144,12 @@ public static class ComicSourceScanner
                 .Select(e => (e.Key!, e.Size))
                 .ToList();
         }
-        catch
-        {
-            return [];
-        }
+        catch { return []; }
     }
 
     private static string CbzName(string path) =>
-        System.IO.Path.ChangeExtension(System.IO.Path.GetFileName(path.Replace(Backslash, '/')), ".cbz");
+        Path.ChangeExtension(Path.GetFileName(path.Replace('\\', '/')), ".cbz");
 
-    /// <summary>
-    /// Keeps the <c>.pdf</c> extension rather than swapping it for <c>.cbz</c>, a PDF is placed as
-    /// it is and read in place, never converted.
-    /// </summary>
     private static string PdfName(string path) =>
-        System.IO.Path.GetFileName(path.Replace(Backslash, '/'));
+        Path.GetFileName(path.Replace('\\', '/'));
 }

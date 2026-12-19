@@ -1,31 +1,24 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
-import { http, HttpResponse } from 'msw'
+import { expect, waitFor } from 'storybook/test'
+import { getFail, getHang, getJson, spyJson } from '../../../.storybook/mocks/api'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
 import { inboxPrefs, pushPrefs } from '../../../.storybook/mocks/settings/data'
-import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
+import {
+  clickBtn, dialogOf, isChecked, isDisabled, isEnabled, noRole, seeText, withMaxWidth,
+  type ClickUser, type Scope,
+} from '../../../.storybook/storyHelpers'
 import { NotificationPrefsSection } from './NotificationPrefsSection'
 
 function statefulPrefs() {
   let inbox = { ...inboxPrefs, types: { ...inboxPrefs.types } }
   let push = { ...pushPrefs, types: [...pushPrefs.types] }
   return settingsMsw(
-    http.get(api('/inbox/prefs'), () => HttpResponse.json(inbox)),
-    http.put(api('/inbox/prefs'), async ({ request }) => {
-      const body = (await request.json()) as { types?: Record<string, boolean>; toasts?: boolean; seriesDefault?: string }
-      inbox = {
-        ...inbox,
-        ...body,
-        types: { ...inbox.types, ...(body.types ?? {}) },
-      }
-      return HttpResponse.json(inbox)
-    }),
-    http.get(api('/push/prefs'), () => HttpResponse.json(push)),
-    http.put(api('/push/prefs'), async ({ request }) => {
-      const body = (await request.json()) as { types?: string[] }
-      push = { ...push, ...(body.types ? { types: [...body.types] } : {}) }
-      return HttpResponse.json(push)
-    }),
+    getJson('/inbox/prefs', () => inbox),
+    spyJson<{ types?: Record<string, boolean>; toasts?: boolean; seriesDefault?: string }>(
+      'put', '/inbox/prefs', (b) => { inbox = { ...inbox, ...b, types: { ...inbox.types, ...(b.types ?? {}) } } }, () => inbox,
+    ),
+    getJson('/push/prefs', () => push),
+    spyJson<{ types?: string[] }>('put', '/push/prefs', (b) => { if (b.types) push = { ...push, types: [...b.types] } }, () => push),
   )
 }
 
@@ -33,128 +26,74 @@ const meta = {
   component: NotificationPrefsSection,
   tags: ['ai-generated'],
   parameters: { layout: 'padded', msw: settingsMsw() },
-  decorators: [
-    (Story) => (
-      <div style={{ maxWidth: 760 }}>
-        <Story />
-      </div>
-    ),
-  ],
+  decorators: [withMaxWidth(760)],
 } satisfies Meta<typeof NotificationPrefsSection>
 
 export default meta
 type Story = StoryObj<typeof meta>
+type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
 
-type Canvas = ReturnType<typeof within>
-type User = { click: (element: Element) => Promise<void> }
-
-// The event table opens in a modal from the card; the checks after this query inside it.
-async function openEvents(canvas: Canvas, userEvent: User) {
-  await userEvent.click(await canvas.findByRole('button', { name: 'Choose events' }))
-  return within(await within(document.body).findByRole('dialog', { name: 'Notification events' }))
+async function openEvents(c: Scope, u: ClickUser) {
+  await clickBtn(c, u, 'Choose events')
+  return dialogOf('Notification events')
 }
+const eventsStory = (run: (e: Scope, ctx: PlayCtx) => Promise<void>, extra: Partial<Story> = {}): Story => ({
+  ...extra,
+  play: async (ctx) => run(await openEvents(ctx.canvas, ctx.userEvent), ctx),
+})
 
-export const Admin: Story = {
-  play: async ({ canvas, userEvent }) => {
-    const events = await openEvents(canvas, userEvent)
-    await expect(await events.findByRole('checkbox', { name: 'Health issue in the bell' })).toBeInTheDocument()
-    // Two columns of whole categories, side by side at this width.
-    const columns = document.querySelector('.notify-columns')!
-    await expect(columns.children).toHaveLength(2)
-    await expect(getComputedStyle(columns).gridTemplateColumns.split(' ')).toHaveLength(2)
-    await waitFor(() => expect(events.getByRole('checkbox', { name: 'New chapters available in the bell' })).toBeChecked())
-    await waitFor(() =>
-      expect(events.getByRole('checkbox', { name: 'Chapters downloaded automatically in the bell' })).not.toBeChecked(),
-    )
-    await waitFor(() =>
-      expect(events.getByRole('checkbox', { name: 'New chapters available as a push notification' })).toBeChecked(),
-    )
-  },
-}
-
-/** The card names what each channel delivers; the table itself is in the modal. */
+export const Admin = eventsStory(async (e) => {
+  await expect(await e.findByRole('checkbox', { name: 'Health issue in the bell' })).toBeInTheDocument()
+  const columns = document.querySelector('.notify-columns')!
+  await expect(columns.children).toHaveLength(2)
+  await expect(getComputedStyle(columns).gridTemplateColumns.split(' ')).toHaveLength(2)
+  await isChecked(e, 'checkbox', 'New chapters available in the bell')
+  await isChecked(e, 'checkbox', 'Chapters downloaded automatically in the bell', false)
+  await isChecked(e, 'checkbox', 'New chapters available as a push notification')
+})
 export const Summary: Story = {
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/^\d+ of \d+ events$/)).toBeVisible()
-    await expect(await canvas.findByText(/New chapters available/)).toBeVisible()
-    await expect(canvas.queryByRole('checkbox', { name: 'New chapters available in the bell' })).toBeNull()
+    await seeText(canvas, /^\d+ of \d+ events$/, /New chapters available/)
+    await noRole(canvas, 'checkbox', 'New chapters available in the bell')
   },
 }
-
-export const Reader: Story = {
-  parameters: { auth: 'reader' },
-  play: async ({ canvas, userEvent }) => {
-    const events = await openEvents(canvas, userEvent)
-    await expect(await events.findByRole('checkbox', { name: 'New chapters available in the bell' })).toBeInTheDocument()
-    await expect(events.queryByRole('checkbox', { name: 'Health issue in the bell' })).toBeNull()
-    await expect(events.queryByRole('checkbox', { name: 'Update available as a push notification' })).toBeNull()
-  },
-}
-
-export const ToggleABellEvent: Story = {
-  parameters: { msw: statefulPrefs() },
-  play: async ({ canvas, userEvent }) => {
-    const events = await openEvents(canvas, userEvent)
-    const toggle = await events.findByRole('checkbox', { name: 'Level up in the bell' })
-    await waitFor(() => expect(toggle).toBeChecked())
-    await userEvent.click(toggle)
-    await waitFor(() => expect(toggle).not.toBeChecked())
-  },
-}
-
-/** Push and bell are separate columns: pushing an event does not touch its bell choice. */
-export const TogglePushForAnEvent: Story = {
-  parameters: { msw: statefulPrefs() },
-  play: async ({ canvas, userEvent }) => {
-    const events = await openEvents(canvas, userEvent)
-    const push = await events.findByRole('checkbox', { name: 'Level up as a push notification' })
-    await waitFor(() => expect(push).toBeEnabled())
-    await waitFor(() => expect(push).not.toBeChecked())
-    await userEvent.click(push)
-    await waitFor(() => expect(push).toBeChecked())
-    await expect(events.getByRole('checkbox', { name: 'Level up in the bell' })).toBeChecked()
-  },
-}
-
-/** The server only pushes rows it wrote to the bell, so Push is off and locked while Bell is off. */
-export const PushNeedsTheBell: Story = {
-  parameters: { msw: statefulPrefs() },
-  play: async ({ canvas, userEvent }) => {
-    const events = await openEvents(canvas, userEvent)
-    const bell = await events.findByRole('checkbox', { name: 'New chapters available in the bell' })
-    const push = events.getByRole('checkbox', { name: 'New chapters available as a push notification' })
-    await waitFor(() => expect(push).toBeChecked())
-    await userEvent.click(bell)
-    await waitFor(() => {
-      expect(push).toBeDisabled()
-      expect(push).not.toBeChecked()
-    })
-  },
-}
-
+export const Reader = eventsStory(async (e) => {
+  await expect(await e.findByRole('checkbox', { name: 'New chapters available in the bell' })).toBeInTheDocument()
+  await noRole(e, 'checkbox', 'Health issue in the bell')
+  await noRole(e, 'checkbox', 'Update available as a push notification')
+}, { parameters: { auth: 'reader' } })
+export const ToggleABellEvent = eventsStory(async (e, { userEvent }) => {
+  const toggle = await e.findByRole('checkbox', { name: 'Level up in the bell' })
+  await waitFor(() => expect(toggle).toBeChecked())
+  await userEvent.click(toggle)
+  await waitFor(() => expect(toggle).not.toBeChecked())
+}, { parameters: { msw: statefulPrefs() } })
+export const TogglePushForAnEvent = eventsStory(async (e, { userEvent }) => {
+  const name = 'Level up as a push notification'
+  const push = await e.findByRole('checkbox', { name })
+  await isEnabled(e, 'checkbox', name)
+  await isChecked(e, 'checkbox', name, false)
+  await userEvent.click(push)
+  await isChecked(e, 'checkbox', name)
+  await expect(e.getByRole('checkbox', { name: 'Level up in the bell' })).toBeChecked()
+}, { parameters: { msw: statefulPrefs() } })
+export const PushNeedsTheBell = eventsStory(async (e, { userEvent }) => {
+  const bell = await e.findByRole('checkbox', { name: 'New chapters available in the bell' })
+  const pushName = 'New chapters available as a push notification'
+  await isChecked(e, 'checkbox', pushName)
+  await userEvent.click(bell)
+  await isDisabled(e, 'checkbox', pushName)
+  await isChecked(e, 'checkbox', pushName, false)
+}, { parameters: { msw: statefulPrefs() } })
 export const SeriesDefaultReading: Story = {
-  parameters: {
-    msw: settingsMsw(
-      http.get(api('/inbox/prefs'), () =>
-        HttpResponse.json({ types: {}, toasts: false, seriesDefault: 'Reading' }),
-      ),
-    ),
-  },
-  play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByRole('switch', { name: /^Show a popup when a notification arrives/ })).not.toBeChecked())
-  },
+  parameters: { msw: settingsMsw(getJson('/inbox/prefs', { types: {}, toasts: false, seriesDefault: 'Reading' })) },
+  play: async ({ canvas }) => { await isChecked(canvas, 'switch', /^Show a popup when a notification arrives/, false) },
 }
-
 export const Loading: Story = {
-  parameters: { msw: settingsMsw(http.get(api('/inbox/prefs'), () => neverResolve())) },
-  play: async ({ canvas }) => {
-    await expect(canvas.queryByRole('heading', { name: 'Notifications' })).toBeNull()
-  },
+  parameters: { msw: settingsMsw(getHang('/inbox/prefs')) },
+  play: async ({ canvas }) => { await noRole(canvas, 'heading', 'Notifications') },
 }
-
 export const LoadFailed: Story = {
-  parameters: { msw: settingsMsw(http.get(api('/inbox/prefs'), () => failWith(500))) },
-  play: async ({ canvas }) => {
-    await expect(canvas.queryByRole('heading', { name: 'Notifications' })).toBeNull()
-  },
+  parameters: { msw: settingsMsw(getFail('/inbox/prefs')) },
+  play: async ({ canvas }) => { await noRole(canvas, 'heading', 'Notifications') },
 }

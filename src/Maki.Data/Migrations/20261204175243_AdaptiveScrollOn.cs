@@ -1,13 +1,9 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
     public partial class AdaptiveScrollOn : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             // Adaptive scrolling became the default; saved prefs stored the old default explicitly.
@@ -25,7 +21,6 @@ namespace Maki.Data.Migrations
                 $"WHERE \"ReaderPrefsJson\" IS NOT NULL AND {string.Format(isOff, "\"ReaderPrefsJson\"")};");
         }
 
-        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
 

@@ -1,14 +1,10 @@
-﻿using System;
-using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20260905182413_AddHealthWorkspace")]
     public partial class AddHealthWorkspace : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<int>(
@@ -175,30 +171,5 @@ namespace Maki.Data.Migrations
                 column: "Status");
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropTable(
-                name: "HealthChecks");
-
-            migrationBuilder.DropTable(
-                name: "HealthFiles");
-
-            migrationBuilder.DropTable(
-                name: "HealthFindings");
-
-            migrationBuilder.DropTable(
-                name: "HealthHistory");
-
-            migrationBuilder.DropTable(
-                name: "HealthOperations");
-
-            migrationBuilder.DropTable(
-                name: "HealthScans");
-
-            migrationBuilder.DropColumn(
-                name: "HealthOperationId",
-                table: "DownloadQueue");
-        }
     }
 }

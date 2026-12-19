@@ -8,238 +8,98 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Services;
 
-/// <summary>
-/// Compares the catalogue against a user's recomputed metrics and records what they have earned.
-/// <para>
-/// Idempotent and forward-only. It runs after every chapter completion (queued by
-/// <see cref="AchievementEvaluationQueue"/>, off the request) <em>and</em> lazily whenever the
-/// progress endpoints are read, which is deliberate: reads that arrive through the Kavita scrobble
-/// pass or OPDS never touch the reader's completion path, so without the lazy call those users would
-/// never unlock anything. Running twice has to be free, and the unique index on
-/// <c>(UserId, Key, Tier)</c> is the backstop when two calls race.
-/// </para>
-/// <para>
-/// It never deletes. An achievement whose metric later falls back below its threshold stays earned —
-/// see <see cref="UserAchievement"/> for why.
-/// </para>
-/// </summary>
+// Forward-only, idempotent achievement evaluator; unique index on (UserId, Key, Tier) handles races.
 public class AchievementService(
-    MakiDbContext db,
-    UserMetricsService metrics,
-    IUserSettingsStore userSettings,
-    InboxService inbox,
-    TimeProvider clock,
-    ILogger<AchievementService> logger)
+    MakiDbContext db, UserMetricsService metrics, IUserSettingsStore userSettings,
+    InboxService inbox, TimeProvider clock, ILogger<AchievementService> logger)
 {
     private static readonly ConcurrentDictionary<int, SemaphoreSlim> LevelGates = new();
 
-    /// <summary>
-    /// Evaluates and persists. Returns only what was newly unlocked by <em>this</em> call.
-    /// </summary>
-    public async Task<IReadOnlyList<UserAchievement>> EvaluateAsync(int userId, CancellationToken ct = default)
-    {
-        if (!await EnabledForAsync(userId, ct))
-        {
-            return [];
-        }
+    public async Task<IReadOnlyList<UserAchievement>> EvaluateAsync(int userId, CancellationToken ct = default) =>
+        await EnabledForAsync(userId, ct) ? await EvaluateAsync(userId, await metrics.GetAsync(userId, ct), ct) : [];
 
-        var snapshot = await metrics.GetAsync(userId, ct);
-        return await EvaluateAsync(userId, snapshot, ct);
-    }
-
-    /// <summary>Overload for callers that already hold a snapshot, so a page load computes it once.</summary>
-    public async Task<IReadOnlyList<UserAchievement>> EvaluateAsync(
-        int userId, UserMetrics snapshot, CancellationToken ct = default)
+    public async Task<IReadOnlyList<UserAchievement>> EvaluateAsync(int userId, UserMetrics snapshot, CancellationToken ct = default)
     {
         var held = await db.UserAchievements.IgnoreQueryFilters()
-            .Where(a => a.UserId == userId)
-            .Select(a => new { a.Key, a.Tier })
-            .ToListAsync(ct);
-
+            .Where(a => a.UserId == userId).Select(a => new { a.Key, a.Tier }).ToListAsync(ct);
         var already = held.Select(h => (h.Key, h.Tier)).ToHashSet();
         var now = clock.GetUtcNow().UtcDateTime;
-        var unlocked = new List<UserAchievement>();
+        List<UserAchievement> unlocked = [];
 
         foreach (var definition in AchievementCatalog.All)
-        {
-            var tier = definition.TierFor(snapshot);
-
-            // Every tier up to the one earned, not just the top one. A user who imports a large
-            // history, or who first enables the feature years in, has genuinely passed the lower
-            // rungs, and a grid showing Legend with Bronze still locked would be nonsense.
-            for (var t = 1; t <= tier; t++)
-            {
-                if (already.Contains((definition.Key, t)))
-                {
-                    continue;
-                }
-
-                unlocked.Add(new UserAchievement
-                {
-                    UserId = userId,
-                    Key = definition.Key,
-                    Tier = t,
-                    UnlockedAt = now,
-                });
-            }
-        }
+            for (var t = 1; t <= definition.TierFor(snapshot); t++)
+                if (!already.Contains((definition.Key, t)))
+                    unlocked.Add(new UserAchievement { UserId = userId, Key = definition.Key, Tier = t, UnlockedAt = now });
 
         if (unlocked.Count == 0)
         {
-            // Still check the level: reading chapters raises it without unlocking anything.
             await NotifyLevelAsync(userId, snapshot, held.Select(h => h.Tier), ct);
             return [];
         }
 
         db.UserAchievements.AddRange(unlocked);
-
-        try
-        {
-            await db.SaveChangesAsync(ct);
-        }
+        try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException e) when (DbErrors.IsUniqueViolation(e))
         {
-            // Another call got there first — the completion path and a page load racing. The rows are
-            // already recorded, so there is nothing to repair; this call simply has nothing new to
-            // report. Detached so the failed inserts do not stay pending on the shared context.
-            foreach (var row in unlocked)
-            {
-                db.Entry(row).State = EntityState.Detached;
-            }
-
+            foreach (var row in unlocked) db.Entry(row).State = EntityState.Detached;
             logger.LogDebug("Achievement unlock raced for user {UserId}; rows already recorded", userId);
             await NotifyLevelAsync(userId, snapshot, held.Select(h => h.Tier), ct);
             return [];
         }
 
-        // Read before NotifyLevelAsync seeds it. Unseeded means a first evaluation, or the first one
-        // since progression was switched back on: everything earned so far lands at once, and
-        // announcing it would bury the inbox, so it is recorded silently.
+        // Unseeded means first run (or re-enabled): record silently instead of flooding the inbox.
         if (int.TryParse(await userSettings.GetAsync(userId, SettingKeys.ProgressLastNotifiedLevel, ct), out _))
-        {
             NotifyUnlocks(userId, unlocked);
-        }
 
-        await NotifyLevelAsync(
-            userId, snapshot, held.Select(h => h.Tier).Concat(unlocked.Select(u => u.Tier)), ct);
-
+        await NotifyLevelAsync(userId, snapshot, held.Select(h => h.Tier).Concat(unlocked.Select(u => u.Tier)), ct);
         return unlocked;
     }
 
-    /// <summary>
-    /// One inbox row per achievement, at the highest tier earned in this pass — not one per tier.
-    /// Crossing several rungs at once is normal (the evaluator awards every rung up to the one
-    /// earned), and the toast is built from the row, so one reads better than three rows saying
-    /// Bronze, Silver, Gold of the same badge is a worse record of the same fact.
-    /// </summary>
     private void NotifyUnlocks(int userId, List<UserAchievement> unlocked)
     {
         foreach (var group in unlocked.GroupBy(u => u.Key))
         {
             var top = group.MaxBy(u => u.Tier)!;
             var definition = AchievementCatalog.All.FirstOrDefault(d => d.Key == top.Key);
-            if (definition is null)
-            {
-                continue;
-            }
-
-            // 0 means "no tier to name": an ungraded achievement, or a tier outside the ladder.
-            // The message uses it as a plural-style `=0` branch rather than needing a second key.
-            var tier = definition.Graded && top.Tier >= 1 && top.Tier <= AchievementCatalog.TierNames.Length
-                ? top.Tier
-                : 0;
-
+            if (definition is null) continue;
+            var tier = definition.Graded && top.Tier >= 1 && top.Tier <= AchievementCatalog.TierNames.Length ? top.Tier : 0;
             inbox.Raise(InboxEventType.AchievementUnlocked, new InboxMessage(
-                    Key: "inbox.achievement.unlocked",
-                    // The achievement's own key and tier, not its rendered name: the catalogue
-                    // carries achievement.{key}.name and achievement.tier.{n}, so the sentence is
-                    // assembled in the reader's language rather than in English at unlock time.
-                    Params: InboxMessage.Args(new { achievement = definition.Key, tier }),
-                    Url: "/stats"),
+                Key: "inbox.achievement.unlocked", Params: InboxMessage.Args(new { achievement = definition.Key, tier }), Url: "/stats"),
                 InboxAudience.User(userId));
         }
     }
 
-    /// <summary>
-    /// Announces a level the user has not been told about yet.
-    /// <para>
-    /// Levels are pure arithmetic and are never stored (see <see cref="LevelMath"/>), so this keeps
-    /// the last announced one in <c>progress.lastnotifiedlevel</c> purely to have something to diff
-    /// against. The first evaluation for a user <b>seeds it silently</b>: without that, shipping this
-    /// would hand every existing account a level-up notification for a level they reached months ago.
-    /// </para>
-    /// <para>
-    /// Only ever moves forward. A retune of the curve that lowers somebody's level writes nothing and
-    /// announces nothing, so they are not told they were demoted and are not re-told when they climb
-    /// back to where they already were.
-    /// </para>
-    /// </summary>
-    internal async Task NotifyLevelAsync(
-        int userId, UserMetrics snapshot, IEnumerable<int> tiers, CancellationToken ct)
+    internal async Task NotifyLevelAsync(int userId, UserMetrics snapshot, IEnumerable<int> tiers, CancellationToken ct)
     {
-        // The read, compare and write are not atomic, and a summary and an achievements fetch run
-        // together on every Stats load, so two evaluations would both announce the same level.
         var gate = LevelGates.GetOrAdd(userId, _ => new SemaphoreSlim(1, 1));
-        try
-        {
-            await gate.WaitAsync(ct);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
+        try { await gate.WaitAsync(ct); }
+        catch (OperationCanceledException) { return; }
 
         try
         {
             var level = LevelMath.LevelForXp(LevelMath.Xp(
-                snapshot.ChaptersRead, snapshot.VolumesRead, snapshot.ReadingSeconds,
-                snapshot.SeriesFinished, tiers));
-
+                snapshot.ChaptersRead, snapshot.VolumesRead, snapshot.ReadingSeconds, snapshot.SeriesFinished, tiers));
             var stored = await userSettings.GetAsync(userId, SettingKeys.ProgressLastNotifiedLevel, ct);
-
             if (!int.TryParse(stored, out var lastNotified))
             {
-                await userSettings.SetAsync(
-                    userId, SettingKeys.ProgressLastNotifiedLevel, level.ToString(), ct);
+                await userSettings.SetAsync(userId, SettingKeys.ProgressLastNotifiedLevel, level.ToString(), ct);
                 return;
             }
-
-            if (level <= lastNotified)
-            {
-                return;
-            }
+            if (level <= lastNotified) return;
 
             await userSettings.SetAsync(userId, SettingKeys.ProgressLastNotifiedLevel, level.ToString(), ct);
-
             inbox.Raise(InboxEventType.LevelUp, new InboxMessage(
-                    Key: lastNotified + 1 == level ? "inbox.levelUp" : "inbox.levelUpJump",
-                    Params: InboxMessage.Args(new { level, previous = lastNotified }),
-                    Url: "/stats"),
+                Key: lastNotified + 1 == level ? "inbox.levelUp" : "inbox.levelUpJump",
+                Params: InboxMessage.Args(new { level, previous = lastNotified }), Url: "/stats"),
                 InboxAudience.User(userId));
         }
-        catch (Exception ex)
-        {
-            // Never the reason a chapter fails to mark as read.
-            logger.LogWarning(ex, "Could not evaluate level notification for user {UserId}", userId);
-        }
-        finally
-        {
-            gate.Release();
-        }
+        catch (Exception ex) { logger.LogWarning(ex, "Could not evaluate level notification for user {UserId}", userId); }
+        finally { gate.Release(); }
     }
 
-    /// <summary>
-    /// Makes the next evaluation a silent one again, as on the very first: called when progression is
-    /// switched back on, since nothing was evaluated while it was off and the backlog would otherwise
-    /// arrive as one notification per achievement.
-    /// </summary>
     public Task ResetNotificationBaselineAsync(int userId, CancellationToken ct = default) =>
         userSettings.SetAsync(userId, SettingKeys.ProgressLastNotifiedLevel, null, ct);
 
-    /// <summary>
-    /// The master switch. Checked here rather than at each call site so that turning the feature off
-    /// stops it writing as well as stops it rendering.
-    /// </summary>
     public async Task<bool> EnabledForAsync(int userId, CancellationToken ct = default) =>
         ProgressSpec.Parse(await userSettings.GetAsync(userId, SettingKeys.UserGamification, ct)).Enabled;
 }

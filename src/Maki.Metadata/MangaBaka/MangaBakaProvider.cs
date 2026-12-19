@@ -3,11 +3,6 @@ using Maki.Core.Metadata;
 
 namespace Maki.Metadata.MangaBaka;
 
-/// <summary>
-/// Serves metadata from the local MangaBaka dump. The dump is required: the SPA stays behind a
-/// gate until it is installed, so the empty answers below only reach background work that runs
-/// before the first download finishes.
-/// </summary>
 public class MangaBakaProvider(MangaBakaLocalStore localStore) : IMetadataProvider
 {
     public string Name => "mangabaka";

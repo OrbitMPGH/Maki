@@ -1,15 +1,6 @@
-/* --- Settings rows -----------------------------------------------------------
-   One panel of hairline rows instead of a card per item inside the card (SettingsRow). */
-.settings-rows-block {
-  padding: var(--mantine-spacing-lg);
-}
-.settings-rows-block + .settings-rows,
-.settings-rows + .settings-rows-block {
-  border-top: 1px solid var(--hairline);
-}
-.settings-row + .settings-row {
-  border-top: 1px solid var(--hairline);
-}
+/* --- Settings rows --- */
+.settings-rows-block { padding: var(--mantine-spacing-lg); }
+.settings-rows-block + .settings-rows, .settings-rows + .settings-rows-block, .settings-row + .settings-row { border-top: 1px solid var(--hairline); }
 .settings-row-head {
   display: flex;
   align-items: center;
@@ -19,21 +10,10 @@
   padding: 12px var(--mantine-spacing-lg);
   color: var(--ink);
   transition: background-color var(--dur-base) var(--ease);
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 }
-button.settings-row-head:hover,
-.settings-row[data-open] {
-  background: var(--surface-hover);
-}
-.settings-row-head:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
-}
-.settings-row-text {
-  display: grid;
-  gap: 3px;
-  flex: 1;
-  min-width: 0;
-}
+button.settings-row-head:hover, .settings-row[data-open] { background: var(--surface-hover); }
+.settings-row-text { display: grid; gap: 3px; flex: 1; min-width: 0; }
 .settings-row-line {
   display: flex;
   flex-wrap: wrap;
@@ -41,8 +21,6 @@ button.settings-row-head:hover,
   gap: 6px 10px;
   min-width: 0;
 }
-/* May shrink, so a long value in it (a root folder's path) loses its middle instead of running
-   past the row. */
 .settings-row-title {
   min-width: 0;
   max-width: 100%;
@@ -58,24 +36,14 @@ button.settings-row-head:hover,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.settings-row-status {
-  flex-shrink: 0;
-}
-/* Why a notification connection is failing: in full, under its tags, not cut at the row's edge. */
-.delivery-problem {
-  color: var(--danger);
-  white-space: normal;
-}
+.settings-row-status { flex-shrink: 0; }
+.delivery-problem { color: var(--danger); white-space: normal; }
 .settings-row-chevron {
   flex-shrink: 0;
   color: var(--ink-3);
   transition: transform var(--dur-medium) var(--ease), color var(--dur-base) var(--ease);
-}
-.settings-row-head:hover .settings-row-chevron {
-  color: var(--ink-hi);
-}
-.settings-row[data-open] .settings-row-chevron {
-  transform: rotate(180deg);
+  .settings-row-head:hover & { color: var(--ink-hi); }
+  .settings-row[data-open] & { transform: rotate(180deg); }
 }
 .settings-row-body {
   display: grid;
@@ -92,69 +60,32 @@ button.settings-row-head:hover,
   border-top: 1px solid var(--hairline);
 }
 @media (max-width: 36em) {
-  .settings-row-head {
-    flex-wrap: wrap;
-  }
-  .settings-row-text {
-    flex-basis: calc(100% - 32px);
-  }
-  .settings-row-summary {
-    white-space: normal;
-  }
+  .settings-row-head { flex-wrap: wrap; }
+  .settings-row-text { flex-basis: calc(100% - 32px); }
+  .settings-row-summary { white-space: normal; }
 }
-/* --- Users & security -------------------------------------------------------- */
-.users-count {
-  color: var(--ink-3);
-  font-size: var(--type-meta);
-}
+
+/* --- Users & security --- */
+.users-count { color: var(--ink-3); font-size: var(--type-meta); }
 .users-switch-row {
   margin: 0;
   padding: 14px var(--mantine-spacing-lg);
   border-bottom: 1px solid var(--hairline);
+  &:empty { display: none; }
+  .mantine-Switch-body { justify-content: space-between; width: 100%; gap: var(--mantine-spacing-lg); }
+  .mantine-Switch-labelWrapper { flex: 1; }
 }
-.users-switch-row:empty {
-  display: none;
-}
-.users-switch-row .mantine-Switch-body {
-  justify-content: space-between;
-  width: 100%;
-  gap: var(--mantine-spacing-lg);
-}
-.users-switch-row .mantine-Switch-labelWrapper {
-  flex: 1;
-}
-.users-load-error {
-  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
-}
-.users-table thead th:first-child,
-.users-table tbody td:first-child {
-  padding-left: var(--mantine-spacing-lg);
-}
-.users-table thead th:last-child,
-.users-table tbody td:last-child {
-  padding-right: var(--mantine-spacing-lg);
-}
-/* Stacked on a phone: avatar, name, badges and the two actions, then permissions, rating and last
-   sign-in under the name. */
+.users-load-error { padding: var(--mantine-spacing-md) var(--mantine-spacing-lg); }
+.users-table thead th:first-child, .users-table tbody td:first-child { padding-left: var(--mantine-spacing-lg); }
+.users-table thead th:last-child, .users-table tbody td:last-child { padding-right: var(--mantine-spacing-lg); }
 @media (max-width: 47.9375em) {
   .users-table {
     --stack-end: 3.75rem;
-  }
-  /* The lines under the name start where the name does, past the avatar. */
-  .users-table tbody tr {
-    padding-inline: calc(var(--mantine-spacing-lg) + 38px) var(--mantine-spacing-lg);
-  }
-  .users-table.table-stack tbody tr > td:is(:first-child, :last-child) {
-    padding: 0;
-  }
-  .users-table.table-stack tbody tr > td[data-stack='lead'] {
-    margin-inline-start: -38px;
-  }
-  .users-table td[data-stack='lead'] .mantine-Group-root {
-    flex-wrap: wrap;
-  }
-  .users-table tbody td:nth-child(4) {
-    font-size: var(--type-meta);
+    & tbody tr { padding-inline: calc(var(--mantine-spacing-lg) + 38px) var(--mantine-spacing-lg); }
+    &.table-stack tbody tr > td:is(:first-child, :last-child) { padding: 0; }
+    &.table-stack tbody tr > td[data-stack='lead'] { margin-inline-start: -38px; }
+    & td[data-stack='lead'] .mantine-Group-root { flex-wrap: wrap; }
+    & tbody td:nth-child(4) { font-size: var(--type-meta); }
   }
 }
 .user-avatar {
@@ -174,12 +105,9 @@ button.settings-row-head:hover,
   gap: var(--mantine-spacing-sm);
   padding-top: var(--mantine-spacing-md);
   border-top: 1px solid var(--hairline);
+  & > :is(.user-form-heading, .user-form-title) ~ * { margin: 0; }
 }
-.user-form-title {
-  color: var(--ink-hi);
-  font-size: var(--type-body);
-  font-weight: var(--fw-semibold);
-}
+.user-form-title { color: var(--ink-hi); font-size: var(--type-body); font-weight: var(--fw-semibold); }
 .user-form-heading {
   display: flex;
   align-items: center;
@@ -188,19 +116,16 @@ button.settings-row-head:hover,
   font-size: var(--type-meta);
   font-weight: var(--fw-semibold);
 }
-.user-form-group > :is(.user-form-heading, .user-form-title) ~ * {
-  margin: 0;
-}
-
 .policy-strip {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.policy-strip > * {
-  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
-}
-.policy-strip > * + * {
-  border-left: 1px solid var(--hairline);
+  & > * { padding: var(--mantine-spacing-md) var(--mantine-spacing-lg); }
+  & > * + * { border-left: 1px solid var(--hairline); }
+  & + .policy-foot { padding: var(--mantine-spacing-sm) var(--mantine-spacing-lg); border-top: 1px solid var(--hairline); }
+  @media (max-width: 36em) {
+    grid-template-columns: 1fr;
+    & > * + * { border-top: 1px solid var(--hairline); border-left: 0; }
+  }
 }
 .policy-foot {
   display: flex;
@@ -209,25 +134,7 @@ button.settings-row-head:hover,
   color: var(--ink-3);
   font-size: var(--type-meta);
 }
-.policy-strip + .policy-foot {
-  padding: var(--mantine-spacing-sm) var(--mantine-spacing-lg);
-  border-top: 1px solid var(--hairline);
-}
-@media (max-width: 36em) {
-  .policy-strip {
-    grid-template-columns: 1fr;
-  }
-  .policy-strip > * + * {
-    border-top: 1px solid var(--hairline);
-    border-left: 0;
-  }
-}
-.sso-group + .sso-group {
-  padding-top: var(--mantine-spacing-md);
-  border-top: 1px solid var(--hairline);
-}
-
-/* Settings > Account: identity line, in-row two-factor setup, one-time secrets. */
+.sso-group + .sso-group { padding-top: var(--mantine-spacing-md); border-top: 1px solid var(--hairline); }
 .account-identity {
   display: flex;
   flex-wrap: wrap;
@@ -242,16 +149,8 @@ button.settings-row-head:hover,
   gap: var(--mantine-spacing-lg);
   align-items: start;
 }
-.account-setup-qr {
-  width: 160px;
-  height: 160px;
-  border-radius: var(--radius-sm, 8px);
-  background: #fff;
-}
-.account-turn-off {
-  padding-top: var(--mantine-spacing-md);
-  border-top: 1px solid var(--hairline);
-}
+.account-setup-qr { width: 160px; height: 160px; border-radius: var(--radius-sm, 8px); background: #fff; }
+.account-turn-off { padding-top: var(--mantine-spacing-md); border-top: 1px solid var(--hairline); }
 .account-codes {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -270,20 +169,10 @@ button.settings-row-head:hover,
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+  .mono-value-text { user-select: all; }
 }
-.account-secret .mono-value-text {
-  user-select: all;
-}
-[data-revoked] {
-  opacity: 0.55;
-}
-@media (max-width: 36em) {
-  .account-setup {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-/* Wraps, so a long hint (or a longer translation) moves the button under it instead of past the card. */
+[data-revoked] { opacity: 0.55; }
+@media (max-width: 36em) { .account-setup { grid-template-columns: minmax(0, 1fr); } }
 .save-control {
   display: inline-flex;
   flex-wrap: wrap;
@@ -299,32 +188,20 @@ button.settings-row-head:hover,
   color: var(--warn);
   font-size: var(--type-meta);
   font-weight: var(--fw-medium);
+  &::before {
+    flex-shrink: 0;
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
 }
-.save-control-hint::before {
-  flex-shrink: 0;
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
 @media (max-width: 47.9375em) {
   .health-filter-rail {
     align-items: stretch;
+    & > :not(.filter-bar-button) { flex-basis: 100%; }
+    .mantine-InputWrapper-root { min-width: 0; }
   }
-  .health-filter-rail > :not(.filter-bar-button) {
-    flex-basis: 100%;
-  }
-  .health-filter-rail .mantine-InputWrapper-root {
-    min-width: 0;
-  }
-}
-
-/* On a phone a card's Test sits at the start of its line, so Manage sources lines up under it
-   instead of across the card. */
-@media (max-width: 47.9375em) {
-  .mantine-Group-root.suwayomi-sources-row {
-    justify-content: flex-start;
-  }
+  .mantine-Group-root.suwayomi-sources-row { justify-content: flex-start; }
 }

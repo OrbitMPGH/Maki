@@ -1,194 +1,114 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
-import { http, HttpResponse } from 'msw'
+import type { HttpHandler } from 'msw'
+import { failApi, getFail, getHang, getJson, spyJson } from '../../../.storybook/mocks/api'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
 import { users } from '../../../.storybook/mocks/settings/data'
+import {
+  bodyOf, calledWith, clickBtn, dialogOf, isChecked, isDisabled, isEnabled, noText, openDialog,
+  phoneViewport, rolePlay, seeRole, seeText, withMaxWidth, type ClickUser, type Scope,
+} from '../../../.storybook/storyHelpers'
 import { UsersSection } from './UsersSection'
 
 const meta = {
   component: UsersSection,
   tags: ['ai-generated'],
   parameters: { layout: 'padded', msw: settingsMsw() },
-  decorators: [
-    (Story) => (
-      <div style={{ maxWidth: 980 }}>
-        <Story />
-      </div>
-    ),
-  ],
+  decorators: [withMaxWidth(980)],
 } satisfies Meta<typeof UsersSection>
 
 export default meta
 type Story = StoryObj<typeof meta>
 
-async function dialogOf(canvasElement: HTMLElement) {
-  const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
-  await waitFor(() => expect(dialog).toBeVisible())
-  return within(dialog)
+const story = (play: Story['play'], ...h: HttpHandler[]): Story => ({ ...(h.length ? { parameters: { msw: settingsMsw(...h) } } : {}), play })
+async function clickRowBtn(c: Scope, u: ClickUser, name: string, btn: RegExp) {
+  await c.findByText('Noa')
+  await clickBtn(within((await c.findByText(name)).closest('tr')!), u, btn)
 }
 
-export const UserList: Story = {
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Noa')).toBeVisible()
-    await expect(await canvas.findByText('You')).toBeVisible()
-    await expect(await canvas.findByText('Disabled')).toBeVisible()
-    await expect(await canvas.findByText('guest')).toBeVisible()
-    // Your own row has no Delete: the server refuses it anyway.
-    await waitFor(() => expect(canvas.getAllByRole('button', { name: /^Delete / })).toHaveLength(users.length - 1))
-  },
-}
-
-
-/** On a phone each account is a stacked row: badges whole and both actions inside the panel. */
+export const UserList = story(async ({ canvas }) => {
+  await seeText(canvas, 'Noa', 'You', 'Disabled', 'guest')
+  await waitFor(() => expect(canvas.getAllByRole('button', { name: /^Delete / })).toHaveLength(users.length - 1))
+})
 export const UserListOnPhone: Story = {
-  parameters: { viewport: { defaultViewport: 'mobile1' } },
-  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  ...phoneViewport,
   play: async ({ canvas, canvasElement }) => {
-    const disabled = await canvas.findByText('Disabled')
-    await expect(disabled).toBeVisible()
-    // The table fits its scroll box, so nothing sits off to the side waiting for a sideways scroll.
+    const disabled = await seeText(canvas, 'Disabled')
     const table = canvasElement.querySelector<HTMLElement>('.users-table')!
     await expect(table.scrollWidth).toBeLessThanOrEqual(table.parentElement!.clientWidth)
     const edge = window.innerWidth
     await expect(disabled.getBoundingClientRect().right).toBeLessThanOrEqual(edge)
-    const actions = await canvas.findAllByRole('button', { name: /^(Edit|Delete) / })
-    for (const button of actions) await expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(edge)
-    // The header row is hidden here, so each stacked value names its column through data-label.
+    for (const btn of await canvas.findAllByRole('button', { name: /^(Edit|Delete) / }))
+      await expect(btn.getBoundingClientRect().right).toBeLessThanOrEqual(edge)
     await expect(table.querySelectorAll('tbody td[data-label="Last sign-in"]').length).toBe(users.length)
   },
 }
-
-export const Loading: Story = {
-  parameters: { msw: settingsMsw(http.get(api('/users'), () => neverResolve())) },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('button', { name: 'Add user' })).toBeVisible()
-  },
-}
-
-export const LoadFailed: Story = {
-  parameters: { msw: settingsMsw(http.get(api('/users'), () => failWith(500))) },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('button', { name: 'Add user' })).toBeVisible()
-    await expect(await canvas.findByText("Couldn't load the accounts")).toBeVisible()
-    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
-    await expect(canvas.queryByText('Noa')).toBeNull()
-  },
-}
-
-export const SingleUserModeLocked: Story = {
-  play: async ({ canvas }) => {
-    const mode = await canvas.findByRole('switch', { name: /^Single-user mode/ })
-    await waitFor(() => expect(mode).toBeDisabled())
-    await expect(await canvas.findByText(/Multi-user mode is on because more than one account is enabled/)).toBeVisible()
-  },
-}
-
-export const SingleUserModeSwitchedOn: Story = {
-  parameters: {
-    msw: settingsMsw(http.get(api('/settings/usermode'), () => HttpResponse.json({ singleUser: false, available: true }))),
-  },
-  play: async ({ canvas, userEvent }) => {
-    const mode = await canvas.findByRole('switch', { name: /^Single-user mode/ })
-    await waitFor(() => expect(mode).toBeEnabled())
-    await expect(mode).not.toBeChecked()
-    await userEvent.click(mode)
-    await waitFor(() => expect(mode).toBeChecked())
-  },
-}
+export const Loading = story(rolePlay('button', 'Add user'), getHang('/users'))
+export const LoadFailed = story(async ({ canvas }) => {
+  await seeRole(canvas, 'button', 'Add user')
+  await seeText(canvas, "Couldn't load the accounts")
+  await seeRole(canvas, 'button', 'Retry')
+  await noText(canvas, 'Noa')
+}, getFail('/users'))
+export const SingleUserModeLocked = story(async ({ canvas }) => {
+  await canvas.findByRole('switch', { name: /^Single-user mode/ })
+  await isDisabled(canvas, 'switch', /^Single-user mode/)
+  await seeText(canvas, /Multi-user mode is on because more than one account is enabled/)
+})
+export const SingleUserModeSwitchedOn = story(async ({ canvas, userEvent }) => {
+  const mode = await canvas.findByRole('switch', { name: /^Single-user mode/ })
+  await waitFor(() => expect(mode).toBeEnabled())
+  await expect(mode).not.toBeChecked()
+  await userEvent.click(mode)
+  await waitFor(() => expect(mode).toBeChecked())
+}, getJson('/settings/usermode', { singleUser: false, available: true }))
 
 const onCreateUser = fn()
-
 export const AddUser: Story = {
-  parameters: {
-    msw: settingsMsw(
-      http.post(api('/users'), async ({ request }) => {
-        const body = (await request.json()) as object
-        onCreateUser(body)
-        return HttpResponse.json({ ...users[1], id: 9, ...body })
-      }),
-    ),
-  },
+  ...story(async ({ canvas, canvasElement, userEvent }) => {
+    const d = await openDialog(canvas, userEvent, 'Add user', undefined, canvasElement)
+    await waitFor(() => expect(d.getByRole('textbox', { name: /^Username/ })).toHaveValue(''))
+    await userEvent.type(await d.findByRole('textbox', { name: /^Username/ }), 'sora')
+    await userEvent.type(await d.findByLabelText(/^Password/), 'a-long-enough-password')
+    await clickBtn(d, userEvent, 'Create')
+    await waitFor(() => expect(bodyOf(canvasElement).queryByRole('dialog')).toBeNull())
+    await calledWith(onCreateUser, expect.objectContaining({ username: 'sora', password: 'a-long-enough-password' }))
+  }, spyJson<Record<string, unknown>>('post', '/users', (b) => onCreateUser(b), (b) => ({ ...users[1], id: 9, ...b }))),
   beforeEach: () => onCreateUser.mockClear(),
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Add user' }))
-    const dialog = await dialogOf(canvasElement)
-    await waitFor(() => expect(dialog.getByRole('textbox', { name: /^Username/ })).toHaveValue(''))
-    await userEvent.type(await dialog.findByRole('textbox', { name: /^Username/ }), 'sora')
-    await userEvent.type(await dialog.findByLabelText(/^Password/), 'a-long-enough-password')
-    await userEvent.click(await dialog.findByRole('button', { name: 'Create' }))
-    await waitFor(() => expect(within(canvasElement.ownerDocument.body).queryByRole('dialog')).toBeNull())
-    await waitFor(() =>
-      expect(onCreateUser).toHaveBeenCalledWith(expect.objectContaining({ username: 'sora', password: 'a-long-enough-password' })),
-    )
-  },
 }
-
-export const AddUserRejected: Story = {
-  parameters: {
-    msw: settingsMsw(http.post(api('/users'), () => failWith(409, 'That username is taken.'))),
-  },
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Add user' }))
-    const dialog = await dialogOf(canvasElement)
-    await userEvent.type(await dialog.findByRole('textbox', { name: /^Username/ }), 'rin')
-    await userEvent.type(await dialog.findByLabelText(/^Password/), 'a-long-enough-password')
-    await userEvent.click(await dialog.findByRole('button', { name: 'Create' }))
-    await waitFor(() => expect(dialog.getByRole('button', { name: 'Create' })).toBeEnabled())
-    await expect(await within(canvasElement.ownerDocument.body).findByRole('dialog')).toBeVisible()
-  },
-}
-
-export const EditYourself: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await canvas.findByText('Noa')
-    const [edit] = await canvas.findAllByRole('button', { name: /^Edit / })
-    await userEvent.click(edit)
-    const dialog = await dialogOf(canvasElement)
-    await waitFor(() => expect(dialog.getByRole('switch', { name: /^Administrator/ })).toBeDisabled())
-    await waitFor(() => expect(dialog.getByRole('switch', { name: /^Disabled/ })).toBeDisabled())
-  },
-}
-
-export const EditARestrictedReader: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await canvas.findByText('Noa')
-    const edit = await within((await canvas.findByText('Rin')).closest('tr')!).findByRole('button', { name: /^Edit / })
-    await userEvent.click(edit)
-    const dialog = await dialogOf(canvasElement)
-    await waitFor(() => expect(dialog.getByRole('textbox', { name: /^Username/ })).toHaveValue('reader'))
-    await waitFor(() => expect(dialog.getByRole('switch', { name: /^Access all root folders/ })).not.toBeChecked())
-    await expect(await dialog.findByText('/library/manga')).toBeVisible()
-  },
-}
-
-export const EditUserWithTwoFactorAndSso: Story = {
-  parameters: {
-    msw: settingsMsw(
-      http.get(api('/users'), () =>
-        HttpResponse.json(users.map((u) => (u.id === 3 ? { ...u, twoFactorEnabled: true, oidcLinked: true } : u))),
-      ),
-    ),
-  },
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await canvas.findByText('Noa')
-    await userEvent.click(await within((await canvas.findByText('Noa')).closest('tr')!).findByRole('button', { name: /^Edit / }))
-    const dialog = await dialogOf(canvasElement)
-    await expect(await dialog.findByRole('button', { name: 'Reset two-factor' })).toBeVisible()
-    await userEvent.click(await dialog.findByRole('button', { name: 'Remove single sign-on' }))
-    const confirm = await within(canvasElement.ownerDocument.body).findByText(/Remove single sign-on for/)
-    await waitFor(() => expect(confirm).toBeVisible())
-  },
-}
-
-export const DeleteConfirm: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await canvas.findByText('Noa')
-    await userEvent.click(await within((await canvas.findByText('Noa')).closest('tr')!).findByRole('button', { name: /^Delete / }))
-    const dialog = await dialogOf(canvasElement)
-    await expect(await dialog.findByText('Delete Noa?')).toBeVisible()
-    await expect(await dialog.findByText("They will no longer be able to sign in. This can't be undone.")).toBeVisible()
-    await userEvent.click(await dialog.findByRole('button', { name: 'Delete user' }))
-    await waitFor(() => expect(within(canvasElement.ownerDocument.body).queryByRole('dialog')).toBeNull())
-  },
-}
+export const AddUserRejected = story(async ({ canvas, canvasElement, userEvent }) => {
+  const d = await openDialog(canvas, userEvent, 'Add user', undefined, canvasElement)
+  await userEvent.type(await d.findByRole('textbox', { name: /^Username/ }), 'rin')
+  await userEvent.type(await d.findByLabelText(/^Password/), 'a-long-enough-password')
+  await clickBtn(d, userEvent, 'Create')
+  await isEnabled(d, 'button', 'Create')
+  await seeRole(bodyOf(canvasElement), 'dialog')
+}, failApi('post', '/users', 409, 'That username is taken.'))
+export const EditYourself = story(async ({ canvas, canvasElement, userEvent }) => {
+  await canvas.findByText('Noa')
+  await userEvent.click((await canvas.findAllByRole('button', { name: /^Edit / }))[0])
+  const d = await dialogOf(undefined, canvasElement)
+  await isDisabled(d, 'switch', /^Administrator/)
+  await isDisabled(d, 'switch', /^Disabled/)
+})
+export const EditARestrictedReader = story(async ({ canvas, canvasElement, userEvent }) => {
+  await clickRowBtn(canvas, userEvent, 'Rin', /^Edit /)
+  const d = await dialogOf(undefined, canvasElement)
+  await waitFor(() => expect(d.getByRole('textbox', { name: /^Username/ })).toHaveValue('reader'))
+  await isChecked(d, 'switch', /^Access all root folders/, false)
+  await seeText(d, '/library/manga')
+})
+export const EditUserWithTwoFactorAndSso = story(async ({ canvas, canvasElement, userEvent }) => {
+  await clickRowBtn(canvas, userEvent, 'Noa', /^Edit /)
+  const d = await dialogOf(undefined, canvasElement)
+  await seeRole(d, 'button', 'Reset two-factor')
+  await clickBtn(d, userEvent, 'Remove single sign-on')
+  await waitFor(() => expect(bodyOf(canvasElement).getByText(/Remove single sign-on for/)).toBeVisible())
+}, getJson('/users', users.map((u) => (u.id === 3 ? { ...u, twoFactorEnabled: true, oidcLinked: true } : u))))
+export const DeleteConfirm = story(async ({ canvas, canvasElement, userEvent }) => {
+  await clickRowBtn(canvas, userEvent, 'Noa', /^Delete /)
+  const d = await dialogOf(undefined, canvasElement)
+  await seeText(d, 'Delete Noa?', "They will no longer be able to sign in. This can't be undone.")
+  await clickBtn(d, userEvent, 'Delete user')
+  await waitFor(() => expect(bodyOf(canvasElement).queryByRole('dialog')).toBeNull())
+})

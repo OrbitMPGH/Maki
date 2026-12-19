@@ -1,359 +1,189 @@
+import type { ComponentType } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
-import { http, HttpResponse } from 'msw'
+import type { HttpHandler } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { api, failWith, hoursAgo, neverResolve } from '../../../.storybook/mocks/api'
+import { failApi, getFail, getHang, getJson, hoursAgo, postJson } from '../../../.storybook/mocks/api'
+import * as d from '../../../.storybook/mocks/settings/data'
 import {
-  backupSettings,
-  imageCache,
-  updateSettings,
-  updateStatusAvailable,
-  updateStatusCurrent,
-} from '../../../.storybook/mocks/settings/data'
-import { AfterSignIn } from '../../../.storybook/AfterSignIn'
+  bodyOf, clickBtn, dialogOf, isChecked, isDisabled, isEnabled, noRole, noText, openDialog, seeRole, seeText, textPlay,
+  withAfterSignIn, withMaxWidth, type ClickUser, type Scope,
+} from '../../../.storybook/storyHelpers'
 import { BackupSection, HealthSettingsSection, ImageCacheSection, UpdatesSection } from './SystemCards'
 
 const meta = {
   component: BackupSection,
   tags: ['ai-generated'],
   parameters: { layout: 'padded', msw: settingsMsw() },
-  decorators: [
-    (Story) => (
-      <div style={{ maxWidth: 860 }}>
-        <Story />
-      </div>
-    ),
-  ],
+  decorators: [withMaxWidth(860)],
 } satisfies Meta<typeof BackupSection>
 
 export default meta
 type Story = StoryObj<typeof meta>
+type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
 
-async function dialogOf(canvasElement: HTMLElement) {
-  const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
-  await waitFor(() => expect(dialog).toBeVisible())
-  return within(dialog)
+const make = (Comp?: ComponentType) => (fn: (ctx: PlayCtx) => Promise<unknown>, ...h: HttpHandler[]): Story => ({
+  ...(Comp ? { render: () => <Comp /> } : {}),
+  ...(h.length ? { parameters: { msw: settingsMsw(...h) } } : {}),
+  play: async (ctx) => { await fn(ctx) },
+})
+async function visibleDialog(el?: HTMLElement, name?: string | RegExp) {
+  const dlg = await bodyOf(el).findByRole('dialog', name !== undefined ? { name } : undefined)
+  await waitFor(() => expect(dlg).toBeVisible())
+  return within(dlg)
+}
+async function openDeleteConfirm(c: Scope, u: ClickUser) {
+  const list = await openDialog(c, u, /^All backups/, 'Backups')
+  await u.click((await list.findAllByRole('button', { name: 'Delete backup' }))[0])
+  return dialogOf(/^Delete maki-.*\?$/)
+}
+async function openRestoreFirst(c: Scope, el: HTMLElement, u: ClickUser) {
+  await u.click((await c.findAllByRole('button', { name: 'Restore' }))[0])
+  return visibleDialog(el)
 }
 
-export const Backups: Story = {
-  play: async ({ canvas, userEvent }) => {
-    // The card shows the latest backup; the whole list opens in a modal.
-    await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Restore' })).toHaveLength(1))
-    // The schedule switch reads a different request than the backup list, which can land first.
-    await waitFor(() => expect(canvas.getByRole('switch', { name: /^Back up on a schedule/ })).toBeChecked())
-    await userEvent.click(await canvas.findByRole('button', { name: 'All backups (3)' }))
-    const list = within(await within(document.body).findByRole('dialog', { name: 'Backups' }))
-    await waitFor(() => expect(list.getAllByRole('button', { name: 'Restore' })).toHaveLength(3))
-    await waitFor(() => expect(list.getAllByText('Scheduled')).toHaveLength(2))
-    await expect(await list.findByText('Manual')).toBeVisible()
-  },
-}
+const backups = make()
+export const Backups = backups(async ({ canvas, userEvent }) => {
+  await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Restore' })).toHaveLength(1))
+  await isChecked(canvas, 'switch', /^Back up on a schedule/)
+  const list = await openDialog(canvas, userEvent, 'All backups (3)', 'Backups')
+  await waitFor(() => expect(list.getAllByRole('button', { name: 'Restore' })).toHaveLength(3))
+  await waitFor(() => expect(list.getAllByText('Scheduled')).toHaveLength(2))
+  await seeText(list, 'Manual')
+})
+export const NoBackupsYet = backups(async ({ canvas }) => {
+  await seeRole(canvas, 'button', 'Back up now')
+  await noRole(canvas, 'table')
+  await seeText(canvas, 'No backups yet')
+}, getJson('/system/backups', []))
+export const BackupsLoading = backups(async ({ canvasElement, canvas }) => {
+  await waitFor(() => expect(canvasElement.querySelector('[aria-busy] .mantine-Skeleton-root')).not.toBeNull())
+  await noText(canvas, 'No backups yet')
+  await seeRole(canvas, 'button', 'Back up now')
+}, getHang('/system/backups'))
+export const BackupsFailed = backups(async ({ canvas }) => {
+  await seeText(canvas, "Couldn't load backups")
+  await seeRole(canvas, 'button', 'Retry')
+}, getFail('/system/backups'))
+export const BackUpNow = backups(async ({ canvas, userEvent }) => {
+  await clickBtn(canvas, userEvent, 'Back up now')
+  await seeText(bodyOf(), 'Backup created')
+})
+export const RestoreConfirm = backups(async ({ canvas, canvasElement, userEvent }) => {
+  const dlg = await openRestoreFirst(canvas, canvasElement, userEvent)
+  await seeRole(dlg, 'button', 'Restore & restart')
+  await clickBtn(dlg, userEvent, 'Restore & restart')
+  await seeText(bodyOf(), 'Restore staged')
+})
+export const RestoreFromUploadedFile = backups(async ({ canvas, canvasElement, userEvent }) => {
+  await canvas.findByRole('button', { name: 'Restore from file…' })
+  await userEvent.upload(canvasElement.querySelector<HTMLInputElement>('input[type="file"]')!, new File(['zip'], 'maki-from-laptop.zip', { type: 'application/zip' }))
+  await seeRole(await visibleDialog(canvasElement), 'heading', 'Restore maki-from-laptop.zip?')
+})
+export const RestoreRefused = backups(async ({ canvas, canvasElement, userEvent }) => {
+  await clickBtn(await openRestoreFirst(canvas, canvasElement, userEvent), userEvent, 'Restore & restart')
+  await seeText(bodyOf(), 'This backup was made by a newer version of Maki.')
+}, failApi('post', '/system/backups/:name/restore', 409, 'This backup was made by a newer version of Maki.'))
+export const EscapeClosesOnlyTheConfirm = backups(async ({ canvas, userEvent }) => {
+  await openDeleteConfirm(canvas, userEvent)
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(bodyOf().queryByRole('dialog', { name: /^Delete maki-.*\?$/ })).toBeNull())
+  await seeRole(bodyOf(), 'dialog', 'Backups')
+})
+export const DeleteBackupConfirm = backups(async ({ canvas, userEvent }) =>
+  seeRole(await openDeleteConfirm(canvas, userEvent), 'button', 'Delete backup'),
+)
+export const ScheduleOff = backups(async ({ canvas, userEvent }) => {
+  const toggle = await canvas.findByRole('switch', { name: /^Back up on a schedule/ })
+  await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Backups to keep' })).toHaveValue('7'))
+  await waitFor(() => expect(toggle).not.toBeChecked())
+  await userEvent.click(toggle)
+  await seeText(canvas, 'Unsaved')
+}, getJson('/settings/backup', { ...d.backupSettings, scheduled: false }))
 
-export const NoBackupsYet: Story = {
-  parameters: { msw: settingsMsw(http.get(api('/system/backups'), () => HttpResponse.json([]))) },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('button', { name: 'Back up now' })).toBeVisible()
-    await expect(canvas.queryByRole('table')).toBeNull()
-    await expect(await canvas.findByText('No backups yet')).toBeVisible()
-  },
-}
+const updates = make(UpdatesSection)
+const updAvail = (patch: Partial<typeof d.updateStatusAvailable> = {}) => getJson('/system/update', { ...d.updateStatusAvailable, ...patch })
+const updCur = (patch: Partial<typeof d.updateStatusCurrent> = {}) => getJson('/system/update', { ...d.updateStatusCurrent, ...patch })
 
-export const BackupsLoading: Story = {
-  parameters: { msw: settingsMsw(http.get(api('/system/backups'), neverResolve)) },
-  play: async ({ canvasElement, canvas }) => {
-    // The latest backup's row keeps its place while the list loads, and the empty state waits.
-    await waitFor(() => expect(canvasElement.querySelector('[aria-busy] .mantine-Skeleton-root')).not.toBeNull())
-    await expect(canvas.queryByText('No backups yet')).toBeNull()
-    await expect(canvas.getByRole('button', { name: 'Back up now' })).toBeVisible()
-  },
-}
+export const UpToDate = updates(async ({ canvas }) => {
+  await seeText(canvas, /Up to date, last checked/)
+  await isChecked(canvas, 'switch', /^Check for updates/)
+})
+export const UpdateAvailableWithNotes = updates(async ({ canvas, userEvent }) => {
+  await seeText(canvas, 'Update available: 0.33.0')
+  await clickBtn(canvas, userEvent, /What's new in 0.33.0/)
+  const dlg = await visibleDialog(undefined, /What's new in Maki 0.33.0/)
+  await seeText(dlg, 'Offline reading keeps your place', 'Faster')
+  await expect(dlg.getByRole('link', { name: '#42' })).toHaveAttribute('href', expect.stringContaining('/issues/42'))
+}, updAvail())
+export const DesktopUpdateDownloading = updates(async ({ canvas }) => {
+  await seeText(canvas, 'Downloading the update in the background.')
+  await isDisabled(canvas, 'button', 'Restart to update')
+}, updAvail({ isDocker: false, runtime: 'desktop' }))
+export const DesktopUpdateReady = updates(async ({ canvas, userEvent }) => {
+  await seeText(canvas, /Maki downloads updates in the background/)
+  await isEnabled(canvas, 'button', 'Restart to update')
+  await clickBtn(canvas, userEvent, 'Restart to update')
+  await seeText(bodyOf(), /Installing the update/)
+}, updAvail({ isDocker: false, runtime: 'desktop', updateReady: true }))
+export const DevBuild = updates(async ({ canvas }) => {
+  await seeText(canvas, 'Unofficial build, update checks are skipped.')
+  await isDisabled(canvas, 'button', 'Check now')
+}, updCur({ isDevBuild: true, isDocker: false, checkedAt: null }))
+export const NeverChecked = updates(async ({ canvas }) => {
+  await seeText(canvas, 'Not checked yet')
+  await isChecked(canvas, 'switch', /^Check for updates/, false)
+}, updCur({ checkedAt: null }), getJson('/settings/updates', { ...d.updateSettings, checkForUpdates: false }))
+export const CheckNowFindsNothing = updates(async ({ canvas, userEvent }) => {
+  await clickBtn(canvas, userEvent, 'Check now')
+  await seeText(bodyOf(), 'Already up to date')
+})
+export const CheckNowFindsRelease = updates(async ({ canvas, userEvent }) => {
+  await clickBtn(canvas, userEvent, 'Check now')
+  await seeText(bodyOf(), 'Maki 0.33.0 is available')
+}, postJson('/settings/updates/check', d.updateStatusAvailable))
 
-export const BackupsFailed: Story = {
-  parameters: { msw: settingsMsw(http.get(api('/system/backups'), () => failWith(500))) },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText("Couldn't load backups")).toBeVisible()
-    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
-  },
-}
+const cache = make(ImageCacheSection)
+const cachePatch = (status: Partial<typeof d.imageCache.status>, usage?: Partial<typeof d.imageCache.usage>) =>
+  getJson('/system/image-cache', { ...d.imageCache, ...(usage ? { usage: { ...d.imageCache.usage, ...usage } } : {}), status: { ...d.imageCache.status, ...status } })
 
-export const BackUpNow: Story = {
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Back up now' }))
-    await expect(await within(document.body).findByText('Backup created')).toBeVisible()
-  },
-}
+export const ImageCacheIdle = cache(textPlay('Posters', /2 of 98 series have no usable poster/, /0 posters downloaded/))
+export const ImageCacheEverythingPresent = cache(textPlay(/every series has one/, 'Not run yet'), cachePatch({ finishedAt: null }, { coversMissing: 0 }))
+export const ImageCacheRunning = cache(async ({ canvas }) => {
+  await seeText(canvas, 'Rebuilding posters, 31 of 98')
+  await isDisabled(canvas, 'button', 'Rebuild missing')
+  await seeRole(canvas, 'progressbar')
+}, cachePatch({ running: true, phase: 'covers', processed: 31, total: 98, startedAt: hoursAgo(0.1), finishedAt: null }))
+export const ImageCacheLastRunFailed = cache(
+  textPlay('The metadata service rate limited the run.'),
+  cachePatch({ lastError: 'The metadata service rate limited the run.' }),
+)
+export const ImageCacheRebuildAllConfirm = cache(async ({ canvas, canvasElement, userEvent }) => {
+  await clickBtn(canvas, userEvent, 'Rebuild all')
+  const dlg = await visibleDialog(canvasElement)
+  await seeText(dlg, /This re-downloads the poster for all 98 series/)
+  await clickBtn(dlg, userEvent, 'Rebuild all')
+  await seeText(bodyOf(), 'Rebuilding image cache')
+})
 
-export const RestoreConfirm: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    const [first] = await canvas.findAllByRole('button', { name: 'Restore' })
-    await userEvent.click(first)
-    const dialog = await dialogOf(canvasElement)
-    await expect(await dialog.findByRole('button', { name: 'Restore & restart' })).toBeVisible()
-    await userEvent.click(await dialog.findByRole('button', { name: 'Restore & restart' }))
-    await expect(await within(document.body).findByText('Restore staged')).toBeVisible()
-  },
-}
-
-export const RestoreFromUploadedFile: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await canvas.findByRole('button', { name: 'Restore from file…' })
-    const input = canvasElement.querySelector<HTMLInputElement>('input[type="file"]')!
-    await userEvent.upload(input, new File(['zip'], 'maki-from-laptop.zip', { type: 'application/zip' }))
-    const dialog = await dialogOf(canvasElement)
-    await expect(dialog.getByRole('heading', { name: 'Restore maki-from-laptop.zip?' })).toBeVisible()
-  },
-}
-
-export const RestoreRefused: Story = {
-  parameters: {
-    msw: settingsMsw(http.post(api('/system/backups/:name/restore'), () => failWith(409, 'This backup was made by a newer version of Maki.'))),
-  },
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    const [first] = await canvas.findAllByRole('button', { name: 'Restore' })
-    await userEvent.click(first)
-    const dialog = await dialogOf(canvasElement)
-    await userEvent.click(await dialog.findByRole('button', { name: 'Restore & restart' }))
-    await expect(await within(document.body).findByText('This backup was made by a newer version of Maki.')).toBeVisible()
-  },
-}
-
-/** Esc closes the confirm on top of the backup list and leaves the list open. */
-export const EscapeClosesOnlyTheConfirm: Story = {
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^All backups/ }))
-    const list = within(await within(document.body).findByRole('dialog', { name: 'Backups' }))
-    const [first] = await list.findAllByRole('button', { name: 'Delete backup' })
-    await userEvent.click(first)
-    await within(document.body).findByRole('dialog', { name: /^Delete maki-.*\?$/ })
-    await userEvent.keyboard('{Escape}')
-    await waitFor(() => expect(within(document.body).queryByRole('dialog', { name: /^Delete maki-.*\?$/ })).toBeNull())
-    await expect(within(document.body).getByRole('dialog', { name: 'Backups' })).toBeVisible()
-  },
-}
-
-export const DeleteBackupConfirm: Story = {
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^All backups/ }))
-    const list = within(await within(document.body).findByRole('dialog', { name: 'Backups' }))
-    const [first] = await list.findAllByRole('button', { name: 'Delete backup' })
-    await userEvent.click(first)
-    const confirm = within(await within(document.body).findByRole('dialog', { name: /^Delete maki-.*\?$/ }))
-    await expect(await confirm.findByRole('button', { name: 'Delete backup' })).toBeVisible()
-  },
-}
-
-export const ScheduleOff: Story = {
-  parameters: {
-    msw: settingsMsw(http.get(api('/settings/backup'), () => HttpResponse.json({ ...backupSettings, scheduled: false }))),
-  },
-  play: async ({ canvas, userEvent }) => {
-    const toggle = await canvas.findByRole('switch', { name: /^Back up on a schedule/ })
-    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Backups to keep' })).toHaveValue('7'))
-    await waitFor(() => expect(toggle).not.toBeChecked())
-    await userEvent.click(toggle)
-    await expect(await canvas.findByText('Unsaved')).toBeVisible()
-  },
-}
-
-export const UpToDate: Story = {
-  render: () => <UpdatesSection />,
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/Up to date, last checked/)).toBeVisible()
-    await waitFor(() => expect(canvas.getByRole('switch', { name: /^Check for updates/ })).toBeChecked())
-  },
-}
-
-export const UpdateAvailableWithNotes: Story = {
-  render: () => <UpdatesSection />,
-  parameters: { msw: settingsMsw(http.get(api('/system/update'), () => HttpResponse.json(updateStatusAvailable))) },
-  play: async ({ canvas, userEvent }) => {
-    await expect(await canvas.findByText('Update available: 0.33.0')).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: /What's new in 0.33.0/ }))
-    const dialog = await within(document.body).findByRole('dialog', { name: /What's new in Maki 0.33.0/ })
-    const bullet = await within(dialog).findByText('Offline reading keeps your place')
-    await waitFor(() => expect(bullet).toBeVisible())
-    await expect(within(dialog).getByText('Faster')).toBeVisible()
-    await expect(within(dialog).getByRole('link', { name: '#42' })).toHaveAttribute('href', expect.stringContaining('/issues/42'))
-  },
-}
-
-export const DesktopUpdateDownloading: Story = {
-  render: () => <UpdatesSection />,
-  parameters: {
-    msw: settingsMsw(
-      http.get(api('/system/update'), () => HttpResponse.json({ ...updateStatusAvailable, isDocker: false, runtime: 'desktop' })),
-    ),
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Downloading the update in the background.')).toBeVisible()
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Restart to update' })).toBeDisabled())
-  },
-}
-
-export const DesktopUpdateReady: Story = {
-  render: () => <UpdatesSection />,
-  parameters: {
-    msw: settingsMsw(
-      http.get(api('/system/update'), () =>
-        HttpResponse.json({ ...updateStatusAvailable, isDocker: false, runtime: 'desktop', updateReady: true }),
-      ),
-    ),
-  },
-  play: async ({ canvas, userEvent }) => {
-    await expect(await canvas.findByText(/Maki downloads updates in the background/)).toBeVisible()
-    const restart = await canvas.findByRole('button', { name: 'Restart to update' })
-    await waitFor(() => expect(restart).toBeEnabled())
-    await userEvent.click(restart)
-    await expect(await within(document.body).findByText(/Installing the update/)).toBeVisible()
-  },
-}
-
-export const DevBuild: Story = {
-  render: () => <UpdatesSection />,
-  parameters: {
-    msw: settingsMsw(
-      http.get(api('/system/update'), () => HttpResponse.json({ ...updateStatusCurrent, isDevBuild: true, isDocker: false, checkedAt: null })),
-    ),
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Unofficial build, update checks are skipped.')).toBeVisible()
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Check now' })).toBeDisabled())
-  },
-}
-
-export const NeverChecked: Story = {
-  render: () => <UpdatesSection />,
-  parameters: {
-    msw: settingsMsw(
-      http.get(api('/system/update'), () => HttpResponse.json({ ...updateStatusCurrent, checkedAt: null })),
-      http.get(api('/settings/updates'), () => HttpResponse.json({ ...updateSettings, checkForUpdates: false })),
-    ),
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Not checked yet')).toBeVisible()
-    const toggle = await canvas.findByRole('switch', { name: /^Check for updates/ })
-    await waitFor(() => expect(toggle).not.toBeChecked())
-  },
-}
-
-export const CheckNowFindsNothing: Story = {
-  render: () => <UpdatesSection />,
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Check now' }))
-    await expect(await within(document.body).findByText('Already up to date')).toBeVisible()
-  },
-}
-
-export const CheckNowFindsRelease: Story = {
-  render: () => <UpdatesSection />,
-  parameters: {
-    msw: settingsMsw(http.post(api('/settings/updates/check'), () => HttpResponse.json(updateStatusAvailable))),
-  },
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Check now' }))
-    await expect(await within(document.body).findByText('Maki 0.33.0 is available')).toBeVisible()
-  },
-}
-
-export const ImageCacheIdle: Story = {
-  render: () => <ImageCacheSection />,
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Posters')).toBeVisible()
-    await expect(await canvas.findByText(/2 of 98 series have no usable poster/)).toBeVisible()
-    await expect(await canvas.findByText(/0 posters downloaded/)).toBeVisible()
-  },
-}
-
-export const ImageCacheEverythingPresent: Story = {
-  render: () => <ImageCacheSection />,
-  parameters: {
-    msw: settingsMsw(
-      http.get(api('/system/image-cache'), () =>
-        HttpResponse.json({ ...imageCache, usage: { ...imageCache.usage, coversMissing: 0 }, status: { ...imageCache.status, finishedAt: null } }),
-      ),
-    ),
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/every series has one/)).toBeVisible()
-    await expect(await canvas.findByText('Not run yet')).toBeVisible()
-  },
-}
-
-export const ImageCacheRunning: Story = {
-  render: () => <ImageCacheSection />,
-  parameters: {
-    msw: settingsMsw(
-      http.get(api('/system/image-cache'), () =>
-        HttpResponse.json({
-          ...imageCache,
-          status: { ...imageCache.status, running: true, phase: 'covers', processed: 31, total: 98, startedAt: hoursAgo(0.1), finishedAt: null },
-        }),
-      ),
-    ),
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Rebuilding posters, 31 of 98')).toBeVisible()
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Rebuild missing' })).toBeDisabled())
-    await expect(await canvas.findByRole('progressbar')).toBeVisible()
-  },
-}
-
-export const ImageCacheLastRunFailed: Story = {
-  render: () => <ImageCacheSection />,
-  parameters: {
-    msw: settingsMsw(
-      http.get(api('/system/image-cache'), () =>
-        HttpResponse.json({ ...imageCache, status: { ...imageCache.status, lastError: 'The metadata service rate limited the run.' } }),
-      ),
-    ),
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('The metadata service rate limited the run.')).toBeVisible()
-  },
-}
-
-export const ImageCacheRebuildAllConfirm: Story = {
-  render: () => <ImageCacheSection />,
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Rebuild all' }))
-    const dialog = await dialogOf(canvasElement)
-    await expect(await dialog.findByText(/This re-downloads the poster for all 98 series/)).toBeVisible()
-    await userEvent.click(await dialog.findByRole('button', { name: 'Rebuild all' }))
-    await expect(await within(document.body).findByText('Rebuilding image cache')).toBeVisible()
-  },
-}
-
-export const LibraryHealth: Story = {
-  render: () => (
-    <AfterSignIn>
-      <HealthSettingsSection />
-    </AfterSignIn>
-  ),
-  play: async ({ canvas }) => {
-    await waitFor(() =>
-      expect(canvas.getByRole('switch', { name: 'Analyze new files and run daily reconciliation' })).toBeChecked(),
-    )
-    await expect(await canvas.findByRole('button', { name: /^Low disk.*Warn at/ })).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: /^Backup freshness.*Warn after/ })).toBeVisible()
-    await expect(canvas.queryByRole('button', { name: 'Save' })).toBeNull()
-  },
-}
-
-export const LibraryHealthEditShowsSave: Story = {
-  render: () => (
-    <AfterSignIn>
-      <HealthSettingsSection />
-    </AfterSignIn>
-  ),
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Daily scan/ }))
-    const hour = await canvas.findByLabelText('Daily scan hour')
-    await userEvent.clear(hour)
-    await userEvent.type(hour, '5')
-    await userEvent.tab()
-    const save = await canvas.findByRole('button', { name: 'Save' })
-    await userEvent.click(save)
-    await expect(await within(document.body).findByText('Saved')).toBeVisible()
-    await waitFor(() => expect(canvas.queryByRole('button', { name: 'Save' })).toBeNull())
-  },
-}
+const health = (fn: (ctx: PlayCtx) => Promise<unknown>): Story => ({
+  render: () => <HealthSettingsSection />,
+  decorators: [withAfterSignIn],
+  play: async (ctx) => { await fn(ctx) },
+})
+export const LibraryHealth = health(async ({ canvas }) => {
+  await isChecked(canvas, 'switch', 'Analyze new files and run daily reconciliation')
+  await seeRole(canvas, 'button', /^Low disk.*Warn at/)
+  await seeRole(canvas, 'button', /^Backup freshness.*Warn after/)
+  await noRole(canvas, 'button', 'Save')
+})
+export const LibraryHealthEditShowsSave = health(async ({ canvas, userEvent }) => {
+  await clickBtn(canvas, userEvent, /^Daily scan/)
+  const hour = await canvas.findByLabelText('Daily scan hour')
+  await userEvent.clear(hour)
+  await userEvent.type(hour, '5')
+  await userEvent.tab()
+  await clickBtn(canvas, userEvent, 'Save')
+  await seeText(bodyOf(), 'Saved')
+  await waitFor(() => expect(canvas.queryByRole('button', { name: 'Save' })).toBeNull())
+})

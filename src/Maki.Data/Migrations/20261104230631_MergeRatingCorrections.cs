@@ -1,5 +1,3 @@
-using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
@@ -12,7 +10,6 @@ namespace Maki.Data.Migrations
     /// </summary>
     public partial class MergeRatingCorrections : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             const string pairs = """
@@ -38,7 +35,6 @@ namespace Maki.Data.Migrations
                 """);
         }
 
-        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
         }

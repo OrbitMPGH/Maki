@@ -16,42 +16,29 @@ namespace Maki.Api.Services;
 
 public static class DropFolderPendingReason
 {
-    /// <summary>No library series has the name or id the comic carries.</summary>
     public const string Unmatched = "unmatched";
 
-    /// <summary>More than one library series does.</summary>
     public const string Ambiguous = "ambiguous";
 
-    /// <summary>Matched, but the import refused or failed; <see cref="DropFolderPending.Detail"/> says why.</summary>
     public const string Failed = "failed";
 
-    /// <summary>Matched and imported, but it brought nothing the series lacks, so it was left where it is.</summary>
     public const string NothingNew = "nothingNew";
 }
 
-/// <param name="Reason">One of <see cref="DropFolderPendingReason"/>.</param>
-/// <param name="SeriesTitles">The library series it could be, for an ambiguous or failed entry.</param>
 public record DropFolderPending(
     string Name, string Path, string Reason, IReadOnlyList<string> SeriesTitles, string? Detail, DateTime SeenAt)
 {
-    /// <summary>Placeholders for <see cref="Detail"/>, which is a catalogue key the status read renders.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public object? DetailArgs { get; init; }
 
     public bool IsFolder => Directory.Exists(Path);
 
-    /// <summary>The folder holding <see cref="Path"/>, where the manual import opens for a file.</summary>
     public string? Folder => System.IO.Path.GetDirectoryName(Path);
 }
 
 public record DropFolderStatus(
     bool Enabled, string? Path, DateTime? LastRunAt, string? LastError, IReadOnlyList<DropFolderPending> Pending);
 
-/// <summary>
-/// What the drop folder poll remembers between runs, in memory: the size each entry had at the
-/// last poll (a file is touched only once it held still across two), what each entry looked like
-/// when it was last settled, and what is waiting for a person.
-/// </summary>
 public sealed class DropFolderState
 {
     internal readonly ConcurrentDictionary<string, DropFolderImportService.Signature> Seen = new(StringComparer.Ordinal);
@@ -63,21 +50,8 @@ public sealed class DropFolderState
     internal string? LastPath;
 }
 
-/// <summary>
-/// Polls the drop folder. <see cref="FileSystemWatcher"/> sees nothing on SMB or NFS shares or a
-/// Docker Desktop bind mount, so this is a poll. Each top-level entry (a folder or a comic file) is
-/// touched only once its size and write time held across two polls. An entry whose ComicInfo link or
-/// name names exactly one library series is imported into it through <see cref="ManualImportService"/>
-/// with <see cref="TorrentImportMode.SkipExisting"/>, so nothing the library has is ever replaced
-/// unattended. Anything unmatched, ambiguous or refused stays put and is listed for a manual import.
-/// </summary>
-public class DropFolderImportService(
-    MakiDbContext db,
-    IAppSettings settings,
-    ManualImportService manualImport,
-    DropFolderState state,
-    InboxService inbox,
-    ILogger<DropFolderImportService> logger,
+public class DropFolderImportService(MakiDbContext db, IAppSettings settings, ManualImportService manualImport,
+    DropFolderState state, InboxService inbox, ILogger<DropFolderImportService> logger,
     LibraryImportResolver? resolver = null)
 {
     public const int DefaultIntervalMinutes = 5;
@@ -97,7 +71,6 @@ public class DropFolderImportService(
             await settings.GetAsync(SettingKeys.ImportDropFolderPath, ct), state.LastRunAt, state.LastError,
             state.Pending);
 
-    /// <summary>One poll when the interval has passed since the last, or now with <paramref name="force"/>.</summary>
     public async Task TickAsync(bool force, CancellationToken ct)
     {
         if (await settings.GetAsync(SettingKeys.ImportDropFolderEnabled, ct) != "true" ||
@@ -109,21 +82,13 @@ public class DropFolderImportService(
 
         if (!force && state.LastRunAt is { } last &&
             DateTime.UtcNow - last < TimeSpan.FromMinutes(await IntervalMinutesAsync(ct)) - TimeSpan.FromSeconds(5))
-        {
             return;
-        }
 
-        if (!await state.Gate.WaitAsync(0, ct))
-        {
-            return;
-        }
+        if (!await state.Gate.WaitAsync(0, ct)) return;
 
         try
         {
-            if (!string.Equals(state.LastPath, path, StringComparison.Ordinal))
-            {
-                Reset(path);
-            }
+            if (!string.Equals(state.LastPath, path, StringComparison.Ordinal)) Reset(path);
 
             state.LastRunAt = DateTime.UtcNow;
             await PollAsync(path, ct);
@@ -150,9 +115,7 @@ public class DropFolderImportService(
         {
             entries = Directory.EnumerateFileSystemEntries(root)
                 .Where(e => !Path.GetFileName(e).StartsWith('.') && !LibraryPaths.IsLink(e))
-                .Where(e => Directory.Exists(e) || IsComic(e))
-                .Order(StringComparer.Ordinal)
-                .ToList();
+                .Where(e => Directory.Exists(e) || IsComic(e)).Order(StringComparer.Ordinal).ToList();
             state.LastError = null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -173,15 +136,9 @@ public class DropFolderImportService(
             var signature = SignatureOf(entry);
             var previous = state.Seen.TryGetValue(entry, out var seen) ? seen : (Signature?)null;
             state.Seen[entry] = signature ?? default;
-            if (signature is not { } stable || previous != stable || stable.Files == 0)
-            {
-                continue;
-            }
+            if (signature is not { } stable || previous != stable || stable.Files == 0) continue;
 
-            if (state.Settled.TryGetValue(entry, out var settled) && settled == stable)
-            {
-                continue;
-            }
+            if (state.Settled.TryGetValue(entry, out var settled) && settled == stable) continue;
 
             library ??= await LibraryAsync(ct);
             var outcome = await SettleAsync(entry, library, ct);
@@ -226,16 +183,13 @@ public class DropFolderImportService(
     private static bool IsComic(string path) =>
         File.Exists(path) && (ComicSourceScanner.IsArchive(path) || ComicFile.IsPdf(path));
 
-    /// <summary>File count, bytes and newest write over everything in the entry; null while a partial download sits in it.</summary>
     internal static Signature? SignatureOf(string entry)
     {
         try
         {
             var files = File.Exists(entry) ? [entry] : LibraryPaths.EnumerateFilesNoLinks(entry).ToList();
             if (files.Any(f => PartialExtensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)))
-            {
                 return null;
-            }
 
             var infos = files.Select(f => new FileInfo(f)).ToList();
             return new Signature(infos.Count, infos.Sum(i => i.Length),
@@ -248,7 +202,6 @@ public class DropFolderImportService(
     }
 
     internal sealed record LibrarySeriesRef(int Id, string Title, int? MangaBakaId);
-
     internal sealed record LibrarySeries(LibrarySeriesRef Series, HashSet<string> Titles);
 
     private async Task<List<LibrarySeries>> LibraryAsync(CancellationToken ct) =>
@@ -264,17 +217,14 @@ public class DropFolderImportService(
                 .ToHashSet(StringComparer.Ordinal)))
         .ToList();
 
-    /// <summary>Imports the entry, or says why it stays. Null when it was imported.</summary>
     private async Task<DropFolderPending?> SettleAsync(string entry, List<LibrarySeries> library, CancellationToken ct)
     {
         var name = Path.GetFileName(entry);
         var candidates = await CandidatesAsync(entry, library, ct);
         if (candidates.Count != 1)
-        {
             return new DropFolderPending(name, entry,
                 candidates.Count == 0 ? DropFolderPendingReason.Unmatched : DropFolderPendingReason.Ambiguous,
                 candidates.Select(c => c.Title).Order(StringComparer.OrdinalIgnoreCase).ToList(), null, DateTime.UtcNow);
-        }
 
         var series = await db.Series.Include(s => s.RootFolder).FirstAsync(s => s.Id == candidates[0].Id, ct);
         var placement = await settings.GetAsync(SettingKeys.ImportDropFolderPlacement, ct) == "move"
@@ -293,10 +243,8 @@ public class DropFolderImportService(
             }
 
             if (result.Imported == 0)
-            {
                 return new DropFolderPending(name, entry, DropFolderPendingReason.NothingNew, [series.Title], null,
                     DateTime.UtcNow);
-            }
 
             logger.LogInformation("Drop folder imported {Count} file(s) from {Entry} into {Title}",
                 result.Imported, name, series.Title);
@@ -310,17 +258,10 @@ public class DropFolderImportService(
         }
     }
 
-    /// <summary>
-    /// The library series the entry names: the one a ComicInfo web link resolves to, else every series
-    /// whose title or alt title equals a name the entry or its ComicInfo carries. Exact only.
-    /// </summary>
     private async Task<List<LibrarySeriesRef>> CandidatesAsync(string entry, List<LibrarySeries> library, CancellationToken ct)
     {
         IReadOnlyList<ComicSource> comics;
-        try
-        {
-            comics = ComicSourceScanner.Scan(entry);
-        }
+        try { comics = ComicSourceScanner.Scan(entry); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return [];
@@ -331,52 +272,35 @@ public class DropFolderImportService(
             await resolver.ResolveLinksAsync(hints.WebLinks, ct) is var (linked, _) &&
             int.TryParse(linked.ProviderId, NumberStyles.None, CultureInfo.InvariantCulture, out var mangaBakaId) &&
             library.Where(l => l.Series.MangaBakaId == mangaBakaId).Select(l => l.Series).ToList() is [var byId])
-        {
             return [byId];
-        }
 
         var names = NamesOf(Path.GetFileName(entry), File.Exists(entry));
-        if (hints.SeriesName is { } hinted)
-        {
-            names.Add(ScrobbleMatching.NormalizeTitle(hinted));
-        }
+        if (hints.SeriesName is { } hinted) names.Add(ScrobbleMatching.NormalizeTitle(hinted));
 
         names.RemoveWhere(n => n.Length == 0);
         return library.Where(l => l.Titles.Overlaps(names)).Select(l => l.Series).ToList();
     }
 
-    /// <summary>The normalized titles a drop folder entry's name carries, with its volume and chapter span cut off.</summary>
     internal static HashSet<string> NamesOf(string name, bool isFile)
     {
         var bare = isFile ? Path.GetFileNameWithoutExtension(name) : name;
         var parsed = ReleaseTitleParser.Parse(bare);
         return parsed.TitleCandidates
-            .Append(parsed.TitleWithoutTrailingNumber ?? "")
-            .Append(ReleaseNameParser.CleanFolderTitle(bare))
-            .Select(ScrobbleMatching.NormalizeTitle)
-            .ToHashSet(StringComparer.Ordinal);
+            .Append(parsed.TitleWithoutTrailingNumber ?? "").Append(ReleaseNameParser.CleanFolderTitle(bare))
+            .Select(ScrobbleMatching.NormalizeTitle).ToHashSet(StringComparer.Ordinal);
     }
 
-    /// <summary>After a move, the folders the entry left empty go, deepest first; never a recursive delete.</summary>
     private static void RemoveEmptyFolders(string entry)
     {
-        if (!Directory.Exists(entry))
-        {
-            return;
-        }
+        if (!Directory.Exists(entry)) return;
 
         foreach (var folder in LibraryPaths.EnumerateDirectoriesNoLinks(entry).OrderByDescending(d => d.Length).Append(entry))
         {
             try
             {
-                if (!Directory.EnumerateFileSystemEntries(folder).Any())
-                {
-                    Directory.Delete(folder, recursive: false);
-                }
+                if (!Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder, recursive: false);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
 }

@@ -1,13 +1,10 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20260929052533_MeasuredQualityWeights")]
     public partial class MeasuredQualityWeights : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<int>(
@@ -25,16 +22,5 @@ namespace Maki.Data.Migrations
                 defaultValue: 0);
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropColumn(
-                name: "CompressionWeight",
-                table: "UpgradeProfiles");
-
-            migrationBuilder.DropColumn(
-                name: "ResolutionWeight",
-                table: "UpgradeProfiles");
-        }
     }
 }

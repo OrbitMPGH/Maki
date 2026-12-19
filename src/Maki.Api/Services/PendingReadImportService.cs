@@ -5,19 +5,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Services;
 
-/// <summary>
-/// Read marks from a Mihon backup, held in <see cref="PendingReadImport"/> until the series has chapter
-/// rows. The row keeps the numbers that matched no chapter yet, so a later sync can place them.
-/// Imported reading stays out of Rewind on purpose, like the Kavita import.
-/// </summary>
 public class PendingReadImportService(IServiceScopeFactory scopes, ILogger<PendingReadImportService> logger)
 {
     public async Task AddAsync(int userId, int seriesId, IReadOnlyCollection<decimal> numbers, CancellationToken ct)
     {
-        if (numbers.Count == 0)
-        {
-            return;
-        }
+        if (numbers.Count == 0) return;
 
         for (var attempt = 0; ; attempt++)
         {
@@ -35,10 +27,7 @@ public class PendingReadImportService(IServiceScopeFactory scopes, ILogger<Pendi
                     CreatedAt = DateTime.UtcNow,
                 });
             }
-            else
-            {
-                row.NumbersJson = Serialize(Parse(row.NumbersJson).Concat(numbers));
-            }
+            else row.NumbersJson = Serialize(Parse(row.NumbersJson).Concat(numbers));
 
             try
             {
@@ -52,7 +41,6 @@ public class PendingReadImportService(IServiceScopeFactory scopes, ILogger<Pendi
         }
     }
 
-    /// <summary>Marks every pending number that now has a chapter, for every reader. Does nothing while the series has none.</summary>
     public async Task ApplyAsync(int seriesId, CancellationToken ct)
     {
         List<PendingReadImport> pending;
@@ -61,25 +49,18 @@ public class PendingReadImportService(IServiceScopeFactory scopes, ILogger<Pendi
         {
             var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
             pending = await db.PendingReadImports.IgnoreQueryFilters().AsNoTracking()
-                .Where(p => p.SeriesId == seriesId)
-                .ToListAsync(ct);
+                .Where(p => p.SeriesId == seriesId).ToListAsync(ct);
             hasChapters = pending.Count > 0 &&
                           await db.Chapters.IgnoreQueryFilters().AnyAsync(c => c.SeriesId == seriesId, ct);
         }
 
-        if (!hasChapters)
-        {
-            return;
-        }
+        if (!hasChapters) return;
 
         foreach (var row in pending)
         {
             try
             {
-                try
-                {
-                    await ApplyForUserAsync(row, ct);
-                }
+                try { await ApplyForUserAsync(row, ct); }
                 catch (DbUpdateException e) when (DbErrors.IsUniqueViolation(e))
                 {
                     await ApplyForUserAsync(row, ct);
@@ -104,8 +85,7 @@ public class PendingReadImportService(IServiceScopeFactory scopes, ILogger<Pendi
                 .Where(c => c.SeriesId == pending.SeriesId && c.Number != null)
                 .Select(c => new { c.Id, c.Number })
                 .ToListAsync(ct))
-            .Where(c => numbers.Contains(c.Number!.Value))
-            .ToList();
+            .Where(c => numbers.Contains(c.Number!.Value)).ToList();
         var targets = matched.Select(c => c.Id).ToList();
         var left = numbers.Except(matched.Select(c => c.Number!.Value)).ToList();
 
@@ -118,10 +98,7 @@ public class PendingReadImportService(IServiceScopeFactory scopes, ILogger<Pendi
         {
             if (existing.TryGetValue(chapterId, out var row))
             {
-                if (row.Completed || row.UnreadAt is not null)
-                {
-                    continue;
-                }
+                if (row.Completed || row.UnreadAt is not null) continue;
 
                 row.Completed = true;
                 row.UpdatedAt = now;
@@ -148,10 +125,7 @@ public class PendingReadImportService(IServiceScopeFactory scopes, ILogger<Pendi
         // Guarded on the numbers: an import that merged more into the row since it was read keeps it.
         var current = db.PendingReadImports.IgnoreQueryFilters()
             .Where(p => p.Id == pending.Id && p.NumbersJson == pending.NumbersJson);
-        if (left.Count == 0)
-        {
-            await current.ExecuteDeleteAsync(ct);
-        }
+        if (left.Count == 0) await current.ExecuteDeleteAsync(ct);
         else if (left.Count < numbers.Count)
         {
             var rewritten = Serialize(left);
@@ -161,10 +135,7 @@ public class PendingReadImportService(IServiceScopeFactory scopes, ILogger<Pendi
 
     internal static IEnumerable<decimal> Parse(string json)
     {
-        try
-        {
-            return JsonSerializer.Deserialize<decimal[]>(json) ?? [];
-        }
+        try { return JsonSerializer.Deserialize<decimal[]>(json) ?? []; }
         catch (JsonException)
         {
             return [];

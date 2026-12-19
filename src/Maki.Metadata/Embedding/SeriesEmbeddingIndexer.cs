@@ -1,21 +1,9 @@
 using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
 using System.Text.RegularExpressions;
-using Maki.Core.Io;
 using Maki.Metadata.MangaBaka;
-using Microsoft.Data.Sqlite;
-using Microsoft.Extensions.Logging;
 
 namespace Maki.Metadata.Embedding;
 
-/// <summary>
-/// Precomputes an embedding for every recommendable series in the local MangaBaka dump and
-/// stores it in the vector DB, along with its packed weighted-tag blob and the tag vocabulary
-/// (from tags_v2). Only series whose text (title + genres + themes + description), tags, or
-/// model version changed since last run are re-embedded, so nightly reruns are cheap. The
-/// first run over the full dump is a one-time background pass (minutes on CPU).
-/// </summary>
 public class SeriesEmbeddingIndexer(
     MangaBakaDumpOptions dumpOptions,
     EmbeddingOptions options,
@@ -26,37 +14,18 @@ public class SeriesEmbeddingIndexer(
 {
     // Per forward pass. 32 on CPU, larger on a GPU, which idles between passes at that size.
     private int BatchSize => options.BatchSize;
-
-    /// <summary>
-    /// Batches of rows held back before embedding, so they can be sorted by length first. A batch
-    /// is padded to its longest row, and in dump order one long description pads 31 short ones to
-    /// 512 tokens; sorting groups like lengths, which cuts both the compute and the arena's peak.
-    /// </summary>
     private const int SortWindowBatches = 8;
-
-    /// <summary>Rows between progress lines. ~7 s apart on a GPU, ~1 min on a CPU.</summary>
     private const int ProgressEvery = 2048;
 
-    /// <summary>
-    /// Candidate filter shared by the count and the scan — must stay in sync. Content rating is no
-    /// longer excluded here: every recommendation/search surface now resolves its own ceiling
-    /// per caller (<see cref="MangaBaka.ContentRating"/>), so a candidate needs a vector to be
-    /// filterable at all rather than never getting one.
-    /// </summary>
     private const string CandidateWhere =
         "state = 'active' AND rating IS NOT NULL " +
         "AND type != 'novel' AND description IS NOT NULL AND length(description) > 20";
 
     public record IndexResult(int Scanned, int Embedded, int Skipped);
 
-    /// <summary>How many series are recommendable (and therefore get embedded). One scan; cache it.</summary>
     public async Task<int> CountRecommendableAsync(CancellationToken ct = default)
     {
-        if (!File.Exists(dumpOptions.DatabasePath))
-        {
-            return 0;
-        }
-
+        if (!File.Exists(dumpOptions.DatabasePath)) return 0;
         try
         {
             using var conn = new SqliteConnection($"Data Source={dumpOptions.DatabasePath};Mode=ReadOnly;Pooling=False");
@@ -76,18 +45,9 @@ public class SeriesEmbeddingIndexer(
     private int _warming;
     private volatile bool _warmFailed;
 
-    /// <summary>
-    /// Fills the status total in the background. The count is a full scan of the multi-GB dump, so
-    /// a status poll must not wait on it; one runs at a time and a failure leaves the total unset and is not retried, so a
-    /// dump that cannot be counted is not rescanned on every poll.
-    /// </summary>
     public void WarmRecommendableTotal()
     {
-        if (_warmFailed || Interlocked.CompareExchange(ref _warming, 1, 0) != 0)
-        {
-            return;
-        }
-
+        if (_warmFailed || Interlocked.CompareExchange(ref _warming, 1, 0) != 0) return;
         _ = Task.Run(async () =>
         {
             try
@@ -99,17 +59,10 @@ public class SeriesEmbeddingIndexer(
                 _warmFailed = true;
                 logger.LogDebug(ex, "Recommendable count failed");
             }
-            finally
-            {
-                Volatile.Write(ref _warming, 0);
-            }
+            finally { Volatile.Write(ref _warming, 0); }
         });
     }
 
-    /// <summary>
-    /// Runs the pass. <paramref name="limit"/> caps how many candidate rows are scanned
-    /// (used by tests); null scans them all.
-    /// </summary>
     public async Task<IndexResult> RunAsync(int? limit = null, CancellationToken ct = default)
     {
         if (!File.Exists(dumpOptions.DatabasePath))
@@ -143,10 +96,7 @@ public class SeriesEmbeddingIndexer(
             // embedded once, so a full pass under a new model has to throw the old ones away.
             var modelChanged = !string.Equals(
                 store.GetModelVersion(), options.ModelVersion, StringComparison.OrdinalIgnoreCase);
-            if (limit is null && modelChanged)
-            {
-                store.ClearTagVectors();
-            }
+            if (limit is null && modelChanged) store.ClearTagVectors();
 
             var existing = store.GetHashes();
             var tagged = store.GetTaggedIds();
@@ -293,33 +243,16 @@ public class SeriesEmbeddingIndexer(
         }
         finally
         {
-            if (scannedDump)
-            {
-                PageCache.DropAfterScan(dumpOptions.DatabasePath);
-            }
+            if (scannedDump) PageCache.DropAfterScan(dumpOptions.DatabasePath);
         }
     }
 
-    /// <summary>
-    /// Embeds the tag *names* so search can match a description against the tag vocabulary —
-    /// "walled cities" finding series tagged Apocalypse or Survival, which the series text may
-    /// never say. Only new tags are embedded, so this is a few thousand short strings once and
-    /// a handful on later passes.
-    /// </summary>
     private void EmbedTagNames(IReadOnlyDictionary<int, TagInfo> vocab, CancellationToken ct)
     {
-        if (vocab.Count == 0)
-        {
-            return;
-        }
-
+        if (vocab.Count == 0) return;
         var existing = store.GetTagVectorIds();
         var missing = vocab.Where(kv => !existing.Contains(kv.Key)).ToList();
-        if (missing.Count == 0)
-        {
-            return;
-        }
-
+        if (missing.Count == 0) return;
         var embedded = new List<(int Id, float[] Vector)>(missing.Count);
         for (var i = 0; i < missing.Count; i += BatchSize)
         {
@@ -339,11 +272,7 @@ public class SeriesEmbeddingIndexer(
 
     private int Flush(List<long> ids, List<string> hashes, List<string> texts, List<byte[]> tags)
     {
-        if (texts.Count == 0)
-        {
-            return 0;
-        }
-
+        if (texts.Count == 0) return 0;
         var order = Enumerable.Range(0, texts.Count).OrderBy(i => texts[i].Length).ToArray();
         var rows = new List<(long, string, float[])>(texts.Count);
         var tagRows = new List<(long, byte[])>(texts.Count);
@@ -367,44 +296,24 @@ public class SeriesEmbeddingIndexer(
         return n;
     }
 
-    /// <summary>
-    /// <paramref name="Category"/> is the first segment of the tag's <c>name_path</c>, which is the
-    /// taxonomy MangaBaka already files every tag under: "Themes &gt; Marriage &gt; Arranged
-    /// Marriage" against "Character Traits &gt; Attractiveness &gt; Beautiful Female Lead". Empty
-    /// when the dump has no path for the tag.
-    /// </summary>
     internal sealed record ParsedTag(
         int Id, string Name, byte Class, bool IsSpoiler, long SeriesCount, string Category,
         string NamePath = "");
 
-    /// <summary>
-    /// The first segment of a <c>name_path</c>. Split rather than stored whole because only the root
-    /// distinguishes what a tag is <em>about</em> - everything below it narrows within that kind,
-    /// and the deeper levels are where the vocabulary is long-tailed enough to be useless as a key.
-    /// </summary>
     internal static string RootOf(string namePath)
     {
         var cut = namePath.IndexOf('>');
         return (cut < 0 ? namePath : namePath[..cut]).Trim();
     }
 
-    /// <summary>Parses the tags_v2 JSON array; tolerant of missing fields and bad JSON.</summary>
     internal static List<ParsedTag> ParseTags(string? json)
     {
-        if (string.IsNullOrWhiteSpace(json))
-        {
-            return [];
-        }
-
+        if (string.IsNullOrWhiteSpace(json)) return [];
         try
         {
             var tags = new List<ParsedTag>();
             using var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind != JsonValueKind.Array)
-            {
-                return tags;
-            }
-
+            if (doc.RootElement.ValueKind != JsonValueKind.Array) return tags;
             foreach (var el in doc.RootElement.EnumerateArray())
             {
                 if (el.ValueKind != JsonValueKind.Object ||
@@ -434,14 +343,6 @@ public class SeriesEmbeddingIndexer(
         }
     }
 
-    /// <summary>
-    /// The text whose "feel" we embed: title, then description. Deliberately just those two —
-    /// measured on a fixed query set, prepending the genre and theme facets (which an earlier
-    /// version did) diluted the plot signal and *lowered* retrieval quality (MRR 0.493 → 0.393),
-    /// because MangaBaka's genres are generic and crowd the description out of a 768/1024-dim
-    /// summary. Tags still power the separate tag search channel; they just don't belong in the
-    /// embedded passage. The title leads because MangaBaka titles are often descriptive.
-    /// </summary>
     internal static string BuildText(string? title, string? description, string facets = "")
     {
         var head = string.IsNullOrWhiteSpace(title) ? string.Empty : $"{title}. ";
@@ -449,32 +350,8 @@ public class SeriesEmbeddingIndexer(
         return head + middle + (description ?? string.Empty);
     }
 
-    /// <summary>
-    /// Number of story tags the facet clause names. Enough to characterise a work, few enough that
-    /// the clause stays a clause: the tail of a MangaBaka tag list is trope noise, and this text
-    /// competes with the description for a fixed token budget and a single pooled vector.
-    /// </summary>
     private const int FacetTagLimit = 6;
 
-    /// <summary>
-    /// The optional facet clause, built only when <see cref="EmbeddingModelProfile.PassageFacets"/>
-    /// is set. Sits between the title and the description, so the title keeps the lead position and
-    /// truncation still eats the tail of the plot rather than the facets.
-    ///
-    /// <para>
-    /// Deliberately NOT the block <c>q4</c> removed. That one led with genres, which are generic
-    /// (<c>Action</c>, <c>Drama</c>), already have a channel of their own, and cost 0.152 MRR. This
-    /// carries what appears nowhere in the passage and nowhere as text in any channel: which
-    /// demographic a work was drawn for, whether it is a longstrip webtoon or a tankoubon or a
-    /// 4-koma, which house originally ran it, and its few heaviest story tags. That is most of what
-    /// "feels like" means, and none of it is in a plot summary.
-    /// </para>
-    ///
-    /// <para>
-    /// English licensors are excluded: sharing Yen Press is a fact about a market, sharing Afternoon
-    /// is a fact about the work. Spoiler tags are excluded because they are excluded everywhere.
-    /// </para>
-    /// </summary>
     internal static string BuildFacets(IReadOnlyList<ParsedTag> tags, string? publishersJson)
     {
         var parts = new List<string>(4);
@@ -529,27 +406,14 @@ public class SeriesEmbeddingIndexer(
         return string.Join(" ", parts);
     }
 
-    /// <summary>
-    /// Names from the <c>publishers</c> JSON whose <c>type</c> is <c>Original</c>, capped at two.
-    /// Tolerant of bad JSON for the same reason <see cref="ParseTags"/> is: one malformed row must
-    /// not stop the pass.
-    /// </summary>
     internal static List<string> OriginalPublishers(string? json)
     {
         var names = new List<string>(2);
-        if (string.IsNullOrWhiteSpace(json))
-        {
-            return names;
-        }
-
+        if (string.IsNullOrWhiteSpace(json)) return names;
         try
         {
             using var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind != JsonValueKind.Array)
-            {
-                return names;
-            }
-
+            if (doc.RootElement.ValueKind != JsonValueKind.Array) return names;
             foreach (var el in doc.RootElement.EnumerateArray())
             {
                 if (el.ValueKind != JsonValueKind.Object
@@ -563,10 +427,7 @@ public class SeriesEmbeddingIndexer(
                 }
 
                 names.Add(value);
-                if (names.Count == 2)
-                {
-                    break;
-                }
+                if (names.Count == 2) break;
             }
         }
         catch (JsonException)
@@ -577,19 +438,13 @@ public class SeriesEmbeddingIndexer(
         return names;
     }
 
-    /// <summary>Strips HTML tags/entities from a source description (MangaUpdates text carries them).</summary>
     internal static string? CleanHtml(string? text)
     {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return text;
-        }
-
+        if (string.IsNullOrWhiteSpace(text)) return text;
         var stripped = Regex.Replace(text, "<[^>]+>", " ").Replace("&nbsp;", " ");
         return Regex.Replace(stripped, @"\s+", " ").Trim();
     }
 
-    /// <summary>Whether a table has a given column — the MangaUpdates description is full-dump only.</summary>
     private static bool ColumnExists(SqliteConnection conn, string table, string column)
     {
         using var cmd = conn.CreateCommand();
@@ -597,10 +452,7 @@ public class SeriesEmbeddingIndexer(
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
         {
-            if (string.Equals(reader.GetString(1), column, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
+            if (string.Equals(reader.GetString(1), column, StringComparison.OrdinalIgnoreCase)) return true;
         }
 
         return false;

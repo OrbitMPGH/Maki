@@ -1,22 +1,10 @@
-using System.Globalization;
-using System.IO.Compression;
-using System.Text;
-
 namespace Maki.Core.Mihon;
 
-/// <summary>Reads a Mihon <c>.tachibk</c> / <c>.proto.gz</c> backup (gzipped or raw protobuf); fields not named here are skipped.</summary>
 public static class MihonBackupReader
 {
     public const long DefaultMaxBytes = 256L * 1024 * 1024;
-
     public const int MaxMangaRecords = 100_000;
-
-    /// <summary>
-    /// Chapter caps, per manga and over the whole backup. Real backups stay far below them; without them
-    /// one crafted manga of tiny read chapters grew to gigabytes of read numbers within the byte cap.
-    /// </summary>
     public const int MaxChaptersPerManga = 20_000;
-
     public const int MaxChapterRecords = 2_000_000;
 
     private const int SyncMyAnimeList = 1;
@@ -24,11 +12,6 @@ public static class MihonBackupReader
     private const int SyncKitsu = 3;
     private const int SyncMangaBaka = 11;
 
-    /// <summary>
-    /// Parses straight off <paramref name="input"/>, gunzipping on the way, so only one manga
-    /// message is held at a time rather than the upload and its decompressed copy. The cap counts
-    /// the bytes the parser takes in, decompressed where the backup is gzipped.
-    /// </summary>
     public static MihonBackup Read(Stream input) => Read(input, DefaultMaxBytes);
 
     internal static MihonBackup Read(Stream input, long maxBytes)
@@ -43,25 +26,19 @@ public static class MihonBackupReader
 
         var start = input.Position;
         if (input.Length - start > maxBytes)
-        {
             throw new MihonBackupException(MihonBackupFailure.TooLarge, "The backup is too large.");
-        }
 
         Span<byte> magic = stackalloc byte[2];
         var peeked = input.ReadAtLeast(magic, magic.Length, throwOnEndOfStream: false);
         input.Position = start;
         if (peeked == 0)
-        {
             throw new MihonBackupException(MihonBackupFailure.NotABackup, "The file is empty.");
-        }
 
         var gzipped = peeked == 2 && magic[0] == 0x1F && magic[1] == 0x8B;
         using var source = gzipped ? new GZipStream(input, CompressionMode.Decompress, leaveOpen: true) : null;
         var reader = new ProtoStreamReader(source ?? input, maxBytes);
         if (LooksLikeJson(reader.Lookahead()))
-        {
             throw new MihonBackupException(MihonBackupFailure.JsonBackup, "JSON backups are not supported.");
-        }
 
         return Parse(reader);
     }
@@ -73,12 +50,8 @@ public static class MihonBackupReader
         int read;
         while ((read = from.Read(chunk, 0, chunk.Length)) > 0)
         {
-            total += read;
-            if (total > maxBytes)
-            {
+            if ((total += read) > maxBytes)
                 throw new MihonBackupException(MihonBackupFailure.TooLarge, "The backup is too large.");
-            }
-
             to.Write(chunk, 0, read);
         }
     }
@@ -87,41 +60,28 @@ public static class MihonBackupReader
     {
         var i = data.Length >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF ? 3 : 0;
         while (i < data.Length && data[i] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')
-        {
             i++;
-        }
-
         return i < data.Length && data[i] == (byte)'{';
     }
 
     private static MihonBackup Parse(ProtoStreamReader reader)
     {
-        var parsed = new List<(MihonManga Manga, List<long> CategoryOrders)>();
-        var categoryNames = new Dictionary<long, string>();
-        var mangaCount = 0;
-        var categoryCount = 0;
-        var chaptersLeft = MaxChapterRecords;
+        List<(MihonManga Manga, List<long> CategoryOrders)> parsed = [];
+        Dictionary<long, string> categoryNames = [];
+        var (mangaCount, categoryCount, chaptersLeft) = (0, 0, MaxChapterRecords);
 
         while (reader.Next(out var field, out var wire))
         {
             if (field is 1 or 2 && wire != ProtoReader.LengthDelimited)
-            {
                 throw new MihonBackupException(MihonBackupFailure.Corrupt, "Malformed protobuf: unexpected wire type");
-            }
 
             switch (field)
             {
                 case 1:
                     if (mangaCount >= MaxMangaRecords)
-                    {
                         throw new MihonBackupException(MihonBackupFailure.TooLarge, "The backup has too many manga.");
-                    }
-
                     if (ParseManga(reader.ReadMessage(), mangaCount, ref chaptersLeft) is { } manga)
-                    {
                         parsed.Add(manga);
-                    }
-
                     mangaCount++;
                     break;
                 case 2:
@@ -136,24 +96,21 @@ public static class MihonBackupReader
         }
 
         if (mangaCount == 0 && categoryCount == 0)
-        {
             throw new MihonBackupException(MihonBackupFailure.NotABackup, "No library data found.");
-        }
 
-        // Categories follow the manga in a backup, so names are only known once the whole file is read.
+        // Categories follow manga in a backup, so resolve names after scanning the whole file.
         var library = parsed
             .Select(p => p.Manga with
             {
-                Categories = p.CategoryOrders
-                    .Select(o => categoryNames.GetValueOrDefault(o))
+                Categories = [.. p.CategoryOrders
+                    .Select(categoryNames.GetValueOrDefault)
                     .OfType<string>()
                     .Where(n => n.Length > 0)
-                    .Distinct()
-                    .ToList(),
+                    .Distinct()],
             })
             .ToList();
 
-        return new MihonBackup(library, mangaCount - library.Count, categoryCount);
+        return new(library, mangaCount - library.Count, categoryCount);
     }
 
     private static (string Name, long Order) ParseCategory(ReadOnlySpan<byte> message)
@@ -165,18 +122,11 @@ public static class MihonBackupReader
         {
             switch (field)
             {
-                case 1 when wire == ProtoReader.LengthDelimited:
-                    name = Utf8(reader.ReadBytes());
-                    break;
-                case 2 when wire == ProtoReader.Varint:
-                    order = (long)reader.ReadVarint();
-                    break;
-                default:
-                    reader.Skip(wire);
-                    break;
+                case 1 when wire == ProtoReader.LengthDelimited: name = Utf8(reader.ReadBytes()); break;
+                case 2 when wire == ProtoReader.Varint: order = (long)reader.ReadVarint(); break;
+                default: reader.Skip(wire); break;
             }
         }
-
         return (name, order);
     }
 
@@ -185,58 +135,36 @@ public static class MihonBackupReader
         var title = "";
         string? author = null;
         var favourite = true;
-        var categoryOrders = new List<long>();
-        var chapterCount = 0;
-        var readCount = 0;
-        var readNumbers = new SortedSet<decimal>();
-        var trackers = new List<(long SyncId, long RemoteId, float LastRead)>();
+        List<long> categoryOrders = [];
+        var (chapterCount, readCount) = (0, 0);
+        SortedSet<decimal> readNumbers = [];
+        List<(long SyncId, long RemoteId, float LastRead)> trackers = [];
 
         var reader = new ProtoReader(message);
         while (reader.Next(out var field, out var wire))
         {
             switch (field)
             {
-                case 3 when wire == ProtoReader.LengthDelimited:
-                    title = Utf8(reader.ReadBytes());
-                    break;
-                case 5 when wire == ProtoReader.LengthDelimited:
-                    author = Utf8(reader.ReadBytes());
-                    break;
+                case 3 when wire == ProtoReader.LengthDelimited: title = Utf8(reader.ReadBytes()); break;
+                case 5 when wire == ProtoReader.LengthDelimited: author = Utf8(reader.ReadBytes()); break;
                 case 16 when wire == ProtoReader.LengthDelimited:
                     if (++chapterCount > MaxChaptersPerManga || --chaptersLeft < 0)
-                    {
                         throw new MihonBackupException(MihonBackupFailure.TooLarge, "The backup has too many chapters.");
-                    }
-
                     ParseChapter(reader.ReadBytes(), ref readCount, readNumbers);
                     break;
-                case 17 when wire == ProtoReader.Varint:
-                    categoryOrders.Add((long)reader.ReadVarint());
-                    break;
+                case 17 when wire == ProtoReader.Varint: categoryOrders.Add((long)reader.ReadVarint()); break;
                 case 17 when wire == ProtoReader.LengthDelimited:
                     var packed = new ProtoReader(reader.ReadBytes());
-                    while (!packed.AtEnd)
-                    {
-                        categoryOrders.Add((long)packed.ReadVarint());
-                    }
-
+                    while (!packed.AtEnd) categoryOrders.Add((long)packed.ReadVarint());
                     break;
-                case 18 when wire == ProtoReader.LengthDelimited:
-                    trackers.Add(ParseTracking(reader.ReadBytes()));
-                    break;
-                case 100 when wire == ProtoReader.Varint:
-                    favourite = reader.ReadVarint() != 0;
-                    break;
-                default:
-                    reader.Skip(wire);
-                    break;
+                case 18 when wire == ProtoReader.LengthDelimited: trackers.Add(ParseTracking(reader.ReadBytes())); break;
+                case 100 when wire == ProtoReader.Varint: favourite = reader.ReadVarint() != 0; break;
+                default: reader.Skip(wire); break;
             }
         }
 
         if (!favourite || string.IsNullOrWhiteSpace(title))
-        {
             return null;
-        }
 
         int? aniList = null, mal = null, kitsu = null;
         string? mangaBaka = null;
@@ -245,41 +173,21 @@ public static class MihonBackupReader
         {
             switch (syncId)
             {
-                case SyncMyAnimeList:
-                    mal ??= ToId(remoteId);
-                    break;
-                case SyncAniList:
-                    aniList ??= ToId(remoteId);
-                    break;
-                case SyncKitsu:
-                    kitsu ??= ToId(remoteId);
-                    break;
-                case SyncMangaBaka:
-                    mangaBaka ??= remoteId > 0 ? remoteId.ToString(CultureInfo.InvariantCulture) : null;
-                    break;
-                default:
-                    continue;
+                case SyncMyAnimeList: mal ??= ToId(remoteId); break;
+                case SyncAniList: aniList ??= ToId(remoteId); break;
+                case SyncKitsu: kitsu ??= ToId(remoteId); break;
+                case SyncMangaBaka: mangaBaka ??= remoteId > 0 ? remoteId.ToString(CultureInfo.InvariantCulture) : null; break;
+                default: continue;
             }
-
             if (float.IsFinite(trackerLastRead) && trackerLastRead > 0 && (lastRead is null || trackerLastRead > lastRead))
-            {
                 lastRead = trackerLastRead;
-            }
         }
 
         return (new MihonManga(
-            index,
-            title,
-            string.IsNullOrWhiteSpace(author) ? null : author,
-            [],
-            aniList,
-            mal,
-            kitsu,
-            mangaBaka,
-            [.. readNumbers],
+            index, title, string.IsNullOrWhiteSpace(author) ? null : author, [],
+            aniList, mal, kitsu, mangaBaka, [.. readNumbers],
             chapterCount == 0 && lastRead is { } l ? MihonFloat.NarrowToDecimal(l) : null,
-            chapterCount,
-            readCount), categoryOrders);
+            chapterCount, readCount), categoryOrders);
     }
 
     private static void ParseChapter(ReadOnlySpan<byte> message, ref int readCount, SortedSet<decimal> readNumbers)
@@ -291,28 +199,16 @@ public static class MihonBackupReader
         {
             switch (field)
             {
-                case 4 when wire == ProtoReader.Varint:
-                    read = reader.ReadVarint() != 0;
-                    break;
-                case 9 when wire == ProtoReader.Fixed32:
-                    number = reader.ReadFloat();
-                    break;
-                default:
-                    reader.Skip(wire);
-                    break;
+                case 4 when wire == ProtoReader.Varint: read = reader.ReadVarint() != 0; break;
+                case 9 when wire == ProtoReader.Fixed32: number = reader.ReadFloat(); break;
+                default: reader.Skip(wire); break;
             }
         }
 
-        if (!read)
-        {
-            return;
-        }
-
+        if (!read) return;
         readCount++;
         if (number >= 0 && MihonFloat.NarrowToDecimal(number) is { } narrowed)
-        {
             readNumbers.Add(narrowed);
-        }
     }
 
     private static (long SyncId, long RemoteId, float LastRead) ParseTracking(ReadOnlySpan<byte> message)
@@ -324,28 +220,16 @@ public static class MihonBackupReader
         {
             switch (field)
             {
-                case 1 when wire == ProtoReader.Varint:
-                    syncId = (long)reader.ReadVarint();
-                    break;
-                case 3 when wire == ProtoReader.Varint:
-                    mediaIdInt = (long)reader.ReadVarint();
-                    break;
-                case 6 when wire == ProtoReader.Fixed32:
-                    lastRead = reader.ReadFloat();
-                    break;
-                case 100 when wire == ProtoReader.Varint:
-                    mediaId = (long)reader.ReadVarint();
-                    break;
-                default:
-                    reader.Skip(wire);
-                    break;
+                case 1 when wire == ProtoReader.Varint: syncId = (long)reader.ReadVarint(); break;
+                case 3 when wire == ProtoReader.Varint: mediaIdInt = (long)reader.ReadVarint(); break;
+                case 6 when wire == ProtoReader.Fixed32: lastRead = reader.ReadFloat(); break;
+                case 100 when wire == ProtoReader.Varint: mediaId = (long)reader.ReadVarint(); break;
+                default: reader.Skip(wire); break;
             }
         }
-
         return (syncId, mediaId != 0 ? mediaId : mediaIdInt, lastRead);
     }
 
     private static int? ToId(long id) => id is > 0 and <= int.MaxValue ? (int)id : null;
-
     private static string Utf8(ReadOnlySpan<byte> bytes) => Encoding.UTF8.GetString(bytes);
 }

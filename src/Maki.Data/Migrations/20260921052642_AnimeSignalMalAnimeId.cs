@@ -1,13 +1,10 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20260921052642_AnimeSignalMalAnimeId")]
     public partial class AnimeSignalMalAnimeId : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<long>(
@@ -23,12 +20,5 @@ namespace Maki.Data.Migrations
             migrationBuilder.Sql("UPDATE AnimeSignals SET MalAnimeId = AnimeId WHERE Service = 'mal'");
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropColumn(
-                name: "MalAnimeId",
-                table: "AnimeSignals");
-        }
     }
 }

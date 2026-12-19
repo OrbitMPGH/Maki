@@ -6,44 +6,20 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Services;
 
-/// <summary>
-/// One-time renumber of Baozi Manhua chapters synced before chapter numbers came from the site's own
-/// label instead of the zero-based <c>chapter_slot</c>. <c>ChapterSyncService</c> matches incoming
-/// chapters on <c>(Number, Language)</c>, so left alone the next sync would create a new, correctly
-/// numbered, empty row beside each old one instead of correcting it in place.
-/// <para>
-/// The target number is read from the link's stored label (<see cref="ChapterSourceLink.NumberRaw"/>),
-/// not computed as slot + 1, because slots also count unnumbered extras. A row is rewritten only while
-/// its Number still equals its slot, which keeps the repair idempotent and leaves rows a newer sync
-/// already rematched alone. Only a series whose sole source mapping is Baozi qualifies, and a series
-/// where a target collides with a chapter not being rewritten is skipped whole.
-/// </para>
-/// <para>
-/// Marker-gated in AppConfig like <see cref="SeriesIdentityRepairService"/>, and runs at startup
-/// before Kestrel and Quartz so it cannot overlap a live sync.
-/// </para>
-/// </summary>
-public partial class BaoziChapterRenumberRepairService(
-    MakiDbContext db,
+public partial class BaoziChapterRenumberRepairService(MakiDbContext db,
     ILogger<BaoziChapterRenumberRepairService> logger)
 {
     public const string MarkerKey = "library.baoziChapterRenumberRepairDone";
 
-    /// <summary><see cref="Maki.Sources.BaoziManhua.BaoziManhuaSource.Name"/>, not a shared constant, so kept in sync here.</summary>
     private const string BaoziSourceName = "baozimanhua";
 
-    /// <summary>Same pattern as <c>BaoziManhuaSource.ChapterLabelNumberRegex</c>.</summary>
     [GeneratedRegex(@"第(\d+(?:\.\d+)?)[话話]")]
     private static partial Regex ChapterLabelNumberRegex();
-
     private sealed record Rewrite(Chapter Chapter, decimal? Target, string Label);
 
     public async Task RunOnceAsync(CancellationToken ct = default)
     {
-        if (await db.AppConfig.AnyAsync(c => c.Key == MarkerKey, ct))
-        {
-            return;
-        }
+        if (await db.AppConfig.AnyAsync(c => c.Key == MarkerKey, ct)) return;
 
         var (shifted, series, skipped) = await RepairAsync(ct);
 
@@ -52,10 +28,6 @@ public partial class BaoziChapterRenumberRepairService(
             shifted, series, skipped);
     }
 
-    /// <summary>
-    /// Renumbers every qualifying series and writes the marker in the same transaction. Returns
-    /// chapters renumbered, series renumbered and series skipped.
-    /// </summary>
     public async Task<(int Shifted, int Series, int Skipped)> RepairAsync(CancellationToken ct = default)
     {
         var mappings = await db.SourceMappings.IgnoreQueryFilters()
@@ -71,43 +43,29 @@ public partial class BaoziChapterRenumberRepairService(
         {
             var seriesId = group.Key;
             var sourceNames = group.Select(m => m.SourceName).Distinct().ToList();
-            if (sourceNames.Count != 1 || sourceNames[0] != BaoziSourceName)
-            {
-                continue;
-            }
+            if (sourceNames.Count != 1 || sourceNames[0] != BaoziSourceName) continue;
 
             var mappingIds = group.Select(m => m.Id).ToHashSet();
             var links = await db.ChapterSourceLinks.IgnoreQueryFilters()
                 .Where(l => mappingIds.Contains(l.SourceMappingId))
                 .Select(l => new { l.ChapterId, l.SourceChapterId, l.NumberRaw })
                 .ToListAsync(ct);
-            if (links.Count == 0)
-            {
-                continue;
-            }
+            if (links.Count == 0) continue;
 
             var allChapters = await db.Chapters.IgnoreQueryFilters()
-                .Where(c => c.SeriesId == seriesId)
-                .ToListAsync(ct);
+                .Where(c => c.SeriesId == seriesId).ToListAsync(ct);
             var chaptersById = allChapters.ToDictionary(c => c.Id);
 
             var rewrites = new List<Rewrite>();
             var rematched = false;
             foreach (var byChapter in links.GroupBy(l => l.ChapterId))
             {
-                if (!chaptersById.TryGetValue(byChapter.Key, out var chapter) || chapter.Number is null)
-                {
-                    continue;
-                }
+                if (!chaptersById.TryGetValue(byChapter.Key, out var chapter) || chapter.Number is null) continue;
 
                 var parsed = byChapter
                     .Select(l => (Slot: ParseSlot(l.SourceChapterId), Label: l.NumberRaw?.Trim() ?? string.Empty))
-                    .Distinct()
-                    .ToList();
-                if (parsed.Count != 1 || parsed[0].Slot is not { } slot)
-                {
-                    continue;
-                }
+                    .Distinct().ToList();
+                if (parsed.Count != 1 || parsed[0].Slot is not { } slot) continue;
 
                 if (chapter.Number != slot)
                 {
@@ -120,10 +78,7 @@ public partial class BaoziChapterRenumberRepairService(
                 if (labelMatch.Success)
                 {
                     var target = decimal.Parse(labelMatch.Groups[1].Value, CultureInfo.InvariantCulture);
-                    if (target != chapter.Number)
-                    {
-                        rewrites.Add(new Rewrite(chapter, target, label));
-                    }
+                    if (target != chapter.Number) rewrites.Add(new Rewrite(chapter, target, label));
                 }
                 else if (label.Length > 0)
                 {
@@ -140,10 +95,7 @@ public partial class BaoziChapterRenumberRepairService(
                     seriesId);
             }
 
-            if (rewrites.Count == 0)
-            {
-                continue;
-            }
+            if (rewrites.Count == 0) continue;
 
             var rewrittenIds = rewrites.Select(r => r.Chapter.Id).ToHashSet();
             var collides = false;
@@ -151,8 +103,7 @@ public partial class BaoziChapterRenumberRepairService(
             {
                 var fixedNumbers = allChapters
                     .Where(c => c.Language == byLanguage.Key && c.Number != null && !rewrittenIds.Contains(c.Id))
-                    .Select(c => c.Number!.Value)
-                    .ToHashSet();
+                    .Select(c => c.Number!.Value).ToHashSet();
                 var targets = byLanguage.Where(r => r.Target is not null).Select(r => r.Target!.Value).ToList();
 
                 if (targets.Any(fixedNumbers.Contains) || targets.Distinct().Count() != targets.Count)

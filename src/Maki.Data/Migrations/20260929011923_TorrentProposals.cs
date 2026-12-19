@@ -1,14 +1,9 @@
-﻿using System;
-using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
     public partial class TorrentProposals : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropForeignKey(
@@ -87,35 +82,5 @@ namespace Maki.Data.Migrations
                 columns: new[] { "SeriesId", "Status" });
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropTable(
-                name: "TorrentProposals");
-
-            migrationBuilder.DropIndex(
-                name: "IX_UpgradeHistory_GroupId",
-                table: "UpgradeHistory");
-
-            migrationBuilder.DropColumn(
-                name: "DetailJson",
-                table: "UpgradeHistory");
-
-            migrationBuilder.DropColumn(
-                name: "GroupId",
-                table: "UpgradeHistory");
-
-            migrationBuilder.DropColumn(
-                name: "LastVolumeSearchUtc",
-                table: "Series");
-
-            migrationBuilder.AddForeignKey(
-                name: "FK_UpgradeHistory_ChapterFiles_ChapterFileId",
-                table: "UpgradeHistory",
-                column: "ChapterFileId",
-                principalTable: "ChapterFiles",
-                principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
-        }
     }
 }

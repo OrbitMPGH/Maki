@@ -1,14 +1,10 @@
-﻿using System;
-using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20260810150547_AddNotificationInbox")]
     public partial class AddNotificationInbox : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<int>(
@@ -63,19 +59,5 @@ namespace Maki.Data.Migrations
                 columns: new[] { "UserId", "ReadAt" });
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropTable(
-                name: "UserNotifications");
-
-            migrationBuilder.DropColumn(
-                name: "Origin",
-                table: "DownloadQueue");
-
-            migrationBuilder.DropColumn(
-                name: "QueuedByUserId",
-                table: "DownloadQueue");
-        }
     }
 }

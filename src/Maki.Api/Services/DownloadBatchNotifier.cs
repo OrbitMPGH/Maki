@@ -5,26 +5,8 @@ using Maki.Core.Notifications;
 
 namespace Maki.Api.Services;
 
-/// <summary>
-/// Collapses a burst of chapter downloads for one series into two notifications instead of one
-/// per chapter: a "queued" ping carrying the count, and a summary once every item in the batch has
-/// settled (including how many failed). Adding a series with 200 chapters otherwise sent 200 pings.
-/// <para>
-/// A batch is opened by whoever enqueues (<see cref="Queued"/>) and owns the queue item ids it was
-/// given; <see cref="ChapterDownloadProcessor"/> reports each item's terminal outcome back and
-/// suppresses its own per-chapter notification when the batch claims the item. Anything outside a
-/// batch — a single manual chapter search, a retry of an item whose batch already closed — still
-/// notifies per chapter, which is why a batch needs at least <see cref="MinBatchSize"/> items.
-/// </para>
-/// <para>
-/// State is in-memory and per-process: a restart mid-batch loses the summary (the download itself
-/// is recovered by <c>DownloadWorkerHostedService</c>). <see cref="SweepStaleAsync"/> closes batches
-/// that stopped reporting so a leaked one can't silence a series' notifications forever.
-/// </para>
-/// </summary>
 public sealed class DownloadBatchNotifier : IDisposable
 {
-    /// <summary>Below this, notify per chapter as before — one chapter needs no summary.</summary>
     private const int MinBatchSize = 2;
 
     private static readonly TimeSpan StaleAfter = TimeSpan.FromHours(1);
@@ -63,22 +45,6 @@ public sealed class DownloadBatchNotifier : IDisposable
         _sweeper = time.CreateTimer(_ => _ = SweepStaleAsync(), null, SweepInterval, SweepInterval);
     }
 
-    /// <summary>
-    /// Opens a batch over the queue items just enqueued for a series, announcing the count. If a
-    /// batch of the same kind is already open for the series the items join it silently, since a second
-    /// "queued" ping for the same download run is noise, and the summary counts everything either way.
-    /// </summary>
-    /// <param name="origin">
-    /// What queued these. Recorded on the batch so the summary knows whether an in-app notification
-    /// is warranted: an automatic download is news, one somebody clicked is not. A batch that is
-    /// joined by items of another non-upgrade origin keeps the origin it opened with. Upgrades are
-    /// never mixed in with downloads, because the two are summarized and routed differently.
-    /// </param>
-    /// <param name="announce">
-    /// False when the caller already sent its own "queued" message (see
-    /// <c>RefreshMonitoredSeriesJob</c>, which announces new chapters under
-    /// <see cref="NotificationEventType.NewChapterAvailable"/>).
-    /// </param>
     public async Task QueuedAsync(
         int seriesId,
         string seriesTitle,
@@ -86,10 +52,7 @@ public sealed class DownloadBatchNotifier : IDisposable
         DownloadOrigin origin = DownloadOrigin.Unknown,
         bool announce = true)
     {
-        if (queueItemIds.Count == 0)
-        {
-            return;
-        }
+        if (queueItemIds.Count == 0) return;
 
         // Joining refreshes LastActivity, so a series that keeps queueing (Smart, every few minutes)
         // would keep a batch whose pending ids stopped reporting open forever, its summary never sent,
@@ -119,10 +82,7 @@ public sealed class DownloadBatchNotifier : IDisposable
             if (quiet is not null && ReferenceEquals(_batches.GetValueOrDefault(key), quiet) &&
                 quiet.LastReport <= _time.GetUtcNow() - StaleAfter)
             {
-                if (alive is { Count: > 0 })
-                {
-                    quiet.LastReport = _time.GetUtcNow();
-                }
+                if (alive is { Count: > 0 }) quiet.LastReport = _time.GetUtcNow();
                 else
                 {
                     _batches.Remove(key);
@@ -132,19 +92,13 @@ public sealed class DownloadBatchNotifier : IDisposable
 
             if (!_batches.TryGetValue(key, out var batch))
             {
-                if (queueItemIds.Count < MinBatchSize)
-                {
-                    return;
-                }
+                if (queueItemIds.Count < MinBatchSize) return;
 
                 batch = new Batch { Title = seriesTitle, Origin = origin, LastReport = _time.GetUtcNow() };
                 _batches[key] = batch;
                 opened = true;
             }
-            else
-            {
-                opened = false;
-            }
+            else opened = false;
 
             batch.Pending.UnionWith(queueItemIds);
             batch.Queued += queueItemIds.Count;
@@ -161,10 +115,7 @@ public sealed class DownloadBatchNotifier : IDisposable
 
         // Smart follows the reader, who is usually in the reader when it tops up, so a "queued" ping
         // only lands beside the summary for the same chapters. The summary says it all.
-        if (!opened || !announce || origin is DownloadOrigin.Upgrade or DownloadOrigin.SmartDownload)
-        {
-            return;
-        }
+        if (!opened || !announce || origin is DownloadOrigin.Upgrade or DownloadOrigin.SmartDownload) return;
 
         var locale = await _locales.DefaultAsync();
         _notifications.Dispatch(NotificationEventType.ChapterDownloaded, new NotificationMessage(
@@ -179,32 +130,17 @@ public sealed class DownloadBatchNotifier : IDisposable
             SeriesId: seriesId));
     }
 
-    /// <summary>Records a finished download. True if a batch owns the item and the caller should stay quiet.</summary>
     public Task<bool> CompletedAsync(int seriesId, int queueItemId) => ReportAsync(seriesId, queueItemId, errorKey: null);
 
-    /// <summary>
-    /// Records a failed download. True if a batch owns the item and the caller should stay quiet.
-    /// </summary>
-    /// <param name="errorKey">
-    /// A catalogue key, not a sentence: a batch keeps one reason for the whole series and it is
-    /// rendered when the summary is written, not here.
-    /// </param>
     public Task<bool> FailedAsync(int seriesId, int queueItemId, string errorKey) =>
         ReportAsync(seriesId, queueItemId, errorKey);
 
-    /// <summary>
-    /// Drops an item that will never report an outcome (cancelled or removed from the queue) so it
-    /// can't hold its batch open. Closes and summarizes the batch if it was the last one pending.
-    /// </summary>
     public async Task DiscardAsync(int seriesId, int queueItemId)
     {
         Batch? finished;
         lock (_lock)
         {
-            if (!Owner(seriesId, queueItemId, out var key, out var batch))
-            {
-                return;
-            }
+            if (!Owner(seriesId, queueItemId, out var key, out var batch)) return;
 
             batch.Pending.Remove(queueItemId);
             batch.Cancelled++;
@@ -212,10 +148,7 @@ public sealed class DownloadBatchNotifier : IDisposable
             finished = Close(key, batch);
         }
 
-        if (finished is not null)
-        {
-            await SummarizeAsync(seriesId, finished);
-        }
+        if (finished is not null) await SummarizeAsync(seriesId, finished);
     }
 
     private async Task<bool> ReportAsync(int seriesId, int queueItemId, string? errorKey)
@@ -223,16 +156,10 @@ public sealed class DownloadBatchNotifier : IDisposable
         Batch? finished;
         lock (_lock)
         {
-            if (!Owner(seriesId, queueItemId, out var key, out var batch))
-            {
-                return false;
-            }
+            if (!Owner(seriesId, queueItemId, out var key, out var batch)) return false;
 
             batch.Pending.Remove(queueItemId);
-            if (errorKey is null)
-            {
-                batch.Completed++;
-            }
+            if (errorKey is null) batch.Completed++;
             else
             {
                 batch.Failed++;
@@ -243,24 +170,17 @@ public sealed class DownloadBatchNotifier : IDisposable
             finished = Close(key, batch);
         }
 
-        if (finished is not null)
-        {
-            await SummarizeAsync(seriesId, finished);
-        }
+        if (finished is not null) await SummarizeAsync(seriesId, finished);
 
         return true;
     }
 
-    /// <summary>The open batch of <paramref name="seriesId"/> that is waiting on this item, if any. Caller must hold the lock.</summary>
     private bool Owner(int seriesId, int queueItemId, out (int SeriesId, bool Upgrade) key, out Batch batch)
     {
         foreach (var upgrade in (bool[])[false, true])
         {
             key = (seriesId, upgrade);
-            if (_batches.TryGetValue(key, out batch!) && batch.Pending.Contains(queueItemId))
-            {
-                return true;
-            }
+            if (_batches.TryGetValue(key, out batch!) && batch.Pending.Contains(queueItemId)) return true;
         }
 
         key = default;
@@ -268,31 +188,14 @@ public sealed class DownloadBatchNotifier : IDisposable
         return false;
     }
 
-    /// <summary>Removes the batch if nothing is left pending. Caller must hold the lock.</summary>
     private Batch? Close((int SeriesId, bool Upgrade) key, Batch batch)
     {
-        if (batch.Pending.Count > 0)
-        {
-            return null;
-        }
+        if (batch.Pending.Count > 0) return null;
 
         _batches.Remove(key);
         return batch;
     }
 
-    /// <summary>
-    /// Closes batches that stopped reporting outcomes. Every terminal state reports immediately
-    /// (a failure is reported when it fails, not when its retries run out), so an hour of silence
-    /// from a batch whose items are all settled means it leaked.
-    /// <para>
-    /// Silence alone is not enough, though: the queue is FIFO across series, so a series queued
-    /// behind a long backlog legitimately reports nothing for hours. Closing such a batch would
-    /// hand every one of its chapters back to per-chapter notifications, the flood this class
-    /// exists to stop. A quiet batch is therefore closed only once none of its pending ids is still
-    /// active in the queue; while any is, the batch counts as alive and its clocks move on, which
-    /// also keeps the rotation in <see cref="QueuedAsync"/> from cutting it.
-    /// </para>
-    /// </summary>
     internal async Task SweepStaleAsync()
     {
         List<((int SeriesId, bool Upgrade) Key, Batch Batch, int[] Pending)> quiet;
@@ -301,23 +204,17 @@ public sealed class DownloadBatchNotifier : IDisposable
             var cutoff = _time.GetUtcNow() - StaleAfter;
             quiet = _batches
                 .Where(kv => kv.Value.LastActivity <= cutoff)
-                .Select(kv => (kv.Key, kv.Value, kv.Value.Pending.ToArray()))
-                .ToList();
+                .Select(kv => (kv.Key, kv.Value, kv.Value.Pending.ToArray())).ToList();
         }
 
         foreach (var (key, batch, pending) in quiet)
         {
             var seriesId = key.SeriesId;
-            var alive = _liveness is null
-                ? new HashSet<int>()
-                : await _liveness.StillActiveAsync(pending);
+            var alive = _liveness is null ? new HashSet<int>() : await _liveness.StillActiveAsync(pending);
 
             lock (_lock)
             {
-                if (!ReferenceEquals(_batches.GetValueOrDefault(key), batch))
-                {
-                    continue;
-                }
+                if (!ReferenceEquals(_batches.GetValueOrDefault(key), batch)) continue;
 
                 if (alive.Count > 0)
                 {
@@ -427,11 +324,6 @@ public sealed class DownloadBatchNotifier : IDisposable
         }
     }
 
-    /// <summary>
-    /// Upgrades replace files the library already has, so they never reach chat channels or webhooks,
-    /// whatever the outcome. The inbox still hears about replaced files and about failures; rejected
-    /// candidates count as cancelled and are not news.
-    /// </summary>
     private void SummarizeUpgrades(int seriesId, Batch batch, int unfinished)
     {
         if (batch.Failed == 0 && unfinished == 0)
@@ -470,10 +362,7 @@ public sealed class DownloadBatchNotifier : IDisposable
     private sealed class Batch
     {
         public required string Title { get; init; }
-
-        /// <summary>What opened the batch. Decides whether the summary is inbox-worthy.</summary>
         public DownloadOrigin Origin { get; init; }
-
         public HashSet<int> Pending { get; } = [];
         public int Queued { get; set; }
         public int Completed { get; set; }
@@ -481,8 +370,6 @@ public sealed class DownloadBatchNotifier : IDisposable
         public int Cancelled { get; set; }
         public string? FirstError { get; set; }
         public DateTimeOffset LastActivity { get; set; }
-
-        /// <summary>When an item last settled, or the batch opened. Joins do not move it.</summary>
         public DateTimeOffset LastReport { get; set; }
     }
 }

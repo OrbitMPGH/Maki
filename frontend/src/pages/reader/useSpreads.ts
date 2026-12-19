@@ -1,14 +1,9 @@
 import { useCallback, useMemo, useState } from 'react'
 import { median } from './pageWidth'
 
-/**
- * Page aspect ratios, measured in the browser as images load.
- *
- * Deliberately client-side: the manifest carries no dimensions, because probing every page
- * server-side means decoding the whole archive just to open a chapter. The reader needs the
- * ratio to decide whether a page is a two-page spread, and the widths to size 1:1 against the
- * series' page width, and by then the image is loading anyway.
- */
+const NONE: Record<number, boolean> = {}
+
+/** Measures page aspect ratios and single-page widths client-side as images load. */
 export function usePageAspects(urls: string[]) {
   const [measured, setMeasured] = useState<{ urls: string[]; wide: Record<number, boolean>; widths: Record<number, number> }>(
     () => ({ urls, wide: {}, widths: {} }),
@@ -25,7 +20,6 @@ export function usePageAspects(urls: string[]) {
         return {
           urls,
           wide: { ...base.wide, [index]: isWide },
-          // A printed spread is two pages wide, so only single pages say how wide the chapter's pages are.
           widths: isWide ? base.widths : { ...base.widths, [index]: image.naturalWidth },
         }
       })
@@ -33,32 +27,18 @@ export function usePageAspects(urls: string[]) {
     [urls],
   )
 
-  const wide = current?.wide ?? NONE
   const widths = current?.widths
   const { pageWidth, pageWidthSamples } = useMemo(() => {
     const values = widths ? Object.values(widths) : []
     return { pageWidth: values.length > 0 ? median(values) : null, pageWidthSamples: values.length }
   }, [widths])
 
-  return { wide, measure, pageWidth, pageWidthSamples }
+  return { wide: current?.wide ?? NONE, measure, pageWidth, pageWidthSamples }
 }
-
-const NONE: Record<number, boolean> = {}
 
 export type Spread = number[]
 
-/**
- * Groups pages into what is shown at once in double-page mode.
- *
- * The first page stands alone (covers are single, and pairing from index 0 puts every
- * subsequent spread out of phase). A page measured as wider than it is tall is a printed
- * two-page spread and also stands alone. Pages not measured yet are assumed portrait, so the
- * layout settles as images arrive rather than blocking on them.
- *
- * Only pages `first` to `last` are shown, when credit pages are left out at either end. The pairing
- * keeps the whole chapter's phase, so leaving out a credit page never re-pairs the printed spreads;
- * a pair cut by the window's edge shows its one remaining page alone.
- */
+/** Groups pages into spreads: cover (0) and wide pages stand alone; window trimming preserves whole-chapter phase. */
 export function useSpreads(
   pageCount: number,
   wide: Record<number, boolean>,
@@ -68,27 +48,16 @@ export function useSpreads(
 ): Spread[] {
   return useMemo(() => {
     const spreads: Spread[] = []
-    let i = 0
-    while (i < pageCount) {
-      if (!enabled || i === 0 || wide[i]) {
-        spreads.push([i])
-        i += 1
-        continue
-      }
-      if (i + 1 < pageCount && !wide[i + 1]) {
-        spreads.push([i, i + 1])
-        i += 2
-        continue
-      }
-      spreads.push([i])
-      i += 1
+    for (let i = 0; i < pageCount; ) {
+      const pair = enabled && i > 0 && !wide[i] && i + 1 < pageCount && !wide[i + 1]
+      spreads.push(pair ? [i, i + 1] : [i])
+      i += pair ? 2 : 1
     }
     if (first <= 0 && last >= pageCount - 1) return spreads
-    return spreads.map((spread) => spread.filter((index) => index >= first && index <= last)).filter((spread) => spread.length > 0)
+    return spreads.map((s) => s.filter((i) => i >= first && i <= last)).filter((s) => s.length > 0)
   }, [pageCount, wide, enabled, first, last])
 }
 
-/** The spread containing a page, and the first page of a spread. */
 export function spreadIndexOf(spreads: Spread[], page: number): number {
   const at = spreads.findIndex((s) => s.includes(page))
   return at < 0 ? 0 : at

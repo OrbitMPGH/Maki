@@ -7,7 +7,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Services;
 
-/// <summary>Why a revert could not happen; the controller maps each to a response.</summary>
 public enum UpgradeRevertError
 {
     None,
@@ -17,18 +16,11 @@ public enum UpgradeRevertError
     TrashGone,
     MoveFailed,
 
-    /// <summary>The chapter's file was replaced after the upgrade, by a re-download or an import.</summary>
     FileChanged,
 
-    /// <summary>A download worker is holding one of the chapters the revert would touch.</summary>
     DownloadInFlight
 }
 
-/// <summary>
-/// Puts an upgraded chapter's previous file back and trashes the upgraded copy in its place. Holds the
-/// series lock for the whole check-and-move, like every other path that moves library files and
-/// rewrites their rows.
-/// </summary>
 public class UpgradeRevertService(MakiDbContext db, ReaderArchiveCache archives, ILogger<UpgradeRevertService> logger)
 {
     public async Task<(UpgradeHistory? Row, UpgradeRevertError Error)> RevertAsync(int historyId, int? userId, CancellationToken ct)
@@ -37,10 +29,7 @@ public class UpgradeRevertService(MakiDbContext db, ReaderArchiveCache archives,
             .Where(h => h.Id == historyId)
             .Select(h => new { h.SeriesId, h.GroupId })
             .FirstOrDefaultAsync(ct);
-        if (target is null)
-        {
-            return (null, UpgradeRevertError.NotFound);
-        }
+        if (target is null) return (null, UpgradeRevertError.NotFound);
 
         using var seriesLock = await SeriesLocks.SeriesAsync(target.SeriesId, ct);
         if (target.GroupId is { } groupId)
@@ -56,51 +45,36 @@ public class UpgradeRevertService(MakiDbContext db, ReaderArchiveCache archives,
         int historyId, int? userId, CancellationToken ct)
     {
         var history = await db.UpgradeHistory.FirstOrDefaultAsync(h => h.Id == historyId, ct);
-        if (history is null)
-        {
-            return (null, UpgradeRevertError.NotFound);
-        }
+        if (history is null) return (null, UpgradeRevertError.NotFound);
 
-        if (history.RevertedAtUtc is not null)
-        {
-            return (history, UpgradeRevertError.AlreadyReverted);
-        }
+        if (history.RevertedAtUtc is not null) return (history, UpgradeRevertError.AlreadyReverted);
 
         // An older upgrade's trash holds a copy from before the newer one, so putting it back would
         // skip over the newer upgrade's own before-state. Only the newest standing upgrade unwinds.
         if (await db.UpgradeHistory.AnyAsync(h => h.ChapterFileId == history.ChapterFileId && h.Id > history.Id &&
                                                   h.RevertedAtUtc == null, ct))
-        {
             return (history, UpgradeRevertError.NotLatest);
-        }
 
         var file = await db.ChapterFiles.FirstOrDefaultAsync(f => f.Id == history.ChapterFileId, ct);
 
         // A re-download at the same path keeps the row and only moves DateAdded. Reverting then would
         // trash that later copy for the one the upgrade replaced.
         if (file is not null && file.DateAdded > history.CreatedAtUtc)
-        {
             return (history, UpgradeRevertError.FileChanged);
-        }
 
         if (await DownloadInFlightAsync([history.ChapterId], ct))
-        {
             return (history, UpgradeRevertError.DownloadInFlight);
-        }
 
         var rootPath = await db.Series.Where(s => s.Id == history.SeriesId).Select(s => s.RootFolder!.Path).FirstOrDefaultAsync(ct);
         var trashPath = history.TrashPath is { } relative && rootPath is not null ? LibraryPaths.Resolve(rootPath, relative) : null;
         var currentPath = file is not null && rootPath is not null ? LibraryPaths.Resolve(rootPath, file.RelativePath) : null;
         if (file is null || trashPath is null || currentPath is null || !File.Exists(trashPath))
-        {
             return (history, UpgradeRevertError.TrashGone);
-        }
 
         var after = QualitySnapshot.Parse(history.AfterJson);
         int? mappingId = after?.SourceName is { } afterSource
             ? await db.SourceMappings
-                .Where(m => m.SeriesId == history.SeriesId && m.SourceName == afterSource)
-                .Select(m => (int?)m.Id)
+                .Where(m => m.SeriesId == history.SeriesId && m.SourceName == afterSource).Select(m => (int?)m.Id)
                 .FirstOrDefaultAsync(ct)
             : null;
 
@@ -114,27 +88,19 @@ public class UpgradeRevertService(MakiDbContext db, ReaderArchiveCache archives,
         if (hadCurrent)
         {
             if (!await UpgradeTrash.MoveIntoTrashAsync(currentPath, asidePath, logger, ct))
-            {
                 return (history, UpgradeRevertError.MoveFailed);
-            }
 
             logger.LogDebug("Moved {Current} aside to {Aside}", currentPath, asidePath);
         }
 
         // Disk has started changing: nothing below may be cancelled, or the rows stop describing it.
-        try
-        {
-            File.Move(trashPath, currentPath);
-        }
+        try { File.Move(trashPath, currentPath); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             logger.LogWarning(ex, "Could not restore {Trash} to {Path}", trashPath, currentPath);
             if (hadCurrent)
             {
-                try
-                {
-                    File.Move(asidePath, currentPath);
-                }
+                try { File.Move(asidePath, currentPath); }
                 catch (Exception restoreEx) when (restoreEx is IOException or UnauthorizedAccessException)
                 {
                     logger.LogError(restoreEx, "Could not put {Aside} back at {Path}", asidePath, currentPath);
@@ -182,23 +148,12 @@ public class UpgradeRevertService(MakiDbContext db, ReaderArchiveCache archives,
         return (history, UpgradeRevertError.None);
     }
 
-    /// <summary>
-    /// Undoes a torrent replacement: the volume files it imported go into the trash, every file it
-    /// superseded comes back to its old path with its old row, and the chapters point at them again.
-    /// Nothing moves unless every row can be reverted, and a failed move puts back what already moved.
-    /// </summary>
     public async Task<(IReadOnlyList<UpgradeHistory> Rows, UpgradeRevertError Error)> RevertGroupAsync(
         Guid groupId, int? userId, CancellationToken ct)
     {
         var seriesIds = await db.UpgradeHistory.AsNoTracking()
-            .Where(h => h.GroupId == groupId)
-            .Select(h => h.SeriesId)
-            .Distinct()
-            .ToListAsync(ct);
-        if (seriesIds.Count == 0)
-        {
-            return ([], UpgradeRevertError.NotFound);
-        }
+            .Where(h => h.GroupId == groupId).Select(h => h.SeriesId).Distinct().ToListAsync(ct);
+        if (seriesIds.Count == 0) return ([], UpgradeRevertError.NotFound);
 
         using var seriesLock = await SeriesLocks.SeriesAsync(seriesIds[0], ct);
         return await RevertGroupLockedAsync(groupId, userId, ct);
@@ -212,15 +167,9 @@ public class UpgradeRevertService(MakiDbContext db, ReaderArchiveCache archives,
         Guid groupId, int? userId, CancellationToken ct)
     {
         var rows = await db.UpgradeHistory.Where(h => h.GroupId == groupId).OrderBy(h => h.Id).ToListAsync(ct);
-        if (rows.Count == 0)
-        {
-            return (rows, UpgradeRevertError.NotFound);
-        }
+        if (rows.Count == 0) return (rows, UpgradeRevertError.NotFound);
 
-        if (rows.Any(r => r.RevertedAtUtc is not null))
-        {
-            return (rows, UpgradeRevertError.AlreadyReverted);
-        }
+        if (rows.Any(r => r.RevertedAtUtc is not null)) return (rows, UpgradeRevertError.AlreadyReverted);
 
         var seriesId = rows[0].SeriesId;
         var rootPath = await db.Series.Where(s => s.Id == seriesId).Select(s => s.RootFolder!.Path).FirstOrDefaultAsync(ct);
@@ -231,9 +180,7 @@ public class UpgradeRevertService(MakiDbContext db, ReaderArchiveCache archives,
             var trash = row.TrashPath is { } relative && rootPath is not null ? LibraryPaths.Resolve(rootPath, relative) : null;
             var target = detail is not null && rootPath is not null ? LibraryPaths.Resolve(rootPath, detail.RelativePath) : null;
             if (detail is null || trash is null || target is null || !File.Exists(trash))
-            {
                 return (rows, UpgradeRevertError.TrashGone);
-            }
 
             plans.Add((row, detail, trash, target));
         }
@@ -241,25 +188,18 @@ public class UpgradeRevertService(MakiDbContext db, ReaderArchiveCache archives,
         var chapterIds = plans.SelectMany(p => p.Detail.ChapterIds).Distinct().ToList();
         var chapters = await db.Chapters.Where(c => chapterIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, ct);
         var volumeIds = plans
-            .SelectMany(p => p.Detail.ChapterIds.Select((_, i) => p.Detail.ReplacementFor(i)))
-            .Distinct()
-            .ToList();
+            .SelectMany(p => p.Detail.ChapterIds.Select((_, i) => p.Detail.ReplacementFor(i))).Distinct().ToList();
         var volumes = await db.ChapterFiles.Where(f => volumeIds.Contains(f.Id)).ToListAsync(ct);
         if (volumes.Count != volumeIds.Count ||
             plans.Any(p => p.Detail.ChapterIds.Select((id, i) => (id, i)).Any(c =>
                 !chapters.TryGetValue(c.id, out var chapter) || chapter.ChapterFileId != p.Detail.ReplacementFor(c.i))))
-        {
             return (rows, UpgradeRevertError.NotLatest);
-        }
 
         var touched = await db.Chapters.AsNoTracking()
             .Where(c => c.SeriesId == seriesId && c.ChapterFileId != null && volumeIds.Contains(c.ChapterFileId.Value))
-            .Select(c => c.Id)
-            .ToListAsync(ct);
+            .Select(c => c.Id).ToListAsync(ct);
         if (await DownloadInFlightAsync([.. touched.Union(chapterIds)], ct))
-        {
             return (rows, UpgradeRevertError.DownloadInFlight);
-        }
 
         // Disk starts changing here: nothing below may be cancelled, or the rows stop describing it.
         UpgradeTrash.EnsureFolder(rootPath!, seriesId);
@@ -268,10 +208,7 @@ public class UpgradeRevertService(MakiDbContext db, ReaderArchiveCache archives,
         foreach (var volume in volumes)
         {
             var current = LibraryPaths.Resolve(rootPath!, volume.RelativePath);
-            if (current is null || !File.Exists(current))
-            {
-                continue;
-            }
+            if (current is null || !File.Exists(current)) continue;
 
             var relative = await UpgradeTrash.NewRelativePathAsync(db, rootPath!, seriesId,
                 $"{volume.Id.ToString(CultureInfo.InvariantCulture)}-reverted", Path.GetFileName(volume.RelativePath),
@@ -342,9 +279,7 @@ public class UpgradeRevertService(MakiDbContext db, ReaderArchiveCache archives,
         foreach (var (detail, file) in created)
         {
             foreach (var chapterId in detail.ChapterIds)
-            {
                 chapters[chapterId].ChapterFileId = file.Id;
-            }
 
             archives.Invalidate(file.Id);
         }
@@ -352,13 +287,11 @@ public class UpgradeRevertService(MakiDbContext db, ReaderArchiveCache archives,
         // Chapters the volume took from a file this import did not supersede go back to that file when
         // it still exists; ones that had no file before have none again once the volume is set aside.
         var previous = plans
-            .SelectMany(p => p.Detail.TakenChapters)
-            .GroupBy(t => t.ChapterId)
+            .SelectMany(p => p.Detail.TakenChapters).GroupBy(t => t.ChapterId)
             .ToDictionary(g => g.Key, g => g.First().PreviousFileId);
         var previousIds = previous.Values.OfType<int>().Where(id => !volumeIds.Contains(id)).Distinct().ToList();
         var stillThere = (await db.ChapterFiles
-                .Where(f => f.SeriesId == seriesId && previousIds.Contains(f.Id))
-                .Select(f => f.Id)
+                .Where(f => f.SeriesId == seriesId && previousIds.Contains(f.Id)).Select(f => f.Id)
                 .ToListAsync(CancellationToken.None))
             .ToHashSet();
         var orphaned = await db.Chapters
@@ -369,10 +302,7 @@ public class UpgradeRevertService(MakiDbContext db, ReaderArchiveCache archives,
             chapter.ChapterFileId = previous.GetValueOrDefault(chapter.Id) is { } fileId && stillThere.Contains(fileId)
                 ? fileId
                 : null;
-            if (chapter.ChapterFileId is { } relinked)
-            {
-                archives.Invalidate(relinked);
-            }
+            if (chapter.ChapterFileId is { } relinked) archives.Invalidate(relinked);
         }
 
         foreach (var volume in volumes)
@@ -393,8 +323,7 @@ public class UpgradeRevertService(MakiDbContext db, ReaderArchiveCache archives,
         // Undone by the user, so the weekly volume search must not grab the same release again.
         var queueIds = rows.Select(r => r.QueueItemId).OfType<int>().Distinct().ToList();
         var releaseInfo = await db.DownloadQueue.IgnoreQueryFilters()
-            .Where(q => queueIds.Contains(q.Id) && q.ReleaseInfoJson != null)
-            .Select(q => q.ReleaseInfoJson)
+            .Where(q => queueIds.Contains(q.Id) && q.ReleaseInfoJson != null).Select(q => q.ReleaseInfoJson)
             .FirstOrDefaultAsync(CancellationToken.None);
         await TorrentUpgradeService.DeclineAsync(db, seriesId, releaseInfo, userId, now, CancellationToken.None);
 
@@ -410,9 +339,7 @@ public class UpgradeRevertService(MakiDbContext db, ReaderArchiveCache archives,
         await db.SaveChangesAsync(CancellationToken.None);
         HealthWorker.Wake();
         foreach (var (detail, file) in created)
-        {
             await KoreaderDocumentIndexer.RestoreAsync(db, file.Id, detail.KoreaderDocuments, logger, CancellationToken.None);
-        }
 
         logger.LogInformation("Reverted torrent replacement {Group}: {Files} file(s) restored (user {User})",
             groupId, plans.Count, userId);
@@ -423,10 +350,7 @@ public class UpgradeRevertService(MakiDbContext db, ReaderArchiveCache archives,
             for (var i = restored.Count - 1; i >= 0; i--)
             {
                 var (from, to) = restored[i];
-                try
-                {
-                    File.Move(to, from);
-                }
+                try { File.Move(to, from); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     logger.LogError(ex, "Could not put {Path} back at {Original}", to, from);

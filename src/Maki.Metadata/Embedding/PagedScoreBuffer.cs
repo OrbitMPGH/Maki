@@ -2,11 +2,6 @@ using System.Runtime.CompilerServices;
 
 namespace Maki.Metadata.Embedding;
 
-/// <summary>
-/// SOH-paged double array over a dense index space, in 32 KB pages from <see cref="SohPools.Doubles"/>.
-/// <see cref="Rent"/> rents each page on first touch so sparse requests allocate nothing for untouched
-/// pages; <see cref="RentDense"/> rents every page up front so threads can write distinct indexes at once.
-/// </summary>
 internal sealed class PagedScoreBuffer : IReadOnlyList<double>, IDisposable
 {
     public static readonly PagedScoreBuffer Empty = new(0);
@@ -17,20 +12,15 @@ internal sealed class PagedScoreBuffer : IReadOnlyList<double>, IDisposable
 
     private const int IntPageShift = 12; // 4,096 ints = 16 KB (< 85 KB LOH)
     private const int IntPageSize = 1 << IntPageShift;
-
     private double[]?[]? _pages;
     private ulong[]? _touchedBits;
     private List<int[]>? _touchedPages;
     private int _touchedCount;
     private int _touchedOffset;
     private bool _disposed;
-
     private PagedScoreBuffer(int capacity) => Capacity = capacity;
-
     public int Capacity { get; }
-
     public int TouchedCount => _touchedCount;
-
     public int Count => Capacity;
 
     public double this[int index]
@@ -49,10 +39,7 @@ internal sealed class PagedScoreBuffer : IReadOnlyList<double>, IDisposable
         var buffer = Rent(capacity);
         try
         {
-            for (var page = 0; page << DoublePageShift < capacity; page++)
-            {
-                buffer.EnsurePage(page);
-            }
+            for (var page = 0; page << DoublePageShift < capacity; page++) buffer.EnsurePage(page);
 
             return buffer;
         }
@@ -82,11 +69,7 @@ internal sealed class PagedScoreBuffer : IReadOnlyList<double>, IDisposable
     public double Get(int index)
     {
         var pages = _pages;
-        if (pages is null)
-        {
-            return 0d;
-        }
-
+        if (pages is null) return 0d;
         var page = pages[index >> DoublePageShift];
         return page is null ? 0d : page[index & DoublePageMask];
     }
@@ -129,21 +112,14 @@ internal sealed class PagedScoreBuffer : IReadOnlyList<double>, IDisposable
 
     public IEnumerator<double> GetEnumerator()
     {
-        for (var i = 0; i < Capacity; i++)
-        {
-            yield return Get(i);
-        }
+        for (var i = 0; i < Capacity; i++) yield return Get(i);
     }
 
     System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
 
     public void Dispose()
     {
-        if (_disposed || Capacity == 0)
-        {
-            return;
-        }
-
+        if (_disposed || Capacity == 0) return;
         _disposed = true;
         if (_pages is not null)
         {
@@ -159,10 +135,7 @@ internal sealed class PagedScoreBuffer : IReadOnlyList<double>, IDisposable
 
         if (_touchedPages is not null)
         {
-            foreach (var page in _touchedPages)
-            {
-                SohPools.Ints.Return(page);
-            }
+            foreach (var page in _touchedPages) SohPools.Ints.Return(page);
 
             _touchedPages.Clear();
         }

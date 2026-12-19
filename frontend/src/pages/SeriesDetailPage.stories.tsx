@@ -1,16 +1,17 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api } from '../../.storybook/mocks/api'
-import {
-  archivePreview,
-  archivedSeriesDto,
-  hintedSeriesDto,
-  seriesMsw,
-} from '../../.storybook/mocks/series'
+import { api, getJson, postJson } from '../../.storybook/mocks/api'
+import { archivePreview, archivedSeriesDto, hintedSeriesDto, seriesMsw } from '../../.storybook/mocks/series'
+import { bodyOf, clickBtn, dialogOf, noRole, noText, openDialog, route, seeRole, seeRoles, seeText } from '../../.storybook/storyHelpers'
 import SeriesDetailPage from './SeriesDetailPage'
 
-const at = (id: number, query = '') => ({ router: { path: '/series/:id', initialEntries: [`/series/${id}${query}`] } })
+const at = (id: number, query = '') => route('/series/:id', [`/series/${id}${query}`])
+const msw = (...h: Parameters<typeof seriesMsw>) => ({ msw: seriesMsw(...h) })
+const removedArchived = [
+  getJson('/series/:id', { ...archivedSeriesDto(1), chapterFileCount: 0, removedChapterCount: 142 }),
+  archivePreview({ redownloadableChapters: 142 }),
+]
 
 const meta = {
   component: SeriesDetailPage,
@@ -23,205 +24,128 @@ type Story = StoryObj<typeof meta>
 
 export const Ongoing: Story = {
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('heading', { name: /Lanterns Over Kasumi/ })).toBeVisible()
-    await expect(await canvas.findByText('Synopsis')).toBeVisible()
+    await seeRoles(canvas, 'heading', /Lanterns Over Kasumi/, 'Sources')
+    await seeText(canvas, 'Synopsis')
     await waitFor(() => expect(canvas.getByRole('tab', { name: /details/i })).toHaveAttribute('aria-selected', 'true'))
-    await expect(await canvas.findByRole('heading', { name: 'Sources' })).toBeVisible()
   },
 }
 
 export const YourReading: Story = {
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('heading', { name: 'Your reading' })).toBeVisible()
-    await expect(canvas.getByText('11h 44m')).toBeVisible()
-  },
+  play: async ({ canvas }) => { await seeRole(canvas, 'heading', 'Your reading'); await expect(canvas.getByText('11h 44m')).toBeVisible() },
 }
 
-/** Read in another app: the built-in reader recorded no time, so there is no panel at all. */
 export const NoReadingTimeRecorded: Story = {
   parameters: at(2),
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('heading', { name: 'Metadata' })).toBeVisible()
-    await expect(canvas.queryByRole('heading', { name: 'Your reading' })).toBeNull()
-  },
+  play: async ({ canvas }) => { await seeRole(canvas, 'heading', 'Metadata'); await noRole(canvas, 'heading', 'Your reading') },
 }
 
 export const Completed: Story = {
   parameters: at(2),
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('heading', { name: /The Ninth Kitchen/ })).toBeVisible()
-    await expect(canvas.queryByText(/You've finished this/)).toBeNull()
-  },
+  play: async ({ canvas }) => { await seeRole(canvas, 'heading', /The Ninth Kitchen/); await noText(canvas, /You've finished this/) },
 }
 
-/** Completed and finished by every reader: a quiet line offers the archive and opens the same dialog as the menu. */
 export const FinishedArchiveHint: Story = {
-  parameters: { ...at(2), msw: seriesMsw(http.get(api('/series/:id'), () => HttpResponse.json(hintedSeriesDto(2)))) },
+  parameters: { ...at(2), ...msw(getJson('/series/:id', hintedSeriesDto(2))) },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await expect(await canvas.findByText("You've finished this. Archive it?")).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: 'Archive' }))
-    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
-    await expect(within(dialog).getByRole('button', { name: 'Archive' })).toBeVisible()
+    await seeText(canvas, "You've finished this. Archive it?")
+    await expect((await openDialog(canvas, userEvent, 'Archive', undefined, canvasElement)).getByRole('button', { name: 'Archive' })).toBeVisible()
   },
 }
 
-let rated: number | null = null
-
-/** Finished but unrated: the rate hint comes first, and rating from it hands the line over to the archive offer. */
-export const FinishedRateHint: Story = {
-  beforeEach: () => {
-    rated = null
-  },
-  parameters: {
-    ...at(2),
-    msw: seriesMsw(
-      http.get(api('/series/:id'), () =>
-        HttpResponse.json({ ...hintedSeriesDto(2), rating: rated, rateHintEligible: rated == null }),
-      ),
-      http.put(api('/series/:id/rating'), async ({ request }) => {
-        rated = ((await request.json()) as { rating: number | null }).rating
-        return HttpResponse.json({ rating: rated })
-      }),
-    ),
-  },
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await expect(await canvas.findByText("You've finished this. How was it?")).toBeVisible()
-    await expect(canvas.queryByText("You've finished this. Archive it?")).toBeNull()
-    const words = canvas.getByRole('group', { name: 'Rate this series' })
-    await userEvent.click(within(words).getByRole('button', { name: 'Very good 8' }))
-    await waitFor(() => expect(rated).toBe(8))
-    await expect(await canvas.findByText("You've finished this. Archive it?")).toBeVisible()
-    // Undo in the toast puts the empty rating back.
-    await userEvent.click(await within(canvasElement.ownerDocument.body).findByRole('button', { name: 'Undo' }))
-    await waitFor(() => expect(rated).toBeNull())
-  },
-}
-
-let soFarRated: number | null = null
-
-/** A final rating clears a finished series' "so far" score, which cannot come back, so its toast offers no Undo. */
-export const FinishedSoFarRatedWithoutUndo: Story = {
-  beforeEach: () => {
-    soFarRated = null
-  },
-  parameters: {
-    ...at(2),
-    msw: seriesMsw(
-      http.get(api('/series/:id'), () =>
-        HttpResponse.json({
-          ...hintedSeriesDto(2),
-          rating: soFarRated,
-          provisionalRating: soFarRated == null ? 6.5 : null,
-          rateHintEligible: soFarRated == null,
+const ratingHintStory = (extra: (r: number | null) => object, playFn: (getRated: () => number | null) => Story['play']): Story => {
+  let value: number | null = null
+  return {
+    beforeEach: () => { value = null },
+    parameters: {
+      ...at(2),
+      ...msw(
+        getJson('/series/:id', () => ({ ...hintedSeriesDto(2), rating: value, rateHintEligible: value == null, ...extra(value) })),
+        http.put(api('/series/:id/rating'), async ({ request }) => {
+          value = ((await request.json()) as { rating: number | null }).rating
+          return HttpResponse.json({ rating: value })
         }),
       ),
-      http.put(api('/series/:id/rating'), async ({ request }) => {
-        soFarRated = ((await request.json()) as { rating: number | null }).rating
-        return HttpResponse.json({ rating: soFarRated })
-      }),
-    ),
-  },
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    const scores = await canvas.findByRole('group', { name: 'Rate this series' })
-    await userEvent.click(within(scores).getByRole('button', { name: 'Very good 8' }))
-    await waitFor(() => expect(soFarRated).toBe(8))
-    const body = within(canvasElement.ownerDocument.body)
-    await expect(await body.findByText('Rated 8/10')).toBeVisible()
-    await expect(body.queryByRole('button', { name: 'Undo' })).toBeNull()
-  },
+    },
+    play: playFn(() => value),
+  }
 }
 
-let hintDismissed = false
+export const FinishedRateHint: Story = ratingHintStory(() => ({}), (getRated) => async ({ canvas, canvasElement, userEvent }) => {
+  await seeText(canvas, "You've finished this. How was it?")
+  await noText(canvas, "You've finished this. Archive it?")
+  await clickBtn(within(canvas.getByRole('group', { name: 'Rate this series' })), userEvent, 'Very good 8')
+  await waitFor(() => expect(getRated()).toBe(8))
+  await seeText(canvas, "You've finished this. Archive it?")
+  await clickBtn(bodyOf(canvasElement), userEvent, 'Undo')
+  await waitFor(() => expect(getRated()).toBeNull())
+})
 
-/** Dismissing posts once and the line goes away on the refetch. */
-export const FinishedArchiveHintDismissed: Story = {
-  beforeEach: () => {
-    hintDismissed = false
+export const FinishedSoFarRatedWithoutUndo: Story = ratingHintStory(
+  (v) => ({ provisionalRating: v == null ? 6.5 : null }),
+  (getRated) => async ({ canvas, canvasElement, userEvent }) => {
+    await clickBtn(within(await canvas.findByRole('group', { name: 'Rate this series' })), userEvent, 'Very good 8')
+    await waitFor(() => expect(getRated()).toBe(8))
+    const body = bodyOf(canvasElement)
+    await seeText(body, 'Rated 8/10')
+    await noRole(body, 'button', 'Undo')
   },
+)
+
+let hintDismissed = false
+export const FinishedArchiveHintDismissed: Story = {
+  beforeEach: () => { hintDismissed = false },
   parameters: {
     ...at(2),
-    msw: seriesMsw(
-      http.get(api('/series/:id'), () => HttpResponse.json({ ...hintedSeriesDto(2), archiveHintEligible: !hintDismissed })),
-      http.post(api('/series/:id/archive-hint/dismiss'), () => {
-        hintDismissed = true
-        return new HttpResponse(null, { status: 204 })
-      }),
+    ...msw(
+      getJson('/series/:id', () => ({ ...hintedSeriesDto(2), archiveHintEligible: !hintDismissed })),
+      http.post(api('/series/:id/archive-hint/dismiss'), () => { hintDismissed = true; return new HttpResponse(null, { status: 204 }) }),
     ),
   },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Dismiss' }))
+    await clickBtn(canvas, userEvent, 'Dismiss')
     await waitFor(() => expect(canvas.queryByText(/You've finished this/)).toBeNull())
     await expect(hintDismissed).toBe(true)
   },
 }
 
 export const Archived: Story = {
-  parameters: { msw: seriesMsw(http.get(api('/series/:id'), () => HttpResponse.json(archivedSeriesDto(1)))) },
+  parameters: msw(getJson('/series/:id', archivedSeriesDto(1))),
   play: async ({ canvas, userEvent }) => {
-    await expect(await canvas.findByRole('heading', { name: /Lanterns Over Kasumi/ })).toBeVisible()
-    await expect(await canvas.findByText(/Archived on .*\. Maki is not checking sources for this series\./)).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Restore to library' })).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Remove files' })).toBeVisible()
-    const download = await canvas.findByRole('button', { name: /^Download .* wanted$/ })
-    await waitFor(() => expect(download).toHaveAttribute('aria-disabled', 'true'))
-    await userEvent.click(download)
-    await expect(canvas.queryByRole('dialog')).toBeNull()
-    const releases = await canvas.findByRole('button', { name: 'Search releases' })
-    await waitFor(() => expect(releases).toHaveAttribute('aria-disabled', 'true'))
-    await userEvent.click(releases)
-    await expect(canvas.queryByRole('dialog')).toBeNull()
+    await seeRole(canvas, 'heading', /Lanterns Over Kasumi/)
+    await seeText(canvas, /Archived on .*\. Maki is not checking sources for this series\./)
+    await seeRoles(canvas, 'button', 'Restore to library', 'Remove files')
+    for (const name of [/^Download .* wanted$/, 'Search releases']) {
+      const btn = await canvas.findByRole('button', { name })
+      await waitFor(() => expect(btn).toHaveAttribute('aria-disabled', 'true'))
+      await userEvent.click(btn)
+      await noRole(canvas, 'dialog')
+    }
   },
 }
 
 export const ArchivedRestoreAsksAboutFiles: Story = {
-  parameters: {
-    msw: seriesMsw(
-      http.get(api('/series/:id'), () =>
-        HttpResponse.json({ ...archivedSeriesDto(1), chapterFileCount: 0, removedChapterCount: 142 }),
-      ),
-      archivePreview({ redownloadableChapters: 142 }),
-    ),
-  },
+  parameters: msw(...removedArchived),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Restore to library' }))
-    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
-    await expect(await within(dialog).findByText('Download the 142 removed chapters again?')).toBeVisible()
+    await seeText(await openDialog(canvas, userEvent, 'Restore to library', undefined, canvasElement), 'Download the 142 removed chapters again?')
   },
 }
 
-/** The restore went through but the download could not be queued: the toast says why. */
 export const ArchivedRestoreQueueError: Story = {
-  parameters: {
-    msw: seriesMsw(
-      http.get(api('/series/:id'), () =>
-        HttpResponse.json({ ...archivedSeriesDto(1), chapterFileCount: 0, removedChapterCount: 142 }),
-      ),
-      archivePreview({ redownloadableChapters: 142 }),
-      http.post(api('/series/:id/restore'), () => HttpResponse.json({ queued: 0, queueError: 'Downloads are paused' })),
-    ),
-  },
+  parameters: msw(...removedArchived, postJson('/series/:id/restore', { queued: 0, queueError: 'Downloads are paused' })),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Restore to library' }))
-    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Restore and download' }))
-    await expect(
-      await within(canvasElement.ownerDocument.body).findByText(/the removed chapters were not queued: Downloads are paused/),
-    ).toBeVisible()
+    await clickBtn(canvas, userEvent, 'Restore to library')
+    await clickBtn(await dialogOf(undefined, canvasElement), userEvent, 'Restore and download')
+    await seeText(bodyOf(canvasElement), /the removed chapters were not queued: Downloads are paused/)
   },
 }
 
-export const Hiatus: Story = {
-  parameters: at(4),
-}
-
-export const Cancelled: Story = {
-  parameters: at(12),
-}
+export const Hiatus: Story = { parameters: at(4) }
+export const Cancelled: Story = { parameters: at(12) }
 
 export const ManyUnreadChapters: Story = {
   parameters: at(3, '?tab=chapters'),
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('heading', { name: 'Chapters' })).toBeVisible()
+    await seeRole(canvas, 'heading', 'Chapters')
     await waitFor(() => expect(canvas.getAllByText(/Ch\. \d+/).length).toBeGreaterThan(5))
   },
 }

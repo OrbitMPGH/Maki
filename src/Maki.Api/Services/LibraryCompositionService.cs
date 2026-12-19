@@ -9,21 +9,9 @@ using Microsoft.Extensions.Caching.Memory;
 
 namespace Maki.Api.Services;
 
-/// <summary>
-/// Composition of the library itself: how big it is, what it is made of, where it came from.
-/// <para>
-/// Every query here runs with the global filters left on, so it answers about the root folders the
-/// caller can see and nothing else. That is also why the cache is keyed by user — two people with
-/// different root folders must not share an entry.
-/// </para>
-/// </summary>
 public class LibraryCompositionService(
     MakiDbContext db, ICurrentUser currentUser, IMemoryCache cache, IUserSettingsStore userSettings)
 {
-    /// <summary>
-    /// Short, like <see cref="UserMetricsService"/>'s. Heavier than Rewind and re-requested on every
-    /// tab switch, while nothing here changes faster than a download completing.
-    /// </summary>
     private static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(60);
 
     private const int TopGenreCount = 15;
@@ -38,10 +26,7 @@ public class LibraryCompositionService(
     public async Task<LibraryCompositionDto> GetAsync(CancellationToken ct)
     {
         var key = $"librarycomposition:{currentUser.UserId}";
-        if (cache.TryGetValue(key, out LibraryCompositionDto? cached) && cached is not null)
-        {
-            return cached;
-        }
+        if (cache.TryGetValue(key, out LibraryCompositionDto? cached) && cached is not null) return cached;
 
         var stats = await ComputeAsync(ct);
         cache.Set(key, stats, CacheFor);
@@ -87,16 +72,14 @@ public class LibraryCompositionService(
                 .ToListAsync(ct))
             .Select(g => new NamedCountDto(
                 string.IsNullOrWhiteSpace(g.Key) ? "Unknown" : g.Key, g.Count))
-            .OrderByDescending(g => g.Count).ThenBy(g => g.Name)
-            .ToList();
+            .OrderByDescending(g => g.Count).ThenBy(g => g.Name).ToList();
 
         var byStatus = (await series
                 .GroupBy(s => s.Status)
                 .Select(g => new { g.Key, Count = g.Count() })
                 .ToListAsync(ct))
             .Select(g => new NamedCountDto(g.Key.ToString(), g.Count))
-            .OrderByDescending(g => g.Count).ThenBy(g => g.Name)
-            .ToList();
+            .OrderByDescending(g => g.Count).ThenBy(g => g.Name).ToList();
 
         var bySource = (await files
                 .GroupBy(f => f.SourceName)
@@ -104,8 +87,7 @@ public class LibraryCompositionService(
                 .ToListAsync(ct))
             .Select(g => new SourceUsageDto(
                 string.IsNullOrWhiteSpace(g.Key) ? "Unknown" : g.Key, g.Files, g.Bytes))
-            .OrderByDescending(g => g.Bytes).ThenBy(g => g.Name)
-            .ToList();
+            .OrderByDescending(g => g.Bytes).ThenBy(g => g.Name).ToList();
 
         // Genres is a JSON list column, so the counting has to happen in memory — same constraint
         // RewindService works under.
@@ -113,22 +95,16 @@ public class LibraryCompositionService(
 
         var genreCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var g in genreLists.SelectMany(g => g))
-        {
             genreCounts[g] = genreCounts.GetValueOrDefault(g) + 1;
-        }
 
         var topGenres = genreCounts
-            .OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key)
-            .Take(TopGenreCount)
-            .Select(kv => new NamedCountDto(kv.Key, kv.Value))
-            .ToList();
+            .OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key).Take(TopGenreCount)
+            .Select(kv => new NamedCountDto(kv.Key, kv.Value)).ToList();
 
         var largestRaw = await files
             .GroupBy(f => f.SeriesId)
             .Select(g => new { SeriesId = g.Key, Files = g.Count(), Bytes = g.Sum(f => (long?)f.Size) ?? 0 })
-            .OrderByDescending(g => g.Bytes)
-            .Take(LargestSeriesCount)
-            .ToListAsync(ct);
+            .OrderByDescending(g => g.Bytes).Take(LargestSeriesCount).ToListAsync(ct);
 
         var largestIds = largestRaw.Select(g => g.SeriesId).ToList();
         var largestMeta = await series
@@ -156,8 +132,7 @@ public class LibraryCompositionService(
             // than a straight projection, which would keep them as two separate rows.
             .GroupBy(g => string.IsNullOrWhiteSpace(g.Key) ? "unknown" : g.Key)
             .Select(g => new NamedCountDto(g.Key, g.Sum(x => x.Count)))
-            .OrderByDescending(g => g.Count).ThenBy(g => g.Name)
-            .ToList();
+            .OrderByDescending(g => g.Count).ThenBy(g => g.Name).ToList();
 
         var sourceReliability = await GetSourceReliabilityAsync(ct);
         var requests = await GetRequestSummaryAsync(ct);
@@ -168,19 +143,11 @@ public class LibraryCompositionService(
             byContentRating, sourceReliability, requests, monitorCatches);
     }
 
-    /// <summary>
-    /// Series count and disk use through an inclusive local-date window, a point per day for short
-    /// windows and per month otherwise (the same cut-over as the activity timeline). Unlike the
-    /// composition it follows the reader's calendar, since the window it answers is theirs.
-    /// </summary>
     public async Task<IReadOnlyList<LibraryGrowthDto>> GetGrowthAsync(
         DateOnly from, DateOnly to, int utcOffsetMinutes, CancellationToken ct)
     {
         var key = $"librarygrowth:{currentUser.UserId}:{from:O}:{to:O}:{utcOffsetMinutes}";
-        if (cache.TryGetValue(key, out IReadOnlyList<LibraryGrowthDto>? cached) && cached is not null)
-        {
-            return cached;
-        }
+        if (cache.TryGetValue(key, out IReadOnlyList<LibraryGrowthDto>? cached) && cached is not null) return cached;
 
         var growth = await ComputeGrowthAsync(from, to, utcOffsetMinutes, ct);
         cache.Set(key, growth, CacheFor);
@@ -197,15 +164,9 @@ public class LibraryCompositionService(
 
         // The rest of a calendar year that has not happened yet would only repeat today's totals.
         var today = DateOnly.FromDateTime(Local(DateTime.UtcNow));
-        if (to > today)
-        {
-            to = today;
-        }
+        if (to > today) to = today;
 
-        if (to < from)
-        {
-            return [];
-        }
+        if (to < from) return [];
 
         var fromUtc = StatsInsightsService.ToUtc(from.ToDateTime(TimeOnly.MinValue), zone);
         var toUtc = StatsInsightsService.ToUtc(to.AddDays(1).ToDateTime(TimeOnly.MinValue), zone);
@@ -224,14 +185,12 @@ public class LibraryCompositionService(
                 .Where(s => s.Added >= fromUtc && s.Added < toUtc)
                 .Select(s => s.Added)
                 .ToListAsync(ct))
-            .GroupBy(Bucket)
-            .ToDictionary(g => g.Key, g => g.Count());
+            .GroupBy(Bucket).ToDictionary(g => g.Key, g => g.Count());
         var bytesByBucket = (await files
                 .Where(f => f.DateAdded >= fromUtc && f.DateAdded < toUtc)
                 .Select(f => new { f.DateAdded, f.Size })
                 .ToListAsync(ct))
-            .GroupBy(f => Bucket(f.DateAdded))
-            .ToDictionary(g => g.Key, g => g.Sum(f => f.Size));
+            .GroupBy(f => Bucket(f.DateAdded)).ToDictionary(g => g.Key, g => g.Sum(f => f.Size));
 
         // Every bucket in the window, empty ones included, so the x axis is evenly spaced time.
         var growth = new List<LibraryGrowthDto>();
@@ -247,9 +206,7 @@ public class LibraryCompositionService(
             // All time starts at the first year with any reading, which can sit well before the
             // first series. A flat zero run there is just empty space.
             if (growth.Count > 0 || running > 0 || runningBytes > 0)
-            {
                 growth.Add(new LibraryGrowthDto(bucket, added, running, bytes, runningBytes));
-            }
 
             cursor = useDays ? cursor.AddDays(1) : cursor.AddMonths(1);
         }
@@ -285,17 +242,14 @@ public class LibraryCompositionService(
                 var failed = g.Count(r => r.Status == QueueStatus.Failed);
 
                 var durations = completed
-                    .Where(r => r.CompletedAt.HasValue)
-                    .Select(r => (r.CompletedAt!.Value - r.QueuedAt).TotalSeconds)
-                    .OrderBy(s => s)
-                    .ToList();
+                    .Where(r => r.CompletedAt.HasValue).Select(r => (r.CompletedAt!.Value - r.QueuedAt).TotalSeconds)
+                    .OrderBy(s => s).ToList();
 
                 return new SourceReliabilityDto(
                     g.Key, completed.Count, failed,
                     durations.Count == 0 ? null : (int)Median(durations));
             })
-            .OrderByDescending(r => r.Completed + r.Failed).ThenBy(r => r.Name)
-            .ToList();
+            .OrderByDescending(r => r.Completed + r.Failed).ThenBy(r => r.Name).ToList();
     }
 
     private async Task<RequestSummaryDto> GetRequestSummaryAsync(CancellationToken ct)
@@ -312,14 +266,9 @@ public class LibraryCompositionService(
             .Select(r => new { r.Created, r.ResolvedAt })
             .ToListAsync(ct);
 
-        var hours = resolved
-            .Select(r => (r.ResolvedAt!.Value - r.Created).TotalHours)
-            .OrderBy(h => h)
-            .ToList();
+        var hours = resolved.Select(r => (r.ResolvedAt!.Value - r.Created).TotalHours).OrderBy(h => h).ToList();
 
-        return new RequestSummaryDto(
-            isAdmin, open, resolved.Count,
-            hours.Count == 0 ? null : Median(hours));
+        return new RequestSummaryDto( isAdmin, open, resolved.Count, hours.Count == 0 ? null : Median(hours));
     }
 
     private async Task<int> GetMonitorCatchesAsync(CancellationToken ct)

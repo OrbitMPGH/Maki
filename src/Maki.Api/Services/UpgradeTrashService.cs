@@ -7,10 +7,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Services;
 
-/// <summary>
-/// Where replaced files wait before they are purged: <c>&lt;root&gt;/.maki-trash/&lt;SeriesId&gt;/</c>,
-/// on the same volume as the library so putting a file aside is a rename, never a copy.
-/// </summary>
 public static class UpgradeTrash
 {
     public const string FolderName = ".maki-trash";
@@ -21,40 +17,28 @@ public static class UpgradeTrash
     public static string SeriesFolder(string rootPath, int seriesId) =>
         Path.Combine(rootPath, FolderName, seriesId.ToString(CultureInfo.InvariantCulture));
 
-    /// <summary>Creates the series' trash folder, and hides the trash root on Windows.</summary>
     public static void EnsureFolder(string rootPath, int seriesId) => EnsureDirectory(rootPath, SeriesFolder(rootPath, seriesId));
 
-    /// <summary>Creates <paramref name="directory"/>, somewhere under the trash root, and hides the trash root on Windows.</summary>
     public static void EnsureDirectory(string rootPath, string directory)
     {
         Directory.CreateDirectory(directory);
         if (OperatingSystem.IsWindows())
         {
             var root = new DirectoryInfo(Path.Combine(rootPath, FolderName));
-            if (!root.Attributes.HasFlag(FileAttributes.Hidden))
-            {
-                root.Attributes |= FileAttributes.Hidden;
-            }
+            if (!root.Attributes.HasFlag(FileAttributes.Hidden)) root.Attributes |= FileAttributes.Hidden;
         }
     }
 
-    /// <summary>
-    /// <c>.maki-trash/&lt;seriesId&gt;/&lt;prefix&gt;-&lt;name&gt;</c>, numbered when a file upgraded twice would collide:
-    /// with a file on disk, a path a history row still names, or one a swap holds. A trash file removed by hand
-    /// leaves its row, and that row's purge would take a new copy that reused the name.
-    /// </summary>
     public static async Task<string> NewRelativePathAsync(MakiDbContext db, string rootPath, int seriesId, string prefix,
         string name, CancellationToken ct)
     {
         var folder = $"{FolderName}/{seriesId.ToString(CultureInfo.InvariantCulture)}";
         var under = folder + "/";
         var named = (await db.UpgradeHistory.IgnoreQueryFilters()
-                .Where(h => h.TrashPath != null && h.TrashPath.StartsWith(under))
-                .Select(h => h.TrashPath!)
+                .Where(h => h.TrashPath != null && h.TrashPath.StartsWith(under)).Select(h => h.TrashPath!)
                 .ToListAsync(ct))
             .Concat(await db.PageConversionHistory.IgnoreQueryFilters()
-                .Where(h => h.TrashPath != null && h.TrashPath.StartsWith(under))
-                .Select(h => h.TrashPath!)
+                .Where(h => h.TrashPath != null && h.TrashPath.StartsWith(under)).Select(h => h.TrashPath!)
                 .ToListAsync(ct))
             .Select(p => p.Normalize(System.Text.NormalizationForm.FormC))
             .ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
@@ -72,13 +56,6 @@ public static class UpgradeTrash
             (LibraryPaths.Resolve(rootPath, relative) is { } path && (SameVolumeMove.Occupied(path) || IsSwapping(path)));
     }
 
-    /// <summary>
-    /// Hardlinks a scratch file in <c>&lt;root&gt;/.maki/tmp</c>, deletes the link and reads the scratch file
-    /// back. On a Docker Desktop for Windows bind mount the link and the delete both succeed and then the
-    /// first name is gone for the running container, though still on disk, so a link that was made proves
-    /// nothing. A library file is never used for this: the probe itself can break it. The name is fixed
-    /// because on that mount the scratch file outlives its delete.
-    /// </summary>
     public static bool HardlinksHoldUp(string rootPath, Func<string, string, bool> hardlink, ILogger logger)
     {
         var tmp = Path.Combine(rootPath, ".maki", "tmp");
@@ -91,10 +68,7 @@ public static class UpgradeTrash
             // A link left by a probe that never finished would make this one fail as if links did not work.
             TryDelete(link);
             File.WriteAllBytes(scratch, bytes);
-            if (!hardlink(scratch, link))
-            {
-                return false;
-            }
+            if (!hardlink(scratch, link)) return false;
 
             File.Delete(link);
             return File.ReadAllBytes(scratch).AsSpan().SequenceEqual(bytes);
@@ -112,20 +86,11 @@ public static class UpgradeTrash
 
         static void TryDelete(string path)
         {
-            try
-            {
-                File.Delete(path);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-            }
+            try { File.Delete(path); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
 
-    /// <summary>
-    /// How long a root's <see cref="HardlinksHoldUpCached"/> verdict is trusted. A remount (a share coming back,
-    /// a container started on another mount) can change it, so it is probed again after this.
-    /// </summary>
     public static readonly TimeSpan HardlinkVerdictLifetime = TimeSpan.FromMinutes(10);
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (ulong? Device, bool HoldUp, long At)> HardlinkVerdicts =
@@ -135,38 +100,23 @@ public static class UpgradeTrash
     // file. One gate per root, so a share that hangs holds up only its own root.
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lock> ProbeGates = new(StringComparer.Ordinal);
 
-    /// <summary>
-    /// <see cref="HardlinksHoldUp"/> with <see cref="FileLinker.TryHardlink"/>, probed at most once per
-    /// <see cref="HardlinkVerdictLifetime"/> for each root and, on Linux, each device mounted there, so a share
-    /// mounted over the folder after a probe is probed afresh. Decides whether a move may fall back to link then
-    /// unlink (<see cref="SameVolumeMove.Move"/>), as well as how the swaps keep an original.
-    /// </summary>
     public static bool HardlinksHoldUpCached(string rootPath, ILogger logger) =>
         HardlinksHoldUpCached(rootPath, FileLinker.TryHardlink, logger);
 
-    /// <inheritdoc cref="HardlinksHoldUpCached(string, ILogger)"/>
     public static bool HardlinksHoldUpCached(string rootPath, Func<string, string, bool> hardlink, ILogger logger) =>
         HardlinksHoldUpCached(rootPath, hardlink, logger, () => Environment.TickCount64, SameVolumeMove.DeviceOf);
 
-    /// <param name="clock">Milliseconds on a monotonic clock.</param>
-    /// <param name="deviceOf">The device the root is on, or null where that cannot be told.</param>
     internal static bool HardlinksHoldUpCached(string rootPath, Func<string, string, bool> hardlink, ILogger logger,
         Func<long> clock, Func<string, ulong?>? deviceOf = null)
     {
         var root = Path.TrimEndingDirectorySeparator(rootPath);
         var device = deviceOf?.Invoke(rootPath);
-        if (Fresh(root, device, clock(), out var known))
-        {
-            return known;
-        }
+        if (Fresh(root, device, clock(), out var known)) return known;
 
         lock (ProbeGates.GetOrAdd(root, _ => new Lock()))
         {
             var now = clock();
-            if (Fresh(root, device, now, out known))
-            {
-                return known;
-            }
+            if (Fresh(root, device, now, out known)) return known;
 
             var holdUp = HardlinksHoldUp(rootPath, hardlink, logger);
             HardlinkVerdicts[root] = (device, holdUp, now);
@@ -192,12 +142,6 @@ public static class UpgradeTrash
 
     private static string SwapKey(string path) => Path.GetFullPath(path).Normalize(System.Text.NormalizationForm.FormC);
 
-    /// <summary>
-    /// Marks a trash path a swap is about to fill, until the returned handle is disposed, which the swap does
-    /// once a history row names the file or the swap gave up. A hardlinked original keeps the library file's
-    /// old write time until it is stamped after the rename, so the purge's orphan sweep would otherwise read it
-    /// as old trash nothing names.
-    /// </summary>
     public static IDisposable KeepWhileSwapping(string trashPath)
     {
         var key = SwapKey(trashPath);
@@ -205,7 +149,6 @@ public static class UpgradeTrash
         return new SwapHandle(key);
     }
 
-    /// <summary>Whether a swap registered this path. Ask before reading the file's write time.</summary>
     public static bool IsSwapping(string path) => !Swapping.IsEmpty && Swapping.ContainsKey(SwapKey(path));
 
     private sealed class SwapHandle(string key) : IDisposable
@@ -213,12 +156,6 @@ public static class UpgradeTrash
         public void Dispose() => Swapping.TryRemove(key, out _);
     }
 
-    /// <summary>
-    /// Puts <paramref name="from"/> over <paramref name="to"/> by a rename that never copies onto <paramref name="to"/>
-    /// (<see cref="SameVolumeMove.Replace"/>), so a failure leaves the file there whole. Across volumes the file is
-    /// first copied beside <paramref name="to"/>, under a name nothing scans, and renamed from there. Throws
-    /// <see cref="IOException"/> when it did not happen.
-    /// </summary>
     public static void ReplaceFile(string from, string to) => ReplaceFile(from, to, SameVolumeMove.Replace);
 
     internal static void ReplaceFile(string from, string to, Func<string, string, MoveOutcome> replace)
@@ -238,22 +175,14 @@ public static class UpgradeTrash
             {
                 if (outcome.Result != MoveResult.Moved)
                 {
-                    try
-                    {
-                        File.Delete(staged);
-                    }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                    {
-                    }
+                    try { File.Delete(staged); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                 }
             }
 
             if (outcome.Result == MoveResult.Moved)
             {
-                try
-                {
-                    File.Delete(from);
-                }
+                try { File.Delete(from); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     // Done all the same; the tmp sweep takes what is left of the source.
@@ -270,10 +199,6 @@ public static class UpgradeTrash
         }
     }
 
-    /// <summary>
-    /// A file's length and write time, or null when it is not there. A rename keeps both, so a move that reported a
-    /// failure landed when its source is gone and the target carries the source's stamp.
-    /// </summary>
     public static (long Length, DateTime Written)? StampOf(string path)
     {
         try
@@ -287,18 +212,12 @@ public static class UpgradeTrash
         }
     }
 
-    /// <summary>Whether a move from <paramref name="from"/> stamped <paramref name="stamp"/> reached <paramref name="to"/>.</summary>
     public static bool LandedAs(string from, string to, (long Length, DateTime Written) stamp) =>
         !SameVolumeMove.Occupied(from) && StampOf(to) == stamp;
 
-    /// <summary>Only an archive can be replaced by the zip the downloader packages; a PDF cannot.</summary>
     public static bool IsReplaceable(string relativePath) =>
         Path.GetExtension(relativePath).ToLowerInvariant() is ".cbz" or ".zip";
 
-    /// <summary>
-    /// A rename into the trash, retried because the reader or Kavita may hold the file for a moment.
-    /// False leaves the source untouched. The write time is set to now since the purge ages trash by it.
-    /// </summary>
     public static async Task<bool> MoveIntoTrashAsync(string from, string to, ILogger logger, CancellationToken ct)
     {
         for (var attempt = 0; ; attempt++)
@@ -312,10 +231,7 @@ public static class UpgradeTrash
             {
                 // A share can report a failure for a rename that happened (an NFS retransmit). The
                 // file is then in the trash, and saying otherwise would leave it there with no row.
-                if (SameVolumeMove.Landed(from, to))
-                {
-                    break;
-                }
+                if (SameVolumeMove.Landed(from, to)) break;
 
                 if (attempt >= MoveBackoff.Length)
                 {
@@ -327,10 +243,7 @@ public static class UpgradeTrash
             }
         }
 
-        try
-        {
-            File.SetLastWriteTimeUtc(to, DateTime.UtcNow);
-        }
+        try { File.SetLastWriteTimeUtc(to, DateTime.UtcNow); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             logger.LogWarning(ex, "Could not stamp {Path} with its trash time", to);
@@ -342,14 +255,10 @@ public static class UpgradeTrash
 
 public static class UpgradeHistoryStates
 {
-    /// <summary>Reverted and trash-available for each history id, in one query.</summary>
     public static async Task<Dictionary<int, Maki.Api.Dtos.UpgradeHistoryState>> LoadAsync(
         MakiDbContext db, IReadOnlyCollection<int> historyIds, CancellationToken ct)
     {
-        if (historyIds.Count == 0)
-        {
-            return [];
-        }
+        if (historyIds.Count == 0) return [];
 
         var rows = await db.UpgradeHistory.AsNoTracking()
             .Where(h => historyIds.Contains(h.Id))
@@ -367,14 +276,10 @@ public static class UpgradeHistoryStates
             LibraryPaths.Resolve(root, trash) is { } path && File.Exists(path)));
     }
 
-    /// <summary>The same per torrent replacement group: revertible while no row is reverted and every trash file exists.</summary>
     public static async Task<Dictionary<Guid, Maki.Api.Dtos.UpgradeHistoryState>> LoadGroupsAsync(
         MakiDbContext db, IReadOnlyCollection<Guid> groupIds, CancellationToken ct)
     {
-        if (groupIds.Count == 0)
-        {
-            return [];
-        }
+        if (groupIds.Count == 0) return [];
 
         var rows = await db.UpgradeHistory.AsNoTracking()
             .Where(h => h.GroupId != null && groupIds.Contains(h.GroupId.Value))
@@ -393,7 +298,6 @@ public static class UpgradeHistoryStates
     }
 }
 
-/// <summary>Reports and purges what <see cref="UpgradeTrash"/> holds, the recycle bin included.</summary>
 public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogger<UpgradeTrashService> logger)
 {
     public Task<(long Bytes, int Files)> SizeAsync(CancellationToken ct) => SizeAsync(db, ct);
@@ -418,20 +322,14 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
             .Select(h => new { h.SeriesId, h.TrashPath, h.TrashBytes })
             .ToListAsync(ct);
         var originals = await db.PageConversionHistory.AsNoTracking()
-            .Where(h => h.TrashPath != null)
-            .GroupBy(h => h.SeriesId)
+            .Where(h => h.TrashPath != null).GroupBy(h => h.SeriesId)
             .Select(g => new { SeriesId = g.Key, Bytes = g.Sum(h => h.TrashBytes ?? 0) })
             .ToListAsync(ct);
         return rows.GroupBy(r => (r.SeriesId, r.TrashPath)).Select(g => (g.Key.SeriesId, Bytes: g.Max(r => r.TrashBytes)))
-            .Concat(originals.Select(o => (o.SeriesId, o.Bytes)))
-            .GroupBy(x => x.SeriesId)
+            .Concat(originals.Select(o => (o.SeriesId, o.Bytes))).GroupBy(x => x.SeriesId)
             .ToDictionary(g => g.Key, g => g.Sum(x => x.Bytes));
     }
 
-    /// <summary>
-    /// Deletes trash older than <c>upgrades.trashRetentionDays</c>, referenced or not, and recycle bin
-    /// entries older than <c>library.recyclebindays</c>, and returns the count.
-    /// </summary>
     public async Task<int> PurgeAsync(CancellationToken ct)
     {
         var options = await UpgradeOptions.LoadAsync(settings, ct);
@@ -453,15 +351,13 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
                 .Select(h => new { h.SeriesId, h.TrashPath })
                 .ToListAsync(ct))
             .Where(r => roots.ContainsKey(r.SeriesId))
-            .Select(r => LibraryPaths.Resolve(roots[r.SeriesId], r.TrashPath!))
-            .OfType<string>()
+            .Select(r => LibraryPaths.Resolve(roots[r.SeriesId], r.TrashPath!)).OfType<string>()
             .Select(Path.GetFullPath)
             .ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         bool Held(string path) => live.Contains(Path.GetFullPath(path)) || UpgradeTrash.IsSwapping(path);
 
         var expired = await db.UpgradeHistory.IgnoreQueryFilters()
-            .Where(h => h.TrashPath != null && (h.RevertedAtUtc ?? h.CreatedAtUtc) < cutoff)
-            .ToListAsync(ct);
+            .Where(h => h.TrashPath != null && (h.RevertedAtUtc ?? h.CreatedAtUtc) < cutoff).ToListAsync(ct);
         foreach (var row in expired)
         {
             if (roots.TryGetValue(row.SeriesId, out var rootPath) &&
@@ -487,8 +383,7 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
         }
 
         var converted = await db.PageConversionHistory.IgnoreQueryFilters()
-            .Where(h => h.TrashPath != null && h.CreatedAtUtc < cutoff)
-            .ToListAsync(ct);
+            .Where(h => h.TrashPath != null && h.CreatedAtUtc < cutoff).ToListAsync(ct);
         foreach (var row in converted)
         {
             if (roots.TryGetValue(row.SeriesId, out var rootPath) &&
@@ -529,18 +424,14 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
         var keep = referenced
             .Where(r => roots.ContainsKey(r.SeriesId))
             .Select(r => LibraryPaths.Resolve(roots[r.SeriesId], r.TrashPath!))
-            .Concat(binned.Select(e => LibraryPaths.Resolve(e.RootPath, e.BinPath)))
-            .OfType<string>()
+            .Concat(binned.Select(e => LibraryPaths.Resolve(e.RootPath, e.BinPath))).OfType<string>()
             .Select(Path.GetFullPath)
             .ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
         foreach (var rootPath in await db.RootFolders.Select(r => r.Path).ToListAsync(ct))
         {
             var trash = Path.Combine(rootPath, UpgradeTrash.FolderName);
-            if (!Directory.Exists(trash))
-            {
-                continue;
-            }
+            if (!Directory.Exists(trash)) continue;
 
             var bin = Path.GetFullPath(RecycleBin.Folder(rootPath)) + Path.DirectorySeparatorChar;
             foreach (var file in Directory.EnumerateFiles(trash, "*", SearchOption.AllDirectories).ToList())
@@ -556,9 +447,7 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
                     // asking first leaves no moment where an unstamped trash copy reads as old.
                     if (keep.Contains(full) || UpgradeTrash.IsSwapping(full) ||
                         File.GetLastWriteTimeUtc(file) >= (inBin ? binCutoff : cutoff))
-                    {
                         continue;
-                    }
 
                     // A binned file keeps its own old write time, and a delete may have recorded and
                     // moved it after the keep set was read. Its entry is saved before the move, so
@@ -586,10 +475,7 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
             {
                 try
                 {
-                    if (!Directory.EnumerateFileSystemEntries(dir).Any())
-                    {
-                        Directory.Delete(dir);
-                    }
+                    if (!Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
@@ -601,11 +487,6 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
         return purged;
     }
 
-    /// <summary>
-    /// Whether a history row names a trash file of this name now. A swap that committed after the keep set was read
-    /// and could not stamp its hardlinked copy would otherwise lose it. Asked by name in both Unicode forms, since the
-    /// filesystem may hand the name back in another one; a name shared across series only keeps more.
-    /// </summary>
     private async Task<bool> NamedByHistoryAsync(string name, CancellationToken ct)
     {
         var composed = "/" + name.Normalize(System.Text.NormalizationForm.FormC);
@@ -616,16 +497,12 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
                    (h.TrashPath.EndsWith(composed) || h.TrashPath.EndsWith(decomposed)), ct);
     }
 
-    /// <summary>Deletes bin entries older than <paramref name="cutoff"/>: the file first, the entry only once it is gone.</summary>
     private async Task<int> PurgeBinAsync(DateTime cutoff, CancellationToken ct)
     {
         // An entry this fresh may belong to a delete still moving its file (retention 0 makes every
         // entry due at once): leave it for the next run rather than pull the row out from under it.
         var settled = DateTime.UtcNow - RecycleBin.SettleTime;
-        if (cutoff > settled)
-        {
-            cutoff = settled;
-        }
+        if (cutoff > settled) cutoff = settled;
 
         var purged = 0;
         foreach (var entry in await db.RecycleBin.IgnoreQueryFilters().AsNoTracking()

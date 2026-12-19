@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
@@ -5,11 +6,6 @@ using System.Reflection;
 
 namespace Maki.Desktop;
 
-/// <summary>
-/// The notification-area icon and everything behind it. This only supervises: it starts Maki,
-/// brings it back after a restore, a crash or an update, and stops it cleanly on Quit. Settings,
-/// status and errors all live in Maki's own web UI, so the desktop and Docker builds never drift.
-/// </summary>
 internal sealed class TrayApp : ApplicationContext
 {
     private static readonly TimeSpan FirstUpdateCheck = TimeSpan.FromMinutes(2);
@@ -19,16 +15,12 @@ internal sealed class TrayApp : ApplicationContext
 
     private readonly SynchronizationContext _ui;
     private readonly NotifyIcon _icon;
-    private readonly ToolStripMenuItem _open;
-    private readonly ToolStripMenuItem _start;
-    private readonly ToolStripMenuItem _update;
-    private readonly ToolStripMenuItem _startWithWindows;
+    private readonly ToolStripMenuItem _open, _start, _update, _startWithWindows;
     private readonly ServerProcess _server = new();
     private readonly Updater _updater = new();
     private readonly List<DateTimeOffset> _crashes = [];
     private readonly System.Windows.Forms.Timer _updateTimer = new();
-    private bool _stopping;
-    private bool _openWhenReady;
+    private bool _stopping, _openWhenReady;
     private string? _announcedVersion;
     private int _port;
     private string _baseUrl = "http://localhost:8990";
@@ -53,9 +45,7 @@ internal sealed class TrayApp : ApplicationContext
         var menu = new ContextMenuStrip();
         menu.Items.AddRange(
         [
-            _open,
-            _start,
-            _update,
+            _open, _start, _update,
             new ToolStripSeparator(),
             _startWithWindows,
             new ToolStripMenuItem(Strings.Get("desktop.tray.viewLogs"), null, (_, _) => OpenFolder(DesktopPaths.LogDir)),
@@ -63,18 +53,8 @@ internal sealed class TrayApp : ApplicationContext
             new ToolStripMenuItem(Strings.Get("desktop.tray.quit"), null, async (_, _) => await QuitAsync()),
         ]);
 
-        _icon = new NotifyIcon
-        {
-            Icon = LoadIcon(),
-            ContextMenuStrip = menu,
-            Text = Strings.Get("desktop.tray.tooltipStarting"),
-            Visible = true,
-        };
-        _icon.MouseClick += (_, e) =>
-        {
-            if (e.Button == MouseButtons.Left && _open.Enabled) OpenInBrowser();
-        };
-
+        _icon = new NotifyIcon { Icon = LoadIcon(), ContextMenuStrip = menu, Text = Strings.Get("desktop.tray.tooltipStarting"), Visible = true };
+        _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left && _open.Enabled) OpenInBrowser(); };
         _server.Exited += code => _ui.Post(_ => OnServerExited(code), null);
 
         ClearStaleUpdateMarker();
@@ -106,11 +86,8 @@ internal sealed class TrayApp : ApplicationContext
             return;
         }
 
-        try
-        {
-            _server.Start();
-        }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        try { _server.Start(); }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
         {
             SetState(running: false);
             Notify(Strings.Get("desktop.notice.stopped"), ToolTipIcon.Error);
@@ -124,7 +101,6 @@ internal sealed class TrayApp : ApplicationContext
     private async Task WaitUntilReadyAsync()
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-        // A first start migrates the database before it listens, which can take a while on a slow disk.
         for (var attempt = 0; attempt < 300 && _server.IsRunning; attempt++)
         {
             try
@@ -142,22 +118,17 @@ internal sealed class TrayApp : ApplicationContext
                     return;
                 }
             }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-            {
-            }
-
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { }
             await Task.Delay(1000);
         }
 
-        if (!_stopping)
-            SetState(_server.IsRunning);
+        if (!_stopping) SetState(_server.IsRunning);
     }
 
     private void OnServerExited(int code)
     {
         SetState(running: false);
-        if (_stopping)
-            return;
+        if (_stopping) return;
 
         switch (code)
         {
@@ -188,34 +159,23 @@ internal sealed class TrayApp : ApplicationContext
     private async Task RestartAfterDelayAsync()
     {
         await Task.Delay(TimeSpan.FromSeconds(3));
-        if (!_stopping && !_server.IsRunning)
-            StartServer();
+        if (!_stopping && !_server.IsRunning) StartServer();
     }
 
     private async Task CheckForUpdateAsync()
     {
         string? version;
-        try
-        {
-            version = await _updater.CheckAndDownloadAsync();
-        }
-        catch (Exception)
-        {
-            // Offline, rate-limited by GitHub, or a feed mid-upload. The next check tries again.
-            return;
-        }
+        try { version = await _updater.CheckAndDownloadAsync(); }
+        catch (Exception) { return; }
 
-        if (version is null)
-            return;
+        if (version is null) return;
 
         try
         {
             Directory.CreateDirectory(DesktopPaths.ConfigDir);
             await File.WriteAllTextAsync(DesktopPaths.UpdateReadyFile, version);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
 
         _update.Text = Strings.Get("desktop.tray.restartToUpdate", ("version", version));
         _update.Visible = true;
@@ -228,9 +188,7 @@ internal sealed class TrayApp : ApplicationContext
 
     private async Task ApplyUpdateAsync()
     {
-        if (_updater.ReadyVersion is null)
-            return;
-
+        if (_updater.ReadyVersion is null) return;
         _stopping = true;
         await _server.StopAsync(TimeSpan.FromSeconds(30));
         _updater.ApplyAndRestart();
@@ -262,24 +220,14 @@ internal sealed class TrayApp : ApplicationContext
         _start.Visible = !running && !_stopping;
     }
 
-    /// <summary>A file left by an update that has since been applied, or by a downloaded update this
-    /// build no longer has, would make Maki offer a restart that does nothing.</summary>
     private void ClearStaleUpdateMarker()
     {
-        if (_updater.ReadyVersion is not null)
-            return;
-
-        try
-        {
-            File.Delete(DesktopPaths.UpdateReadyFile);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-        }
+        if (_updater.ReadyVersion is not null) return;
+        try { File.Delete(DesktopPaths.UpdateReadyFile); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    private void OpenInBrowser() =>
-        Process.Start(new ProcessStartInfo($"{_baseUrl}/") { UseShellExecute = true });
+    private void OpenInBrowser() => Process.Start(new ProcessStartInfo($"{_baseUrl}/") { UseShellExecute = true });
 
     private static void OpenFolder(string path)
     {
@@ -287,13 +235,9 @@ internal sealed class TrayApp : ApplicationContext
         Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
     }
 
-    private void Notify(string message, ToolTipIcon icon) =>
-        _icon.ShowBalloonTip(10_000, "Maki", message, icon);
+    private void Notify(string message, ToolTipIcon icon) => _icon.ShowBalloonTip(10_000, "Maki", message, icon);
 
-    /// <summary>Both the loopback and the wildcard address: Maki listens on one or the other
-    /// depending on the network setting, and Windows lets another program hold either alone.</summary>
-    private static bool PortIsFree(int port) =>
-        CanBind(IPAddress.Loopback, port) && CanBind(IPAddress.Any, port);
+    private static bool PortIsFree(int port) => CanBind(IPAddress.Loopback, port) && CanBind(IPAddress.Any, port);
 
     private static bool CanBind(IPAddress address, int port)
     {
@@ -304,10 +248,7 @@ internal sealed class TrayApp : ApplicationContext
             listener.Stop();
             return true;
         }
-        catch (SocketException)
-        {
-            return false;
-        }
+        catch (SocketException) { return false; }
     }
 
     private static Icon LoadIcon()
@@ -318,12 +259,7 @@ internal sealed class TrayApp : ApplicationContext
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing)
-        {
-            _updateTimer.Dispose();
-            _icon.Dispose();
-        }
-
+        if (disposing) { _updateTimer.Dispose(); _icon.Dispose(); }
         base.Dispose(disposing);
     }
 }

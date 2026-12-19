@@ -1,98 +1,43 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor } from 'storybook/test'
-import { http, HttpResponse } from 'msw'
-import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
-import {
-  animeSignals,
-  animeSignalsOff,
-  animeSignalsSyncing,
-  discoverPage,
-  resetTabState,
-} from '../../../.storybook/mocks/discover'
+import { getFail, getHang, getJson } from '../../../.storybook/mocks/api'
+import { animeSignals, animeSignalsOff, animeSignalsSyncing, discoverPage, resetTabState } from '../../../.storybook/mocks/discover'
+import { noText, seeText } from '../../../.storybook/storyHelpers'
 import { AnimeSignalRow, AnimeSignalsSection, AnimeSignalsStatusLine } from './AnimeSignalsSection'
 
-const meta = {
-  component: AnimeSignalsSection,
-  tags: ['ai-generated'],
-  beforeEach: resetTabState,
-  args: { onOpenList: fn() },
-  parameters: { layout: 'padded', msw: discoverPage() },
-} satisfies Meta<typeof AnimeSignalsSection>
+const serve = (data: object): Story => ({ parameters: { msw: discoverPage(getJson('/recommendations/anime-signals', data)) } })
 
+const meta = {
+  component: AnimeSignalsSection, tags: ['ai-generated'], beforeEach: resetTabState,
+  args: { onOpenList: fn() }, parameters: { layout: 'padded', msw: discoverPage() },
+} satisfies Meta<typeof AnimeSignalsSection>
 export default meta
 type Story = StoryObj<typeof meta>
 
-const serve = (data: object) => discoverPage(http.get(api('/recommendations/anime-signals'), () => HttpResponse.json(data)))
-
 export const Enabled: Story = {
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Clockwork Tea House: The Animation')).toBeVisible()
-    // What the level does stays in the tip; a screen reader hears it as the control's description.
-    const control = await canvas.findByRole('radiogroup', { name: 'How much they count' })
-    await expect(control).toHaveAccessibleDescription(/^Half of what rating the manga would carry\./)
+    await seeText(canvas, 'Clockwork Tea House: The Animation')
+    await expect(await canvas.findByRole('radiogroup', { name: 'How much they count' })).toHaveAccessibleDescription(/^Half of what rating the manga would carry\./)
   },
 }
-
-export const SwitchedOff: Story = {
-  parameters: { msw: serve(animeSignalsOff) },
-}
-
-export const Syncing: Story = {
-  parameters: { msw: serve(animeSignalsSyncing) },
-}
-
-export const NoTrackerConnected: Story = {
-  parameters: {
-    msw: serve({
-      ...animeSignals,
-      services: [],
-      entries: [],
-      counts: { total: 0, matched: 0, positive: 0, avoided: 0, neutral: 0, superseded: 0, unmatched: 0 },
-      lastSyncAtUtc: null,
-    }),
-  },
-}
-
-export const InstanceDisabled: Story = {
-  parameters: { msw: serve({ ...animeSignals, instanceEnabled: false, enabled: false }) },
-}
-
+export const SwitchedOff = serve(animeSignalsOff)
+export const Syncing = serve(animeSignalsSyncing)
+export const NoTrackerConnected = serve({
+  ...animeSignals, services: [], entries: [], lastSyncAtUtc: null,
+  counts: { total: 0, matched: 0, positive: 0, avoided: 0, neutral: 0, superseded: 0, unmatched: 0 },
+})
+export const InstanceDisabled = serve({ ...animeSignals, instanceEnabled: false, enabled: false })
 export const Loading: Story = {
-  parameters: { msw: discoverPage(http.get(api('/recommendations/anime-signals'), () => neverResolve())) },
-  // Nothing while pending: an instance with the panel off would otherwise flash it.
-  play: async ({ canvas }) => {
-    await new Promise((resolve) => setTimeout(resolve, 300))
-    await expect(canvas.queryByText("Anime you've watched")).toBeNull()
-  },
+  parameters: { msw: discoverPage(getHang('/recommendations/anime-signals')) },
+  play: async ({ canvas }) => { await new Promise((r) => setTimeout(r, 300)); await noText(canvas, "Anime you've watched") },
 }
-
 export const LoadError: Story = {
-  parameters: {
-    msw: discoverPage(http.get(api('/recommendations/anime-signals'), () => failWith(500, 'Tracker sync is unavailable'))),
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText("Couldn't load anime signals")).toBeVisible()
-    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
-  },
+  parameters: { msw: discoverPage(getFail('/recommendations/anime-signals', 500, 'Tracker sync is unavailable')) },
+  play: async ({ canvas }) => { await seeText(canvas, "Couldn't load anime signals"); await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible() },
 }
-
-export const StatusLine: StoryObj = {
-  render: () => <AnimeSignalsStatusLine data={animeSignals} />,
-}
-
-export const StatusLineSyncing: StoryObj = {
-  render: () => <AnimeSignalsStatusLine data={animeSignalsSyncing} />,
-}
-
+export const StatusLine: StoryObj = { render: () => <AnimeSignalsStatusLine data={animeSignals} /> }
+export const StatusLineSyncing: StoryObj = { render: () => <AnimeSignalsStatusLine data={animeSignalsSyncing} /> }
 export const Row: StoryObj = {
-  render: () => (
-    <div style={{ display: 'grid', gap: 8 }}>
-      {animeSignals.entries.map((entry) => (
-        <AnimeSignalRow key={entry.key} entry={entry} />
-      ))}
-    </div>
-  ),
-  play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getAllByText('Iron Petal Academy')).not.toHaveLength(0))
-  },
+  render: () => <div style={{ display: 'grid', gap: 8 }}>{animeSignals.entries.map((e) => <AnimeSignalRow key={e.key} entry={e} />)}</div>,
+  play: async ({ canvas }) => { await waitFor(() => expect(canvas.getAllByText('Iron Petal Academy')).not.toHaveLength(0)) },
 }

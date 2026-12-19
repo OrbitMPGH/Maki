@@ -1,14 +1,10 @@
-﻿using System;
-using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20260916165956_RecommendationFeedbackLab")]
     public partial class RecommendationFeedbackLab : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<string>(
@@ -186,35 +182,5 @@ namespace Maki.Data.Migrations
                 unique: true);
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropTable(
-                name: "RecommendationFeedback");
-
-            migrationBuilder.DropTable(
-                name: "RecommendationFeedbackEvents");
-
-            migrationBuilder.DropTable(
-                name: "RecommendationMutationReceipts");
-
-            migrationBuilder.DropTable(
-                name: "RecommendationProfileStates");
-
-            migrationBuilder.DropTable(
-                name: "RecommendationSignalOverrides");
-
-            migrationBuilder.DropColumn(
-                name: "AddedFrom",
-                table: "UserSeriesStates");
-
-            migrationBuilder.DropColumn(
-                name: "AddedToLibraryAtUtc",
-                table: "UserSeriesStates");
-
-            migrationBuilder.DropColumn(
-                name: "ApprovalClaimedAtUtc",
-                table: "SeriesRequests");
-        }
     }
 }

@@ -1,37 +1,11 @@
-"""Whole-shelf rubric for the judged shelf panel: would a reader with this shelf want this next.
+"""Whole-shelf rubric for the judged shelf panel: estimate, show, and batch request builder.
 
     python distribution/judge-shelf.py estimate
     python distribution/judge-shelf.py show <shelf> <candidate>
     python distribution/judge-shelf.py requests --out shelf-want-requests.jsonl
-
-WHY THIS EXISTS
-judge-pairs.py scores one seed against one pick. On a whole shelf the eval pairs each pick with the
-reader's nearest series, and a shelf of 20 to 300 titles nearly always holds something close, so that
-score is lenient: a hit picked up from one outlier title reads as a fit. This rubric shows the judge
-a summary of the whole shelf, the three shelf series nearest the pick, and the pick, and asks whether
-this reader would want it next and which part of the shelf it answers to.
-
-WHAT IT READS
-`eval-reco-labels.cs library --shelf-judged --next` writes two files under <artifacts>/eval:
-  shelf-want-shelves.tsv   shelf key, seed ids
-  shelf-want-queue.tsv     shelf key, candidate id, its three nearest shelf series
-
-WHAT THE JUDGE SEES
-Catalogue text only, as in judge-pairs.py: no popularity, rating, rank, variant or engine reason. A
-shelf is reduced to counts over its series (format, era, content rating, genres, central tags) and
-short lines for twelve of its titles. The shelf key is a hash of the seed list, never a reader id.
-The shelves are held-out AniList readers' public finished lists. Do not point this at a private
-library: unlike judge-pairs.py, a request here describes one person's reading.
-
-WHAT IS NOT HERE
-No `run`, no store and no ingest. This builds and sizes the requests; nothing has been sent, so the
-rubric is unchecked against known answers. Before trusting a number from it, repeat the two checks
-judge-pairs.py has (known pairs with controls, a repeat pass), and store results in their own table
-keyed (shelf, candidate, judge, rubric): a want score is not a feel score and must not share a row.
 """
 
 import argparse
-import importlib.util
 import json
 import random
 import statistics
@@ -39,9 +13,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-_spec = importlib.util.spec_from_file_location("judge_pairs", Path(__file__).with_name("judge-pairs.py"))
-pairs = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(pairs)
+import judge_common as jc
 
 RUBRIC_VERSION = "shelf-v1"
 TYPICAL = 8
@@ -83,7 +55,7 @@ SCHEMA = {
 
 
 def eval_dir() -> Path:
-    return pairs.artifacts_dir() / "eval"
+    return jc.artifacts_dir() / "eval"
 
 
 def read_shelves(path: Path) -> dict[int, list[int]]:
@@ -104,8 +76,7 @@ def read_queue(path: Path) -> list[tuple[int, int, list[int]]]:
         for line in fh:
             cells = line.rstrip("\n").split("\t")
             if len(cells) >= 3:
-                near = [int(s) for s in cells[2].split(",") if s]
-                queue.append((int(cells[0]), int(cells[1]), near))
+                queue.append((int(cells[0]), int(cells[1]), [int(s) for s in cells[2].split(",") if s]))
     return queue
 
 
@@ -116,64 +87,51 @@ def shares(counter: Counter, total: int, top: int) -> str:
 def render_shelf(seed_ids: list[int], cards: dict[int, dict]) -> str:
     shelf = [cards[sid] for sid in seed_ids if sid in cards]
     total = len(shelf)
-    formats = Counter(card["type"] or "unknown" for card in shelf)
-    ratings = Counter(card["rating"] or "unknown" for card in shelf)
-    genres = Counter(genre for card in shelf for genre in card["genres"])
-    tags = Counter(tag for card in shelf for tag in card["central"])
-    years = sorted(card["year"] for card in shelf if card["year"])
+    formats = Counter(c["type"] or "unknown" for c in shelf)
+    ratings = Counter(c["rating"] or "unknown" for c in shelf)
+    genres = Counter(g for c in shelf for g in c["genres"])
+    tags = Counter(t for c in shelf for t in c["central"])
+    years = sorted(c["year"] for c in shelf if c["year"])
 
-    # How typical a title is of the shelf: the summed shelf share of its genres and central tags,
-    # per facet it carries, so a long tag list does not win on length.
-    def typical(card: dict) -> float:
-        facets = card["genres"] + card["central"]
-        if not facets:
-            return 0.0
-        return sum(genres[f] + tags[f] for f in facets) / total / len(facets)
+    def typical(c: dict) -> float:
+        facets = c["genres"] + c["central"]
+        return sum(genres[f] + tags[f] for f in facets) / total / len(facets) if facets else 0.0
 
-    ranked = sorted(shelf, key=lambda card: (-typical(card), card["title"]))
-    head = ranked[:TYPICAL]
-    tail = ranked[max(TYPICAL, len(ranked) - OUTLIERS):]
+    ranked = sorted(shelf, key=lambda c: (-typical(c), c["title"]))
+    head, tail = ranked[:TYPICAL], ranked[max(TYPICAL, len(ranked) - OUTLIERS):]
 
-    def line(card: dict) -> str:
-        kind = card["type"] + (f", {card['year']}" if card["year"] else "")
-        text = f"- {card['title']} ({kind}): {', '.join(card['genres'][:4]) or 'no genres'}"
-        if card["central"]:
-            text += "; tags: " + ", ".join(card["central"][:6])
-        return text
+    def line(c: dict) -> str:
+        kind = c["type"] + (f", {c['year']}" if c["year"] else "")
+        text = f"- {c['title']} ({kind}): {', '.join(c['genres'][:4]) or 'no genres'}"
+        return text + ("; tags: " + ", ".join(c["central"][:6]) if c["central"] else "")
 
     lines = [f"Finished series: {total}", "Format: " + shares(formats, total, 4)]
     if years:
-        quart = statistics.quantiles(years, n=4) if len(years) >= 4 else [years[0], years[len(years) // 2], years[-1]]
-        lines.append(f"First published: mostly {quart[0]:.0f} to {quart[2]:.0f}, median {quart[1]:.0f}")
-    lines.append("Content rating: " + shares(ratings, total, 4))
-    lines.append("Genres (share of the shelf): " + shares(genres, total, 10))
-    lines.append("Central tags (share of the shelf): " + shares(tags, total, 18))
-    lines.append("Typical of the shelf:")
-    lines.extend(line(card) for card in head)
+        q = statistics.quantiles(years, n=4) if len(years) >= 4 else [years[0], years[len(years) // 2], years[-1]]
+        lines.append(f"First published: mostly {q[0]:.0f} to {q[2]:.0f}, median {q[1]:.0f}")
+    lines += [
+        "Content rating: " + shares(ratings, total, 4),
+        "Genres (share of the shelf): " + shares(genres, total, 10),
+        "Central tags (share of the shelf): " + shares(tags, total, 18),
+        "Typical of the shelf:",
+        *(line(c) for c in head),
+    ]
     if tail:
-        lines.append("Less typical, also on the shelf:")
-        lines.extend(line(card) for card in tail)
+        lines += ["Less typical, also on the shelf:", *(line(c) for c in tail)]
     return "\n".join(lines)
 
 
 def render_request(seed_ids: list[int], near: list[int], cand: int, cards: dict[int, dict]) -> str:
-    closest = "\n---\n".join(pairs.render_card(cards[sid]) for sid in near if sid in cards)
+    closest = "\n---\n".join(jc.render_card(cards[sid]) for sid in near if sid in cards)
     return (
         f"<shelf>\n{render_shelf(seed_ids, cards)}\n</shelf>\n\n"
         f"<closest_on_shelf>\n{closest}\n</closest_on_shelf>\n\n"
-        f"<candidate>\n{pairs.render_card(cards[cand])}\n</candidate>"
+        f"<candidate>\n{jc.render_card(cards[cand])}\n</candidate>"
     )
 
 
 def request_params(model: str, effort: str, prompt: str) -> dict:
-    # Same shape as judge-pairs.py: the rubric is the cached prefix, the shelf and pick follow.
-    return {
-        "model": model,
-        "max_tokens": 4000,
-        "system": [{"type": "text", "text": RUBRIC, "cache_control": {"type": "ephemeral"}}],
-        "output_config": {"effort": effort, "format": {"type": "json_schema", "schema": SCHEMA}},
-        "messages": [{"role": "user", "content": prompt}],
-    }
+    return jc.request_params(model, effort, prompt, RUBRIC, SCHEMA)
 
 
 def load(args):
@@ -188,7 +146,7 @@ def load(args):
     queue = [row for row in read_queue(queue_path) if row[0] in shelves]
     ids = {cand for _, cand, _ in queue} | {sid for _, _, near in queue for sid in near}
     ids |= {sid for shelf, _, _ in queue for sid in shelves[shelf]}
-    cards = pairs.load_cards(ids)
+    cards = jc.load_cards(ids)
     usable = [row for row in queue if row[1] in cards]
     if len(usable) < len(queue):
         print(f"  {len(queue) - len(usable)} pairs skipped: the candidate is missing from the dump")
@@ -201,16 +159,12 @@ def cmd_estimate(args) -> int:
         print("the queue is empty")
         return 0
     sample = random.Random(1).sample(queue, min(300, len(queue)))
-    chars = sum(len(render_request(shelves[shelf], near, cand, cards)) for shelf, cand, near in sample) / len(sample)
-    # About four characters a token, and the output figure judge-pairs.py measured at this effort.
-    tokens_in = (chars + len(RUBRIC)) / 4
-    tokens_out = 350
+    chars = sum(len(render_request(shelves[s], near, c, cards)) for s, c, near in sample) / len(sample)
+    tokens_in, tokens_out = (chars + len(RUBRIC)) / 4, 350
     print(f"rubric        : {RUBRIC_VERSION}")
-    print(f"pairs waiting : {len(queue)} over {len({shelf for shelf, _, _ in queue})} shelves")
+    print(f"pairs waiting : {len(queue)} over {len({s for s, _, _ in queue})} shelves")
     print(f"per pair      : about {tokens_in:.0f} input tokens, {tokens_out} output assumed at effort {args.effort}")
-    for model, (price_in, price_out) in pairs.PRICES.items():
-        cost = len(queue) * (tokens_in * price_in + tokens_out * price_out) / 1e6 / 2
-        print(f"  {model:20} about ${cost:,.2f} as a batch")
+    jc.print_price_estimates(len(queue), tokens_in, tokens_out, decimals=2)
     print("An estimate from character counts; nothing was sent.")
     return 0
 
@@ -221,9 +175,7 @@ def cmd_show(args) -> int:
     if row is None:
         print("error: that (shelf, candidate) is not in the queue")
         return 1
-    print(RUBRIC)
-    print()
-    print(render_request(shelves[row[0]], row[2], row[1], cards))
+    print(RUBRIC + "\n\n" + render_request(shelves[row[0]], row[2], row[1], cards))
     return 0
 
 
@@ -233,10 +185,7 @@ def cmd_requests(args) -> int:
     with out.open("w", encoding="utf-8", newline="\n") as fh:
         for shelf, cand, near in queue:
             prompt = render_request(shelves[shelf], near, cand, cards)
-            fh.write(json.dumps({
-                "custom_id": f"s{shelf}-c{cand}",
-                "params": request_params(args.model, args.effort, prompt),
-            }, ensure_ascii=False) + "\n")
+            fh.write(json.dumps({"custom_id": f"s{shelf}-c{cand}", "params": request_params(args.model, args.effort, prompt)}, ensure_ascii=False) + "\n")
     print(f"{len(queue)} Message Batches requests written to {out}. Nothing was sent.")
     return 0
 
@@ -247,23 +196,24 @@ def main() -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     def common(p):
-        p.add_argument("--model", default=pairs.DEFAULT_MODEL)
-        p.add_argument("--effort", default=pairs.DEFAULT_EFFORT, choices=["low", "medium", "high", "xhigh", "max"])
+        p.add_argument("--model", default=jc.DEFAULT_MODEL)
+        p.add_argument("--effort", default=jc.DEFAULT_EFFORT, choices=["low", "medium", "high", "xhigh", "max"])
         p.add_argument("--queue", help="defaults to <artifacts>/eval/shelf-want-queue.tsv")
         p.add_argument("--shelves", help="defaults to <artifacts>/eval/shelf-want-shelves.tsv")
 
-    estimate = sub.add_parser("estimate", help="size and rough cost of the queue, no API call")
-    common(estimate)
-    estimate.set_defaults(run=cmd_estimate)
-    show = sub.add_parser("show", help="print the exact prompt for one pair, no API call")
-    show.add_argument("shelf", type=int)
-    show.add_argument("candidate", type=int)
-    common(show)
-    show.set_defaults(run=cmd_show)
-    requests = sub.add_parser("requests", help="write the batch requests to a file, no API call")
-    requests.add_argument("--out", required=True)
-    common(requests)
-    requests.set_defaults(run=cmd_requests)
+    for name, hlp, fn in (
+        ("estimate", "size and rough cost of the queue, no API call", cmd_estimate),
+        ("show", "print the exact prompt for one pair, no API call", cmd_show),
+        ("requests", "write the batch requests to a file, no API call", cmd_requests),
+    ):
+        sp = sub.add_parser(name, help=hlp)
+        if name == "show":
+            sp.add_argument("shelf", type=int)
+            sp.add_argument("candidate", type=int)
+        elif name == "requests":
+            sp.add_argument("--out", required=True)
+        common(sp)
+        sp.set_defaults(run=fn)
 
     args = parser.parse_args()
     return args.run(args)

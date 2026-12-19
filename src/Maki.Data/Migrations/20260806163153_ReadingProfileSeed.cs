@@ -1,5 +1,3 @@
-using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
@@ -21,6 +19,7 @@ namespace Maki.Data.Migrations
     /// profile, so until then the reader behaves exactly as it did before profiles existed.
     /// </para>
     /// </summary>
+    [DbContext(typeof(MakiDbContext)), Migration("20260806163153_ReadingProfileSeed")]
     public partial class ReadingProfileSeed : Migration
     {
         /// <summary>
@@ -29,7 +28,6 @@ namespace Maki.Data.Migrations
         /// </summary>
         private const string SeededAt = "2026-08-06 16:31:53";
 
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             foreach (var (name, prefs, types) in new[]
@@ -58,12 +56,5 @@ namespace Maki.Data.Migrations
             }
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            // Nothing: by the time anyone rolls back these are ordinary profiles that may have been
-            // renamed or retuned, so there is no honest way to tell a seeded one from a hand-written
-            // one.
-        }
     }
 }

@@ -1,15 +1,10 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
+import { isChecked } from '../../../.storybook/storyHelpers'
 import { IconDownload, IconSearch } from '../../lib/icons'
 import { LightActionIcon, LightBadge, LightGroup, LightStack, LightSwitch, LightText } from './lightMantine'
 
-const meta = {
-  component: LightBadge,
-  tags: ['ai-generated'],
-  args: { color: 'teal', children: 'Downloaded' },
-} satisfies Meta<typeof LightBadge>
-
+const meta = { component: LightBadge, tags: ['ai-generated'], args: { color: 'teal', children: 'Downloaded' } } satisfies Meta<typeof LightBadge>
 export default meta
 type Story = StoryObj<typeof meta>
 
@@ -23,35 +18,24 @@ export const Badges: Story = {
     </LightGroup>
   ),
 }
-
 export const TextAndStacks: Story = {
   render: () => (
     <LightStack gap={4}>
       <LightText fw={600}>Chapter 12</LightText>
       <LightText c="var(--ink-3)">The long way round</LightText>
-      <LightText lineClamp={1}>
-        A deliberately long line that has to be cut off at the end because the cell it sits in is only so wide for the title column.
-      </LightText>
+      <LightText lineClamp={1}>A deliberately long line that has to be cut off at the end because the cell it sits in is only so wide for the title column.</LightText>
     </LightStack>
   ),
 }
-
 export const Actions: Story = {
   render: () => (
     <LightGroup gap={6} wrap="nowrap">
-      <LightActionIcon color="blue" variant="light" onClick={() => {}} aria-label="Search">
-        <IconSearch size={16} />
-      </LightActionIcon>
-      <LightActionIcon color="gray" variant="subtle" onClick={() => {}} loading aria-label="Working">
-        <IconDownload size={16} />
-      </LightActionIcon>
-      <LightActionIcon color="teal" variant="light" to="/series/1" aria-label="Open series">
-        <IconSearch size={16} />
-      </LightActionIcon>
+      <LightActionIcon color="blue" variant="light" onClick={() => {}} aria-label="Search"><IconSearch size={16} /></LightActionIcon>
+      <LightActionIcon color="gray" variant="subtle" onClick={() => {}} loading aria-label="Working"><IconDownload size={16} /></LightActionIcon>
+      <LightActionIcon color="teal" variant="light" to="/series/1" aria-label="Open series"><IconSearch size={16} /></LightActionIcon>
     </LightGroup>
   ),
 }
-
 export const Switch: Story = {
   render: function Render() {
     const [on, setOn] = useState(true)
@@ -59,12 +43,9 @@ export const Switch: Story = {
   },
   play: async ({ canvas, userEvent }) => {
     const toggle = await canvas.findByRole('switch', { name: 'Wanted' })
-    await waitFor(() => expect(toggle).toBeChecked())
+    await isChecked(canvas, 'switch', 'Wanted', true)
     await userEvent.click(toggle)
-    await waitFor(() => expect(toggle).not.toBeChecked())
+    await isChecked(canvas, 'switch', 'Wanted', false)
   },
 }
-
-export const DisabledSwitch: Story = {
-  render: () => <LightSwitch checked disabled onChange={() => {}} aria-label="Locked" />,
-}
+export const DisabledSwitch: Story = { render: () => <LightSwitch checked disabled onChange={() => {}} aria-label="Locked" /> }

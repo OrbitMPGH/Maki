@@ -1,13 +1,10 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20260906061814_AddHealthAnalysisDepth")]
     public partial class AddHealthAnalysisDepth : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<bool>(
@@ -25,16 +22,5 @@ namespace Maki.Data.Migrations
                 defaultValue: 0);
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropColumn(
-                name: "Deep",
-                table: "HealthScans");
-
-            migrationBuilder.DropColumn(
-                name: "DeepVersion",
-                table: "HealthFiles");
-        }
     }
 }

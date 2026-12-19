@@ -1,9 +1,3 @@
-using System.Text.RegularExpressions;
-using AngleSharp.Dom;
-using Maki.Core.Parsing;
-using Maki.Core.Sources;
-using Maki.Core.Sources.Custom;
-
 namespace Maki.Sources.Custom;
 
 /// <summary>

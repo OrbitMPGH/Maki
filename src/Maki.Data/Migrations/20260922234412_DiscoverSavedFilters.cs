@@ -1,13 +1,10 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20260922234412_DiscoverSavedFilters")]
     public partial class DiscoverSavedFilters : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<bool>(
@@ -25,16 +22,5 @@ namespace Maki.Data.Migrations
                 defaultValue: "library");
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropColumn(
-                name: "Pinned",
-                table: "SavedFilters");
-
-            migrationBuilder.DropColumn(
-                name: "Scope",
-                table: "SavedFilters");
-        }
     }
 }

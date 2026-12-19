@@ -1,13 +1,10 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20260929071518_SeriesUpgradeScanReasons")]
     public partial class SeriesUpgradeScanReasons : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<int>(
@@ -23,16 +20,5 @@ namespace Maki.Data.Migrations
                 nullable: true);
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropColumn(
-                name: "LastUpgradeScanChecked",
-                table: "Series");
-
-            migrationBuilder.DropColumn(
-                name: "LastUpgradeScanSkipsJson",
-                table: "Series");
-        }
     }
 }

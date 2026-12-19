@@ -1,12 +1,5 @@
 namespace Maki.Metadata.Embedding;
 
-/// <summary>
-/// Per-channel normalization audit collected during offline evaluation
-/// (<see cref="SemanticRecommender.GetSimilarPoolWithTraceAsync"/>). Measures how often a channel's
-/// global divide-by-max denominator belongs to an excluded, filtered, or unindexed item, how much
-/// that compresses eligible scores, and how the channel's injected candidate set would change if
-/// normalized over eligible candidates instead. Production paths pass null with zero overhead.
-/// </summary>
 public sealed class ChannelNormAudit
 {
     public ChannelStats Graph { get; } = new("graph");

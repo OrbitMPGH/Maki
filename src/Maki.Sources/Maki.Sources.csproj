@@ -10,6 +10,28 @@
     <PackageReference Include="PuppeteerSharp" Version="25.15.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Using Include="System.Collections.Concurrent" />
+    <Using Include="System.Globalization" />
+    <Using Include="System.Net" />
+    <Using Include="System.Net.Http.Headers" />
+    <Using Include="System.Net.Http.Json" />
+    <Using Include="System.Text" />
+    <Using Include="System.Text.Json" />
+    <Using Include="System.Text.Json.Serialization" />
+    <Using Include="System.Text.RegularExpressions" />
+    <Using Include="AngleSharp.Dom" />
+    <Using Include="AngleSharp.Html.Parser" />
+    <Using Include="Maki.Core.Configuration" />
+    <Using Include="Maki.Core.Http" />
+    <Using Include="Maki.Core.Http.Proxy" />
+    <Using Include="Maki.Core.Parsing" />
+    <Using Include="Maki.Core.Sources" />
+    <Using Include="Maki.Core.Sources.Custom" />
+    <Using Include="Maki.Sources.Common" />
+    <Using Include="Microsoft.Extensions.Logging" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>

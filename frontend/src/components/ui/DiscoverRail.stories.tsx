@@ -3,172 +3,86 @@ import { expect, fn, waitFor } from 'storybook/test'
 import { cover } from '../../../.storybook/mocks/api'
 import { catalogueItem, popularPicks, recommendedPicks } from '../../../.storybook/mocks/home'
 import { shortlistEntry, shortlistMock } from '../../../.storybook/mocks/shortlist'
+import { calledTimes, calledWith, clickBtn, noRole, noText, rolePlay, seeRole, seeText, textPlay, withBox, withWidth } from '../../../.storybook/storyHelpers'
 import { DiscoverRailRow, EngineCard, EngineRailRow, RecommendationCard, RecommendationRow } from './DiscoverRail'
 
 const item = catalogueItem(1)
 const owned = (id: string) => (id === popularPicks[popularPicks.length - 1].providerId ? 3 : null)
+const savedCard = shortlistMock([shortlistEntry(item, { savedFrom: 'rail:trending', createdAtUtc: new Date().toISOString() })])
+const hoverCard = shortlistMock([])
+const withShortlist = (mock: ReturnType<typeof shortlistMock>) => ({ beforeEach: () => mock.reset(), parameters: { msw: mock.handlers } })
+const listRow = (density: 'compact' | 'default' | 'comfortable', ownedId: number | null = null, extra?: Partial<Story>): Story => ({
+  render: (a) => <div style={{ width: 640 }}><RecommendationRow item={a.item} inLibrarySeriesId={ownedId} density={density} onOpen={a.onOpen} /></div>, ...extra,
+})
+const engineStory = (pick: (typeof recommendedPicks)[number], play?: Story['play'], ownedId: number | null = null, seed?: string | null): Story => ({
+  render: (a) => <EngineCard item={pick} inLibrarySeriesId={ownedId} onOpen={a.onOpen} seedCoverUrl={seed} />, ...(play && { play }),
+})
+const wide = (render: Story['render'], play?: Story['play']): Story => ({
+  parameters: { layout: 'padded' }, decorators: [withBox({ width: '100%' })], render, ...(play && { play }),
+})
 
 const meta = {
-  component: RecommendationCard,
-  tags: ['ai-generated'],
-  args: { item, inLibrarySeriesId: null, onOpen: fn() },
-  parameters: { layout: 'centered' },
-  decorators: [
-    (Story) => (
-      <div style={{ width: 200 }}>
-        <Story />
-      </div>
-    ),
-  ],
+  component: RecommendationCard, tags: ['ai-generated'],
+  args: { item, inLibrarySeriesId: null, onOpen: fn() }, parameters: { layout: 'centered' }, decorators: [withWidth(200)],
 } satisfies Meta<typeof RecommendationCard>
 
 export default meta
 type Story = StoryObj<typeof meta>
 
 export const NotInLibrary: Story = {
+  play: async ({ args, canvas, userEvent }) => { await clickBtn(canvas, userEvent, `View and add ${item.title}`); await calledWith(args.onOpen, item) },
+}
+export const InLibrary: Story = { args: { inLibrarySeriesId: 3 }, play: rolePlay('button', `View ${item.title}`) }
+export const WithReason: Story = { args: { reasonOverride: undefined } }
+export const SequelReason: Story = { args: { item: catalogueItem(2, { relationKind: 'Sequel', relatedToTitle: 'Lanterns Over Kasumi' }) } }
+export const ReasonHidden: Story = { args: { reasonOverride: null } }
+export const NoRatingOrCover: Story = { args: { item: catalogueItem(3, { rating: null, thumbUrl: null, thumbUrlHiDpi: null, coverUrl: null, year: null, totalChapters: null }) } }
+export const LongTitle: Story = { args: { item: catalogueItem(4, { title: 'The Extremely Long Title of a Series That Keeps Going Past Every Reasonable Limit' }) } }
+export const ListRow: Story = listRow('default', null, {
   play: async ({ args, canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: `View and add ${item.title}` }))
-    await waitFor(() => expect(args.onOpen).toHaveBeenCalledWith(item))
+    const open = await clickBtn(canvas, userEvent, `View and add ${item.title}`)
+    await calledWith(args.onOpen, item); await expect(open.querySelector('button')).toBeNull()
+    await userEvent.keyboard('{Enter}'); await calledTimes(args.onOpen, 2)
   },
-}
-
-export const InLibrary: Story = {
-  args: { inLibrarySeriesId: 3 },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('button', { name: `View ${item.title}` })).toBeVisible()
-  },
-}
-
-export const WithReason: Story = {
-  args: { reasonOverride: undefined },
-}
-
-export const SequelReason: Story = {
-  args: { item: catalogueItem(2, { relationKind: 'Sequel', relatedToTitle: 'Lanterns Over Kasumi' }) },
-}
-
-export const ReasonHidden: Story = {
-  args: { reasonOverride: null },
-}
-
-export const NoRatingOrCover: Story = {
-  args: { item: catalogueItem(3, { rating: null, thumbUrl: null, thumbUrlHiDpi: null, coverUrl: null, year: null, totalChapters: null }) },
-}
-
-export const LongTitle: Story = {
-  args: { item: catalogueItem(4, { title: 'The Extremely Long Title of a Series That Keeps Going Past Every Reasonable Limit' }) },
-}
-
-export const ListRow: Story = {
-  render: (args) => (
-    <div style={{ width: 640 }}>
-      <RecommendationRow item={args.item} inLibrarySeriesId={null} density="default" onOpen={args.onOpen} />
-    </div>
-  ),
-  play: async ({ args, canvas, userEvent }) => {
-    const open = await canvas.findByRole('button', { name: `View and add ${item.title}` })
-    await userEvent.click(open)
-    await waitFor(() => expect(args.onOpen).toHaveBeenCalledWith(item))
-    await expect(open.querySelector('button')).toBeNull()
-    await userEvent.keyboard('{Enter}')
-    await waitFor(() => expect(args.onOpen).toHaveBeenCalledTimes(2))
-  },
-}
-
-const savedCard = shortlistMock([
-  shortlistEntry(item, { savedFrom: 'rail:trending', createdAtUtc: new Date().toISOString() }),
-])
-const hoverCard = shortlistMock([])
-
+})
 export const Shortlisted: Story = {
-  beforeEach: () => savedCard.reset(),
-  parameters: { msw: savedCard.handlers },
+  ...withShortlist(savedCard),
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('button', { name: `View ${item.title}, on your shortlist` })).toBeVisible()
+    await seeRole(canvas, 'button', `View ${item.title}, on your shortlist`)
     await expect(await canvas.findByRole('button', { name: `Remove ${item.title} from your shortlist` })).toHaveAttribute('aria-pressed', 'true')
-    await expect(canvas.queryByRole('button', { name: `View and add ${item.title}` })).toBeNull()
+    await noRole(canvas, 'button', `View and add ${item.title}`)
   },
 }
-
 export const ShortlistedWhenOwned: Story = {
-  args: { inLibrarySeriesId: 3 },
-  beforeEach: () => savedCard.reset(),
-  parameters: { msw: savedCard.handlers },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('button', { name: `View ${item.title}` })).toBeVisible()
-    await expect(canvas.queryByRole('button', { name: /your shortlist/ })).toBeNull()
-  },
+  args: { inLibrarySeriesId: 3 }, ...withShortlist(savedCard),
+  play: async ({ canvas }) => { await seeRole(canvas, 'button', `View ${item.title}`); await noRole(canvas, 'button', /your shortlist/) },
 }
-
 export const SaveOnHover: Story = {
-  args: { savedFrom: { savedFrom: 'rail:trending' } },
-  beforeEach: () => hoverCard.reset(),
-  parameters: { msw: hoverCard.handlers },
+  args: { savedFrom: { savedFrom: 'rail:trending' } }, ...withShortlist(hoverCard),
   play: async ({ args, canvas, userEvent }) => {
     const save = await canvas.findByRole('button', { name: `Shortlist ${item.title}` })
-    // The test driver cannot raise :hover, so focus stands in: the card shows the button for both.
-    await userEvent.tab()
-    await userEvent.tab()
-    await expect(save).toHaveFocus()
-    await waitFor(() => expect(save).toBeVisible())
-    await userEvent.click(save)
-    await expect(await canvas.findByRole('button', { name: `View ${item.title}, on your shortlist` })).toBeVisible()
+    await userEvent.tab(); await userEvent.tab(); await expect(save).toHaveFocus()
+    await waitFor(() => expect(save).toBeVisible()); await userEvent.click(save)
+    await seeRole(canvas, 'button', `View ${item.title}, on your shortlist`)
     await waitFor(() => expect(hoverCard.snapshot().map((e) => e.savedFrom)).toEqual(['rail:trending']))
     await expect(args.onOpen).not.toHaveBeenCalled()
   },
 }
-
-export const ListRowShortlisted: Story = {
-  beforeEach: () => savedCard.reset(),
-  parameters: { msw: savedCard.handlers },
-  render: (args) => (
-    <div style={{ width: 640 }}>
-      <RecommendationRow item={args.item} inLibrarySeriesId={null} density="default" onOpen={args.onOpen} />
-    </div>
-  ),
+export const ListRowShortlisted: Story = listRow('default', null, {
+  ...withShortlist(savedCard),
   play: async ({ args, canvas, userEvent }) => {
     const save = await canvas.findByRole('button', { name: `Remove ${item.title} from your shortlist` })
-    await expect(save).toHaveAttribute('aria-pressed', 'true')
-    await userEvent.click(save)
+    await expect(save).toHaveAttribute('aria-pressed', 'true'); await userEvent.click(save)
     await waitFor(() => expect(canvas.queryByRole('button', { name: `Remove ${item.title} from your shortlist` })).toBeNull())
     await expect(args.onOpen).not.toHaveBeenCalled()
   },
-}
-
-export const ListRowOwnedCompact: Story = {
-  render: (args) => (
-    <div style={{ width: 640 }}>
-      <RecommendationRow item={args.item} inLibrarySeriesId={3} density="compact" onOpen={args.onOpen} />
-    </div>
-  ),
-}
-
-export const ListRowComfortable: Story = {
-  render: (args) => (
-    <div style={{ width: 640 }}>
-      <RecommendationRow item={args.item} inLibrarySeriesId={null} density="comfortable" onOpen={args.onOpen} />
-    </div>
-  ),
-}
-
-export const EngineCardWithReasons: Story = {
-  render: (args) => (
-    <EngineCard item={recommendedPicks[2]} inLibrarySeriesId={null} onOpen={args.onOpen} />
-  ),
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Fans of')).toBeVisible()
-    await expect(await canvas.findByTitle(/Readers who finished .* also finished this/)).toBeVisible()
-  },
-}
-
-export const EngineCardAuthorMatch: Story = {
-  render: (args) => (
-    <EngineCard item={recommendedPicks[1]} inLibrarySeriesId={7} onOpen={args.onOpen} />
-  ),
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('By an author you read')).toBeVisible()
-  },
-}
+})
+export const ListRowOwnedCompact: Story = listRow('compact', 3)
+export const ListRowComfortable: Story = listRow('comfortable')
+export const EngineCardWithReasons: Story = engineStory(recommendedPicks[2], async ({ canvas }) => {
+  await seeText(canvas, 'Fans of'); await expect(await canvas.findByTitle(/Readers who finished .* also finished this/)).toBeVisible()
+})
+export const EngineCardAuthorMatch: Story = engineStory(recommendedPicks[1], textPlay('By an author you read'), 7)
 
 const longCoRead = 'The Shy Transfer Student Keeps Leaving Notes in My Locker and I Cannot Tell Who'
 const longFeel = 'I Was Engaged to the Rival Heiress Who Hates Me More Than Anyone in Class'
@@ -179,99 +93,48 @@ const seedPicks = [
   { item: catalogueItem(34, { relationKind: 'Sequel', relatedToTitle: 'Moonlit Ledger of the Northern Archive', becauseOfTitle: null }), seed: cover('seed-sequel') },
   { item: catalogueItem(35, { authorMatch: true, becauseOfTitle: null }), seed: null },
 ]
+const sharedSeedPicks = [40, 41, 42, 43, 44].map((n) => catalogueItem(n, { coRead: true, coReadWithTitle: 'Lanterns Over Kasumi', becauseOfTitle: null, authorMatch: false }))
 
-export const EngineCardSeedCoverCoRead: Story = {
-  render: (args) => (
-    <EngineCard item={seedPicks[0].item} inLibrarySeriesId={null} onOpen={args.onOpen} seedCoverUrl={seedPicks[0].seed} />
-  ),
-  play: async ({ canvas, canvasElement }) => {
-    await expect(await canvas.findByText('Fans of')).toBeVisible()
-    await expect(await canvas.findByText(longCoRead)).toBeVisible()
-    await waitFor(() => expect(canvasElement.querySelector('.engine-why-seed')).toBeVisible())
-  },
-}
-
-export const EngineCardSeedWithoutCover: Story = {
-  render: (args) => (
-    <EngineCard item={seedPicks[1].item} inLibrarySeriesId={null} onOpen={args.onOpen} />
-  ),
-  play: async ({ canvas, canvasElement }) => {
-    await expect(await canvas.findByText('Feels like')).toBeVisible()
-    await expect(canvasElement.querySelector('.engine-why-seed')).toBeNull()
-  },
-}
-
-/** Every reason shape side by side, at the default rail width, with and without a seed cover. */
-export const EngineCardReasonShapes: Story = {
-  parameters: { layout: 'padded' },
-  decorators: [(Story) => <div style={{ width: '100%' }}><Story /></div>],
-  render: (args) => (
+export const EngineCardSeedCoverCoRead: Story = engineStory(seedPicks[0].item, async ({ canvas, canvasElement }) => {
+  await seeText(canvas, 'Fans of', longCoRead); await waitFor(() => expect(canvasElement.querySelector('.engine-why-seed')).toBeVisible())
+}, null, seedPicks[0].seed)
+export const EngineCardSeedWithoutCover: Story = engineStory(seedPicks[1].item, async ({ canvas, canvasElement }) => {
+  await seeText(canvas, 'Feels like'); await expect(canvasElement.querySelector('.engine-why-seed')).toBeNull()
+})
+export const EngineCardReasonShapes: Story = wide(
+  (a) => (
     <div style={{ display: 'grid', gap: 24 }}>
       {[true, false].map((withSeed) => (
         <section key={String(withSeed)}>
           <h3 style={{ margin: '0 0 8px' }}>{withSeed ? 'With seed cover' : 'Without seed cover'}</h3>
           <div style={{ display: 'flex', gap: 12 }}>
             {seedPicks.map(({ item: pick, seed }) => (
-              <div key={pick.providerId} style={{ width: 226, flex: 'none' }}>
-                <EngineCard item={pick} inLibrarySeriesId={null} onOpen={args.onOpen} seedCoverUrl={withSeed ? seed : null} />
-              </div>
+              <div key={pick.providerId} style={{ width: 226, flex: 'none' }}><EngineCard item={pick} inLibrarySeriesId={null} onOpen={a.onOpen} seedCoverUrl={withSeed ? seed : null} /></div>
             ))}
           </div>
         </section>
       ))}
     </div>
   ),
-  play: async ({ canvas, canvasElement }) => {
-    await expect(await canvas.findByRole('heading', { name: 'With seed cover' })).toBeVisible()
-    await waitFor(() => expect(canvasElement.querySelectorAll('.engine-why-seed').length).toBe(4))
-  },
-}
-
-export const RailOfCatalogueCards: Story = {
-  parameters: { layout: 'padded' },
-  decorators: [(Story) => <div style={{ width: '100%' }}><Story /></div>],
-  render: (args) => (
-    <DiscoverRailRow
-      items={popularPicks}
-      seriesIdFor={(i) => owned(i.providerId)}
-      onOpen={args.onOpen}
-    />
-  ),
-  play: async ({ args, canvas, userEvent }) => {
-    await expect(await canvas.findByRole('button', { name: /View Iron Petal Academy/ })).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: /View and add Hollow Orchard Postman/ }))
+  async ({ canvas, canvasElement }) => { await seeRole(canvas, 'heading', 'With seed cover'); await waitFor(() => expect(canvasElement.querySelectorAll('.engine-why-seed').length).toBe(4)) },
+)
+export const RailOfCatalogueCards: Story = wide(
+  (a) => <DiscoverRailRow items={popularPicks} seriesIdFor={(i) => owned(i.providerId)} onOpen={a.onOpen} />,
+  async ({ args, canvas, userEvent }) => {
+    await seeRole(canvas, 'button', /View Iron Petal Academy/)
+    await clickBtn(canvas, userEvent, /View and add Hollow Orchard Postman/)
     await expect(args.onOpen).toHaveBeenCalledOnce()
   },
-}
-
-export const RailWithReasons: Story = {
-  parameters: { layout: 'padded' },
-  decorators: [(Story) => <div style={{ width: '100%' }}><Story /></div>],
-  render: (args) => <DiscoverRailRow items={recommendedPicks} seriesIdFor={() => null} onOpen={args.onOpen} showReason />,
-}
-
-export const EngineRail: Story = {
-  parameters: { layout: 'padded' },
-  decorators: [(Story) => <div style={{ width: '100%' }}><Story /></div>],
-  render: (args) => <EngineRailRow items={recommendedPicks} seriesIdFor={() => null} onOpen={args.onOpen} />,
-  play: async ({ canvasElement }) => {
-    // The sequel and the co-read pick name series the mocked library owns, so both show its cover.
-    await waitFor(() => expect(canvasElement.querySelectorAll('.engine-why-seed').length).toBe(2))
-  },
-}
-
-const sharedSeedPicks = [40, 41, 42, 43, 44].map((n) =>
-  catalogueItem(n, { coRead: true, coReadWithTitle: 'Lanterns Over Kasumi', becauseOfTitle: null, authorMatch: false }),
 )
-
-/** Every pick pairs with the same series, so the rail says it once and the cards keep their tags. */
-export const EngineRailSharedReason: Story = {
-  parameters: { layout: 'padded' },
-  decorators: [(Story) => <div style={{ width: '100%' }}><Story /></div>],
-  render: (args) => <EngineRailRow items={sharedSeedPicks} seriesIdFor={() => null} onOpen={args.onOpen} />,
-  play: async ({ canvas, canvasElement }) => {
-    await expect(await canvas.findByText('Readers who finished Lanterns Over Kasumi also finished these')).toBeVisible()
-    await expect(canvas.queryByText('Fans of')).toBeNull()
+export const RailWithReasons: Story = wide((a) => <DiscoverRailRow items={recommendedPicks} seriesIdFor={() => null} onOpen={a.onOpen} showReason />)
+export const EngineRail: Story = wide(
+  (a) => <EngineRailRow items={recommendedPicks} seriesIdFor={() => null} onOpen={a.onOpen} />,
+  async ({ canvasElement }) => { await waitFor(() => expect(canvasElement.querySelectorAll('.engine-why-seed').length).toBe(2)) },
+)
+export const EngineRailSharedReason: Story = wide(
+  (a) => <EngineRailRow items={sharedSeedPicks} seriesIdFor={() => null} onOpen={a.onOpen} />,
+  async ({ canvas, canvasElement }) => {
+    await seeText(canvas, 'Readers who finished Lanterns Over Kasumi also finished these'); await noText(canvas, 'Fans of')
     await waitFor(() => expect(canvasElement.querySelectorAll('.engine-why-chips .tag-chip').length).toBeGreaterThan(0))
   },
-}
+)

@@ -2,17 +2,14 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor } from 'storybook/test'
 import { catalogue } from '../../../.storybook/mocks/shared'
 import { discoverPage } from '../../../.storybook/mocks/discover'
+import { textPlay } from '../../../.storybook/storyHelpers'
 import { DiscoverSeedStrip } from './DiscoverSeedStrip'
 
 const id = (n: number) => catalogue[n - 1].mangaBakaId
-
 const meta = {
-  component: DiscoverSeedStrip,
-  tags: ['ai-generated'],
-  args: { seedIds: [id(1), id(6), id(5), id(2)] },
-  parameters: { layout: 'padded', msw: discoverPage() },
+  component: DiscoverSeedStrip, tags: ['ai-generated'],
+  args: { seedIds: [id(1), id(6), id(5), id(2)] }, parameters: { layout: 'padded', msw: discoverPage() },
 } satisfies Meta<typeof DiscoverSeedStrip>
-
 export default meta
 type Story = StoryObj<typeof meta>
 
@@ -23,21 +20,9 @@ export const Default: Story = {
     await waitFor(() => expect(links[0]).toHaveAttribute('href', '/series/1'))
   },
 }
-
-export const CustomLabel: Story = {
-  args: { label: 'From your library' },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('From your library')).toBeVisible()
-  },
-}
-
+export const CustomLabel: Story = { args: { label: 'From your library' }, play: textPlay('From your library') }
 export const UnknownSeedsDropped: Story = {
   args: { seedIds: [id(8), 999999] },
-  play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getAllByRole('link')).toHaveLength(1))
-  },
+  play: async ({ canvas }) => { await waitFor(() => expect(canvas.getAllByRole('link')).toHaveLength(1)) },
 }
-
-export const NothingResolves: Story = {
-  args: { seedIds: [999998, 999999] },
-}
+export const NothingResolves: Story = { args: { seedIds: [999998, 999999] } }

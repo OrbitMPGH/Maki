@@ -1,13 +1,10 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20260917124415_HealthMessageKeys")]
     public partial class HealthMessageKeys : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<string>(
@@ -47,32 +44,5 @@ namespace Maki.Data.Migrations
                 nullable: true);
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropColumn(
-                name: "MessageKey",
-                table: "HealthHistory");
-
-            migrationBuilder.DropColumn(
-                name: "ParamsJson",
-                table: "HealthHistory");
-
-            migrationBuilder.DropColumn(
-                name: "MessageKey",
-                table: "HealthFindings");
-
-            migrationBuilder.DropColumn(
-                name: "ParamsJson",
-                table: "HealthFindings");
-
-            migrationBuilder.DropColumn(
-                name: "MessageKey",
-                table: "HealthChecks");
-
-            migrationBuilder.DropColumn(
-                name: "ParamsJson",
-                table: "HealthChecks");
-        }
     }
 }

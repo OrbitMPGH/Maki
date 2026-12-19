@@ -1,25 +1,8 @@
-using System.Text.RegularExpressions;
-
 namespace Maki.Core.Images;
 
-/// <summary>
-/// Tells a scanlator's page from a publisher's by the text read off it (OCR lines joined with
-/// <c>" | "</c>). Two views of the lowercased text: as read, for short tokens that need word
-/// boundaries, and squashed, with whitespace and line breaks removed, for phrases, because OCR drops
-/// spaces ("READAT") and banners break phrases over lines.
-/// <para>
-/// The lists were tuned on 225 hand-labelled repeated pages (2026-11-13, git-ignored
-/// <c>research/credit-pages</c>): 115 of 116 scanlator pages, 0 of 53 publisher pages and 1 of 44
-/// title pages (a cover carrying the scanlator's credit) came out as scanlator. Change them only
-/// against that set and the OCR verdicts of the library scan in <c>2026-11-13-lone-credits</c>
-/// (<c>analyse textcheck</c>); "originalnovelby" was added there to keep an official webtoon title page.
-/// The staff block (<see cref="StaffBlock"/>) was added against those and the tail bottoms of the 2026-11-14 scan
-/// (<c>2026-11-14-efficiency/textcheck</c>): it flips only official staff lists, from accepted to rejected.
-/// </para>
-/// </summary>
+// Classifies OCR text (" | "-joined) as scanlator vs publisher using spaced (word-bounded) and squashed views.
 public static partial class CreditText
 {
-    /// <summary>Bumped with every change to the lists; stored verdicts below it are judged again from their stored text.</summary>
     public const int Version = 3;
 
     private static readonly string[] StrongPhrases =
@@ -50,30 +33,15 @@ public static partial class CreditText
 
     private static readonly Regex[] OfficialWords = [Words(@"\bisbn\b")];
 
-    /// <summary>
-    /// Whether <paramref name="text"/> reads as a scanlator's page: a strong sign with at most one
-    /// publisher marker beside it, or a weak sign with none. A bare web address is a weak sign only
-    /// when <paramref name="colour"/> (the colour rule also takes the page for a scanlator's), because
-    /// Japanese colophons print one too, in black and white.
-    /// </summary>
+    // Bare domains only count when colour=true because Japanese B&W colophons print URLs too.
     public static bool IsScanlator(string text, bool colour)
     {
         var spaced = text.ToLowerInvariant();
         var squashed = Squash().Replace(spaced, "");
-
-        // An official staff list names a typesetter too, so it weighs as two markers: no scanlator sign beside it counts.
+        // An official staff list also names a typesetter, so weight it as two official markers.
         var official = Count(OfficialPhrases, OfficialWords, spaced, squashed) + (StaffBlock().IsMatch(spaced) ? 2 : 0);
-        if (official <= 1 && Count(StrongPhrases, StrongWords, spaced, squashed) > 0)
-        {
-            return true;
-        }
-
-        if (official > 0)
-        {
-            return false;
-        }
-
-        return Count(WeakPhrases, WeakWords, spaced, squashed) > 0 || (colour && Domain().IsMatch(spaced));
+        if (official <= 1 && Count(StrongPhrases, StrongWords, spaced, squashed) > 0) return true;
+        return official == 0 && (Count(WeakPhrases, WeakWords, spaced, squashed) > 0 || (colour && Domain().IsMatch(spaced)));
     }
 
     private static int Count(string[] phrases, Regex[] words, string spaced, string squashed) =>
@@ -84,10 +52,7 @@ public static partial class CreditText
     [GeneratedRegex(@"[\s|]+")]
     private static partial Regex Squash();
 
-    /// <summary>
-    /// The production staff list at the end of an official webtoon episode: a line reading "STAFF", then
-    /// "Original:" or "Adaptation:" labels (OCR reads them as "Originol", "Adoptotion" and the like).
-    /// </summary>
+    // Official webtoon STAFF block with Original:/Adaptation: labels (allowing common OCR typos).
     [GeneratedRegex(@"(?:^|\|)\s*staff\s*\|.*\b(?:origin[a-z]{0,3}|ad[ao]pt[a-z]{2,6})\s*[:.;]", RegexOptions.CultureInvariant)]
     private static partial Regex StaffBlock();
 

@@ -1,10 +1,6 @@
 namespace Maki.Core.Sources;
 
-/// <summary>
-/// Lookup over all registered ISource implementations plus whatever the <see cref="ISourceProvider"/>s
-/// currently supply. Readers see an immutable snapshot that <see cref="ReloadAsync"/> swaps whole, so
-/// nothing ever observes half a reload.
-/// </summary>
+// Thread-safe snapshot registry merging static ISource registrations with dynamic ISourceProviders.
 public class SourceRegistry
 {
     private readonly IReadOnlyList<ISource> _static;
@@ -22,26 +18,15 @@ public class SourceRegistry
     }
 
     public IReadOnlyCollection<ISource> All => Volatile.Read(ref _byName).Values;
-
     public ISource? Find(string name) => Volatile.Read(ref _byName).GetValueOrDefault(name);
+    public ISource GetRequired(string name) => Find(name) ?? throw new InvalidOperationException($"Unknown source: {name}");
 
-    public ISource GetRequired(string name) =>
-        Find(name) ?? throw new InvalidOperationException($"Unknown source: {name}");
-
-    /// <summary>
-    /// Reloads every provider and swaps in the new snapshot. Nothing notifies the registry of a
-    /// settings change, so whatever writes a provider's persisted state calls this afterwards.
-    /// </summary>
     public async Task ReloadAsync(CancellationToken ct = default)
     {
         await _reloadGate.WaitAsync(ct);
         try
         {
-            foreach (var provider in _providers)
-            {
-                await provider.ReloadAsync(ct);
-            }
-
+            foreach (var provider in _providers) await provider.ReloadAsync(ct);
             Volatile.Write(ref _byName, Build());
         }
         finally
@@ -50,19 +35,11 @@ public class SourceRegistry
         }
     }
 
-    /// <summary>
-    /// Registered sources first and in registration order, which <c>SourceMatchService.OrderSources</c>
-    /// falls back to for anything the priority list doesn't name. A provider source never replaces a
-    /// registered one of the same name.
-    /// </summary>
+    // Registered sources first (preserving registration order); provider sources never override built-ins.
     private Dictionary<string, ISource> Build()
     {
         var byName = _static.ToDictionary(s => s.Name, StringComparer.OrdinalIgnoreCase);
-        foreach (var source in _providers.SelectMany(p => p.Current))
-        {
-            byName.TryAdd(source.Name, source);
-        }
-
+        foreach (var source in _providers.SelectMany(p => p.Current)) byName.TryAdd(source.Name, source);
         return byName;
     }
 }

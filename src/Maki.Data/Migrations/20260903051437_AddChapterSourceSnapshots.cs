@@ -1,14 +1,10 @@
-﻿using System;
-using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20260903051437_AddChapterSourceSnapshots")]
     public partial class AddChapterSourceSnapshots : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<DateTime>(
@@ -52,15 +48,5 @@ namespace Maki.Data.Migrations
                 column: "SourceMappingId");
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropTable(
-                name: "ChapterSourceLinks");
-
-            migrationBuilder.DropColumn(
-                name: "ChapterSnapshotAt",
-                table: "SourceMappings");
-        }
     }
 }

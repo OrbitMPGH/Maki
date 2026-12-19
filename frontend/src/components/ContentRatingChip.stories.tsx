@@ -3,27 +3,16 @@ import { Group } from '@mantine/core'
 import { expect } from 'storybook/test'
 import { ContentRatingChip } from './ContentRatingChip'
 
-const meta = {
-  component: ContentRatingChip,
-  tags: ['ai-generated'],
-  args: { rating: 'safe' },
-} satisfies Meta<typeof ContentRatingChip>
-
+const RATINGS = [['Safe', 'safe'], ['Suggestive', 'suggestive'], ['Erotica', 'erotica'], ['Pornographic', 'pornographic']] as const
+const meta = { component: ContentRatingChip, tags: ['ai-generated'], args: { rating: 'safe' } } satisfies Meta<typeof ContentRatingChip>
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** Each rating is outlined in its own colour; Safe is neutral and the rest rise in heat. */
 export const EveryRating: Story = {
-  render: () => (
-    <Group gap={8}>
-      {['safe', 'suggestive', 'erotica', 'pornographic'].map((rating) => (
-        <ContentRatingChip key={rating} rating={rating} />
-      ))}
-    </Group>
-  ),
+  render: () => <Group gap={8}>{RATINGS.map(([, r]) => <ContentRatingChip key={r} rating={r} />)}</Group>,
   play: async ({ canvas }) => {
     const colours = new Set<string>()
-    for (const [label, rating] of [['Safe', 'safe'], ['Suggestive', 'suggestive'], ['Erotica', 'erotica'], ['Pornographic', 'pornographic']]) {
+    for (const [label, rating] of RATINGS) {
       const chip = await canvas.findByText(label)
       await expect(chip).toHaveAttribute('data-content-rating', rating)
       colours.add(getComputedStyle(chip).color)
@@ -31,10 +20,7 @@ export const EveryRating: Story = {
     await expect(colours.size).toBe(4)
   },
 }
-
 export const Unknown: Story = {
   args: { rating: null },
-  play: async ({ canvasElement }) => {
-    await expect(canvasElement.querySelector('.series-hero-status')).toBeNull()
-  },
+  play: async ({ canvasElement }) => { await expect(canvasElement.querySelector('.series-hero-status')).toBeNull() },
 }

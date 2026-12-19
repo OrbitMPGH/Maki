@@ -1,18 +1,15 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
 import { Paper, SegmentedControl } from '@mantine/core'
+import { expect, waitFor } from 'storybook/test'
+import { clickBtn, clickRole } from '../../../.storybook/storyHelpers'
 import { IconEye, IconEyeOff, IconFolder } from '../../lib/icons'
 import { DrillPanes } from './DrillPanes'
 import { DrillBack, DrillChoices, DrillField, DrillRow, useDrillPages } from './DrillPanel'
 
 type Page = 'main' | 'folder' | 'privacy' | 'automation'
 const PARENTS: Record<Page, Page> = { main: 'main', folder: 'main', privacy: 'main', automation: 'main' }
-
-const FOLDERS = [
-  { value: '1', label: '/library/manga', hint: '412 GB free' },
-  { value: '2', label: '/library/manhwa', hint: '96 GB free' },
-]
+const FOLDERS = [{ value: '1', label: '/library/manga', hint: '412 GB free' }, { value: '2', label: '/library/manhwa', hint: '96 GB free' }]
 const PRIVACY = [
   { value: 'Off', label: 'Off', hint: 'Reading counts in your stats and goes to your trackers.' },
   { value: 'ScrobbleOnly', label: 'No scrobble', hint: "Reading counts in your stats but isn't sent to your trackers." },
@@ -26,13 +23,8 @@ const MONITOR_HELP: Record<string, string> = {
 
 function Demo() {
   const pages = useDrillPages<Page>('main', PARENTS)
-  const [folder, setFolder] = useState('1')
-  const [privacy, setPrivacy] = useState('Off')
-  const [monitor, setMonitor] = useState('Smart')
-  const pick = (set: (v: string) => void) => (v: string) => {
-    set(v)
-    pages.back()
-  }
+  const [folder, setFolder] = useState('1'), [privacy, setPrivacy] = useState('Off'), [monitor, setMonitor] = useState('Smart')
+  const pick = (set: (v: string) => void) => (v: string) => { set(v); pages.back() }
   return (
     <Paper withBorder radius="lg" p={6} w={300}>
       <DrillPanes page={pages.page} depth={pages.depth} bleed={6}>
@@ -43,18 +35,8 @@ function Demo() {
             <DrillRow ref={pages.rowRef('automation')} icon={IconEye} label="Automation" value={monitor} onClick={() => pages.open('automation')} />
           </>
         )}
-        {pages.page === 'folder' && (
-          <>
-            <DrillBack ref={pages.backRef} title="Folder" onBack={pages.back} />
-            <DrillChoices label="Folder" value={folder} options={FOLDERS} onPick={pick(setFolder)} />
-          </>
-        )}
-        {pages.page === 'privacy' && (
-          <>
-            <DrillBack ref={pages.backRef} title="Incognito" onBack={pages.back} />
-            <DrillChoices label="Incognito" value={privacy} options={PRIVACY} onPick={pick(setPrivacy)} />
-          </>
-        )}
+        {pages.page === 'folder' && <><DrillBack ref={pages.backRef} title="Folder" onBack={pages.back} /><DrillChoices label="Folder" value={folder} options={FOLDERS} onPick={pick(setFolder)} /></>}
+        {pages.page === 'privacy' && <><DrillBack ref={pages.backRef} title="Incognito" onBack={pages.back} /><DrillChoices label="Incognito" value={privacy} options={PRIVACY} onPick={pick(setPrivacy)} /></>}
         {pages.page === 'automation' && (
           <>
             <DrillBack ref={pages.backRef} title="Automation" onBack={pages.back} />
@@ -68,25 +50,18 @@ function Demo() {
   )
 }
 
-/** The grammar the reader settings, the series menu and the Discover add card share. */
 const meta = {
-  component: DrillRow,
-  tags: ['ai-generated'],
-  render: () => <Demo />,
-  args: { icon: IconFolder, label: 'Folder', onClick: () => {} },
-  parameters: { layout: 'padded' },
+  component: DrillRow, tags: ['ai-generated'], render: () => <Demo />,
+  args: { icon: IconFolder, label: 'Folder', onClick: () => {} }, parameters: { layout: 'padded' },
 } satisfies Meta<typeof DrillRow>
 
 export default meta
 type Story = StoryObj<typeof meta>
 
 export const Panel: Story = {}
-
-/** A row opens its page, a pick goes back, and focus returns to the row that opened it. */
 export const PickAndReturn: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Incognito/ }))
-    await userEvent.click(await canvas.findByRole('radio', { name: /^Full/ }))
+    await clickBtn(canvas, userEvent, /^Incognito/); await clickRole(canvas, userEvent, 'radio', /^Full/)
     const row = await canvas.findByRole('button', { name: /^Incognito.*Full/ })
     await waitFor(() => expect(row).toHaveFocus())
   },

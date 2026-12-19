@@ -1,9 +1,4 @@
-using System.Globalization;
-using System.Text.Json;
-using AngleSharp.Html.Parser;
-using Maki.Core.Http;
 using Maki.Core.Images;
-using Maki.Core.Sources;
 
 namespace Maki.Sources.GigaViewer;
 

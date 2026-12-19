@@ -1,98 +1,58 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor, within } from 'storybook/test'
+import { expect, fn, waitFor } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, failWith } from '../../../.storybook/mocks/api'
+import { api, failApi, spyJson } from '../../../.storybook/mocks/api'
 import { continueReading } from '../../../.storybook/mocks/home'
+import { bodyOf, calledWith, clickBtn, clickRole, seeRoles, seeText, type ClickUser, type Scope } from '../../../.storybook/storyHelpers'
 import { ReadingCardMenu } from './ReadingCardMenu'
 
 const meta = {
-  component: ReadingCardMenu,
-  tags: ['ai-generated'],
-  args: { item: continueReading[0], className: '', variant: 'default', size: 36 },
-  parameters: { layout: 'centered' },
+  component: ReadingCardMenu, tags: ['ai-generated'],
+  args: { item: continueReading[0], className: '', variant: 'default', size: 36 }, parameters: { layout: 'centered' },
 } satisfies Meta<typeof ReadingCardMenu>
-
 export default meta
 type Story = StoryObj<typeof meta>
 
-const TRIGGER = 'More options for Lanterns Over Kasumi'
 const hideRequested = fn()
+const statusRequested = fn()
+const openMenu = async (canvas: Scope, user: ClickUser, el: HTMLElement) => {
+  await clickBtn(canvas, user, 'More options for Lanterns Over Kasumi')
+  return bodyOf(el)
+}
+const statusStory = (label: string, readingStatus: string): Story => ({
+  parameters: {
+    msw: [spyJson<{ status: string }>('put', '/series/:seriesId/reading-status', (b, p) => statusRequested(String(p.seriesId), b.status), { readingStatus })],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await clickRole(await openMenu(canvas, userEvent, canvasElement), userEvent, 'menuitem', label)
+    await calledWith(statusRequested, '1', readingStatus)
+  },
+})
 
 export const Default: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: TRIGGER }))
-    const body = within(canvasElement.ownerDocument.body)
-    await waitFor(() => expect(body.getByRole('menuitem', { name: 'Open series' })).toBeVisible())
-    await expect(await body.findByRole('menuitem', { name: 'Remove from Continue reading' })).toBeVisible()
+    await seeRoles(await openMenu(canvas, userEvent, canvasElement), 'menuitem', 'Open series', 'Remove from Continue reading')
   },
 }
-
-export const FloatingOverCover: Story = {
-  args: { variant: 'filled', size: 28 },
-}
-
+export const FloatingOverCover: Story = { args: { variant: 'filled', size: 28 } }
 export const RemoveShowsUndo: Story = {
-  parameters: {
-    msw: [
-      http.post(api('/home/reading/:seriesId/hide'), ({ params }) => {
-        hideRequested(String(params.seriesId))
-        return new HttpResponse(null, { status: 204 })
-      }),
-    ],
-  },
+  parameters: { msw: [http.post(api('/home/reading/:seriesId/hide'), ({ params }) => { hideRequested(String(params.seriesId)); return new HttpResponse(null, { status: 204 }) })] },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    const body = within(canvasElement.ownerDocument.body)
-    await userEvent.click(await canvas.findByRole('button', { name: TRIGGER }))
-    await userEvent.click(await body.findByRole('menuitem', { name: 'Remove from Continue reading' }))
-    await expect(await body.findByText(/Removed Lanterns Over Kasumi/)).toBeVisible()
-    await waitFor(() => expect(hideRequested).toHaveBeenCalledWith('1'))
-    await userEvent.click(await body.findByRole('button', { name: 'Undo' }))
-    await waitFor(() => expect(body.queryByRole('button', { name: 'Undo' })).toBeNull())
+    const b = await openMenu(canvas, userEvent, canvasElement)
+    await clickRole(b, userEvent, 'menuitem', 'Remove from Continue reading')
+    await seeText(b, /Removed Lanterns Over Kasumi/)
+    await calledWith(hideRequested, '1')
+    await clickBtn(b, userEvent, 'Undo')
+    await waitFor(() => expect(b.queryByRole('button', { name: 'Undo' })).toBeNull())
   },
 }
-
-const statusRequested = fn()
-
-export const PutOnHold: Story = {
-  parameters: {
-    msw: [
-      http.put(api('/series/:seriesId/reading-status'), async ({ params, request }) => {
-        statusRequested(String(params.seriesId), ((await request.json()) as { status: string }).status)
-        return HttpResponse.json({ readingStatus: 'OnHold' })
-      }),
-    ],
-  },
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    const body = within(canvasElement.ownerDocument.body)
-    await userEvent.click(await canvas.findByRole('button', { name: TRIGGER }))
-    await userEvent.click(await body.findByRole('menuitem', { name: 'Put on hold' }))
-    await waitFor(() => expect(statusRequested).toHaveBeenCalledWith('1', 'OnHold'))
-  },
-}
-
-export const Drop: Story = {
-  parameters: {
-    msw: [
-      http.put(api('/series/:seriesId/reading-status'), async ({ params, request }) => {
-        statusRequested(String(params.seriesId), ((await request.json()) as { status: string }).status)
-        return HttpResponse.json({ readingStatus: 'Dropped' })
-      }),
-    ],
-  },
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    const body = within(canvasElement.ownerDocument.body)
-    await userEvent.click(await canvas.findByRole('button', { name: TRIGGER }))
-    await userEvent.click(await body.findByRole('menuitem', { name: 'Drop' }))
-    await waitFor(() => expect(statusRequested).toHaveBeenCalledWith('1', 'Dropped'))
-  },
-}
-
+export const PutOnHold = statusStory('Put on hold', 'OnHold')
+export const Drop = statusStory('Drop', 'Dropped')
 export const RemoveFails: Story = {
-  parameters: { msw: [http.post(api('/home/reading/:seriesId/hide'), () => failWith(500, 'Database is locked'))] },
+  parameters: { msw: [failApi('post', '/home/reading/:seriesId/hide', 500, 'Database is locked')] },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    const body = within(canvasElement.ownerDocument.body)
-    await userEvent.click(await canvas.findByRole('button', { name: TRIGGER }))
-    await userEvent.click(await body.findByRole('menuitem', { name: 'Remove from Continue reading' }))
-    await expect(await body.findByText(/Could not remove Lanterns Over Kasumi/)).toBeVisible()
+    const b = await openMenu(canvas, userEvent, canvasElement)
+    await clickRole(b, userEvent, 'menuitem', 'Remove from Continue reading')
+    await seeText(b, /Could not remove Lanterns Over Kasumi/)
   },
 }

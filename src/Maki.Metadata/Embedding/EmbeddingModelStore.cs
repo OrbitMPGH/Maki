@@ -1,13 +1,7 @@
 using Maki.Metadata.MangaBaka;
-using Microsoft.Extensions.Logging;
 
 namespace Maki.Metadata.Embedding;
 
-/// <summary>
-/// Downloads the ONNX embedding model and its tokenizer vocab into the config dir on first
-/// use (~110 MB one-time, like the MangaBaka dump). Files are streamed to a .partial staging
-/// path, size-checked, then moved into place so a half-written file is never loaded.
-/// </summary>
 public class EmbeddingModelStore(
     IHttpClientFactory httpClientFactory,
     EmbeddingOptions options,
@@ -19,21 +13,9 @@ public class EmbeddingModelStore(
     private const long MinVocabBytes = 100_000;     // real vocab is ~231 KB
     private const long MinMergesBytes = 100_000;    // byte-level BPE merges are ~1.6 MB
 
-    /// <summary>
-    /// The floor for the .onnx of an external-data model, where the weights live in the companion
-    /// file and the graph on its own is small. EmbeddingGemma's is 480 KB, so applying the
-    /// single-file floor to it rejects a perfectly good download as truncated.
-    /// </summary>
     private const long MinGraphBytes = 100_000;
-
     private readonly SemaphoreSlim _lock = new(1, 1);
     private int _retiredRemoved;
-
-    /// <summary>
-    /// Size floor for the .onnx itself. Split from <see cref="MinModelBytes"/> because "the model
-    /// file is at least 20 MB" is a single-file assumption: with external data, the size lives in
-    /// the companion, which is checked separately.
-    /// </summary>
     private long MinModelFileBytes => options.Model.ModelDataUrl is null ? MinModelBytes : MinGraphBytes;
 
     public bool IsPresent() =>
@@ -42,7 +24,6 @@ public class EmbeddingModelStore(
         (options.Model.ModelDataUrl is null || FileAtLeast(options.ModelDataPath, MinModelBytes)) &&
         (options.Model.MergesUrl is null || FileAtLeast(options.MergesPath, MinMergesBytes));
 
-    /// <summary>Ensures both files are present, downloading whichever is missing/truncated.</summary>
     public async Task EnsureAsync(CancellationToken ct = default)
     {
         if (IsPresent())
@@ -54,11 +35,7 @@ public class EmbeddingModelStore(
         await _lock.WaitAsync(ct);
         try
         {
-            if (IsPresent())
-            {
-                return;
-            }
-
+            if (IsPresent()) return;
             Directory.CreateDirectory(options.ModelDirectory);
             var client = httpClientFactory.CreateClient(HttpClientName);
             if (!FileAtLeast(options.ModelPath, MinModelFileBytes))
@@ -80,42 +57,26 @@ public class EmbeddingModelStore(
             }
 
             if (!FileAtLeast(options.VocabPath, MinVocabBytes))
-            {
                 await DownloadAsync(client, options.VocabUrl, options.VocabPath, MinVocabBytes, "tokenizer vocab", ct);
-            }
 
             if (options.Model.MergesUrl is { } mergesUrl && !FileAtLeast(options.MergesPath, MinMergesBytes))
-            {
                 await DownloadAsync(client, mergesUrl, options.MergesPath, MinMergesBytes, "tokenizer merges", ct);
-            }
         }
-        finally
-        {
-            _lock.Release();
-        }
+        finally { _lock.Release(); }
 
         RemoveRetiredModels();
     }
 
-    /// <summary>
-    /// Deletes the folders of models this release no longer uses (<see cref="EmbeddingModelProfile.RetiredFolderNames"/>),
-    /// once per process and only for the shipped profile, so a distribution tool scoring a candidate
-    /// never deletes another candidate's files. A folder still in use stays for the next start.
-    /// </summary>
     internal void RemoveRetiredModels()
     {
         if (!ReferenceEquals(options.Model, EmbeddingModelProfile.Base) || Interlocked.Exchange(ref _retiredRemoved, 1) != 0)
-        {
             return;
-        }
 
         foreach (var name in EmbeddingModelProfile.RetiredFolderNames)
         {
             var folder = Path.Combine(options.ModelsRootDirectory, name);
             if (string.Equals(name, options.Model.FolderName, StringComparison.OrdinalIgnoreCase) || !Directory.Exists(folder))
-            {
                 continue;
-            }
 
             try
             {
@@ -129,11 +90,6 @@ public class EmbeddingModelStore(
         }
     }
 
-    /// <summary>
-    /// Deletes the model graph and weights so the next <see cref="EnsureAsync"/> fetches them again.
-    /// Presence is only a size check, so a corrupt file of plausible size is otherwise never replaced.
-    /// </summary>
-    /// <returns>False when either file is still there, for example held open by another process.</returns>
     public bool DeleteModelFiles()
     {
         TryDelete(options.ModelPath);
@@ -182,8 +138,6 @@ public class EmbeddingModelStore(
         {
             File.Delete(path);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 }

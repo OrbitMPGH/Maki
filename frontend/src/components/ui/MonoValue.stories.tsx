@@ -1,95 +1,50 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
+import { expect, waitFor } from 'storybook/test'
+import { bodyOf, withWidth } from '../../../.storybook/storyHelpers'
 import { MonoValue, splitForTruncation } from './MonoValue'
 
-const meta = {
-  component: MonoValue,
-  tags: ['ai-generated'],
-  decorators: [
-    (Story) => (
-      <div style={{ width: 240 }}>
-        <Story />
-      </div>
-    ),
-  ],
-} satisfies Meta<typeof MonoValue>
+const FILE = 'Lanterns Over Kasumi Vol.05 Ch.048 (Scanlator Group).cbz'
+const waitTipTarget = (el: HTMLElement, sel: string) =>
+  waitFor(() => { const n = el.querySelector<HTMLElement>(sel); if (!n) throw new Error('not clipped yet'); return n })
+const tipOf = (el: HTMLElement) => bodyOf(el).findByRole('tooltip', { hidden: true })
 
+const meta = { component: MonoValue, tags: ['ai-generated'], decorators: [withWidth(240)] } satisfies Meta<typeof MonoValue>
 export default meta
 type Story = StoryObj<typeof meta>
-
-const FILE = 'Lanterns Over Kasumi Vol.05 Ch.048 (Scanlator Group).cbz'
 
 export const FileName: Story = {
   args: { value: FILE, full: `Lanterns Over Kasumi/${FILE}`, copy: true },
   play: async ({ canvas }) => {
     const [head, tail] = splitForTruncation(FILE)
-    await expect(head + tail).toBe(FILE)
-    await expect(tail).toBe('Ch.048 (Scanlator Group).cbz')
+    await expect(head + tail).toBe(FILE); await expect(tail).toBe('Ch.048 (Scanlator Group).cbz')
     const tailEl = await canvas.findByText(tail)
     await waitFor(() => expect(tailEl).toHaveClass('mono-value-tail'))
     await expect(await canvas.findByRole('button', { name: `Copy Lanterns Over Kasumi/${FILE}` })).toBeInTheDocument()
   },
 }
-
-export const FolderPath: Story = {
-  args: { value: 'X:\\library\\manga\\Lanterns Over Kasumi', copy: true, c: 'var(--ink-3)' },
-  play: async ({ args }) => {
-    await expect(splitForTruncation(args.value)[1]).toBe('\\Lanterns Over Kasumi')
-  },
-}
-
-export const SourceIdLink: Story = {
-  args: { value: 'cddd1849-ab34-41f2-9a0e-5d1f0c2b7e61', href: 'https://example.test/series/cddd1849' },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('link')).toHaveAttribute('href', 'https://example.test/series/cddd1849')
-  },
-}
-
-export const ShortValue: Story = {
-  args: { value: '12345' },
-  play: async ({ canvas }) => {
-    const head = await canvas.findByText('12345')
-    await waitFor(() => expect(head).toHaveClass('mono-value-head'))
-  },
-}
-
-/** A clipped value shows the whole of itself in the app-wide tip, in the monospace face. */
+export const FolderPath: Story = { args: { value: 'X:\\library\\manga\\Lanterns Over Kasumi', copy: true, c: 'var(--ink-3)' }, play: async ({ args }) => { await expect(splitForTruncation(args.value)[1]).toBe('\\Lanterns Over Kasumi') } }
+export const SourceIdLink: Story = { args: { value: 'cddd1849-ab34-41f2-9a0e-5d1f0c2b7e61', href: 'https://example.test/series/cddd1849' }, play: async ({ canvas }) => { await expect(await canvas.findByRole('link')).toHaveAttribute('href', 'https://example.test/series/cddd1849') } }
+export const ShortValue: Story = { args: { value: '12345' }, play: async ({ canvas }) => { const h = await canvas.findByText('12345'); await waitFor(() => expect(h).toHaveClass('mono-value-head')) } }
 export const ClippedShowsWholeInTip: Story = {
   args: { value: FILE },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    const text = await waitFor(() => {
-      const el = canvasElement.querySelector<HTMLElement>('.mono-value-text[data-tip]')
-      if (!el) throw new Error('not clipped yet')
-      return el
-    })
-    await expect(text).toHaveAttribute('data-tip', FILE)
+    await expect(await waitTipTarget(canvasElement, '.mono-value-text[data-tip]')).toHaveAttribute('data-tip', FILE)
     await userEvent.hover(await canvas.findByText(splitForTruncation(FILE)[1]))
-    const tip = await within(canvasElement.ownerDocument.body).findByRole('tooltip', { hidden: true })
+    const tip = await tipOf(canvasElement)
     await waitFor(() => expect(tip).toHaveAttribute('data-open'))
-    await expect(tip).toHaveTextContent(FILE)
-    await expect(tip).toHaveAttribute('data-mono')
+    await expect(tip).toHaveTextContent(FILE); await expect(tip).toHaveAttribute('data-mono')
   },
 }
-
-/** Copying from the keyboard takes the path tip away, so it does not sit over or beside "Copied". */
 export const KeyboardCopyClosesTip: Story = {
   args: { value: FILE, copy: true },
   play: async ({ canvasElement, userEvent }) => {
-    const button = await waitFor(() => {
-      const el = canvasElement.querySelector<HTMLElement>('button[data-tip]')
-      if (!el) throw new Error('not clipped yet')
-      return el
-    })
-    button.focus()
-    const tip = await within(canvasElement.ownerDocument.body).findByRole('tooltip', { hidden: true })
+    ;(await waitTipTarget(canvasElement, 'button[data-tip]')).focus()
+    const tip = await tipOf(canvasElement)
     await waitFor(() => expect(tip).toHaveAttribute('data-open'))
     await userEvent.keyboard('{Enter}')
-    // The one bubble either closes or turns into "Copied", depending on whether the copy went through.
     await waitFor(() => expect(tip.hasAttribute('data-open') && tip.textContent?.includes(FILE)).toBe(false))
   },
 }
-
-/** A value that fits carries no tip. */
 export const FitsWithoutTip: Story = {
   args: { value: '12345' },
   play: async ({ canvasElement }) => {

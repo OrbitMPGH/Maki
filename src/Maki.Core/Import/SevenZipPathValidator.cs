@@ -1,16 +1,11 @@
-using System.Text;
 using ArchiveEntry = Maki.Core.Import.SevenZipExtractor.ArchiveEntry;
 
 namespace Maki.Core.Import;
 
-/// <summary>
-/// Decides whether archive entry names are safe to hand to native 7-Zip and to write under a staging
-/// directory, and checks extracted files did not escape it or turn into links.
-/// </summary>
+// Validates archive entry names before native 7-Zip extraction and verifies staged files stay inside stagingDir.
 internal static class SevenZipPathValidator
 {
-    internal const char Backslash = (char)92;
-
+    internal const char Backslash = '\\';
     private const int MaxWindowsPathLength = 240;
     private const int MaxSegmentUtf8Bytes = 255;
 
@@ -21,29 +16,15 @@ internal static class SevenZipPathValidator
         "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
     };
 
-    /// <summary>
-    /// Rejects native filesystem extraction if ANY entry in the archive (even a directory or
-    /// non-image file) is a symlink/hardlink/special file or uses path traversal. Those archives
-    /// fall back to SharpCompress, which streams bytes in memory and never creates files on disk.
-    /// </summary>
+    private static bool IsCaseInsensitiveOs => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
+
+    // Reject native extraction if ANY entry is a link/special file or uses traversal; fall back to SharpCompress.
     internal static bool AreAllArchiveEntriesSafeForNativeExtract(IReadOnlyList<ArchiveEntry> entries)
     {
         foreach (var entry in entries)
         {
-            if (entry.IsLinkOrSpecial)
-            {
-                return false;
-            }
-
-            if (entry.NormalizedPath.Length == 0)
-            {
-                continue;
-            }
-
-            if (!IsRelativePathSafe(entry.NormalizedPath))
-            {
-                return false;
-            }
+            if (entry.IsLinkOrSpecial) return false;
+            if (entry.NormalizedPath.Length > 0 && !IsRelativePathSafe(entry.NormalizedPath)) return false;
         }
 
         return true;
@@ -51,42 +32,17 @@ internal static class SevenZipPathValidator
 
     internal static bool IsRelativePathSafe(string normalizedPath)
     {
-        if (string.IsNullOrEmpty(normalizedPath))
-        {
+        if (string.IsNullOrEmpty(normalizedPath) || normalizedPath.IndexOf('\0') >= 0 ||
+            normalizedPath[0] is '/' or Backslash || (normalizedPath.Length >= 2 && normalizedPath[1] == ':'))
             return false;
-        }
 
-        if (normalizedPath.IndexOf('\0') >= 0)
-        {
-            return false;
-        }
-
-        if (normalizedPath[0] == '/' || normalizedPath[0] == Backslash)
-        {
-            return false;
-        }
-
-        if (normalizedPath.Length >= 2 && normalizedPath[1] == ':')
-        {
-            return false;
-        }
-
-        var segments = normalizedPath.Split('/');
-        foreach (var segment in segments)
-        {
-            if (segment.Length == 0 || segment == "." || segment == "..")
-            {
-                return false;
-            }
-        }
+        foreach (var segment in normalizedPath.Split('/'))
+            if (segment.Length == 0 || segment is "." or "..") return false;
 
         return true;
     }
 
-    /// <summary>
-    /// Validates that every selected entry can round-trip through 7-Zip's listfile parser and the
-    /// host filesystem under <paramref name="stagingDir"/> without trimming, mangling, or collisions.
-    /// </summary>
+    // Ensures every selected entry round-trips cleanly through 7-Zip's listfile parser and host filesystem.
     internal static bool TryValidateSelectedPaths(
         IReadOnlyList<ArchiveEntry> selected,
         string stagingDir,
@@ -95,7 +51,8 @@ internal static class SevenZipPathValidator
         bool? isCaseInsensitiveOverride = null)
     {
         var isWindows = isWindowsOverride ?? OperatingSystem.IsWindows();
-        var caseInsensitive = isCaseInsensitiveOverride ?? (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS());
+        var caseInsensitive = isCaseInsensitiveOverride ?? IsCaseInsensitiveOs;
+        var comparison = caseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
         relativeOsPaths = new string[selected.Count];
         var seen = new HashSet<string>(caseInsensitive ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
@@ -107,58 +64,25 @@ internal static class SevenZipPathValidator
             var raw = entry.RawPath;
             var normalized = entry.NormalizedPath;
 
-            if (!IsRelativePathSafe(normalized))
-            {
-                return false;
-            }
+            if (!IsRelativePathSafe(normalized)) return false;
 
-            // 7-Zip's listfile parser trims leading/trailing whitespace and interprets double quotes.
-            if (char.IsWhiteSpace(raw[0]) || char.IsWhiteSpace(raw[^1]) || raw.Contains('"'))
-            {
-                return false;
-            }
+            // 7-Zip's listfile parser trims edge whitespace and interprets double quotes.
+            if (char.IsWhiteSpace(raw[0]) || char.IsWhiteSpace(raw[^1]) || raw.Contains('"')) return false;
 
-            // Control characters (including \r, \n, DEL) and Unicode replacement chars cannot safely
-            // round-trip through 7-Zip's technical listing and line-delimited listfile.
             foreach (var ch in raw)
-            {
-                if (ch < 0x20 || ch == 0x7F || ch == '�')
-                {
-                    return false;
-                }
-            }
+                if (ch < 0x20 || ch == 0x7F || ch == '\uFFFD') return false;
 
             var segments = normalized.Split('/');
             foreach (var segment in segments)
-            {
-                if (Encoding.UTF8.GetByteCount(segment) > MaxSegmentUtf8Bytes)
-                {
+                if (Encoding.UTF8.GetByteCount(segment) > MaxSegmentUtf8Bytes || (isWindows && !IsSafeWindowsSegment(segment)))
                     return false;
-                }
-
-                if (isWindows && !IsSafeWindowsSegment(segment))
-                {
-                    return false;
-                }
-            }
 
             var relOs = string.Join(Path.DirectorySeparatorChar, segments);
-            if (!seen.Add(relOs))
-            {
-                return false;
-            }
+            if (!seen.Add(relOs)) return false;
 
             var combined = Path.GetFullPath(Path.Combine(stagingDir, relOs));
-            if (isWindows && combined.Length >= MaxWindowsPathLength)
-            {
+            if ((isWindows && combined.Length >= MaxWindowsPathLength) || !combined.StartsWith(stagingFull, comparison))
                 return false;
-            }
-
-            var comparison = caseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-            if (!combined.StartsWith(stagingFull, comparison))
-            {
-                return false;
-            }
 
             relativeOsPaths[i] = relOs;
         }
@@ -168,47 +92,30 @@ internal static class SevenZipPathValidator
 
     private static bool IsSafeWindowsSegment(string segment)
     {
-        if (segment.Length == 0 || segment[^1] is '.' or ' ')
-        {
-            return false;
-        }
+        if (segment.Length == 0 || segment[^1] is '.' or ' ') return false;
 
         foreach (var ch in segment)
-        {
-            if (ch is '<' or '>' or ':' or '"' or '|' or '?' or '*' or '\\' or '/' || ch < 0x20)
-            {
-                return false;
-            }
-        }
+            if (ch is '<' or '>' or ':' or '"' or '|' or '?' or '*' or '\\' or '/' || ch < 0x20) return false;
 
         var dot = segment.IndexOf('.');
-        var stem = dot >= 0 ? segment[..dot] : segment;
-        return !WindowsReservedNames.Contains(stem);
+        return !WindowsReservedNames.Contains(dot >= 0 ? segment[..dot] : segment);
     }
 
     internal static string ResolveSafeExtractedFile(string stagingDir, string stagingRootWithSep, string relativeOsPath)
     {
         var fullPath = Path.GetFullPath(Path.Combine(stagingDir, relativeOsPath));
-        var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-
+        var comparison = IsCaseInsensitiveOs ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         if (!fullPath.StartsWith(stagingRootWithSep, comparison))
-        {
             throw new InvalidDataException("Extracted path escaped staging directory");
-        }
 
         var current = stagingDir;
         var parts = relativeOsPath.Split(Path.DirectorySeparatorChar);
         for (var i = 0; i < parts.Length; i++)
         {
             current = Path.Combine(current, parts[i]);
-            var isLast = i == parts.Length - 1;
-            FileSystemInfo info = isLast ? new FileInfo(current) : new DirectoryInfo(current);
+            FileSystemInfo info = i == parts.Length - 1 ? new FileInfo(current) : new DirectoryInfo(current);
             if (info.Exists && ((info.Attributes & FileAttributes.ReparsePoint) != 0 || info.LinkTarget is not null))
-            {
                 throw new InvalidDataException("Refusing to read symlink created during archive extraction");
-            }
         }
 
         return fullPath;

@@ -1,13 +1,10 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20260924164339_NotificationEventsAndTags")]
     public partial class NotificationEventsAndTags : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<bool>(
@@ -75,31 +72,5 @@ namespace Maki.Data.Migrations
                 column: "TagId");
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropTable(
-                name: "NotificationTags");
-
-            migrationBuilder.DropColumn(
-                name: "OnManualMatchNeeded",
-                table: "Notifications");
-
-            migrationBuilder.DropColumn(
-                name: "OnRequestResolved",
-                table: "Notifications");
-
-            migrationBuilder.DropColumn(
-                name: "OnRequestSubmitted",
-                table: "Notifications");
-
-            migrationBuilder.DropColumn(
-                name: "OnSeriesAdded",
-                table: "Notifications");
-
-            migrationBuilder.DropColumn(
-                name: "OnSeriesRemoved",
-                table: "Notifications");
-        }
     }
 }

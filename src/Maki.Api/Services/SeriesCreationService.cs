@@ -1,4 +1,5 @@
-﻿using Maki.Api.Localization;
+using System.Security.Cryptography;
+using System.Text;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Metadata;
@@ -7,43 +8,22 @@ using Maki.Core.Notifications;
 using Maki.Core.Paths;
 using Maki.Core.Reading;
 using Maki.Core.Tags;
-using Maki.Data;
 using Maki.Data.Identity;
-using System.Security.Cryptography;
-using System.Text;
+using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Services;
 
-/// <summary>
-/// Why adding a series failed, when it failed before the row was written. Once the row exists the
-/// remaining steps degrade into <see cref="SeriesCreationResult.Warnings"/> instead — a series with
-/// no folder on disk looks fine until a download lands, so it has to be said out loud, but it is not
-/// worth throwing away a committed row over.
-/// </summary>
 public enum SeriesCreationError
 {
     RootFolderNotFound,
     MetadataNotFound,
     AlreadyInLibrary,
 
-    /// <summary>The series exists but is archived: restoring it is the way back, adding it again is not.</summary>
     ArchivedInLibrary,
 
-    /// <summary>
-    /// This mutation id belongs to an add that committed and whose series has since been removed.
-    /// <para>
-    /// Distinct from <see cref="AlreadyInLibrary"/> because it is not: replaying the id cannot hand
-    /// back a row that no longer exists, and answering "already in library" sends the caller looking
-    /// for a series nobody can find. Creating a fresh one instead is also wrong — the id is the only
-    /// thing standing between a retried request and a second copy, and honouring it once the first
-    /// result is gone means honouring it for a delete that raced the retry too. Adding the title
-    /// again is a new decision, so it takes a new id.
-    /// </para>
-    /// </summary>
     OperationResultGone,
 
-    /// <summary>This mutation id was already used for a different add.</summary>
     MutationIdReused,
 }
 
@@ -52,79 +32,23 @@ public record SeriesCreationResult(Series? Series, SeriesCreationError? Error, L
 {
     public static SeriesCreationResult Failed(SeriesCreationError error) => new(null, error, []);
 
-    /// <summary>
-    /// The series already exists. Carries its id and title so a caller resolving a request against
-    /// it (see <c>SeriesRequestsController.Approve</c>) can still link the request to the series
-    /// instead of leaving it a dead end.
-    /// </summary>
     public static SeriesCreationResult AlreadyInLibrary(int seriesId, string title) =>
         new(null, SeriesCreationError.AlreadyInLibrary, [], ExistingSeriesId: seriesId, ExistingSeriesTitle: title);
 
     public static SeriesCreationResult ArchivedInLibrary(int seriesId, string title) =>
         new(null, SeriesCreationError.ArchivedInLibrary, [], ExistingSeriesId: seriesId, ExistingSeriesTitle: title);
 
-    /// <summary>
-    /// The mutation id an approved request's add operates under.
-    /// <para>
-    /// Derived from the request rather than supplied by the approving client, because there is no
-    /// client-side operation to derive one from: approval is one admin action and its retry is
-    /// another admin pressing the same button. A stable id gives that path the same receipt and the
-    /// same creation transaction an ordinary add gets, so a crash between committing the series and
-    /// resolving the request cannot end with two series or two credited adds.
-    /// </para>
-    /// </summary>
     public static Guid MutationIdFor(SeriesRequest request) =>
         new(SHA256.HashData(Encoding.UTF8.GetBytes($"series-request:{request.Id}")).AsSpan(0, 16));
 }
 
-/// <summary>
-/// Creates a library series from a metadata provider id: the row, its folder, its cover, its source
-/// mappings and the first chapter sync.
-/// <para>
-/// Extracted from <c>SeriesController.Add</c> because approving a
-/// <see cref="SeriesRequestKind.NewSeries"/> request has to do exactly the same thing. Two copies
-/// would drift, and the half that drifted would be the one nobody with an admin account exercises.
-/// </para>
-/// </summary>
-public class SeriesCreationService(
-    MakiDbContext db,
-    IEnumerable<IMetadataProvider> metadataProviders,
-    CoverService coverService,
-    SourceMatchService sourceMatchService,
-    ChapterSyncService chapterSyncService,
-    SourceMatchQueue sourceMatchQueue,
-    StatsEventService stats,
-    SeriesIdentityService identity,
-    IAppSettings appSettings,
-    NamingService naming,
-    NotificationService notifications,
-    IUserLocaleResolver locales,
-    IMessageCatalog catalog,
-    ILocalizer localizer,
-    ILogger<SeriesCreationService> logger,
-    AutoTagRuleService? autoTags = null,
-    RootFolderRoutingService? routing = null)
+public class SeriesCreationService(MakiDbContext db, IEnumerable<IMetadataProvider> metadataProviders,
+    CoverService coverService, SourceMatchService sourceMatchService, ChapterSyncService chapterSyncService,
+    SourceMatchQueue sourceMatchQueue, StatsEventService stats, SeriesIdentityService identity,
+    IAppSettings appSettings, NamingService naming, NotificationService notifications, IUserLocaleResolver locales,
+    IMessageCatalog catalog, ILocalizer localizer, ILogger<SeriesCreationService> logger,
+    AutoTagRuleService? autoTags = null, RootFolderRoutingService? routing = null)
 {
-    /// <param name="deferSourceMatching">
-    /// Hand auto-matching to <see cref="SourceMatchWorkerHostedService"/> instead of awaiting it.
-    /// Searching every source plus the first chapter sync is tens of seconds, which is the whole
-    /// cost of the Add button, so the interactive path defers and the series page renders the wait.
-    /// Callers that need the chapter list to exist by the time this returns — approving a series
-    /// request queues a chapter range straight afterwards — must leave it false.
-    /// </param>
-    /// <param name="matchLane">
-    /// Which lane a deferred match waits in. Bulk callers (import lists) take the background lane
-    /// so a series somebody adds by hand meanwhile is matched first.
-    /// </param>
-    /// <param name="incognito">
-    /// An explicit <see cref="IncognitoMode"/> name from the caller, which always wins. Null means
-    /// "decide from the content rating" — see <see cref="IncognitoRatingRules"/>, which is also what
-    /// an API client that never heard of the field gets.
-    /// </param>
-    /// <param name="rootFolderId">
-    /// The folder the caller chose, or null to let the root folder rules pick one from among
-    /// <paramref name="usableRootFolderIds"/> (null meaning every folder).
-    /// </param>
     public async Task<SeriesCreationResult> CreateAsync(
         string metadataProviderId,
         int? rootFolderId,
@@ -149,17 +73,11 @@ public class SeriesCreationService(
         // receipt yet, waits on the lock, and by then the receipt is committed.
         async Task<SeriesCreationResult?> ReplayAsync()
         {
-            if (clientMutationId is not { } priorId || attributedUserId is not > 0)
-            {
-                return null;
-            }
+            if (clientMutationId is not { } priorId || attributedUserId is not > 0) return null;
 
             var prior = await db.RecommendationMutationReceipts.IgnoreQueryFilters()
                 .FirstOrDefaultAsync(x => x.UserId == attributedUserId && x.ClientMutationId == priorId, ct);
-            if (prior is null)
-            {
-                return null;
-            }
+            if (prior is null) return null;
 
             if (prior.Operation != "add" || prior.PayloadHash != payloadHash)
                 return SeriesCreationResult.Failed(SeriesCreationError.MutationIdReused);
@@ -176,52 +94,37 @@ public class SeriesCreationService(
             return SeriesCreationResult.Failed(SeriesCreationError.OperationResultGone);
         }
 
-        if (await ReplayAsync() is { } replay)
-        {
-            return replay;
-        }
+        if (await ReplayAsync() is { } replay) return replay;
 
         RootFolder? rootFolder = null;
         if (rootFolderId is int chosenFolderId)
         {
             rootFolder = await db.RootFolders.FindAsync([chosenFolderId], ct);
-            if (rootFolder is null)
-            {
-                return SeriesCreationResult.Failed(SeriesCreationError.RootFolderNotFound);
-            }
+            if (rootFolder is null) return SeriesCreationResult.Failed(SeriesCreationError.RootFolderNotFound);
         }
 
         var provider = metadataProviders.First();
         var metadata = await provider.GetAsync(metadataProviderId, ct);
-        if (metadata is null)
-        {
-            return SeriesCreationResult.Failed(SeriesCreationError.MetadataNotFound);
-        }
+        if (metadata is null) return SeriesCreationResult.Failed(SeriesCreationError.MetadataNotFound);
 
         // Held from the check below through the insert: an import or an import list can be adding
         // the same work at this moment, and MangaBakaId has no unique index to stop the second copy.
         using var providerLock = metadata.MangaBakaId is int lockId
             ? await SeriesLocks.ProviderIdAsync(lockId, ct)
             : null;
-        if (providerLock is not null && await ReplayAsync() is { } lockedReplay)
-        {
-            return lockedReplay;
-        }
+        if (providerLock is not null && await ReplayAsync() is { } lockedReplay) return lockedReplay;
 
         if (metadata.MangaBakaId is int existingId)
         {
             // Unfiltered: a copy in a root folder the caller was not granted is still a copy.
             var existing = await db.Series
-                .IgnoreQueryFilters()
-                .Where(s => s.MangaBakaId == existingId)
+                .IgnoreQueryFilters().Where(s => s.MangaBakaId == existingId)
                 .Select(s => new { s.Id, s.Title, Archived = s.ArchivedAt != null })
                 .FirstOrDefaultAsync(ct);
             if (existing is not null)
-            {
                 return existing.Archived
                     ? SeriesCreationResult.ArchivedInLibrary(existing.Id, existing.Title)
                     : SeriesCreationResult.AlreadyInLibrary(existing.Id, existing.Title);
-            }
         }
 
         var series = SeriesMetadataMapper.NewFromMetadata(metadata);
@@ -238,10 +141,7 @@ public class SeriesCreationService(
             ? explicitMode
             : await IncognitoRatingRules.ResolveAsync(appSettings, series.ContentRating, ct);
         rootFolder ??= await RoutedRootFolderAsync(series, addedFrom, attributedUserId, usableRootFolderIds, ct);
-        if (rootFolder is null)
-        {
-            return SeriesCreationResult.Failed(SeriesCreationError.RootFolderNotFound);
-        }
+        if (rootFolder is null) return SeriesCreationResult.Failed(SeriesCreationError.RootFolderNotFound);
 
         series.RootFolderId = rootFolder.Id;
         series.UpgradeProfileId = upgradeProfileId;
@@ -282,18 +182,14 @@ public class SeriesCreationService(
         {
             var entry = await db.ShortlistEntries.IgnoreQueryFilters()
                 .FirstOrDefaultAsync(x => x.UserId == attributedUserId && x.MangaBakaId == shortlisted, ct);
-            if (entry is not null)
-            {
-                db.ShortlistEntries.Remove(entry);
-            }
+            if (entry is not null) db.ShortlistEntries.Remove(entry);
         }
         await db.SaveChangesAsync(ct);
         // After the save, so the provenance row the revision announces is already there. Inside the
         // creation transaction when there is one, so a retry cannot see one without the other.
         if (bumpSignalFor is { } provenanceOwner)
         {
-            await RecommendationFeedbackService.BumpAsync(
-                db, provenanceOwner, feedback: false, signal: true, ct);
+            await RecommendationFeedbackService.BumpAsync( db, provenanceOwner, feedback: false, signal: true, ct);
         }
         if (creationTransaction is not null && clientMutationId is { } mutationId)
         {
@@ -313,9 +209,7 @@ public class SeriesCreationService(
         // Before the announcement, so a tag-scoped notification connection hears about a series a
         // rule tagged.
         if (autoTags is not null)
-        {
             await autoTags.ApplyOnAddAsync(series, AutoTagAddedVia.FromAddedFrom(addedFrom), attributedUserId, ct);
-        }
 
         await NotifyAddedAsync(series, originatingRequest, ct);
 
@@ -336,10 +230,7 @@ public class SeriesCreationService(
         }
 
         var seriesFolder = Path.Combine(rootFolder.Path, series.FolderName);
-        try
-        {
-            Directory.CreateDirectory(seriesFolder);
-        }
+        try { Directory.CreateDirectory(seriesFolder); }
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Could not create series folder for {Title}", series.Title);
@@ -383,10 +274,7 @@ public class SeriesCreationService(
             try
             {
                 var mapped = await sourceMatchService.AutoMatchAsync(series, ct);
-                if (mapped.Count > 0)
-                {
-                    await chapterSyncService.SyncSeriesAsync(series.Id, ct);
-                }
+                if (mapped.Count > 0) await chapterSyncService.SyncSeriesAsync(series.Id, ct);
                 else
                 {
                     await SourceMatchWorkerHostedService.NotifyManualMatchNeededAsync(
@@ -403,41 +291,26 @@ public class SeriesCreationService(
         return new SeriesCreationResult(series, null, warnings);
     }
 
-    /// <summary>The folder the root folder rules pick, else the first usable one; null when none is usable.</summary>
     private async Task<RootFolder?> RoutedRootFolderAsync(
         Series series, string? addedFrom, int? addedBy, IReadOnlyCollection<int>? usable, CancellationToken ct)
     {
         int? folderId = routing is not null
             ? (await routing.RouteAsync(RootFolderRoutingService.SubjectFor(series, addedFrom, addedBy), usable, ct))?.RootFolderId
             : (await db.RootFolders.AsNoTracking().OrderBy(f => f.Id).Select(f => f.Id).ToListAsync(ct))
-                .Where(id => usable is null || usable.Contains(id))
-                .Select(id => (int?)id)
-                .FirstOrDefault();
+                .Where(id => usable is null || usable.Contains(id)).Select(id => (int?)id).FirstOrDefault();
         return folderId is int id ? await db.RootFolders.FindAsync([id], ct) : null;
     }
 
-    /// <summary>
-    /// The <see cref="Series.FolderName"/> of every series in the root but one, ignoring case on every
-    /// host: a case-insensitive share mounted under Docker treats two spellings as one folder.
-    /// </summary>
     internal static async Task<HashSet<string>> SeriesFoldersInRootAsync(
         MakiDbContext db, int rootFolderId, int? exceptSeriesId, CancellationToken ct) =>
         (await db.Series
-            .Where(s => s.RootFolderId == rootFolderId && s.Id != exceptSeriesId)
-            .Select(s => s.FolderName)
+            .Where(s => s.RootFolderId == rootFolderId && s.Id != exceptSeriesId).Select(s => s.FolderName)
             .ToListAsync(ct))
         .ToHashSet(LibraryPaths.FolderComparer);
 
-    /// <summary>
-    /// <paramref name="wanted"/> when it is free, otherwise the first free one of <c>wanted [mb-id]</c>,
-    /// <c>wanted (2)</c>, <c>wanted (3)</c> and so on.
-    /// </summary>
     internal static string FreeFolderName(string wanted, int? mangaBakaId, Func<string, bool> isFree)
     {
-        if (isFree(wanted))
-        {
-            return wanted;
-        }
+        if (isFree(wanted)) return wanted;
 
         if (mangaBakaId is { } id && isFree($"{wanted} [mb-{id}]"))
         {
@@ -455,10 +328,6 @@ public class SeriesCreationService(
         return $"{wanted} ({Guid.NewGuid().ToString("N")[..8]})";
     }
 
-    /// <summary>
-    /// True when the folder exists and has a comic anywhere below it. A folder that cannot be read
-    /// counts as holding one: the answer decides whether a new series may call it its own.
-    /// </summary>
     internal static bool HoldsComics(string rootPath, string folderName)
     {
         try
@@ -506,4 +375,24 @@ public class SeriesCreationService(
         await appSettings.GetAsync(SettingKeys.MonitoringUnmonitorSpecials, ct) == "true"
             ? NewChapterMonitorMode.MainOnly
             : requested;
+}
+
+public static class MonitorDefaults
+{
+    public static readonly NewChapterMonitorMode[] Choosable =
+        [NewChapterMonitorMode.All, NewChapterMonitorMode.MainOnly, NewChapterMonitorMode.Smart];
+
+    public static NewChapterMonitorMode Parse(string? stored) =>
+        Enum.TryParse<NewChapterMonitorMode>(stored, true, out var mode) && Choosable.Contains(mode)
+            ? mode
+            : NewChapterMonitorMode.All;
+
+    public static async Task<NewChapterMonitorMode> ForNewSeriesAsync(IAppSettings settings, CancellationToken ct)
+    {
+        var mode = Parse(await settings.GetAsync(SettingKeys.MonitoringDefaultMode, ct));
+        return mode == NewChapterMonitorMode.All &&
+               await settings.GetAsync(SettingKeys.MonitoringUnmonitorSpecials, ct) == "true"
+            ? NewChapterMonitorMode.MainOnly
+            : mode;
+    }
 }

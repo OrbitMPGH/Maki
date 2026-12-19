@@ -1,14 +1,9 @@
-﻿using System;
-using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
     public partial class ReadingProfiles : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<int>(
@@ -72,27 +67,5 @@ namespace Maki.Data.Migrations
             // table state EF warns it cannot vouch for.
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropForeignKey(
-                name: "FK_UserSeriesStates_ReadingProfiles_ReadingProfileId",
-                table: "UserSeriesStates");
-
-            migrationBuilder.DropTable(
-                name: "ReadingProfiles");
-
-            migrationBuilder.DropIndex(
-                name: "IX_UserSeriesStates_ReadingProfileId",
-                table: "UserSeriesStates");
-
-            migrationBuilder.DropColumn(
-                name: "ReadingProfileId",
-                table: "UserSeriesStates");
-
-            migrationBuilder.DropColumn(
-                name: "Type",
-                table: "Series");
-        }
     }
 }

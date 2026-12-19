@@ -1,6 +1,5 @@
 namespace Maki.Metadata.Embedding;
 
-/// <summary>Point-in-time view of the embedding index pass, for the settings UI.</summary>
 public record EmbeddingIndexSnapshot(
     bool Running,
     string Phase,
@@ -12,24 +11,11 @@ public record EmbeddingIndexSnapshot(
     int LastEmbedded,
     int LastSkipped,
     string? LastError,
-    /// <summary>Seconds left at the recent throughput; null until there's enough to estimate.</summary>
     int? EstimatedSecondsRemaining);
 
-/// <summary>
-/// Thread-safe live status of the background embedding indexer, shared between the indexer
-/// (writer) and the settings endpoint (reader). Phases: "idle", "preparing" (model download /
-/// warm-up), "indexing".
-/// </summary>
-/// <param name="clock">Time source; overridden in tests so the ETA maths is deterministic.</param>
 public class EmbeddingIndexStatus(Func<DateTime>? clock = null)
 {
-    /// <summary>
-    /// Smoothing for the rows-per-second estimate. The pass alternates between embedding (slow)
-    /// and skipping unchanged rows (fast), so a plain average over the whole run swings wildly —
-    /// this weights recent batches while still damping a single slow one.
-    /// </summary>
     private const double RateSmoothing = 0.3;
-
     private readonly Func<DateTime> _clock = clock ?? (() => DateTime.UtcNow);
     private readonly object _gate = new();
     private double _rowsPerSecond;
@@ -50,10 +36,7 @@ public class EmbeddingIndexStatus(Func<DateTime>? clock = null)
     {
         get
         {
-            lock (_gate)
-            {
-                return _running;
-            }
+            lock (_gate) return _running;
         }
     }
 
@@ -76,18 +59,12 @@ public class EmbeddingIndexStatus(Func<DateTime>? clock = null)
 
     public void SetPhase(string phase)
     {
-        lock (_gate)
-        {
-            _phase = phase;
-        }
+        lock (_gate) _phase = phase;
     }
 
     public void SetTotal(int total)
     {
-        lock (_gate)
-        {
-            _total = total;
-        }
+        lock (_gate) _total = total;
     }
 
     public void Report(int scanned, int embedded)
@@ -140,23 +117,11 @@ public class EmbeddingIndexStatus(Func<DateTime>? clock = null)
         }
     }
 
-    /// <summary>
-    /// Rows left divided by the smoothed throughput. Null when there's nothing to estimate from:
-    /// not running, no total yet, or no two progress reports to measure a rate between. Caller
-    /// holds <see cref="_gate"/>.
-    /// </summary>
     private int? EstimateSecondsRemaining()
     {
-        if (!_running || _phase != "indexing" || _total is not { } total || _rowsPerSecond <= 0)
-        {
-            return null;
-        }
-
+        if (!_running || _phase != "indexing" || _total is not { } total || _rowsPerSecond <= 0) return null;
         var remaining = total - _scanned;
-        if (remaining <= 0)
-        {
-            return 0;
-        }
+        if (remaining <= 0) return 0;
 
         // Progress reports only land on a flush, so a long stretch of skipped rows leaves the
         // last one stale. Charge that silence against the estimate rather than reporting a

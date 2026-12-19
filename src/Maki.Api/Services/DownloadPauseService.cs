@@ -4,14 +4,9 @@ using Maki.Core.Configuration;
 
 namespace Maki.Api.Services;
 
-/// <param name="Until">When the pause lifts by itself, or null for "until somebody resumes".</param>
 public sealed record DownloadPauseEntry(DateTime? Until);
 
-/// <param name="All">A pause on every scraper download.</param>
-/// <param name="Sources">Paused sources by name; the same names the queue and source settings use.</param>
-/// <param name="Series">Paused series by id. Null in a pause stored before series could be paused.</param>
-public sealed record DownloadPauseState(
-    DownloadPauseEntry? All,
+public sealed record DownloadPauseState(DownloadPauseEntry? All,
     IReadOnlyDictionary<string, DownloadPauseEntry> Sources,
     IReadOnlyDictionary<int, DownloadPauseEntry>? Series = null)
 {
@@ -31,7 +26,6 @@ public sealed record DownloadPauseState(
         (All is { } all && Lapsed(all, now)) || Sources.Values.Any(e => Lapsed(e, now)) ||
         PausedSeries.Values.Any(e => Lapsed(e, now));
 
-    /// <summary>This state with every pause whose resume time has passed dropped; the same instance when none has.</summary>
     public DownloadPauseState WithoutLapsed(DateTime now) =>
         !HasLapsed(now)
             ? this
@@ -41,13 +35,6 @@ public sealed record DownloadPauseState(
                 PausedSeries.Where(pair => !Lapsed(pair.Value, now)).ToDictionary(pair => pair.Key, pair => pair.Value));
 }
 
-/// <summary>
-/// The pause on scraper downloads, persisted in app settings so it survives a restart. A pause only
-/// stops <see cref="DownloadQueueService.ClaimNextAsync"/> handing out new items: nothing in flight is
-/// cancelled and no row changes status. Reads are served from the settings cache, so the claim path
-/// costs no query. A pause whose resume time has passed counts as lifted on the very next read;
-/// <see cref="ExpireAsync"/> only tidies the stored copy and tells the caller something changed.
-/// </summary>
 public class DownloadPauseService(IAppSettings settings, TimeProvider time)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -59,11 +46,9 @@ public class DownloadPauseService(IAppSettings settings, TimeProvider time)
 
     private DateTime Now => time.GetUtcNow().UtcDateTime;
 
-    /// <summary>What is paused right now, with lapsed pauses already left out.</summary>
     public async Task<DownloadPauseState> ActiveAsync(CancellationToken ct = default) =>
         (await LoadAsync(ct)).WithoutLapsed(Now);
 
-    /// <summary>Pauses everything (<paramref name="source"/> null) or one source, replacing any earlier pause of that scope.</summary>
     public async Task<DownloadPauseState> PauseAsync(string? source, DateTime? until, CancellationToken ct = default)
     {
         await _write.WaitAsync(ct);
@@ -83,11 +68,9 @@ public class DownloadPauseService(IAppSettings settings, TimeProvider time)
         }
     }
 
-    /// <summary>Holds one series' queued rows, replacing any earlier pause of that series.</summary>
     public Task<DownloadPauseState> PauseSeriesAsync(int seriesId, DateTime? until, CancellationToken ct = default) =>
         ChangeSeriesAsync(seriesId, new DownloadPauseEntry(until), ct);
 
-    /// <summary>Lifts one series' pause.</summary>
     public Task<DownloadPauseState> ResumeSeriesAsync(int seriesId, CancellationToken ct = default) =>
         ChangeSeriesAsync(seriesId, null, ct);
 
@@ -110,7 +93,6 @@ public class DownloadPauseService(IAppSettings settings, TimeProvider time)
         }
     }
 
-    /// <summary>Lifts the global pause (<paramref name="source"/> null) or one source's.</summary>
     public async Task<DownloadPauseState> ResumeAsync(string? source, CancellationToken ct = default)
     {
         await _write.WaitAsync(ct);
@@ -129,25 +111,15 @@ public class DownloadPauseService(IAppSettings settings, TimeProvider time)
         }
     }
 
-    /// <summary>
-    /// Removes the pauses whose resume time has passed from the stored copy. True when there was
-    /// one, which is the caller's cue to tell open pages and wake the workers.
-    /// </summary>
     public async Task<bool> ExpireAsync(CancellationToken ct = default)
     {
-        if (!(await LoadAsync(ct)).HasLapsed(Now))
-        {
-            return false;
-        }
+        if (!(await LoadAsync(ct)).HasLapsed(Now)) return false;
 
         await _write.WaitAsync(ct);
         try
         {
             var stored = await LoadAsync(ct);
-            if (!stored.HasLapsed(Now))
-            {
-                return false;
-            }
+            if (!stored.HasLapsed(Now)) return false;
 
             await SaveAsync(stored.WithoutLapsed(Now), ct);
             return true;
@@ -162,10 +134,7 @@ public class DownloadPauseService(IAppSettings settings, TimeProvider time)
     {
         var raw = await settings.GetAsync(SettingKeys.DownloadPause, ct);
         var cached = _parsed;
-        if (cached.Raw == raw)
-        {
-            return cached.State;
-        }
+        if (cached.Raw == raw) return cached.State;
 
         var state = Parse(raw);
         _parsed = new Parsed(raw, state);
@@ -174,10 +143,7 @@ public class DownloadPauseService(IAppSettings settings, TimeProvider time)
 
     private static DownloadPauseState Parse(string? raw)
     {
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return DownloadPauseState.None;
-        }
+        if (string.IsNullOrWhiteSpace(raw)) return DownloadPauseState.None;
 
         try
         {

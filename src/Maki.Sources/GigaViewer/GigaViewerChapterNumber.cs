@@ -1,8 +1,3 @@
-using System.Globalization;
-using System.Text;
-using System.Text.RegularExpressions;
-using Maki.Core.Parsing;
-
 namespace Maki.Sources.GigaViewer;
 
 /// <summary>

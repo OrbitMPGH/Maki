@@ -1,8 +1,5 @@
-using System.Globalization;
-
 namespace Maki.Core.Sources;
 
-/// <summary>How <c>SourceMapping.PublisherNumbers</c> stores the publisher's chapter numbers: invariant, ';'-separated.</summary>
 public static class PublisherNumbering
 {
     public static string? Format(IReadOnlyCollection<decimal>? numbers) =>

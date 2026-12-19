@@ -27,37 +27,16 @@ public record ImportListRunResult(
         a.Shortlisted + b.Shortlisted, a.ShortlistFull || b.ShortlistFull);
 }
 
-/// <summary>
-/// Sonarr-style import lists: pulls each user's tracker list, maps the entries to MangaBaka ids and
-/// adds what the library is missing. A user without <see cref="MakiPermission.AddSeries"/> gets a
-/// <see cref="SeriesRequest"/> filed for them instead.
-/// <para>
-/// Every entry the run has dealt with lands in <see cref="ImportListSkip"/>, which is also the
-/// provenance record that stops a deleted series from coming straight back (see that entity).
-/// </para>
-/// </summary>
-public class ImportListService(
-    IServiceScopeFactory scopeFactory,
-    IAppSettings settings,
-    IUserSettingsStore userSettings,
-    IEnumerable<IScrobbleTracker> trackers,
-    MangaBakaLocalStore store,
-    InboxService inbox,
-    IUserLocaleResolver locales,
-    IMessageCatalog catalog,
-    ILogger<ImportListService> logger)
+public class ImportListService(IServiceScopeFactory scopeFactory, IAppSettings settings,
+    IUserSettingsStore userSettings, IEnumerable<IScrobbleTracker> trackers, MangaBakaLocalStore store,
+    InboxService inbox, IUserLocaleResolver locales, IMessageCatalog catalog, ILogger<ImportListService> logger)
 {
     public const int DefaultIntervalMinutes = 360;
     public const int MinIntervalMinutes = 15;
     public const string AddedFrom = "importlist";
 
-    /// <summary>An Unmatched row older than this is dropped and its entry resolved again.</summary>
     public static readonly TimeSpan UnmatchedRetryAfter = TimeSpan.FromDays(7);
 
-    /// <summary>
-    /// The same for an entry whose MangaBaka id the local dump does not have yet: the series is
-    /// newer than the snapshot, and the next nightly snapshot will likely carry it.
-    /// </summary>
     public static readonly TimeSpan NotInDumpRetryAfter = TimeSpan.FromDays(1);
 
     private readonly IScrobbleTracker[] _trackers = [.. trackers];
@@ -82,28 +61,17 @@ public class ImportListService(
             ? at
             : null;
 
-    /// <summary>The same id for the same entry every time, so a retried add replays instead of duplicating.</summary>
     public static Guid MutationId(int userId, string service, string remoteId) =>
         new(SHA256.HashData(Encoding.UTF8.GetBytes($"importlist:{userId}:{service}:{remoteId}")).AsSpan(0, 16));
 
-    /// <summary>Runs every user's enabled lists once the configured interval has elapsed.</summary>
     public async Task TickAsync(CancellationToken ct)
     {
-        if (!await EnabledAsync(ct))
-        {
-            return;
-        }
+        if (!await EnabledAsync(ct)) return;
 
         var interval = TimeSpan.FromMinutes(await IntervalMinutesAsync(ct));
-        if (await LastRunAtAsync(ct) is { } last && DateTime.UtcNow - last < interval)
-        {
-            return;
-        }
+        if (await LastRunAtAsync(ct) is { } last && DateTime.UtcNow - last < interval) return;
 
-        if (!await _tickLock.WaitAsync(0, ct))
-        {
-            return;
-        }
+        if (!await _tickLock.WaitAsync(0, ct)) return;
 
         try
         {
@@ -150,7 +118,6 @@ public class ImportListService(
         ];
     }
 
-    /// <summary>State shared by every run inside one scheduled tick.</summary>
     private sealed class RunState
     {
         public bool DumpNoticeLogged { get; set; }
@@ -158,12 +125,6 @@ public class ImportListService(
 
     private SemaphoreSlim Gate(int userId) => _userLocks.GetOrAdd(userId, _ => new SemaphoreSlim(1, 1));
 
-    /// <summary>
-    /// One user's import lists. With <paramref name="service"/> null, every tracker the user enabled;
-    /// naming one runs that tracker even when its scheduled run is off, since somebody asked for it.
-    /// <paramref name="full"/> ignores <see cref="ImportListTrackerPrefs.MaxPerRun"/> for a user who
-    /// can add series; requests stay capped. Returns null when a run for this user is already in progress.
-    /// </summary>
     public Task<ImportListRunResult?> RunUserAsync(int userId, string? service, bool full, CancellationToken ct) =>
         RunUserAsync(userId, service, full, new RunState(), ct);
 
@@ -171,32 +132,19 @@ public class ImportListService(
         int userId, string? service, bool full, RunState state, CancellationToken ct)
     {
         var gate = Gate(userId);
-        if (!await gate.WaitAsync(0, ct))
-        {
-            return null;
-        }
+        if (!await gate.WaitAsync(0, ct)) return null;
 
-        try
-        {
-            return await RunUserInnerAsync(userId, service, full, notify: false, state, ct);
-        }
+        try { return await RunUserInnerAsync(userId, service, full, notify: false, state, ct); }
         finally
         {
             gate.Release();
         }
     }
 
-    /// <summary>
-    /// Starts a manual run off the request and returns its task, or null when a run for this user is
-    /// already in progress. The outcome reaches the user through the inbox and the last-run record.
-    /// </summary>
     public Task<ImportListRunResult>? StartRun(int userId, string? service, bool full)
     {
         var gate = Gate(userId);
-        if (!gate.Wait(0))
-        {
-            return null;
-        }
+        if (!gate.Wait(0)) return null;
 
         return Task.Run(async () =>
         {
@@ -234,10 +182,7 @@ public class ImportListService(
                 .FirstOrDefaultAsync(ct);
         }
 
-        if (user is null || !user.Permissions.Grants(MakiPermission.UseTrackers))
-        {
-            return ImportListRunResult.Empty;
-        }
+        if (user is null || !user.Permissions.Grants(MakiPermission.UseTrackers)) return ImportListRunResult.Empty;
 
         var prefs = ImportListPrefs.Parse(await userSettings.GetAsync(userId, SettingKeys.ImportListPrefs, ct));
         var targets = service is null
@@ -287,14 +232,12 @@ public class ImportListService(
         return total;
     }
 
-    /// <summary>One MangaBaka id to import, with any further list entries that resolved to the same id.</summary>
     private sealed record Candidate(RemoteListEntry Entry, int MangaBakaId)
     {
         public List<RemoteListEntry> Duplicates { get; } = [];
 
         public IEnumerable<RemoteListEntry> All => [Entry, .. Duplicates];
 
-        /// <summary>Reading or Completed on any duplicate beats Plan to read.</summary>
         public bool PlanToReadOnly => All.All(e => e.Status == ScrobbleStatus.PlanToRead);
     }
 
@@ -303,14 +246,10 @@ public class ImportListService(
         CancellationToken ct)
     {
         if (!await tracker.ConfiguredAsync(ct) || !await tracker.AuthenticatedAsync(user.Id, ct))
-        {
             return ImportListRunResult.Empty;
-        }
 
         var entries = (await tracker.ListAsync(user.Id, prefs.ParsedStatuses(), ct))
-            .Where(e => !string.IsNullOrWhiteSpace(e.RemoteId))
-            .DistinctBy(e => e.RemoteId)
-            .ToList();
+            .Where(e => !string.IsNullOrWhiteSpace(e.RemoteId)).DistinctBy(e => e.RemoteId).ToList();
 
         int added = 0, requested = 0, skipped = 0, present = 0, errors = 0, shortlisted = 0;
         var shortlistFull = false;
@@ -353,8 +292,7 @@ public class ImportListService(
             if (!state.DumpNoticeLogged)
             {
                 state.DumpNoticeLogged = true;
-                logger.LogInformation(
-                    "Import lists skipped: the local MangaBaka database is not downloaded yet");
+                logger.LogInformation( "Import lists skipped: the local MangaBaka database is not downloaded yet");
             }
 
             return ImportListRunResult.Empty with { DumpUnavailable = true };
@@ -363,10 +301,7 @@ public class ImportListService(
         var resolved = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var entry in fresh)
         {
-            if (entry.MangaBakaId is > 0 and <= int.MaxValue)
-            {
-                resolved[entry.RemoteId] = (int)entry.MangaBakaId.Value;
-            }
+            if (entry.MangaBakaId is > 0 and <= int.MaxValue) resolved[entry.RemoteId] = (int)entry.MangaBakaId.Value;
         }
 
         var unresolved = fresh.Where(e => !resolved.ContainsKey(e.RemoteId)).ToList();
@@ -387,10 +322,7 @@ public class ImportListService(
         foreach (var entry in fresh)
         {
             if (!resolved.TryGetValue(entry.RemoteId, out var id)) continue;
-            if (byId.TryGetValue(id, out var first))
-            {
-                first.Duplicates.Add(entry);
-            }
+            if (byId.TryGetValue(id, out var first)) first.Duplicates.Add(entry);
             else
             {
                 byId[id] = new Candidate(entry, id);
@@ -403,15 +335,13 @@ public class ImportListService(
             var ids = candidates.Select(c => c.MangaBakaId).ToList();
             var inLibrary = await db.Series.IgnoreQueryFilters()
                 .Where(s => s.MangaBakaId != null && ids.Contains(s.MangaBakaId.Value))
-                .Select(s => s.MangaBakaId!.Value)
-                .ToListAsync(ct);
+                .Select(s => s.MangaBakaId!.Value).ToListAsync(ct);
             var idStrings = ids.Select(i => i.ToString(CultureInfo.InvariantCulture)).ToList();
             var pending = await db.SeriesRequests.IgnoreQueryFilters()
                 .Where(r => r.Kind == SeriesRequestKind.NewSeries &&
                             (r.Status == SeriesRequestStatus.Pending || r.Status == SeriesRequestStatus.Processing) &&
                             r.MetadataProviderId != null && idStrings.Contains(r.MetadataProviderId))
-                .Select(r => r.MetadataProviderId!)
-                .ToListAsync(ct);
+                .Select(r => r.MetadataProviderId!).ToListAsync(ct);
             var drop = inLibrary.ToHashSet();
             drop.UnionWith(pending.Select(p => int.Parse(p, CultureInfo.InvariantCulture)));
 
@@ -458,10 +388,7 @@ public class ImportListService(
                             shortlisted++;
                             present += recorded - 1;
                         }
-                        else
-                        {
-                            present += recorded;
-                        }
+                        else present += recorded;
 
                         break;
                     case ShortlistInsertOutcome.InLibrary:
@@ -494,9 +421,7 @@ public class ImportListService(
         var canAdd = user.Permissions.Grants(MakiPermission.AddSeries);
         var batch = full && canAdd ? candidates : candidates.Take(prefs.MaxPerRun).ToList();
         if (batch.Count == 0)
-        {
             return new(added, requested, skipped, present, errors, Shortlisted: shortlisted, ShortlistFull: shortlistFull);
-        }
 
         var rootFolderId = canAdd ? await RootFolderForAsync(db, user, prefs.RootFolderId, ct) : null;
         if (canAdd && rootFolderId is null)
@@ -576,17 +501,14 @@ public class ImportListService(
             foreach (var entry in pendingEntries)
             {
                 if (map.TryGetValue(key(entry)!.Value, out var mangaBakaId) && mangaBakaId is > 0 and <= int.MaxValue)
-                {
                     resolved[entry.RemoteId] = (int)mangaBakaId;
-                }
             }
         }
 
         async Task ResolveMangaUpdatesAsync()
         {
             var pendingEntries = unresolved
-                .Where(e => !resolved.ContainsKey(e.RemoteId) && !string.IsNullOrEmpty(e.MangaUpdatesId))
-                .ToList();
+                .Where(e => !resolved.ContainsKey(e.RemoteId) && !string.IsNullOrEmpty(e.MangaUpdatesId)).ToList();
             if (pendingEntries.Count == 0) return;
 
             var map = await store.GetIdsByMangaUpdatesIdsAsync(pendingEntries.Select(e => e.MangaUpdatesId!).ToList(), ct);
@@ -594,9 +516,7 @@ public class ImportListService(
             {
                 if (map.TryGetValue(entry.MangaUpdatesId!.ToLowerInvariant(), out var mangaBakaId) &&
                     mangaBakaId is > 0 and <= int.MaxValue)
-                {
                     resolved[entry.RemoteId] = (int)mangaBakaId;
-                }
             }
         }
     }
@@ -609,9 +529,7 @@ public class ImportListService(
     {
         if (await store.GetAsync(candidate.MangaBakaId.ToString(CultureInfo.InvariantCulture), ct) is { } meta &&
             !ContentRating.Permits(meta.ContentRating, user.MaxContentRating))
-        {
             return Outcome.Unmatched;
-        }
 
         using var scope = scopeFactory.CreateScope();
         var creation = scope.ServiceProvider.GetRequiredService<SeriesCreationService>();
@@ -657,27 +575,20 @@ public class ImportListService(
         if (await submitter.FillNewSeriesAsync(
                 request, candidate.MangaBakaId.ToString(CultureInfo.InvariantCulture), ct,
                 maxContentRating: user.MaxContentRating) is { } failed)
-        {
             return failed.Error == SeriesRequestSubmitError.SeriesAlreadyExists ? Outcome.Present : Outcome.Unmatched;
-        }
 
         var submitted = await submitter.SubmitAsync(request, user.UserName, ct);
         return submitted.Error is null ? Outcome.Requested : Outcome.Present;
     }
 
-    /// <summary>
-    /// The preferred root folder when the user can still see it, otherwise the first one they can.
-    /// </summary>
     public static async Task<int?> RootFolderForAsync(
         MakiDbContext db, int userId, bool allRootFolders, int? preferred, CancellationToken ct)
     {
         var visible = allRootFolders
             ? await db.RootFolders.AsNoTracking().OrderBy(r => r.Id).Select(r => r.Id).ToListAsync(ct)
             : await db.UserRootFolders.AsNoTracking()
-                .Where(g => g.UserId == userId)
-                .Join(db.RootFolders, g => g.RootFolderId, r => r.Id, (g, r) => r.Id)
-                .OrderBy(id => id)
-                .ToListAsync(ct);
+                .Where(g => g.UserId == userId).Join(db.RootFolders, g => g.RootFolderId, r => r.Id, (g, r) => r.Id)
+                .OrderBy(id => id).ToListAsync(ct);
 
         if (preferred is { } id && visible.Contains(id)) return id;
         return visible.Count > 0 ? visible[0] : null;
@@ -686,16 +597,12 @@ public class ImportListService(
     private static Task<int?> RootFolderForAsync(MakiDbContext db, UserInfo user, int? preferred, CancellationToken ct) =>
         RootFolderForAsync(db, user.Id, user.AllRootFolders, preferred, ct);
 
-    /// <summary>Upserts one row per entry and returns how many entries it recorded.</summary>
     private async Task<int> RecordAsync(
         int userId, string service, IEnumerable<RemoteListEntry> entries, ImportListSkipReason reason,
         int? mangaBakaId, CancellationToken ct)
     {
         var list = entries.ToList();
-        if (list.Count == 0)
-        {
-            return 0;
-        }
+        if (list.Count == 0) return 0;
 
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
@@ -723,10 +630,6 @@ public class ImportListService(
         return list.Count;
     }
 
-    /// <summary>
-    /// Called when a series is deleted: every import list that added it marks its entry Removed, so the
-    /// next run does not add it straight back.
-    /// </summary>
     public static async Task MarkRemovedAsync(MakiDbContext db, int mangaBakaId, CancellationToken ct) =>
         await db.ImportListSkips.IgnoreQueryFilters()
             .Where(x => x.MangaBakaId == mangaBakaId && x.Reason == ImportListSkipReason.Added)

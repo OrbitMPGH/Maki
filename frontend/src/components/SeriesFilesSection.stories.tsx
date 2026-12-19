@@ -1,180 +1,80 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
-import { http, HttpResponse } from 'msw'
-import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
+import { expect, waitFor } from 'storybook/test'
+import type { HttpHandler } from 'msw'
+import { delJson, getFail, getHang, getJson } from '../../.storybook/mocks/api'
 import { chaptersFor, filesFor, seriesMsw } from '../../.storybook/mocks/series'
 import { monoText } from '../../.storybook/monoText'
+import { clickBtn, dialogOf, noRole, noText, seeRole, seeText, textPlay, type ClickUser, type Scope } from '../../.storybook/storyHelpers'
 import { SeriesFilesSection } from './SeriesFilesSection'
 
-const meta = {
-  component: SeriesFilesSection,
-  tags: ['ai-generated'],
-  args: { seriesId: 1 },
-  parameters: { layout: 'padded', msw: seriesMsw() },
-} satisfies Meta<typeof SeriesFilesSection>
-
+const files = () => filesFor(1, chaptersFor(1))
+const linked = () => files().filter((f) => f.status === 'linked')
+const filesMsw = (...h: HttpHandler[]) => ({ parameters: { msw: seriesMsw(...h) } })
+async function openDeleteSelected(canvas: Scope, u: ClickUser, el: HTMLElement) {
+  const select = await canvas.findByRole('button', { name: 'Select' })
+  await waitFor(() => expect(select).toBeEnabled())
+  await u.click(select)
+  await clickBtn(canvas, u, /select all on disk/i)
+  await clickBtn(canvas, u, /delete selected/i)
+  return dialogOf(undefined, el)
+}
+const checkNoClip = (selector: string): Story['play'] => async ({ canvasElement, canvas }) => {
+  await canvas.findAllByText('Ch. 12')
+  const els = [...canvasElement.querySelectorAll<HTMLElement>(selector)]
+  await expect(els.length).toBeGreaterThan(9)
+  for (const el of els) await expect(el.scrollWidth).toBeLessThanOrEqual(el.clientWidth)
+}
+const meta = { component: SeriesFilesSection, tags: ['ai-generated'], args: { seriesId: 1 }, parameters: { layout: 'padded', msw: seriesMsw() } } satisfies Meta<typeof SeriesFilesSection>
 export default meta
 type Story = StoryObj<typeof meta>
 
 export const Default: Story = {
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText(monoText(/Bonus booklet/))).toBeVisible()
-    await expect(await canvas.findByText('Vol. 3')).toBeVisible()
-    // An unlinked file offers Link chapters once, under Mapped to, with no second link icon.
+    await seeText(canvas, monoText(/Bonus booklet/), 'Vol. 3')
     await expect(canvas.getAllByRole('button', { name: 'Link chapters' })).toHaveLength(2)
-    await expect(canvas.queryByRole('button', { name: /Change linked chapters of Bonus booklet/ })).toBeNull()
+    await noRole(canvas, 'button', /Change linked chapters of Bonus booklet/)
     await expect(canvas.getAllByRole('button', { name: /^Change linked chapters of / }).length).toBeGreaterThan(0)
   },
 }
-
-/** The missing-files banner says what needs attention, so the count line above it stays away. */
 export const MostlyMissing: Story = {
-  parameters: {
-    msw: seriesMsw(
-      http.get(api('/series/:id/files'), () =>
-        HttpResponse.json(filesFor(1, chaptersFor(1)).map((f) => ({ ...f, onDisk: false, status: 'missing' }))),
-      ),
-    ),
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/files listed for this series are missing from disk/)).toBeVisible()
-    await expect(canvas.queryByText(/need attention/)).toBeNull()
-  },
+  ...filesMsw(getJson('/series/:id/files', files().map((f) => ({ ...f, onDisk: false, status: 'missing' })))),
+  play: async ({ canvas }) => { await seeText(canvas, /files listed for this series are missing from disk/); await noText(canvas, /need attention/) },
 }
-
 export const SelectAndDelete: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    // Select takes its place from the tab's count and unlocks once the listing lands.
-    const select = await canvas.findByRole('button', { name: 'Select' })
-    await waitFor(() => expect(select).toBeEnabled())
-    await userEvent.click(select)
-    await userEvent.click(await canvas.findByRole('button', { name: /select all on disk/i }))
-    await userEvent.click(await canvas.findByRole('button', { name: /delete selected/i }))
-    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
-    await expect(await within(dialog).findByRole('button', { name: 'Delete files' })).toBeVisible()
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Cancel' }))
+    const d = await openDeleteSelected(canvas, userEvent, canvasElement)
+    await seeRole(d, 'button', 'Delete files')
+    await clickBtn(d, userEvent, 'Cancel')
   },
 }
-
 export const BinRefusesDelete: Story = {
-  parameters: {
-    msw: seriesMsw(
-      http.delete(api('/series/:id/files'), () =>
-        HttpResponse.json({ code: 'error.recycleBin.unavailable', error: 'No recycle bin', permanentDeleteAvailable: true }, { status: 409 }),
-      ),
-    ),
-  },
+  ...filesMsw(delJson('/series/:id/files', { code: 'error.recycleBin.unavailable', error: 'No recycle bin', permanentDeleteAvailable: true }, 409)),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    // Select takes its place from the tab's count and unlocks once the listing lands.
-    const select = await canvas.findByRole('button', { name: 'Select' })
-    await waitFor(() => expect(select).toBeEnabled())
-    await userEvent.click(select)
-    await userEvent.click(await canvas.findByRole('button', { name: /select all on disk/i }))
-    await userEvent.click(await canvas.findByRole('button', { name: /delete selected/i }))
-    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Delete files' }))
-    await expect(await within(dialog).findByRole('button', { name: 'Delete permanently' })).toBeVisible()
+    const d = await openDeleteSelected(canvas, userEvent, canvasElement)
+    await clickBtn(d, userEvent, 'Delete files')
+    await seeRole(d, 'button', 'Delete permanently')
   },
 }
-
-export const AllLinked: Story = {
-  parameters: {
-    msw: seriesMsw(
-      http.get(api('/series/:id/files'), () => HttpResponse.json(filesFor(1, chaptersFor(1)).filter((f) => f.status === 'linked'))),
-    ),
-  },
-  // The column has room for every name, so none loses its middle: a short tail ("1.cbz") once
-  // cost its row the end of the series name while the longer "10.cbz" rows showed in full.
-  play: async ({ canvasElement, canvas }) => {
-    await canvas.findAllByText('Ch. 12')
-    const heads = [...canvasElement.querySelectorAll<HTMLElement>('.files-cell-name .mono-value-head')]
-    await expect(heads.length).toBeGreaterThan(9)
-    for (const head of heads) await expect(head.scrollWidth).toBeLessThanOrEqual(head.clientWidth)
-  },
-}
-
-/** Japanese names: a wide character takes about two columns, so the reserved end of the name still
- *  fits its whole tail. */
+export const AllLinked: Story = { ...filesMsw(getJson('/series/:id/files', linked())), play: checkNoClip('.files-cell-name .mono-value-head') }
 export const JapaneseNames: Story = {
-  parameters: {
-    msw: seriesMsw(
-      http.get(api('/series/:id/files'), () =>
-        HttpResponse.json(
-          filesFor(1, chaptersFor(1))
-            .filter((f) => f.status === 'linked')
-            .map((f, i) => ({ ...f, fileName: `よふかしのうた 第${i + 1}話.cbz`, relativePath: `よふかしのうた 第${i + 1}話.cbz` })),
-        ),
-      ),
-    ),
-  },
-  play: async ({ canvasElement, canvas }) => {
-    await canvas.findAllByText('Ch. 12')
-    const tails = [...canvasElement.querySelectorAll<HTMLElement>('.files-cell-name .mono-value-tail')]
-    await expect(tails.length).toBeGreaterThan(9)
-    for (const tail of tails) await expect(tail.scrollWidth).toBeLessThanOrEqual(tail.clientWidth)
-  },
+  ...filesMsw(getJson('/series/:id/files', linked().map((f, i) => ({ ...f, fileName: `よふかしのうた 第${i + 1}話.cbz`, relativePath: `よふかしのうた 第${i + 1}話.cbz` })))),
+  play: checkNoClip('.files-cell-name .mono-value-tail'),
 }
-
-/** A volume's chapters collapse into runs, so a long list never ends in a cut-off number. */
 export const VolumeChapterRuns: Story = {
-  parameters: {
-    msw: seriesMsw(
-      http.get(api('/series/:id/files'), () =>
-        HttpResponse.json(
-          filesFor(1, chaptersFor(1))
-            .filter((f) => f.isVolume)
-            .map((f) => ({ ...f, status: 'linked', mappedChapters: ['1', '2', '3', '4', '4.5', '6'] })),
-        ),
-      ),
-    ),
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Ch. 1–4, 4.5, 6')).toBeVisible()
-  },
+  ...filesMsw(getJson('/series/:id/files', files().filter((f) => f.isVolume).map((f) => ({ ...f, status: 'linked', mappedChapters: ['1', '2', '3', '4', '4.5', '6'] })))),
+  play: textPlay('Ch. 1–4, 4.5, 6'),
 }
-
-export const Empty: Story = {
-  parameters: { msw: seriesMsw(http.get(api('/series/:id/files'), () => HttpResponse.json([]))) },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('No files in the series folder.')).toBeVisible()
-  },
-}
-
-export const Scanning: Story = {
-  parameters: { msw: seriesMsw(http.get(api('/series/:id/files'), () => neverResolve())) },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/Scanning folder/)).toBeVisible()
-  },
-}
-
+export const Empty: Story = { ...filesMsw(getJson('/series/:id/files', [])), play: textPlay('No files in the series folder.') }
+export const Scanning: Story = { ...filesMsw(getHang('/series/:id/files')), play: textPlay(/Scanning folder/) }
 export const Reader: Story = {
   parameters: { auth: 'reader', msw: seriesMsw() },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText(monoText(/Bonus booklet/))).toBeVisible()
-    await expect(canvas.queryByRole('button', { name: 'Relink files' })).toBeNull()
-  },
+  play: async ({ canvas }) => { await seeText(canvas, monoText(/Bonus booklet/)); await noRole(canvas, 'button', 'Relink files') },
 }
-
 export const FolderNotFound: Story = {
-  parameters: { msw: seriesMsw(http.get(api('/series/:id/files'), () => failWith(404, 'Series folder not found'))) },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText("Couldn't load the series folder")).toBeVisible()
-    await expect(canvas.getByText('Series folder not found')).toBeVisible()
-    await expect(canvas.queryByText('No files in the series folder.')).toBeNull()
-  },
+  ...filesMsw(getFail('/series/:id/files', 404, 'Series folder not found')),
+  play: async ({ canvas }) => { await seeText(canvas, "Couldn't load the series folder"); await expect(canvas.getByText('Series folder not found')).toBeVisible(); await noText(canvas, 'No files in the series folder.') },
 }
-
-/** Offline with no saved copy of the listing: the folder is not empty, this device just cannot see it. */
 export const Offline: Story = {
-  parameters: {
-    msw: seriesMsw(
-      http.get(api('/series/:id/files'), () =>
-        HttpResponse.json({ code: 'offline.unavailable', error: 'Not available offline' }, { status: 503 }),
-      ),
-    ),
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Not available offline')).toBeVisible()
-    await expect(canvas.queryByText('No files in the series folder.')).toBeNull()
-  },
+  ...filesMsw(getFail('/series/:id/files', 503, 'Not available offline', 'offline.unavailable')),
+  play: async ({ canvas }) => { await seeText(canvas, 'Not available offline'); await noText(canvas, 'No files in the series folder.') },
 }

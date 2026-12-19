@@ -1,76 +1,58 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
+import {
+  clickRole, isChecked, seeRole, withMaxWidth, withWidth, type ClickUser, type Scope,
+} from '../../../.storybook/storyHelpers'
 import { reloadA11yPrefs, setA11yPref, watchSystemA11y } from '../../lib/a11yPrefs'
 import themeInit from '../../../public/theme-init.js?raw'
 import { AccessibilitySection } from './AccessibilitySection'
 
 const root = () => document.documentElement
-
 const A11Y_KEYS = ['reduceMotion', 'contrast', 'transparency', 'cvd', 'targets', 'links', 'textScale', 'font', 'textSpacing']
 const a11yAttributes = () => Object.fromEntries(A11Y_KEYS.map((key) => [key, root().dataset[key]]))
-const clearA11yAttributes = () => {
-  for (const key of A11Y_KEYS) delete root().dataset[key]
-}
+const clearA11yAttributes = () => { for (const key of A11Y_KEYS) delete root().dataset[key] }
+const pickRadio = async (c: Scope, u: ClickUser, group: string, option: string) =>
+  u.click(within(await c.findByRole('radiogroup', { name: group })).getByRole('radio', { name: option }))
 
 const meta = {
   component: AccessibilitySection,
   tags: ['ai-generated'],
   parameters: { layout: 'padded', msw: settingsMsw() },
-  decorators: [
-    (Story) => (
-      <div style={{ maxWidth: 820 }}>
-        <Story />
-      </div>
-    ),
-  ],
+  decorators: [withMaxWidth(820)],
 } satisfies Meta<typeof AccessibilitySection>
 
 export default meta
 type Story = StoryObj<typeof meta>
 
+const radioChecks = (group: string, key: string, pairs: [string, string | undefined][]): Story => ({
+  play: async ({ canvas, userEvent }) => {
+    for (const [opt, expected] of pairs) {
+      await pickRadio(canvas, userEvent, group, opt)
+      await waitFor(() => expect(root().dataset[key]).toBe(expected))
+    }
+  },
+})
+
 export const Default: Story = {
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('radiogroup', { name: 'Text size' })).toBeVisible()
-    await expect(canvas.getByRole('switch', { name: 'Larger controls' })).not.toBeChecked()
+    await seeRole(canvas, 'radiogroup', 'Text size')
+    await isChecked(canvas, 'switch', 'Larger controls', false)
     await expect(root().dataset.cvd).toBeUndefined()
   },
 }
-
-export const HighContrast: Story = {
-  play: async ({ canvas, userEvent }) => {
-    const group = within(await canvas.findByRole('radiogroup', { name: 'High contrast' }))
-    await userEvent.click(group.getByRole('radio', { name: 'On' }))
-    await waitFor(() => expect(root().dataset.contrast).toBe('more'))
-    await userEvent.click(group.getByRole('radio', { name: 'Off' }))
-    await waitFor(() => expect(root().dataset.contrast).toBeUndefined())
-  },
-}
-
-export const ColourBlindPalette: Story = {
-  play: async ({ canvas, userEvent }) => {
-    const group = within(await canvas.findByRole('radiogroup', { name: 'Colour-blind palette' }))
-    await userEvent.click(group.getByRole('radio', { name: 'Red-green' }))
-    await waitFor(() => expect(root().dataset.cvd).toBe('redgreen'))
-    await userEvent.click(group.getByRole('radio', { name: 'Blue-yellow' }))
-    await waitFor(() => expect(root().dataset.cvd).toBe('blueyellow'))
-  },
-}
-
+export const HighContrast = radioChecks('High contrast', 'contrast', [['On', 'more'], ['Off', undefined]])
+export const ColourBlindPalette = radioChecks('Colour-blind palette', 'cvd', [['Red-green', 'redgreen'], ['Blue-yellow', 'blueyellow']])
 export const TextSize: Story = {
   play: async ({ canvas, userEvent }) => {
-    const group = within(await canvas.findByRole('radiogroup', { name: 'Text size' }))
-    await userEvent.click(group.getByRole('radio', { name: '150%' }))
+    await pickRadio(canvas, userEvent, 'Text size', '150%')
     await waitFor(() => expect(root().dataset.textScale).toBe('150'))
     await waitFor(() => expect(getComputedStyle(root()).fontSize).toBe('24px'))
   },
 }
-
 export const Switches: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('switch', { name: 'Larger controls' }))
-    await userEvent.click(canvas.getByRole('switch', { name: 'Underline links' }))
-    await userEvent.click(canvas.getByRole('switch', { name: 'Wider text spacing' }))
+    for (const name of ['Larger controls', 'Underline links', 'Wider text spacing']) await clickRole(canvas, userEvent, 'switch', name)
     await waitFor(() => {
       expect(root().dataset.targets).toBe('large')
       expect(root().dataset.links).toBe('underline')
@@ -78,19 +60,9 @@ export const Switches: Story = {
     })
   },
 }
-
-/** At 200% text on a phone-width column, every option stays inside its control instead of clipping. */
 export const NarrowAtLargeText: Story = {
-  decorators: [
-    (Story) => (
-      <div style={{ width: 288 }}>
-        <Story />
-      </div>
-    ),
-  ],
-  beforeEach: () => {
-    setA11yPref('textScale', 200)
-  },
+  decorators: [withWidth(288)],
+  beforeEach: () => { setA11yPref('textScale', 200) },
   play: async ({ canvas }) => {
     for (const name of ['Text size', 'Notification timing']) {
       const group = await canvas.findByRole('radiogroup', { name })
@@ -105,21 +77,14 @@ export const NarrowAtLargeText: Story = {
     }
   },
 }
-
-/** A choice saved in another tab since this one loaded survives a change made here. */
 export const KeepsOtherTabChoices: Story = {
   play: async ({ canvas, userEvent }) => {
     localStorage.setItem('maki-a11y', JSON.stringify({ textScale: 175 }))
-    const group = within(await canvas.findByRole('radiogroup', { name: 'High contrast' }))
-    await userEvent.click(group.getByRole('radio', { name: 'On' }))
-    await waitFor(() =>
-      expect(JSON.parse(localStorage.getItem('maki-a11y') ?? '{}')).toEqual({ contrast: 'on', textScale: 175 }),
-    )
+    await pickRadio(canvas, userEvent, 'High contrast', 'On')
+    await waitFor(() => expect(JSON.parse(localStorage.getItem('maki-a11y') ?? '{}')).toEqual({ contrast: 'on', textScale: 175 }))
     await expect(root().dataset.textScale).toBe('175')
   },
 }
-
-/** Another tab saving a choice updates this one. */
 export const FollowsOtherTabs: Story = {
   play: async ({ canvas }) => {
     const stop = watchSystemA11y()
@@ -127,15 +92,12 @@ export const FollowsOtherTabs: Story = {
       localStorage.setItem('maki-a11y', JSON.stringify({ palette: 'redgreen' }))
       window.dispatchEvent(new StorageEvent('storage', { key: 'maki-a11y' }))
       await waitFor(() => expect(root().dataset.cvd).toBe('redgreen'))
-      const palette = within(await canvas.findByRole('radiogroup', { name: 'Colour-blind palette' }))
-      await waitFor(() => expect(palette.getByRole('radio', { name: 'Red-green' })).toBeChecked())
+      await isChecked(within(await canvas.findByRole('radiogroup', { name: 'Colour-blind palette' })), 'radio', 'Red-green')
     } finally {
       stop()
     }
   },
 }
-
-/** A stored record from an earlier visit shows as the current choices. */
 export const SavedChoices: Story = {
   beforeEach: () => {
     setA11yPref('palette', 'blueyellow')
@@ -143,31 +105,17 @@ export const SavedChoices: Story = {
     setA11yPref('readableFont', true)
   },
   play: async ({ canvas }) => {
-    const timing = within(await canvas.findByRole('radiogroup', { name: 'Notification timing' }))
-    await waitFor(() => expect(timing.getByRole('radio', { name: 'Until dismissed' })).toBeChecked())
-    await expect(canvas.getByRole('switch', { name: 'Readable font' })).toBeChecked()
+    await isChecked(within(await canvas.findByRole('radiogroup', { name: 'Notification timing' })), 'radio', 'Until dismissed')
+    await isChecked(canvas, 'switch', 'Readable font')
     await expect(root().dataset.font).toBe('readable')
   },
 }
-
-/** public/theme-init.js (before first paint) and the app set the same attributes from one record. */
 export const MatchesFirstPaint: Story = {
   play: async () => {
     const before = { ...root().dataset }
     const records = [
       {},
-      {
-        reduceMotion: 'always',
-        contrast: 'on',
-        transparency: 'reduce',
-        palette: 'redgreen',
-        largeTargets: true,
-        underlineLinks: true,
-        textScale: 175,
-        readableFont: true,
-        wideSpacing: true,
-        toastTiming: 'longer',
-      },
+      { reduceMotion: 'always', contrast: 'on', transparency: 'reduce', palette: 'redgreen', largeTargets: true, underlineLinks: true, textScale: 175, readableFont: true, wideSpacing: true, toastTiming: 'longer' },
       { contrast: 'off', palette: 'blueyellow', textScale: 125 },
       { palette: 'purple', textScale: 130, largeTargets: 'yes', contrast: 'loud' },
     ]

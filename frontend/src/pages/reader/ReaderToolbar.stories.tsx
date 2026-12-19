@@ -2,33 +2,19 @@ import { useState, type ComponentProps } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { chapters, doublePrefs, makeManifest, mangaPrefs, readingProfiles, webtoonPrefs } from '../../../.storybook/mocks/entry/fixtures'
+import { bodyOf, calledWith, clickBtn, clickText, phoneViewport, seeRole, seeText, type Scope } from '../../../.storybook/storyHelpers'
 import ReaderToolbar from './ReaderToolbar'
 
-type ToolbarProps = ComponentProps<typeof ReaderToolbar>
-
-// The page owns the prefs, so a toggle has to land somewhere for the control to move.
-function StatefulToolbar(props: ToolbarProps) {
+function StatefulToolbar(props: ComponentProps<typeof ReaderToolbar>) {
   const [prefs, setPrefs] = useState(props.prefs)
   const [selection, setSelection] = useState(props.selection)
   const [incognito, setIncognito] = useState(props.incognito)
   return (
     <ReaderToolbar
       {...props}
-      prefs={prefs}
-      onPrefs={(patch) => {
-        props.onPrefs(patch)
-        setPrefs((current) => ({ ...current, ...patch }))
-      }}
-      selection={selection}
-      onSelection={(next) => {
-        props.onSelection(next)
-        setSelection(next)
-      }}
-      incognito={incognito}
-      onIncognito={(value) => {
-        props.onIncognito(value)
-        setIncognito(value)
-      }}
+      prefs={prefs} onPrefs={(p) => { props.onPrefs(p); setPrefs((c) => ({ ...c, ...p })) }}
+      selection={selection} onSelection={(v) => { props.onSelection(v); setSelection(v) }}
+      incognito={incognito} onIncognito={(v) => { props.onIncognito(v); setIncognito(v) }}
     />
   )
 }
@@ -38,318 +24,183 @@ const meta = {
   tags: ['ai-generated'],
   parameters: { layout: 'fullscreen' },
   args: {
-    manifest: chapters[1132],
-    page: 5,
-    pageLabel: '6',
-    onSeek: fn(),
-    onPrevChapter: fn(),
-    onNextChapter: fn(),
-    prefs: mangaPrefs,
-    onPrefs: fn(),
-    selection: 'auto',
-    onSelection: fn(),
-    source: 'Profile',
-    autoProfileId: 1,
-    profiles: readingProfiles,
-    fullscreen: false,
-    onToggleFullscreen: fn(),
-    zoom: 1,
-    zoomMax: 4,
-    onZoomIn: fn(),
-    onZoomOut: fn(),
-    onZoomReset: fn(),
-    incognito: false,
-    onIncognito: fn(),
-    readingCounted: false,
-    bookmarked: false,
-    bookmarkDisabled: false,
-    onToggleBookmark: fn(),
-    noteCount: 3,
-    notesOpen: false,
-    onToggleNotes: fn(),
-    stripOpen: false,
-    onToggleStrip: fn(),
-    visible: true,
-    onHold: fn(),
-    onReveal: fn(),
-    onShortcuts: fn(),
+    manifest: chapters[1132], page: 5, pageLabel: '6', onSeek: fn(), onPrevChapter: fn(), onNextChapter: fn(),
+    prefs: mangaPrefs, onPrefs: fn(), selection: 'auto', onSelection: fn(), source: 'Profile', autoProfileId: 1,
+    profiles: readingProfiles, fullscreen: false, onToggleFullscreen: fn(), zoom: 1, zoomMax: 4,
+    onZoomIn: fn(), onZoomOut: fn(), onZoomReset: fn(), incognito: false, onIncognito: fn(), readingCounted: false,
+    bookmarked: false, bookmarkDisabled: false, onToggleBookmark: fn(), noteCount: 3, notesOpen: false,
+    onToggleNotes: fn(), stripOpen: false, onToggleStrip: fn(), visible: true, onHold: fn(), onReveal: fn(), onShortcuts: fn(),
   },
   render: (args) => <StatefulToolbar {...args} />,
-  decorators: [
-    (Story) => (
-      <div className="reader-root">
-        <Story />
-      </div>
-    ),
-  ],
+  decorators: [(Story) => <div className="reader-root"><Story /></div>],
 } satisfies Meta<typeof ReaderToolbar>
 
 export default meta
 type Story = StoryObj<typeof meta>
 
+const PHONE_VIEWPORTS = {
+  phone393: { name: 'Phone 393', styles: { width: '393px', height: '852px' }, type: 'mobile' },
+  phone360: { name: 'Phone 360', styles: { width: '360px', height: '780px' }, type: 'mobile' },
+} as const
+const vp = (value: string, options?: typeof PHONE_VIEWPORTS) => ({
+  parameters: { viewport: options ? { options } : { defaultViewport: value } },
+  globals: { viewport: { value, isRotated: false } },
+})
+
+async function bottomBar(canvas: Scope) {
+  const slider = await canvas.findByRole('slider', { name: 'Page' })
+  const bar = slider.closest<HTMLElement>('.reader-bar-bottom')!
+  const barBox = bar.getBoundingClientRect()
+  for (const button of within(bar).getAllByRole('button')) {
+    const b = button.getBoundingClientRect()
+    await expect(b.left).toBeGreaterThanOrEqual(0); await expect(b.right).toBeLessThanOrEqual(window.innerWidth)
+    await expect(b.top).toBeGreaterThanOrEqual(barBox.top); await expect(b.bottom).toBeLessThanOrEqual(barBox.bottom)
+  }
+  await waitFor(() => expect(getComputedStyle(bar).getPropertyValue('--reader-bottom-bar').trim()).toBe(`${Math.round(bar.offsetHeight)}px`))
+  return { scrub: slider.closest<HTMLElement>('.reader-scrub')!.getBoundingClientRect(), bar, slider }
+}
+
+const scrubberFirst = async (bar: HTMLElement, slider: HTMLElement) =>
+  expect(slider.compareDocumentPosition(within(bar).getAllByRole('button')[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
 export const Default: Story = {
-  play: async ({ args, canvas, userEvent }) => {
-    await expect(await canvas.findByText('Lanterns Over Kasumi')).toBeVisible()
-    await expect(await canvas.findByText('131 of 142 read, 150 in series')).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: 'Toggle bookmark' }))
-    await expect(args.onToggleBookmark).toHaveBeenCalledOnce()
-    await userEvent.click(await canvas.findByRole('button', { name: 'Keyboard shortcuts' }))
-    await expect(args.onShortcuts).toHaveBeenCalledOnce()
+  play: async ({ args, canvas: c, userEvent: u }) => {
+    await seeText(c, 'Lanterns Over Kasumi', '131 of 142 read, 150 in series')
+    await clickBtn(c, u, 'Toggle bookmark'); await expect(args.onToggleBookmark).toHaveBeenCalledOnce()
+    await clickBtn(c, u, 'Keyboard shortcuts'); await expect(args.onShortcuts).toHaveBeenCalledOnce()
   },
 }
 
 export const BookmarksOnTheSlider: Story = {
   args: { bookmarkedPages: new Set([3, 9]) },
-  play: async ({ canvas }) => {
-    const slider = await canvas.findByRole('slider', { name: 'Page' })
-    await expect(slider.querySelectorAll('.reader-scrub-segment[data-bookmarked]')).toHaveLength(2)
-    // Reached from nowhere in particular, back is the series page.
-    await expect(canvas.getByRole('link', { name: 'Back to series' })).toHaveAttribute('href', '/series/1')
+  play: async ({ canvas: c }) => {
+    await expect((await c.findByRole('slider', { name: 'Page' })).querySelectorAll('.reader-scrub-segment[data-bookmarked]')).toHaveLength(2)
+    await expect(c.getByRole('link', { name: 'Back to series' })).toHaveAttribute('href', '/series/1')
   },
 }
 
 export const SettingsOpen: Story = {
-  play: async ({ args, canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Reader settings' }))
-    const body = within(canvasElement.ownerDocument.body)
-    await expect(await body.findByRole('radiogroup', { name: 'Layout' })).toBeVisible()
-    await userEvent.click(await body.findByText('Continuous'))
-    await waitFor(() => expect(args.onPrefs).toHaveBeenCalledWith({ mode: 'vertical' }))
-    await userEvent.click(body.getByRole('button', { name: 'Incognito' }))
-    await waitFor(() => expect(args.onIncognito).toHaveBeenCalledWith(true))
-    // The toggle stays on after the click because the harness holds the state.
-    await waitFor(() => expect(body.getByRole('button', { name: 'Incognito' })).toHaveAttribute('aria-pressed', 'true'))
+  play: async ({ args, canvas: c, canvasElement: el, userEvent: u }) => {
+    await clickBtn(c, u, 'Reader settings')
+    const b = bodyOf(el)
+    await seeRole(b, 'radiogroup', 'Layout')
+    await clickText(b, u, 'Continuous'); await calledWith(args.onPrefs, { mode: 'vertical' })
+    await clickBtn(b, u, 'Incognito'); await calledWith(args.onIncognito, true)
+    await waitFor(() => expect(b.getByRole('button', { name: 'Incognito' })).toHaveAttribute('aria-pressed', 'true'))
   },
 }
 
 export const FirstChapterOfSeries: Story = {
-  args: {
-    manifest: makeManifest({ ...chapters[1132], previousChapterId: null }),
-    prefs: { ...mangaPrefs, direction: 'ltr' },
-  },
-  play: async ({ args, canvas, userEvent }) => {
-    const previous = canvas.getByRole('button', { name: 'Previous chapter' })
-    await waitFor(() => expect(previous).toHaveAttribute('aria-disabled', 'true'))
-    await expect(canvas.getByRole('button', { name: 'Next chapter' })).not.toHaveAttribute('aria-disabled')
-    // Still hoverable, so its tooltip opens; a press does nothing.
-    await userEvent.hover(previous)
-    await expect(await within(document.body).findByRole('tooltip')).toHaveTextContent('Previous chapter')
-    await userEvent.click(previous)
-    await expect(args.onPrevChapter).not.toHaveBeenCalled()
+  args: { manifest: makeManifest({ ...chapters[1132], previousChapterId: null }), prefs: { ...mangaPrefs, direction: 'ltr' } },
+  play: async ({ args, canvas: c, userEvent: u }) => {
+    const prev = c.getByRole('button', { name: 'Previous chapter' })
+    await waitFor(() => expect(prev).toHaveAttribute('aria-disabled', 'true'))
+    await expect(c.getByRole('button', { name: 'Next chapter' })).not.toHaveAttribute('aria-disabled')
+    await u.hover(prev); await expect(await bodyOf().findByRole('tooltip')).toHaveTextContent('Previous chapter')
+    await u.click(prev); await expect(args.onPrevChapter).not.toHaveBeenCalled()
   },
 }
 
 export const LastChapterOnDisk: Story = {
   args: { manifest: chapters[1142], page: 11, pageLabel: '12' },
-  play: async ({ canvas }) => {
-    // Right to left mirrors the chevrons, so the left one is the (missing) next chapter.
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Next chapter' })).toHaveAttribute('aria-disabled', 'true'))
-  },
+  play: async ({ canvas: c }) => { await waitFor(() => expect(c.getByRole('button', { name: 'Next chapter' })).toHaveAttribute('aria-disabled', 'true')) },
 }
 
 export const NextChapterFromTheToolbar: Story = {
-  play: async ({ args, canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Next chapter' }))
-    await expect(args.onNextChapter).toHaveBeenCalledOnce()
-  },
+  play: async ({ args, canvas: c, userEvent: u }) => { await clickBtn(c, u, 'Next chapter'); await expect(args.onNextChapter).toHaveBeenCalledOnce() },
 }
 
 export const EverythingRead: Story = {
   args: { manifest: chapters[2096], readingCounted: true, page: 23, pageLabel: '24' },
-  play: async ({ canvas }) => {
-    // The phone and wide readouts both say it; one shows at a time.
-    const shown = (await canvas.findAllByText(/^all \d+ read/)).filter((el) => el.checkVisibility())
-    await expect(shown).toHaveLength(1)
-  },
+  play: async ({ canvas: c }) => { await expect((await c.findAllByText(/^all \d+ read/)).filter((el) => el.checkVisibility())).toHaveLength(1) },
 }
 
-export const Bookmarked: Story = {
-  args: { bookmarked: true },
-}
+export const Bookmarked: Story = { args: { bookmarked: true } }
 
 export const BookmarksNeedConnection: Story = {
   args: { bookmarkDisabled: true },
-  play: async ({ args, canvas, userEvent }) => {
-    const bookmark = canvas.getByRole('button', { name: 'Toggle bookmark' })
-    await waitFor(() => expect(bookmark).toHaveAttribute('aria-disabled', 'true'))
-    // The tooltip is the only place that says why, so hover and keyboard focus must still reach it.
-    await userEvent.hover(bookmark)
-    await expect(await within(document.body).findByRole('tooltip')).toHaveTextContent('Bookmarks need a connection')
-    bookmark.focus()
-    await expect(bookmark).toHaveFocus()
-    await userEvent.click(bookmark)
-    await userEvent.keyboard('{Enter}')
-    await expect(args.onToggleBookmark).not.toHaveBeenCalled()
+  play: async ({ args, canvas: c, userEvent: u }) => {
+    const bm = c.getByRole('button', { name: 'Toggle bookmark' })
+    await waitFor(() => expect(bm).toHaveAttribute('aria-disabled', 'true'))
+    await u.hover(bm); await expect(await bodyOf().findByRole('tooltip')).toHaveTextContent('Bookmarks need a connection')
+    bm.focus(); await expect(bm).toHaveFocus()
+    await u.click(bm); await u.keyboard('{Enter}'); await expect(args.onToggleBookmark).not.toHaveBeenCalled()
   },
 }
 
-export const Incognito: Story = {
-  args: { incognito: true },
-}
-
-export const ZoomedIn: Story = {
-  args: { zoom: 2.5 },
-  play: async ({ args, canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Reset zoom' }))
-    await expect(args.onZoomReset).toHaveBeenCalledOnce()
-  },
-}
-
-export const ThumbnailStripOpen: Story = {
-  args: { stripOpen: true },
-}
-
+export const Incognito: Story = { args: { incognito: true } }
+export const ZoomedIn: Story = { args: { zoom: 2.5 }, play: async ({ args, canvas: c, userEvent: u }) => { await clickBtn(c, u, 'Reset zoom'); await expect(args.onZoomReset).toHaveBeenCalledOnce() } }
+export const ThumbnailStripOpen: Story = { args: { stripOpen: true } }
 export const ContinuousModeHidesZoom: Story = {
   args: { manifest: chapters[3040], prefs: webtoonPrefs, page: 12, pageLabel: '13', autoProfileId: 2 },
-  play: async ({ canvas }) => {
-    await expect(canvas.queryByRole('button', { name: 'Zoom in' })).not.toBeInTheDocument()
-  },
+  play: async ({ canvas: c }) => { await expect(c.queryByRole('button', { name: 'Zoom in' })).not.toBeInTheDocument() },
 }
-
-export const DoublePageSpread: Story = {
-  args: { manifest: chapters[1201], prefs: doublePrefs, page: 3, pageLabel: '4-5', selection: 'auto', source: 'Global' },
-}
-
-export const Hidden: Story = {
-  args: { visible: false },
-}
+export const DoublePageSpread: Story = { args: { manifest: chapters[1201], prefs: doublePrefs, page: 3, pageLabel: '4-5', selection: 'auto', source: 'Global' } }
+export const Hidden: Story = { args: { visible: false } }
 
 export const Mobile: Story = {
-  parameters: { viewport: { defaultViewport: 'mobile2' } },
-  globals: { viewport: { value: 'mobile2', isRotated: false } },
-  play: async ({ canvas }) => {
-    // No room for the word "Series" beside a bare count; the count carries its own unit.
-    const count = await canvas.findByText('131/142 read')
-    await expect(count).toBeVisible()
-    await expect(canvas.getByText('Series')).not.toBeVisible()
-    // Whole, on the visible line, and clear of the notes button.
+  ...vp('mobile2'),
+  play: async ({ canvas: c }) => {
+    const count = await seeText(c, '131/142 read')
+    await expect(c.getByText('Series')).not.toBeVisible()
     await expect(count.scrollWidth).toBeLessThanOrEqual(count.clientWidth)
-    await expect(count.getBoundingClientRect().bottom).toBeLessThanOrEqual(
-      count.closest('.reader-bar-subtitle')!.getBoundingClientRect().bottom,
-    )
-    await expect(count.getBoundingClientRect().right).toBeLessThanOrEqual(
-      canvas.getByRole('button', { name: 'Notes (3)' }).getBoundingClientRect().left,
-    )
+    await expect(count.getBoundingClientRect().bottom).toBeLessThanOrEqual(count.closest('.reader-bar-subtitle')!.getBoundingClientRect().bottom)
+    await expect(count.getBoundingClientRect().right).toBeLessThanOrEqual(c.getByRole('button', { name: 'Notes (3)' }).getBoundingClientRect().left)
   },
 }
 
-// Compare, incognito and a note count on the narrowest phone: with no room for the whole count the
-// series readout drops out of the line, rather than running under the buttons or being cut short.
 export const CrowdedOnAPhone: Story = {
-  parameters: { viewport: { defaultViewport: 'mobile1' } },
-  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  ...phoneViewport,
   args: { prefs: { ...mangaPrefs, enhance: 'always' }, serverEnhancing: true, incognito: true },
-  play: async ({ canvas }) => {
-    const count = await canvas.findByText('131/142 read')
-    const compare = await canvas.findByRole('button', { name: 'Hold to compare' })
-    const subtitle = count.closest('.reader-bar-subtitle')!
-    await expect(count.getBoundingClientRect().top).toBeGreaterThanOrEqual(subtitle.getBoundingClientRect().bottom)
-    await expect(subtitle.getBoundingClientRect().right).toBeLessThanOrEqual(compare.getBoundingClientRect().left)
+  play: async ({ canvas: c }) => {
+    const count = await c.findByText('131/142 read')
+    const compare = await c.findByRole('button', { name: 'Hold to compare' })
+    const sub = count.closest('.reader-bar-subtitle')!.getBoundingClientRect()
+    await expect(count.getBoundingClientRect().top).toBeGreaterThanOrEqual(sub.bottom)
+    await expect(sub.right).toBeLessThanOrEqual(compare.getBoundingClientRect().left)
   },
 }
 
-const PHONE_VIEWPORTS = {
-  phone393: { name: 'Phone 393', styles: { width: '393px', height: '852px' }, type: 'mobile' },
-  phone360: { name: 'Phone 360', styles: { width: '360px', height: '780px' }, type: 'mobile' },
-} as const
-
-/**
- * The bottom bar's buttons, every one inside the bar and the screen, and the scrubber's box. What
- * sits above the bar clears it by --reader-bottom-bar, so that has to match the bar's height.
- */
-async function bottomBar(canvas: { findByRole: (role: string, options: { name: string }) => Promise<HTMLElement> }) {
-  const slider = await canvas.findByRole('slider', { name: 'Page' })
-  const bar = slider.closest<HTMLElement>('.reader-bar-bottom')!
-  const barBox = bar.getBoundingClientRect()
-  const buttons = within(bar).getAllByRole('button')
-  for (const button of buttons) {
-    const box = button.getBoundingClientRect()
-    await expect(box.left).toBeGreaterThanOrEqual(0)
-    await expect(box.right).toBeLessThanOrEqual(window.innerWidth)
-    await expect(box.top).toBeGreaterThanOrEqual(barBox.top)
-    await expect(box.bottom).toBeLessThanOrEqual(barBox.bottom)
-  }
-  await waitFor(() =>
-    expect(getComputedStyle(bar).getPropertyValue('--reader-bottom-bar').trim()).toBe(`${Math.round(bar.offsetHeight)}px`),
-  )
-  return { scrub: slider.closest<HTMLElement>('.reader-scrub')!.getBoundingClientRect(), bar, slider }
-}
-
-/** On a phone the scrubber comes first in Tab order, as it is the row on top. */
-async function scrubberFirst(bar: HTMLElement, slider: HTMLElement) {
-  const first = within(bar).getAllByRole('button')[0]
-  await expect(slider.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-}
-
-/**
- * On a phone the scrubber takes a full-width row of its own above the tools; beside seven buttons
- * it was left about 80px at 393px.
- */
 export const PhoneScrubberOnItsOwnRow: Story = {
-  parameters: { viewport: { options: PHONE_VIEWPORTS } },
-  globals: { viewport: { value: 'phone393', isRotated: false } },
-  play: async ({ canvas }) => {
+  ...vp('phone393', PHONE_VIEWPORTS),
+  play: async ({ canvas: c }) => {
     await expect(window.innerWidth).toBe(393)
-    const { scrub, bar, slider } = await bottomBar(canvas)
+    const { scrub, bar, slider } = await bottomBar(c)
     await expect(scrub.width).toBeGreaterThanOrEqual(window.innerWidth * 0.8)
     await scrubberFirst(bar, slider)
-    // The first button is the chapter arrow that used to sit beside the scrubber.
-    const previous = within(bar).getAllByRole('button')[0].getBoundingClientRect()
-    await expect(scrub.bottom).toBeLessThanOrEqual(previous.top)
-    // Both rows sit inside the bar.
-    await expect(previous.bottom).toBeLessThanOrEqual(bar.getBoundingClientRect().bottom)
+    const prev = within(bar).getAllByRole('button')[0].getBoundingClientRect()
+    await expect(scrub.bottom).toBeLessThanOrEqual(prev.top)
+    await expect(prev.bottom).toBeLessThanOrEqual(bar.getBoundingClientRect().bottom)
     await expect(scrub.top).toBeGreaterThanOrEqual(bar.getBoundingClientRect().top)
   },
 }
 
-/** The narrowest phones keep every tool on the second row inside the screen. */
 export const PhoneScrubberAt320: Story = {
-  parameters: { viewport: { defaultViewport: 'mobile1' } },
-  globals: { viewport: { value: 'mobile1', isRotated: false } },
-  play: async ({ canvas }) => {
-    await expect(window.innerWidth).toBeLessThanOrEqual(320)
-    const { scrub } = await bottomBar(canvas)
-    await expect(scrub.width).toBeGreaterThanOrEqual(window.innerWidth * 0.8)
-  },
+  ...phoneViewport,
+  play: async ({ canvas: c }) => { await expect(window.innerWidth).toBeLessThanOrEqual(320); await expect((await bottomBar(c)).scrub.width).toBeGreaterThanOrEqual(window.innerWidth * 0.8) },
 }
 
-/** Zoomed in at 320px, Reset zoom joins the row and the tools wrap; the bar grows to hold them. */
 export const PhoneZoomedAt320: Story = {
-  args: { zoom: 2.5 },
-  parameters: { viewport: { defaultViewport: 'mobile1' } },
-  globals: { viewport: { value: 'mobile1', isRotated: false } },
-  play: async ({ canvas }) => {
-    await expect(window.innerWidth).toBeLessThanOrEqual(320)
-    await canvas.findByRole('button', { name: 'Reset zoom' })
-    await bottomBar(canvas)
-  },
+  ...phoneViewport, args: { zoom: 2.5 },
+  play: async ({ canvas: c }) => { await expect(window.innerWidth).toBeLessThanOrEqual(320); await c.findByRole('button', { name: 'Reset zoom' }); await bottomBar(c) },
 }
 
-/** Continuous mode with auto-scroll running adds its speed controls to the tools row. */
 export const PhoneAutoScrollRunning: Story = {
-  args: {
-    prefs: webtoonPrefs,
-    autoScroll: { on: true, level: 3, onToggle: fn(), onLevel: fn() },
-  },
-  parameters: { viewport: { options: PHONE_VIEWPORTS } },
-  globals: { viewport: { value: 'phone393', isRotated: false } },
-  play: async ({ canvas }) => {
-    await expect(window.innerWidth).toBe(393)
-    await canvas.findByRole('button', { name: 'Scroll faster' })
-    const { bar, slider } = await bottomBar(canvas)
-    await scrubberFirst(bar, slider)
+  ...vp('phone393', PHONE_VIEWPORTS),
+  args: { prefs: webtoonPrefs, autoScroll: { on: true, level: 3, onToggle: fn(), onLevel: fn() } },
+  play: async ({ canvas: c }) => {
+    await expect(window.innerWidth).toBe(393); await c.findByRole('button', { name: 'Scroll faster' })
+    const { bar, slider } = await bottomBar(c); await scrubberFirst(bar, slider)
   },
 }
 
-/** Tablets and up keep one row, the scrubber between the chapter buttons. */
 export const TabletScrubberInline: Story = {
-  parameters: { viewport: { defaultViewport: 'tablet' } },
-  globals: { viewport: { value: 'tablet', isRotated: false } },
-  play: async ({ canvas }) => {
+  ...vp('tablet'),
+  play: async ({ canvas: c }) => {
     await expect(window.innerWidth).toBeGreaterThan(576)
-    const { scrub, bar } = await bottomBar(canvas)
-    const previous = within(bar).getAllByRole('button')[0].getBoundingClientRect()
-    await expect(scrub.left).toBeGreaterThan(previous.right - 1)
-    await expect(Math.abs(scrub.top + scrub.height / 2 - (previous.top + previous.height / 2))).toBeLessThan(4)
+    const { scrub, bar } = await bottomBar(c)
+    const prev = within(bar).getAllByRole('button')[0].getBoundingClientRect()
+    await expect(scrub.left).toBeGreaterThan(prev.right - 1)
+    await expect(Math.abs(scrub.top + scrub.height / 2 - (prev.top + prev.height / 2))).toBeLessThan(4)
   },
 }

@@ -1,14 +1,10 @@
-﻿using System;
-using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20261006102535_ChapterFileRemovedAndCompletedAt")]
     public partial class ChapterFileRemovedAndCompletedAt : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<DateTime>(
@@ -28,16 +24,5 @@ namespace Maki.Data.Migrations
             migrationBuilder.Sql("UPDATE ChapterProgress SET CompletedAt = UpdatedAt WHERE Completed = 1;");
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropColumn(
-                name: "FileRemovedAt",
-                table: "Chapters");
-
-            migrationBuilder.DropColumn(
-                name: "CompletedAt",
-                table: "ChapterProgress");
-        }
     }
 }

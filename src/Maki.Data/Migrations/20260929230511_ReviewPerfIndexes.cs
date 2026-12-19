@@ -1,13 +1,10 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20260929230511_ReviewPerfIndexes")]
     public partial class ReviewPerfIndexes : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropIndex(
@@ -46,37 +43,5 @@ namespace Maki.Data.Migrations
                 columns: new[] { "SeriesId", "SourceName" });
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropIndex(
-                name: "IX_HealthFiles_SeriesId",
-                table: "HealthFiles");
-
-            migrationBuilder.DropIndex(
-                name: "IX_DownloadQueue_HealthOperationId",
-                table: "DownloadQueue");
-
-            migrationBuilder.DropIndex(
-                name: "IX_DownloadQueue_SortOrder",
-                table: "DownloadQueue");
-
-            migrationBuilder.DropIndex(
-                name: "IX_DownloadQueue_SortOrder_QueuedAt",
-                table: "DownloadQueue");
-
-            migrationBuilder.DropIndex(
-                name: "IX_Chapters_SeriesId_ChapterFileId_Wanted",
-                table: "Chapters");
-
-            migrationBuilder.DropIndex(
-                name: "IX_ChapterFiles_SeriesId_SourceName",
-                table: "ChapterFiles");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_ChapterFiles_SeriesId",
-                table: "ChapterFiles",
-                column: "SeriesId");
-        }
     }
 }

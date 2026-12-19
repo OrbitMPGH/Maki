@@ -1,128 +1,69 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor, within } from 'storybook/test'
-import { http, HttpResponse } from 'msw'
-import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
+import { expect, fn, waitFor } from 'storybook/test'
+import { getFail, getHang, getJson, getRoutes } from '../../../.storybook/mocks/api'
 import { discoverPage, feedbackLab, resetTabState } from '../../../.storybook/mocks/discover'
+import { bodyOf, clickBtn, dialogOf, noRole, noText, seeRole, seeText, type ClickUser, type Scope } from '../../../.storybook/storyHelpers'
 import { ManageSignalsModal } from './ManageSignalsModal'
 
-const meta = {
-  component: ManageSignalsModal,
-  tags: ['ai-generated'],
-  beforeEach: resetTabState,
-  args: { opened: true, onClose: fn() },
-  parameters: { layout: 'fullscreen', msw: discoverPage() },
-} satisfies Meta<typeof ManageSignalsModal>
+type TypeUser = ClickUser & { type: (el: Element, text: string) => Promise<void> }
+const modal = (
+  fnPlay: (d: Scope, el: HTMLElement, u: TypeUser) => Promise<void>,
+  rest?: Partial<Story>,
+): Story => ({
+  ...rest,
+  play: async ({ canvasElement, userEvent }) => fnPlay(await dialogOf(undefined, canvasElement), canvasElement, userEvent),
+})
 
+const meta = {
+  component: ManageSignalsModal, tags: ['ai-generated'], beforeEach: resetTabState,
+  args: { opened: true, onClose: fn() }, parameters: { layout: 'fullscreen', msw: discoverPage() },
+} satisfies Meta<typeof ManageSignalsModal>
 export default meta
 type Story = StoryObj<typeof meta>
 
-const body = (el: HTMLElement) => within(el.ownerDocument.body)
-
-export const Titles: Story = {
-  play: async ({ canvasElement }) => {
-    const dialog = await body(canvasElement).findByRole('dialog')
-    const all = await within(dialog).findByRole('button', { name: /^All\s*\d+$/ })
-    await waitFor(() => expect(all).toHaveAttribute('aria-pressed', 'true'))
-    await expect(await within(dialog).findByText('Lanterns Over Kasumi')).toBeVisible()
+export const Titles = modal(async (d) => {
+  const all = await d.findByRole('button', { name: /^All\s*\d+$/ })
+  await waitFor(() => expect(all).toHaveAttribute('aria-pressed', 'true'))
+  await seeText(d, 'Lanterns Over Kasumi')
+})
+export const FilteredToHidden = modal(async (d, _, u) => {
+  await clickBtn(d, u, /^Hidden\s*\d+$/)
+  await seeText(d, /Showing \d+ of \d+/)
+})
+export const RowActions = modal(async (d, el, u) => {
+  await clickBtn(d, u, 'Actions for Lanterns Over Kasumi')
+  await seeRole(bodyOf(el), 'menu')
+})
+export const SearchNoMatches = modal(async (d, _, u) => {
+  await u.type(await d.findByPlaceholderText('Search titles'), 'zzzz nothing')
+  await seeText(d, 'No titles match "zzzz nothing"')
+  await noText(d, /Showing \d+ of \d+/)
+})
+export const AnimeTab = modal(async (d) => { await seeRole(d, 'tab', 'Anime') }, { args: { initialTab: 'anime' } })
+export const NoAnimeSignals = modal(
+  async (d) => { await d.findByText('Lanterns Over Kasumi'); await noRole(d, 'tab', 'Anime') },
+  { parameters: { msw: discoverPage(getJson('/recommendations/feedback-lab', { ...feedbackLab, capabilities: { ...feedbackLab.capabilities, animeSignals: false } })) } },
+)
+export const Loading = modal(
+  async (d) => { await expect(await d.findByPlaceholderText('Search titles')).toBeVisible(); await noText(d, /No titles/, /Showing \d+ of \d+/) },
+  { parameters: { msw: discoverPage(getHang('/recommendations/feedback')) } },
+)
+export const Empty = modal(
+  async (d) => { await seeText(d, 'No titles yet'); await noText(d, /Showing \d+ of \d+/) },
+  {
+    parameters: {
+      msw: discoverPage(...getRoutes({
+        '/recommendations/feedback-lab': { ...feedbackLab, sources: [] },
+        '/recommendations/feedback': { items: [], nextCursor: null, feedbackRevision: 7, signalRevision: 3 },
+      })),
+    },
   },
-}
-
-export const FilteredToHidden: Story = {
-  play: async ({ canvasElement, userEvent }) => {
-    const dialog = await body(canvasElement).findByRole('dialog')
-    await userEvent.click(await within(dialog).findByRole('button', { name: /^Hidden\s*\d+$/ }))
-    await expect(await within(dialog).findByText(/Showing \d+ of \d+/)).toBeVisible()
-  },
-}
-
-export const RowActions: Story = {
-  play: async ({ canvasElement, userEvent }) => {
-    const dialog = await body(canvasElement).findByRole('dialog')
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Actions for Lanterns Over Kasumi' }))
-    await expect(await body(canvasElement).findByRole('menu')).toBeVisible()
-  },
-}
-
-export const SearchNoMatches: Story = {
-  play: async ({ canvasElement, userEvent }) => {
-    const dialog = await body(canvasElement).findByRole('dialog')
-    await userEvent.type(await within(dialog).findByPlaceholderText('Search titles'), 'zzzz nothing')
-    await expect(await within(dialog).findByText('No titles match "zzzz nothing"')).toBeVisible()
-    await expect(within(dialog).queryByText(/Showing \d+ of \d+/)).toBeNull()
-  },
-}
-
-export const AnimeTab: Story = {
-  args: { initialTab: 'anime' },
-  play: async ({ canvasElement }) => {
-    const dialog = await body(canvasElement).findByRole('dialog')
-    await expect(await within(dialog).findByRole('tab', { name: 'Anime' })).toBeVisible()
-  },
-}
-
-export const NoAnimeSignals: Story = {
-  parameters: {
-    msw: discoverPage(
-      http.get(api('/recommendations/feedback-lab'), () =>
-        HttpResponse.json({ ...feedbackLab, capabilities: { ...feedbackLab.capabilities, animeSignals: false } }),
-      ),
-    ),
-  },
-  play: async ({ canvasElement }) => {
-    const dialog = await body(canvasElement).findByRole('dialog')
-    await within(dialog).findByText('Lanterns Over Kasumi')
-    await expect(within(dialog).queryByRole('tab', { name: 'Anime' })).toBeNull()
-  },
-}
-
-export const Loading: Story = {
-  parameters: {
-    msw: discoverPage(http.get(api('/recommendations/feedback'), () => neverResolve())),
-  },
-  play: async ({ canvasElement }) => {
-    const dialog = await body(canvasElement).findByRole('dialog')
-    await expect(await within(dialog).findByPlaceholderText('Search titles')).toBeVisible()
-    await expect(within(dialog).queryByText(/No titles/)).toBeNull()
-    await expect(within(dialog).queryByText(/Showing \d+ of \d+/)).toBeNull()
-  },
-}
-
-export const Empty: Story = {
-  parameters: {
-    msw: discoverPage(
-      http.get(api('/recommendations/feedback-lab'), () => HttpResponse.json({ ...feedbackLab, sources: [] })),
-      http.get(api('/recommendations/feedback'), () =>
-        HttpResponse.json({ items: [], nextCursor: null, feedbackRevision: 7, signalRevision: 3 }),
-      ),
-    ),
-  },
-  play: async ({ canvasElement }) => {
-    const dialog = await body(canvasElement).findByRole('dialog')
-    await expect(await within(dialog).findByText('No titles yet')).toBeVisible()
-    await expect(within(dialog).queryByText(/Showing \d+ of \d+/)).toBeNull()
-  },
-}
-
-export const LoadFailed: Story = {
-  parameters: {
-    msw: discoverPage(http.get(api('/recommendations/feedback-lab'), () => failWith(500, 'Feedback store unavailable'))),
-  },
-  play: async ({ canvasElement }) => {
-    const dialog = await body(canvasElement).findByRole('dialog')
-    await expect(await within(dialog).findByText("Couldn't load your signals")).toBeVisible()
-    await expect(within(dialog).getByText('Feedback store unavailable')).toBeVisible()
-    await expect(within(dialog).queryByText(/No titles/)).toBeNull()
-  },
-}
-
-export const AnimeLoading: Story = {
-  args: { initialTab: 'anime' },
-  parameters: {
-    msw: discoverPage(http.get(api('/recommendations/anime-signals'), () => neverResolve())),
-  },
-  play: async ({ canvasElement }) => {
-    const dialog = await body(canvasElement).findByRole('dialog')
-    await expect(await within(dialog).findByRole('tab', { name: 'Anime' })).toBeVisible()
-    await expect(within(dialog).queryByPlaceholderText('Search shows')).toBeNull()
-  },
-}
+)
+export const LoadFailed = modal(
+  async (d) => { await seeText(d, "Couldn't load your signals"); await expect(d.getByText('Feedback store unavailable')).toBeVisible(); await noText(d, /No titles/) },
+  { parameters: { msw: discoverPage(getFail('/recommendations/feedback-lab', 500, 'Feedback store unavailable')) } },
+)
+export const AnimeLoading = modal(
+  async (d) => { await seeRole(d, 'tab', 'Anime'); await expect(d.queryByPlaceholderText('Search shows')).toBeNull() },
+  { args: { initialTab: 'anime' }, parameters: { msw: discoverPage(getHang('/recommendations/anime-signals')) } },
+)

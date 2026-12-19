@@ -1,23 +1,11 @@
 using System.Buffers;
 using System.Collections.Concurrent;
-using Maki.Core.Io;
-using Microsoft.Extensions.Logging;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 using Microsoft.ML.Tokenizers;
 
 namespace Maki.Metadata.Embedding;
 
-/// <summary>
-/// Turns text into a unit-normalized embedding vector using the configured local ONNX model.
-/// Tokenize → ONNX forward pass → pool → L2 normalize, where the tokenizer and the pooling both come
-/// from <see cref="EmbeddingModelProfile"/> rather than being assumed (the shipped models are
-/// WordPiece + CLS, but the eval harness scores byte-level BPE decoders and SentencePiece encoders
-/// through this same class).
-/// Runs in-process on CPU by default; <see cref="EmbeddingOptions.Provider"/> can ask for CUDA on
-/// a machine built against the GPU package, which is how the published index is generated.
-/// Thread-safe once initialized.
-/// </summary>
 public sealed class TextEmbedder(
     EmbeddingOptions options,
     EmbeddingModelStore modelStore,
@@ -25,77 +13,42 @@ public sealed class TextEmbedder(
 {
     private const long ClsToken = 101;
     private const long SepToken = 102;
-
-    /// <summary>Qwen's end-of-text id, used only as the stand-in for empty input on a decoder.</summary>
     private const long EosToken = 151643;
-
     private const string TokenTypeIdsInput = "token_type_ids";
-
-    /// <summary>The pooled output of a graph that pools itself. See <see cref="EmbeddingPooling.Pooled"/>.</summary>
     private const string PooledOutput = "sentence_embedding";
-
     private const string HiddenStateOutput = "last_hidden_state";
-
     private static readonly string[] PooledOutputNames = [PooledOutput];
     private static readonly string[] HiddenStateOutputNames = [HiddenStateOutput];
     private static readonly string[] TwoInputNames = ["input_ids", "attention_mask"];
     private static readonly string[] ThreeInputNames = ["input_ids", "attention_mask", TokenTypeIdsInput];
     private static readonly RunOptions DefaultRunOptions = new();
 
-    /// <summary>Upper bound for ArrayPool&lt;long&gt; rentals so batch tensors never pin LOH arrays in the shared pool.</summary>
     private const int MaxPooledLongs = 8192; // 64 KB < 85 KB LOH threshold
 
     private readonly SemaphoreSlim _initLock = new(1, 1);
-
-    /// <summary>
-    /// Held for reading by every pass and for writing by an idle unload, so a session can never be
-    /// disposed out from under a native <c>Run</c>. Writing is always attempted without blocking:
-    /// a busy embedder simply keeps its session until the next tick.
-    /// </summary>
     private readonly ReaderWriterLockSlim _sessionLock = new();
-
     private long _lastUsedTicks = DateTime.UtcNow.Ticks;
     private volatile InferenceSession? _session;
     private Tokenizer? _tokenizer;
     private bool _usesTokenTypeIds;
     private string[] _allOutputNames = [];
-
     public int Dimensions => options.Dimensions;
     public bool IsReady => _session is not null;
-
-    /// <summary>
-    /// False when embeddings are off or the last load failed and is still in its backoff, so a
-    /// caller can tell a cold model it may wait for from one that will not load.
-    /// </summary>
     public bool CanLoad => options.Enabled && (_session is not null || !InFailureBackoff());
 
-    /// <summary>
-    /// What the loaded session actually runs on, which is not always what was asked for: a CUDA
-    /// request falls back to CPU rather than failing. Null until a session is loaded. The build tool
-    /// checks this and refuses to start a pass that would silently take the slow path.
-    /// </summary>
     public EmbeddingProvider? ActiveProvider { get; private set; }
 
-    /// <summary>Downloads the model if needed and loads the session/tokenizer. Idempotent.</summary>
     public async Task<bool> EnsureReadyAsync(CancellationToken ct = default)
     {
         // Embeddings turned off: never load a session, so search/recs fall back to lexical/genre.
-        if (!options.Enabled)
-        {
-            return false;
-        }
-
+        if (!options.Enabled) return false;
         if (_session is not null)
         {
             Interlocked.Exchange(ref _lastUsedTicks, DateTime.UtcNow.Ticks);
             return true;
         }
 
-        if (InFailureBackoff())
-        {
-            return false;
-        }
-
+        if (InFailureBackoff()) return false;
         await _initLock.WaitAsync(ct);
         InferenceSession? loading = null;
         try
@@ -107,11 +60,7 @@ public sealed class TextEmbedder(
             }
 
             // Another caller may have failed while this one waited on the lock.
-            if (InFailureBackoff())
-            {
-                return false;
-            }
-
+            if (InFailureBackoff()) return false;
             await modelStore.EnsureAsync(ct);
             _tokenizer ??= await CreateTokenizerAsync();
             using var sessionOptions = CreateSessionOptions(out var provider);
@@ -131,10 +80,7 @@ public sealed class TextEmbedder(
                 // Provider and allocation failures are not the file's fault and must not cost a
                 // re-download, and a file that parses badly twice will not be fixed by a third.
                 // Remembered per model, and only once the files are actually gone.
-                if (modelStore.DeleteModelFiles())
-                {
-                    DeletedCorruptModels.TryAdd(options.ModelPath, 0);
-                }
+                if (modelStore.DeleteModelFiles()) DeletedCorruptModels.TryAdd(options.ModelPath, 0);
 
                 throw;
             }
@@ -146,10 +92,7 @@ public sealed class TextEmbedder(
                 // session's pages ARE its weights, and go when it unloads (DropMappedPages).
                 PageCache.DropAfterScan(options.ModelPath);
                 PageCache.DropAfterScan(options.ModelDataPath);
-                if (mapped is not null)
-                {
-                    ScheduleMappedBuild(mapped);
-                }
+                if (mapped is not null) ScheduleMappedBuild(mapped);
             }
 
             // Read the graph rather than assume it. token_type_ids is a BERT-family input that the
@@ -188,20 +131,11 @@ public sealed class TextEmbedder(
                 FailureBackoff.TotalMinutes);
             return false;
         }
-        finally
-        {
-            _initLock.Release();
-        }
+        finally { _initLock.Release(); }
     }
 
-    /// <summary>
-    /// How long a failed init is remembered. Without it an offline instance retried the model download
-    /// on every search, each one queueing behind the last on the init lock and logging an error.
-    /// </summary>
     private static readonly TimeSpan FailureBackoff = TimeSpan.FromMinutes(5);
-
     private long _failedUntilTicks;
-
     private static readonly ConcurrentDictionary<string, byte> DeletedCorruptModels =
         new(StringComparer.OrdinalIgnoreCase);
 
@@ -213,21 +147,10 @@ public sealed class TextEmbedder(
         ex.Message.Contains("external data", StringComparison.OrdinalIgnoreCase);
 
     private bool InFailureBackoff() => DateTime.UtcNow.Ticks < Interlocked.Read(ref _failedUntilTicks);
-
-    /// <summary>The weights file the loaded session maps, or null for a session holding its own copy.</summary>
     private string? _mappedDataPath;
-
     private Task? _mappedBuild;
-
-    /// <summary>The background conversion started by the last load, for tests to await.</summary>
     internal Task MappedBuildForTest => _mappedBuild ?? Task.CompletedTask;
-
     internal bool WeightsMapped => _mappedDataPath is not null;
-
-    /// <summary>
-    /// Pairs that failed to convert or to load in this process, keyed by path and source identity so
-    /// a re-downloaded model gets a fresh attempt. Each failure is logged once and then skipped.
-    /// </summary>
     private static readonly ConcurrentDictionary<string, byte> MappedFailures = new(StringComparer.OrdinalIgnoreCase);
 
     private static string FailureKey(MappedEmbeddingModel mapped)
@@ -243,19 +166,9 @@ public sealed class TextEmbedder(
         }
     }
 
-    /// <summary>
-    /// Loads the mapped pair when a current one is on disk. Prepacking is off for this session only:
-    /// a prepacked kernel copies the weights it reads into its own buffers, which is the copy mapping
-    /// exists to avoid. The upscaler keeps it, where it was measured to matter.
-    /// Any failure falls back to the plain model; search must never depend on the pair.
-    /// </summary>
     private InferenceSession? TryLoadMapped(MappedEmbeddingModel mapped)
     {
-        if (!mapped.IsCurrent() || MappedFailures.ContainsKey(FailureKey(mapped)))
-        {
-            return null;
-        }
-
+        if (!mapped.IsCurrent() || MappedFailures.ContainsKey(FailureKey(mapped))) return null;
         try
         {
             using var sessionOptions = CpuSessionOptions();
@@ -274,17 +187,9 @@ public sealed class TextEmbedder(
         }
     }
 
-    /// <summary>
-    /// Converts the plain model in the background after it loaded, so the first search after an
-    /// upgrade waits for nothing new and the next load maps the weights.
-    /// </summary>
     private void ScheduleMappedBuild(MappedEmbeddingModel mapped)
     {
-        if (_mappedBuild is { IsCompleted: false } || mapped.IsCurrent() || MappedFailures.ContainsKey(FailureKey(mapped)))
-        {
-            return;
-        }
-
+        if (_mappedBuild is { IsCompleted: false } || mapped.IsCurrent() || MappedFailures.ContainsKey(FailureKey(mapped))) return;
         _mappedBuild = Task.Run(() =>
         {
             var key = FailureKey(mapped);
@@ -306,11 +211,6 @@ public sealed class TextEmbedder(
         });
     }
 
-    /// <summary>
-    /// After a mapped session is disposed its weights are clean page cache nothing maps any more,
-    /// so they go like any other scanned file's. Must never run while the session is alive: the
-    /// kernel skips mapped pages anyway, but the next pass would fault them straight back in.
-    /// </summary>
     private void DropMappedPages()
     {
         if (_mappedDataPath is { } path)
@@ -320,12 +220,6 @@ public sealed class TextEmbedder(
         }
     }
 
-    /// <summary>
-    /// Drops the loaded session and tokenizer so the next <see cref="EnsureReadyAsync"/> reloads
-    /// from the currently-configured model. Called after a live model switch, where
-    /// <see cref="EmbeddingOptions.Model"/> now points at a different model (and dimensionality)
-    /// than the session in memory. Serialized against init so it can't race a concurrent load.
-    /// </summary>
     public void Reset()
     {
         _initLock.Wait();
@@ -344,66 +238,23 @@ public sealed class TextEmbedder(
                 Interlocked.Exchange(ref _failedUntilTicks, 0);
                 logger.LogInformation("Text embedder reset; will reload on next use");
             }
-            finally
-            {
-                _sessionLock.ExitWriteLock();
-            }
+            finally { _sessionLock.ExitWriteLock(); }
         }
-        finally
-        {
-            _initLock.Release();
-        }
+        finally { _initLock.Release(); }
     }
 
-    /// <summary>
-    /// Drops the session when nothing has embedded anything for <paramref name="idleFor"/>, and
-    /// reports whether it did.
-    ///
-    /// <para>
-    /// The default model is ~140 MB resident and was held for the life of the process once anything
-    /// touched it — a single natural-language search, or one local indexing pass — even though a
-    /// self-hosted instance spends nearly all its time embedding nothing. Recommendations do not
-    /// need it at all: they score seed vectors that already sit in the index, so only a typed query
-    /// or a re-index pays the reload.
-    /// </para>
-    ///
-    /// <para>
-    /// Both locks are taken without blocking. An in-flight pass or a concurrent load means the
-    /// session is in use, and the caller ticks again later rather than waiting on it.
-    /// </para>
-    /// </summary>
     public bool ReleaseIfIdle(TimeSpan idleFor)
     {
-        if (_session is null)
-        {
-            return false;
-        }
-
+        if (_session is null) return false;
         var idle = DateTime.UtcNow - new DateTime(Interlocked.Read(ref _lastUsedTicks), DateTimeKind.Utc);
-        if (idle < idleFor)
-        {
-            return false;
-        }
-
-        if (!_initLock.Wait(0))
-        {
-            return false;
-        }
-
+        if (idle < idleFor) return false;
+        if (!_initLock.Wait(0)) return false;
         try
         {
-            if (!_sessionLock.TryEnterWriteLock(0))
-            {
-                return false;
-            }
-
+            if (!_sessionLock.TryEnterWriteLock(0)) return false;
             try
             {
-                if (_session is null)
-                {
-                    return false;
-                }
-
+                if (_session is null) return false;
                 _session.Dispose();
                 _session = null;
                 _tokenizer = null;
@@ -414,31 +265,15 @@ public sealed class TextEmbedder(
                     idle.TotalMinutes);
                 return true;
             }
-            finally
-            {
-                _sessionLock.ExitWriteLock();
-            }
+            finally { _sessionLock.ExitWriteLock(); }
         }
-        finally
-        {
-            _initLock.Release();
-        }
+        finally { _initLock.Release(); }
     }
 
-    /// <summary>
-    /// Session options for the configured provider. A CUDA request that cannot be satisfied — no
-    /// GPU build of ONNX Runtime, no CUDA 13.x runtime, no cuDNN 9.x, no visible device — is a
-    /// warning and a CPU session, not a failed pass: the whole point of the GPU path is that it
-    /// only ever changes how long the same work takes.
-    /// </summary>
     private SessionOptions CreateSessionOptions(out EmbeddingProvider provider)
     {
         provider = EmbeddingProvider.Cpu;
-        if (options.Provider != EmbeddingProvider.Cuda)
-        {
-            return CpuSessionOptions();
-        }
-
+        if (options.Provider != EmbeddingProvider.Cuda) return CpuSessionOptions();
         if (options.Precision == EmbeddingPrecision.Int8)
         {
             // Measured on an RTX 5080 over 2,000 real passages: 31 rows/s this way against 39 on the
@@ -479,18 +314,9 @@ public sealed class TextEmbedder(
         }
     }
 
-    /// <summary>
-    /// No arena (see <see cref="OnnxMemoryOptions"/>) and up to four threads. With prepacking off
-    /// for mapped weights, four threads recover ~25-35% of single-query and batch latency on
-    /// multi-core hosts at &lt;1 MB RSS, while 2-core NAS boxes stay capped at two.
-    /// </summary>
     private static SessionOptions CpuSessionOptions() =>
         OnnxMemoryOptions.Create(Math.Min(4, Environment.ProcessorCount), fixedShapes: false);
 
-    /// <summary>
-    /// Builds the tokenizer the model's vocabulary needs. Three families, none interchangeable: the
-    /// wrong one still produces ids, they just mean nothing, so the model returns confident garbage.
-    /// </summary>
     private async Task<Tokenizer> CreateTokenizerAsync()
     {
         switch (options.Model.TokenizerKind)
@@ -521,33 +347,16 @@ public sealed class TextEmbedder(
         }
     }
 
-    /// <summary>
-    /// Opens a byte-level BPE vocabulary, adding the end-of-text token if the file lacks it.
-    ///
-    /// <c>CodeGenTokenizer.Create</c> hardcodes <c>&lt;|endoftext|&gt;</c> as its unknown/BOS/EOS
-    /// token and throws if the vocabulary does not contain it, while Qwen keeps its specials in
-    /// <c>added_tokens</c> rather than in vocab.json, so the two disagree out of the box. Adding the
-    /// entry at its real id (151643, matching <c>eos_token_id</c> in the model's config) satisfies
-    /// the tokenizer without shifting any existing id, which is the part that would silently corrupt
-    /// every embedding.
-    /// </summary>
     private static Stream OpenBpeVocab(string path)
     {
         var json = File.ReadAllText(path);
-        if (json.Contains("<|endoftext|>", StringComparison.Ordinal))
-        {
-            return File.OpenRead(path);
-        }
-
+        if (json.Contains("<|endoftext|>", StringComparison.Ordinal)) return File.OpenRead(path);
         using var document = System.Text.Json.JsonDocument.Parse(json);
         var buffer = new MemoryStream();
         using (var writer = new System.Text.Json.Utf8JsonWriter(buffer))
         {
             writer.WriteStartObject();
-            foreach (var entry in document.RootElement.EnumerateObject())
-            {
-                entry.WriteTo(writer);
-            }
+            foreach (var entry in document.RootElement.EnumerateObject()) entry.WriteTo(writer);
 
             writer.WriteNumber("<|endoftext|>", EosToken);
             writer.WriteEndObject();
@@ -557,10 +366,8 @@ public sealed class TextEmbedder(
         return buffer;
     }
 
-    /// <summary>Embeds one text, typically a search query.</summary>
     public float[] Embed(string text) => EmbedBatch([text])[0];
 
-    /// <summary>Embeds a batch in one forward pass; sequences are padded to the batch's longest.</summary>
     public float[][] EmbedBatch(IReadOnlyList<string> texts)
     {
         // The read lock is what makes ReleaseIfIdle safe: the session cannot be disposed while any
@@ -576,10 +383,7 @@ public sealed class TextEmbedder(
             _sessionLock.EnterReadLock();
             try
             {
-                if (_session is not null && _tokenizer is not null)
-                {
-                    return EmbedBatchCore(texts);
-                }
+                if (_session is not null && _tokenizer is not null) return EmbedBatchCore(texts);
             }
             finally
             {
@@ -588,42 +392,27 @@ public sealed class TextEmbedder(
             }
 
             if (attempt > 0 || !EnsureReadyAsync().GetAwaiter().GetResult())
-            {
                 throw new InvalidOperationException("Embedder not initialized; call EnsureReadyAsync first");
-            }
         }
     }
 
     private float[][] EmbedBatchCore(IReadOnlyList<string> texts)
     {
         if (_session is null || _tokenizer is null)
-        {
             throw new InvalidOperationException("Embedder not initialized; call EnsureReadyAsync first");
-        }
 
         var batch = texts.Count;
-        if (batch == 0)
-        {
-            return [];
-        }
-
+        if (batch == 0) return [];
         var rows = new long[batch][];
         var maxLen = 0;
         for (var b = 0; b < batch; b++)
         {
             var row = Tokenize(texts[b]);
             rows[b] = row;
-            if (row.Length > maxLen)
-            {
-                maxLen = row.Length;
-            }
+            if (row.Length > maxLen) maxLen = row.Length;
         }
 
-        if (options.Model.Decoder is { } decoder)
-        {
-            return EmbedDecoderBatch(rows, batch, maxLen, decoder);
-        }
-
+        if (options.Model.Decoder is { } decoder) return EmbedDecoderBatch(rows, batch, maxLen, decoder);
         var total = batch * maxLen;
         var poolable = total <= MaxPooledLongs;
         var inputIdsBuf = poolable ? ArrayPool<long>.Shared.Rent(total) : new long[total];
@@ -635,10 +424,7 @@ public sealed class TextEmbedder(
         {
             Array.Clear(inputIdsBuf, 0, total);
             Array.Clear(maskBuf, 0, total);
-            if (typesBuf is not null)
-            {
-                Array.Clear(typesBuf, 0, total);
-            }
+            if (typesBuf is not null) Array.Clear(typesBuf, 0, total);
 
             for (var b = 0; b < batch; b++)
             {
@@ -794,16 +580,10 @@ public sealed class TextEmbedder(
                 for (var t = 0; t < length; t++)
                 {
                     var tokenSlice = data.Slice(((b * seq) + t) * dim, width);
-                    for (var h = 0; h < width; h++)
-                    {
-                        vec[h] += tokenSlice[h];
-                    }
+                    for (var h = 0; h < width; h++) vec[h] += tokenSlice[h];
                 }
 
-                for (var h = 0; h < width; h++)
-                {
-                    vec[h] /= length;
-                }
+                for (var h = 0; h < width; h++) vec[h] /= length;
             }
             else
             {
@@ -817,29 +597,12 @@ public sealed class TextEmbedder(
         return vectors;
     }
 
-    /// <summary>
-    /// Encodes to raw token ids, with the special tokens the model expects.
-    ///
-    /// The cast is load-bearing and must not be "simplified" back to <c>_tokenizer.EncodeToIds(text)</c>.
-    /// <see cref="BertTokenizer"/> HIDES the base <see cref="Tokenizer.EncodeToIds(string, bool, bool)"/>
-    /// with an overload of its own whose second parameter is <c>addSpecialTokens</c>, defaulting to
-    /// true. Through a <see cref="Tokenizer"/>-typed reference the call binds to the BASE method,
-    /// which wraps nothing around the text - so every sequence loses its [CLS] and [SEP], CLS pooling
-    /// then reads the first real word instead of [CLS], and the vectors come out plausible-looking
-    /// and badly wrong. It fails silently in the worst way: the model loads, embeds, normalizes and
-    /// returns unit vectors that simply do not rank. Measured cost when this was live: bge-base fell
-    /// from 9/12 to 0/12 on the twelve-query set, with the same text and the same graph.
-    ///
-    /// The field is typed <see cref="Tokenizer"/> because three unrelated families have to live in
-    /// it, so the dispatch has to be explicit here rather than resolved by the compiler.
-    /// </summary>
     internal static IReadOnlyList<int> Encode(Tokenizer tokenizer, string text) => tokenizer switch
     {
         BertTokenizer bert => bert.EncodeToIds(text, addSpecialTokens: true),
         _ => tokenizer.EncodeToIds(text),
     };
 
-    /// <summary>A SentencePiece id in XLM-R's fairseq layout. See <see cref="EmbeddingModelProfile.FairseqTokenIds"/>.</summary>
     internal static long FairseqId(int id) => id switch
     {
         0 => 3,
@@ -852,13 +615,6 @@ public sealed class TextEmbedder(
         ? Encode(t, text)
         : throw new InvalidOperationException("Embedder not initialized; call EnsureReadyAsync first");
 
-    /// <summary>
-    /// Encodes to token ids, truncated to MaxTokens. The two special-token fixups are WordPiece-only:
-    /// 101 and 102 are [CLS]/[SEP] in a WordPiece vocabulary and arbitrary words in Qwen's 151k
-    /// byte-level one or Gemma's 262k SentencePiece one, so stamping them elsewhere would embed
-    /// noise. A causal model needs no sentinel either side, and SentencePiece adds its own bos/eos
-    /// during encoding, so truncation in both cases is a plain cut.
-    /// </summary>
     private long[] Tokenize(string text)
     {
         var isDecoder = options.Model.Decoder is not null;
@@ -881,27 +637,18 @@ public sealed class TextEmbedder(
         // it does not fail loudly - it reads whatever the final content token happened to be, which
         // measured MRR 0.043 against 0.36 for a model a fifth its size before this was added.
         // The budget is reserved before truncation so the sentinel survives a long passage.
-        if (isDecoder)
-        {
-            count = Math.Min(ids.Count, options.MaxTokens - 1);
-        }
+        if (isDecoder) count = Math.Min(ids.Count, options.MaxTokens - 1);
 
         var fairseq = options.Model.FairseqTokenIds;
         var tokens = new long[isDecoder ? count + 1 : Math.Max(count, 2)];
-        for (var i = 0; i < count; i++)
-        {
-            tokens[i] = fairseq ? FairseqId(ids[i]) : ids[i];
-        }
+        for (var i = 0; i < count; i++) tokens[i] = fairseq ? FairseqId(ids[i]) : ids[i];
 
         if (fairseq && ids.Count > options.MaxTokens)
         {
             tokens[count - 1] = options.Model.EndOfSequenceToken;
         }
 
-        if (isDecoder)
-        {
-            tokens[count] = EosToken;
-        }
+        if (isDecoder) tokens[count] = EosToken;
 
         if (isWordPiece && ids.Count > options.MaxTokens)
         {
@@ -911,10 +658,5 @@ public sealed class TextEmbedder(
         return tokens;
     }
 
-    /// <summary>
-    /// Disposes the session only. <c>_sessionLock</c> is deliberately left alone: disposing a
-    /// ReaderWriterLockSlim another thread still holds throws, and this runs at shutdown, where a
-    /// pass may still be unwinding. It owns nothing the process exit does not already reclaim.
-    /// </summary>
     public void Dispose() => _session?.Dispose();
 }

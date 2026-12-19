@@ -1,13 +1,8 @@
 namespace Maki.Core.Images.Upscaling;
 
-public enum UpscaleOutcome
-{
-    Ready,
-    Skipped,
-    Failed
-}
+public enum UpscaleOutcome { Ready, Skipped, Failed }
 
-/// <summary>Short codes for why a page was skipped or failed. Not user-facing text.</summary>
+// Short machine codes for skipped/failed pages (not user-facing text).
 public static class UpscaleReasons
 {
     public const string Unreadable = "unreadable";
@@ -21,23 +16,14 @@ public static class UpscaleReasons
     public const string Abandoned = "abandoned";
 }
 
-/// <param name="Extension">"webp", "jxl" or "jpg", without the dot. Null unless Ready.</param>
-/// <param name="Reason">One of <see cref="UpscaleReasons"/> when Skipped or Failed.</param>
 public sealed record UpscaleResult(
-    UpscaleOutcome Outcome,
-    byte[]? Bytes,
-    string? Extension,
-    int Width,
-    int Height,
-    string? Reason)
+    UpscaleOutcome Outcome, byte[]? Bytes, string? Extension, int Width, int Height, string? Reason)
 {
     public static UpscaleResult Ready(UpscaledImage image) =>
         new(UpscaleOutcome.Ready, image.Bytes, image.Extension, image.Width, image.Height, null);
 
     public static UpscaleResult Skipped(string reason) => new(UpscaleOutcome.Skipped, null, null, 0, 0, reason);
-
     public static UpscaleResult Failed(string reason) => new(UpscaleOutcome.Failed, null, null, 0, 0, reason);
 }
 
-/// <param name="Bands">1 for a greyscale page, else 3.</param>
 public sealed record UpscaledImage(byte[] Bytes, string Extension, int Width, int Height, int Bands);

@@ -1,21 +1,10 @@
 using System.Buffers.Binary;
-using System.Globalization;
 using System.Security.Cryptography;
-using Maki.Core.Configuration;
-using Maki.Core.Io;
-using Microsoft.Data.Sqlite;
-using Microsoft.Extensions.Logging;
 using SQLitePCL;
 using ZstdSharp;
 
 namespace Maki.Metadata.MangaBaka;
 
-/// <summary>
-/// Maintains the local copy of the MangaBaka database dump: nightly snapshots published
-/// at api.mangabaka.org/v1/database/ (~350 MB zst, ~3 GB unpacked). Downloads only when
-/// the published SHA1 changes, builds an FTS5 title index, and atomically swaps the file
-/// into place so readers never see a half-written database.
-/// </summary>
 public class MangaBakaDumpService(
     IHttpClientFactory httpClientFactory,
     MangaBakaDumpOptions options,
@@ -25,22 +14,9 @@ public class MangaBakaDumpService(
 {
     public const string HttpClientName = "mangabaka-dump";
     public const string SearchTableName = "maki_search";
-
     private const string StandardDumpPath = "v1/database/series.sqlite.zst";
-
-    /// <summary>
-    /// Free space a download needs where it is staged: the decompressed dump (about 3.5 GB) and the title and
-    /// browse tables built into it (about 0.7 GB), with room left for the library database beside it.
-    /// </summary>
     internal const long RequiredFreeBytes = 6L * 1024 * 1024 * 1024;
-
     internal Func<string, long?> FreeSpace { get; init; } = Maki.Core.Storage.DiskSpace.AvailableFor;
-
-    /// <summary>
-    /// The "full" dump keeps each source's flattened response columns (notably the MangaUpdates
-    /// description) that the standard dump strips to save size. Larger (~4.6 GB vs ~3.5 GB), so
-    /// it's opt-in and only useful on a machine that builds the embedding index locally.
-    /// </summary>
     private const string FullDumpPath = "v1/database/series.full.sqlite.zst";
 
     private async Task<string> DumpPathAsync(CancellationToken ct) =>
@@ -61,16 +37,9 @@ public class MangaBakaDumpService(
         return new DumpStatus(info.Exists, info.Exists ? info.Length : null, refreshedAt);
     }
 
-    /// <summary>Live progress of the refresh in flight, for the settings UI and the progress toast.</summary>
     public MangaBakaDumpProgress Progress() => status.Snapshot();
-
-    /// <summary>
-    /// True when the installed dump failed its integrity check and has not been replaced yet. Read
-    /// from the last refresh, never checked here, so it costs nothing to ask.
-    /// </summary>
     public bool Damaged => status.Damage is not null;
 
-    /// <summary>Downloads and installs the dump if its checksum changed; returns true when a new dump was installed.</summary>
     public async Task<bool> RefreshAsync(CancellationToken ct = default)
     {
         status.Begin();
@@ -171,13 +140,6 @@ public class MangaBakaDumpService(
         return true;
     }
 
-    /// <summary>
-    /// Why the installed dump cannot be used, or null when it looks whole. Compares the header's own
-    /// page count with the file length (a truncated copy), then opens it and reads the first and last
-    /// series rows and checks the search table is there. That costs milliseconds on the 3.5 GB file,
-    /// where <c>PRAGMA quick_check</c> would read all of it, so it only runs when the refresh is about
-    /// to skip the download, never on a metadata lookup.
-    /// </summary>
     internal static string? IntegrityProblem(string path)
     {
         try
@@ -187,23 +149,15 @@ public class MangaBakaDumpService(
             using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
             {
                 if (file.ReadAtLeast(header, header.Length, throwOnEndOfStream: false) < header.Length)
-                {
                     return "shorter than a SQLite header";
-                }
             }
 
-            if (!header.AsSpan(0, 16).SequenceEqual("SQLite format 3\0"u8))
-            {
-                return "not a SQLite database";
-            }
+            if (!header.AsSpan(0, 16).SequenceEqual("SQLite format 3\0"u8)) return "not a SQLite database";
 
             // The in-header page count is only trustworthy while the version-valid-for number
             // matches the change counter; SQLite itself falls back to the file size otherwise.
             long pageSize = BinaryPrimitives.ReadUInt16BigEndian(header.AsSpan(16));
-            if (pageSize == 1)
-            {
-                pageSize = 65536;
-            }
+            if (pageSize == 1) pageSize = 65536;
 
             var changeCounter = BinaryPrimitives.ReadUInt32BigEndian(header.AsSpan(24));
             var pages = BinaryPrimitives.ReadUInt32BigEndian(header.AsSpan(28));
@@ -217,15 +171,9 @@ public class MangaBakaDumpService(
             conn.Open();
             var tables = (long)Scalar(conn,
                 $"SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('series', '{SearchTableName}')")!;
-            if (tables < 2)
-            {
-                return "the series or search table is missing";
-            }
-
+            if (tables < 2) return "the series or search table is missing";
             if (Scalar(conn, "SELECT (SELECT id FROM series LIMIT 1) + (SELECT MAX(rowid) FROM series)") is null or DBNull)
-            {
                 return "the series table is empty";
-            }
 
             return null;
         }
@@ -235,7 +183,6 @@ public class MangaBakaDumpService(
         }
     }
 
-    /// <summary>Streams the zst dump to disk, decompressing on the fly while hashing the compressed bytes.</summary>
     private async Task<string> DownloadAndDecompressAsync(
         HttpClient client, string dumpPath, string stagingPath, CancellationToken ct)
     {
@@ -259,10 +206,6 @@ public class MangaBakaDumpService(
         return Convert.ToHexStringLower(sha1.GetHashAndReset());
     }
 
-    /// <summary>
-    /// Sanity-checks the staged database, then builds the FTS5 title index and the browse table in
-    /// one pass over it, and the browse table's indexes after.
-    /// </summary>
     private void PrepareStagedDatabase(string stagingPath, CancellationToken ct)
     {
         using var conn = new SqliteConnection($"Data Source={stagingPath};Pooling=False");
@@ -293,24 +236,11 @@ public class MangaBakaDumpService(
         });
     }
 
-    /// <summary>
-    /// Where the search pass ends on the indexing bar. On the 2026-11 standard dump, read cold since
-    /// the install keeps it out of the page cache, the search pass with the browse table copy riding
-    /// on it took 12.6 to 18.5 s and the browse indexes on the narrow table 2.3 to 2.4 s.
-    /// </summary>
     private const double SearchShare = 0.85;
 
-    /// <summary>Maps a step's own 0 to 1 onto its stretch of the whole bar.</summary>
     private static Action<double> Slice(Action<double> report, double from, double to) =>
         fraction => report(from + ((to - from) * fraction));
 
-    /// <summary>
-    /// Runs <paramref name="work"/> so that <paramref name="ct"/> stops the statement in flight.
-    /// Microsoft.Data.Sqlite never looks at a token once a statement is running, and the builds here
-    /// are single statements over the whole 3.5 GB file that take minutes, so a shutdown would wait
-    /// out all of it. The progress handler aborts the statement with SQLITE_INTERRUPT within a few
-    /// thousand VM steps of cancellation, which is rethrown as the cancellation it is.
-    /// </summary>
     internal static void Interruptible(SqliteConnection conn, CancellationToken ct, Action work)
     {
         ct.ThrowIfCancellationRequested();
@@ -323,33 +253,9 @@ public class MangaBakaDumpService(
         {
             throw new OperationCanceledException("The MangaBaka index build was cancelled", ex, ct);
         }
-        finally
-        {
-            raw.sqlite3_progress_handler(conn.Handle, 0, null, null);
-        }
+        finally { raw.sqlite3_progress_handler(conn.Handle, 0, null, null); }
     }
 
-    /// <summary>
-    /// A narrow copy of the <c>series</c> columns that the Discover rails, the external id lookups
-    /// and the duplicate-title lookup filter and sort on, keyed by the same id, with the browse
-    /// indexes on it instead of on <c>series</c>. The search vector index and the credit index load
-    /// from it too, which is why it carries the credit columns: their reloads after an idle unload
-    /// otherwise read the whole dump cold (it is dropped from the page cache after each scan).
-    ///
-    /// <para>
-    /// The dump's rows are ~6 KB, mostly overflow pages, so every index built on <c>series</c> read
-    /// nearly the whole 3.5 GB file again: ten of them took 9 to 67 s depending on the page cache.
-    /// The copy rides on the search index's pass, which reads every row that far anyway, and costs
-    /// nothing measurable there; the indexes on the copy take 2 to 3.5 s.
-    /// </para>
-    ///
-    /// <para>
-    /// Results are the same as querying <c>series</c>: the columns keep their declared types, so
-    /// values and comparisons are identical, and the id is the rowid on both, so ties sort the same.
-    /// Checked on the real dump over every rail, ceiling and filter, and every lookup. The dump is
-    /// never written after install, so the copy cannot go stale.
-    /// </para>
-    /// </summary>
     public const string BrowseTableName = "maki_browse";
 
     private static readonly string[] BrowseColumns =
@@ -361,11 +267,6 @@ public class MangaBakaDumpService(
         "source_kitsu_id", "source_manga_updates_id", "authors", "artists", "publishers",
     ];
 
-    /// <summary>
-    /// The table the rails and lookups read from: <see cref="BrowseTableName"/> once it exists, and
-    /// <c>series</c> before that, which is an installed dump the job has not backfilled yet. Both
-    /// have the same column names, so the queries differ only in the name.
-    /// </summary>
     public static string BrowseSource(SqliteConnection conn, string schema = "main")
     {
         using var cmd = conn.CreateCommand();
@@ -373,7 +274,6 @@ public class MangaBakaDumpService(
         return cmd.ExecuteScalar() is null ? "series" : BrowseTableName;
     }
 
-    /// <summary>Creates the empty browse table with the columns this dump has; returns them.</summary>
     private static List<string> CreateBrowseTable(SqliteConnection conn, SqliteTransaction tx)
     {
         // In the order series stores them, so each row is read front to back once.
@@ -395,33 +295,24 @@ public class MangaBakaDumpService(
             + (ranged ? " WHERE rowid BETWEEN $lo AND $hi" : string.Empty);
     }
 
-    /// <summary>The names of the indexes <see cref="BuildBrowseIndexes"/> creates.</summary>
     private static readonly string[] BrowseIndexNames =
     [
         "mb_browse_pop", "mb_browse_trend", "mb_browse_new", "mb_browse_rating", "mb_browse_type",
         "mb_title_nocase", "mb_ext_anilist", "mb_ext_mal", "mb_ext_kitsu", "mb_ext_mangaupdates",
     ];
 
-    /// <summary>
-    /// The subset of <see cref="BrowseIndexNames"/> this dump has the columns for. A dump variant
-    /// that drops a column simply gets fewer indexes; that is a slower rail, never a failed refresh.
-    /// </summary>
     private static HashSet<string> BuildableIndexNames(SqliteConnection conn)
     {
         var present = ColumnTypes(conn, "series", null).Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var buildable = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (name, columns, _) in IndexDefinitions())
         {
-            if (GateColumns.Concat(columns).All(present.Contains))
-            {
-                buildable.Add(name);
-            }
+            if (GateColumns.Concat(columns).All(present.Contains)) buildable.Add(name);
         }
 
         return buildable;
     }
 
-    /// <summary>Column name to declared type, case-insensitive, in the table's column order.</summary>
     private static OrderedDictionary<string, string> ColumnTypes(SqliteConnection conn, string table, SqliteTransaction? tx)
     {
         var columns = new OrderedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -446,14 +337,6 @@ public class MangaBakaDumpService(
         return cmd.ExecuteScalar() is not null;
     }
 
-    /// <summary>
-    /// The rails' shared quality gate, duplicated from <c>MangaBakaLocalStore.GetBrowseAsync</c> and
-    /// required to stay in step with it. SQLite only uses a partial index when the query's WHERE
-    /// provably implies the index's, so a rail that drops one of these conditions silently falls
-    /// back to a full scan rather than failing. The query's <c>title NOT LIKE 'unknown title%'</c>
-    /// is deliberately absent here: it excludes few rows, and a LIKE in the predicate would stop the
-    /// planner matching it.
-    /// </summary>
     private const string BrowseGate =
         "state = 'active' AND type != 'novel' AND rating IS NOT NULL AND cover_raw_url IS NOT NULL";
 
@@ -528,29 +411,6 @@ public class MangaBakaDumpService(
             """),
     ];
 
-    /// <summary>
-    /// Indexes the columns the Discover rails filter and sort on, on <see cref="BrowseTableName"/>,
-    /// creating and filling that table first when it is missing. The dump ships with <b>no indexes
-    /// at all</b>, so without these every rail is a full scan of ~558k rows across ~3.5 GB plus a
-    /// sort: measured at 11s for the six-rail set, against 0.43s with them.
-    ///
-    /// <para>
-    /// All are <b>partial</b> indexes over the rails' common quality gate (see <c>BrowseGate</c>), which
-    /// must stay in step with <c>MangaBakaLocalStore.GetBrowseAsync</c>.
-    /// </para>
-    ///
-    /// <para>
-    /// A missing column skips that one index and logs, rather than throwing: these are an
-    /// optimization, and failing here would fail the whole dump refresh and stop metadata updating.
-    /// </para>
-    ///
-    /// <para>
-    /// <paramref name="onlyMissing"/> is for the installed file, which readers are querying while
-    /// this runs: it drops nothing and creates only what is absent. Everything happens in one
-    /// transaction, so a reader sees either no browse table, and stays on <c>series</c>, or the
-    /// table with its indexes. The staged file drops and rebuilds the whole set.
-    /// </para>
-    /// </summary>
     internal static void BuildBrowseIndexes(
         SqliteConnection conn, ILogger? logger = null, bool onlyMissing = false, Action<double>? progress = null)
     {
@@ -583,11 +443,7 @@ public class MangaBakaDumpService(
         foreach (var (name, columns, sql) in definitions)
         {
             doneWeight += 1;
-            if (existing.Contains(name))
-            {
-                continue;
-            }
-
+            if (existing.Contains(name)) continue;
             var missing = GateColumns.Concat(columns).Where(c => !present.Contains(c)).ToList();
             if (missing.Count > 0)
             {
@@ -616,15 +472,9 @@ public class MangaBakaDumpService(
         progress?.Invoke(1);
     }
 
-    /// <summary>
-    /// Relative cost of a full copy into the browse table against one index on it (each about
-    /// 0.15 s), used only when the table did not exist yet. Measured on the 2026-11 dump.
-    /// </summary>
     private const double CopyWeight = 40;
-
     private const double AnalyzeWeight = 2;
 
-    /// <summary>Whether the browse table has every column of <see cref="BrowseColumns"/> that series has.</summary>
     private static bool BrowseTableComplete(SqliteConnection conn, SqliteTransaction? tx)
     {
         var have = ColumnTypes(conn, BrowseTableName, tx);
@@ -651,25 +501,9 @@ public class MangaBakaDumpService(
         return existing;
     }
 
-    /// <summary>
-    /// Builds the browse table and its indexes on the <em>installed</em> dump when either is
-    /// missing, and does nothing when they are already there.
-    ///
-    /// <para>
-    /// Needed because they are otherwise only created on the staged file during a download, and the
-    /// dump only downloads when its published SHA1 changes. Without this an install that already has
-    /// a current dump keeps querying <c>series</c> until MangaBaka publishes a new one. An install
-    /// from before the browse table also has the older <c>ix_*</c> indexes on <c>series</c>; they
-    /// are left in place, since dropping them is a write that buys nothing.
-    /// </para>
-    /// </summary>
     public async Task<bool> EnsureBrowseIndexesAsync(CancellationToken ct = default)
     {
-        if (!File.Exists(options.DatabasePath))
-        {
-            return false;
-        }
-
+        if (!File.Exists(options.DatabasePath)) return false;
         await using var conn = new SqliteConnection($"Data Source={options.DatabasePath};Pooling=False");
         await conn.OpenAsync(ct);
 
@@ -685,11 +519,7 @@ public class MangaBakaDumpService(
 
         // Any write changes the dump stamp and invalidates the in-memory catalogue indexes, so a
         // complete set must leave the file untouched.
-        if (browseDone && franchiseDone)
-        {
-            return false;
-        }
-
+        if (browseDone && franchiseDone) return false;
         var started = DateTime.UtcNow;
         if (!browseDone)
         {
@@ -723,26 +553,6 @@ public class MangaBakaDumpService(
         return true;
     }
 
-    /// <summary>
-    /// Indexes every title variant of non-merged series into the FTS5 search table, and in the same
-    /// pass fills <see cref="BrowseTableName"/> with <paramref name="withBrowseTable"/> and
-    /// <see cref="FranchiseGraph.TableName"/> with <paramref name="withFranchiseTable"/>.
-    ///
-    /// <para>
-    /// Works through the table in rowid ranges of <see cref="SearchChunkRows"/>, reading each row's
-    /// title columns in one go. The rows are ~6 KB, mostly overflow pages, and native_title and
-    /// romanized_title sit near the end of them, so one pass per column read the 3.5 GB file four
-    /// times: 23 to 51 s on the 2026-11 dump against 11 to 13 s this way. The browse copy runs on
-    /// each range straight after, while its pages are still in the cache, which is what makes it
-    /// cheap. The ranges are also what gives <paramref name="progress"/> something to report.
-    /// </para>
-    ///
-    /// <para>
-    /// <paramref name="dropScanned"/> runs every <see cref="DropEveryChunks"/> ranges. The staged
-    /// file is read once in rowid order, so dropping what the pass has read evicts nothing it still
-    /// needs and keeps the container's page cache at a few hundred MB instead of the whole file.
-    /// </para>
-    /// </summary>
     internal static void BuildSearchIndex(
         SqliteConnection conn, Action<double>? progress = null, bool withBrowseTable = false,
         bool withFranchiseTable = false, Action? dropScanned = null)
@@ -818,27 +628,18 @@ public class MangaBakaDumpService(
                     franchise!.Add(edges);
                 }
 
-                if (dropScanned is not null && ++chunks % DropEveryChunks == 0)
-                {
-                    dropScanned();
-                }
+                if (dropScanned is not null && ++chunks % DropEveryChunks == 0) dropScanned();
 
                 progress?.Invoke((end - first + 1) / span);
             }
 
-            if (franchise is not null)
-            {
-                FranchiseGraph.Write(conn, tx, franchise);
-            }
+            if (franchise is not null) FranchiseGraph.Write(conn, tx, franchise);
 
             tx.Commit();
         }
         finally
         {
-            foreach (var cmd in commands)
-            {
-                cmd.Dispose();
-            }
+            foreach (var cmd in commands) cmd.Dispose();
         }
 
         progress?.Invoke(1);
@@ -855,9 +656,7 @@ public class MangaBakaDumpService(
         return cmd;
     }
 
-    /// <summary>About 60 steps over the ~609k rowids of the 2026-11 dump, ~65 MB of rows each.</summary>
     private const long SearchChunkRows = 10_000;
-
     internal const int DropEveryChunks = 2;
 
     private async Task SwapIntoPlaceAsync(string stagingPath, CancellationToken ct)
@@ -871,10 +670,7 @@ public class MangaBakaDumpService(
             {
                 // A journal or WAL left by an interrupted write belongs to the file being replaced;
                 // SQLite would replay it onto the new one on first open.
-                foreach (var suffix in new[] { "-journal", "-wal", "-shm" })
-                {
-                    File.Delete(options.DatabasePath + suffix);
-                }
+                foreach (var suffix in new[] { "-journal", "-wal", "-shm" }) File.Delete(options.DatabasePath + suffix);
 
                 File.Move(stagingPath, options.DatabasePath, overwrite: true);
                 return;
@@ -903,7 +699,6 @@ public class MangaBakaDumpService(
         cmd.ExecuteNonQuery();
     }
 
-    /// <summary>Removes the staged file and the rollback journal an interrupted build leaves beside it.</summary>
     private static void DeleteStaging(string stagingPath)
     {
         foreach (var path in new[] { stagingPath, stagingPath + "-journal" })
@@ -912,25 +707,15 @@ public class MangaBakaDumpService(
             {
                 File.Delete(path);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
 }
 
-/// <summary>
-/// Pass-through read stream that fails a read which delivers nothing for <paramref name="stall"/>.
-/// With <see cref="HttpCompletionOption.ResponseHeadersRead"/> the client timeout stops at the
-/// headers, so a connection that goes quiet mid-body would otherwise block the copy forever, and
-/// with it <c>ArtifactBuildGate</c> and every job queued behind it.
-/// </summary>
 internal sealed class StallTimeoutStream(Stream inner, TimeSpan? stall = null, TimeProvider? time = null) : Stream
 {
     public static readonly TimeSpan DefaultStall = TimeSpan.FromSeconds(60);
-
     private readonly TimeSpan _stall = stall ?? DefaultStall;
-
     public override bool CanRead => true;
     public override bool CanSeek => false;
     public override bool CanWrite => false;
@@ -943,7 +728,6 @@ internal sealed class StallTimeoutStream(Stream inner, TimeSpan? stall = null, T
     }
 
     public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
-
     private CancellationTokenSource? _timer;
     private CancellationTokenSource? _quiet;
     private CancellationToken _linkedTo;
@@ -998,18 +782,10 @@ internal sealed class StallTimeoutStream(Stream inner, TimeSpan? stall = null, T
     }
 }
 
-/// <summary>
-/// Pass-through read stream that feeds every byte it serves into an IncrementalHash, and reports
-/// the running total to <paramref name="onProgress"/> so the transfer is observable. The callback
-/// is on the read path, so it must stay cheap: <see cref="MangaBakaDumpStatus"/> throttles the rate
-/// maths itself rather than making this stream decide when to call.
-/// </summary>
 internal sealed class HashingReadStream(
     Stream inner, IncrementalHash hash, Action<long>? onProgress = null) : Stream
 {
     private long _read;
-
-
     public override bool CanRead => true;
     public override bool CanSeek => false;
     public override bool CanWrite => false;

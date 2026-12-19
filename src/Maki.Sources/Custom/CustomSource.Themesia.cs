@@ -1,12 +1,3 @@
-using System.Globalization;
-using System.Text.Json;
-using System.Text.RegularExpressions;
-using AngleSharp.Dom;
-using Maki.Core.Parsing;
-using Maki.Core.Sources;
-using Maki.Core.Sources.Custom;
-using Maki.Sources.Common;
-
 namespace Maki.Sources.Custom;
 
 /// <summary>

@@ -1,52 +1,30 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
 namespace Maki.Core.Import;
 
-/// <summary>
-/// Assigns every Windows 7-Zip child to a kill-on-close Job Object so a hard kill of Maki.Api
-/// (for example by the tray app or Velopack uninstall) never leaves a stray <c>7z.exe</c> holding
-/// files in the install folder open.
-/// </summary>
+// Assigns Windows 7-Zip children to a kill-on-close Job Object so a hard kill of Maki leaves no stray 7z.exe.
 [SupportedOSPlatform("windows")]
 internal static class WindowsChildJob
 {
     private const uint JobObjectExtendedLimitInformation = 9;
     private const uint JobObjectLimitKillOnJobClose = 0x00002000;
-
     private static readonly IntPtr JobHandle = CreateKillOnCloseJob();
 
     public static void Assign(Process process)
     {
-        if (JobHandle == IntPtr.Zero)
-        {
-            return;
-        }
-
-        try
-        {
-            AssignProcessToJobObject(JobHandle, process.Handle);
-        }
-        catch
-        {
-        }
+        if (JobHandle == IntPtr.Zero) return;
+        try { AssignProcessToJobObject(JobHandle, process.Handle); } catch { }
     }
 
     private static IntPtr CreateKillOnCloseJob()
     {
         var handle = CreateJobObjectW(IntPtr.Zero, null);
-        if (handle == IntPtr.Zero)
-        {
-            return IntPtr.Zero;
-        }
+        if (handle == IntPtr.Zero) return IntPtr.Zero;
 
         var info = new ExtendedLimitInformation
         {
-            BasicLimitInformation = new BasicLimitInformation
-            {
-                LimitFlags = JobObjectLimitKillOnJobClose
-            }
+            BasicLimitInformation = new BasicLimitInformation { LimitFlags = JobObjectLimitKillOnJobClose }
         };
 
         var size = Marshal.SizeOf<ExtendedLimitInformation>();
@@ -60,10 +38,7 @@ internal static class WindowsChildJob
                 return IntPtr.Zero;
             }
         }
-        finally
-        {
-            Marshal.FreeHGlobal(ptr);
-        }
+        finally { Marshal.FreeHGlobal(ptr); }
 
         return handle;
     }
@@ -71,26 +46,19 @@ internal static class WindowsChildJob
     [StructLayout(LayoutKind.Sequential)]
     private struct BasicLimitInformation
     {
-        public long PerProcessUserTimeLimit;
-        public long PerJobUserTimeLimit;
+        public long PerProcessUserTimeLimit, PerJobUserTimeLimit;
         public uint LimitFlags;
-        public nuint MinimumWorkingSetSize;
-        public nuint MaximumWorkingSetSize;
+        public nuint MinimumWorkingSetSize, MaximumWorkingSetSize;
         public uint ActiveProcessLimit;
         public nuint Affinity;
-        public uint PriorityClass;
-        public uint SchedulingClass;
+        public uint PriorityClass, SchedulingClass;
     }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct IoCounters
     {
-        public ulong ReadOperationCount;
-        public ulong WriteOperationCount;
-        public ulong OtherOperationCount;
-        public ulong ReadTransferCount;
-        public ulong WriteTransferCount;
-        public ulong OtherTransferCount;
+        public ulong ReadOperationCount, WriteOperationCount, OtherOperationCount;
+        public ulong ReadTransferCount, WriteTransferCount, OtherTransferCount;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -98,10 +66,7 @@ internal static class WindowsChildJob
     {
         public BasicLimitInformation BasicLimitInformation;
         public IoCounters IoInfo;
-        public nuint ProcessMemoryLimit;
-        public nuint JobMemoryLimit;
-        public nuint PeakProcessMemoryUsed;
-        public nuint PeakJobMemoryUsed;
+        public nuint ProcessMemoryLimit, JobMemoryLimit, PeakProcessMemoryUsed, PeakJobMemoryUsed;
     }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -109,8 +74,7 @@ internal static class WindowsChildJob
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SetInformationJobObject(
-        IntPtr hJob, uint jobObjectInfoClass, IntPtr lpJobObjectInfo, uint cbJobObjectInfoLength);
+    private static extern bool SetInformationJobObject(IntPtr hJob, uint jobObjectInfoClass, IntPtr lpJobObjectInfo, uint cbJobObjectInfoLength);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

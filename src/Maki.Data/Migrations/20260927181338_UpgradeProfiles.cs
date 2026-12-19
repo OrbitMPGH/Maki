@@ -1,13 +1,9 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
     public partial class UpgradeProfiles : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<int>(
@@ -79,26 +75,5 @@ namespace Maki.Data.Migrations
                 onDelete: ReferentialAction.SetNull);
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropForeignKey(
-                name: "FK_Series_UpgradeProfiles_UpgradeProfileId",
-                table: "Series");
-
-            migrationBuilder.DropTable(
-                name: "QualityFormats");
-
-            migrationBuilder.DropTable(
-                name: "UpgradeProfiles");
-
-            migrationBuilder.DropIndex(
-                name: "IX_Series_UpgradeProfileId",
-                table: "Series");
-
-            migrationBuilder.DropColumn(
-                name: "UpgradeProfileId",
-                table: "Series");
-        }
     }
 }

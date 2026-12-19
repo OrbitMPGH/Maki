@@ -1,143 +1,80 @@
+import type { ComponentType } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
-import { http, HttpResponse } from 'msw'
+import type { HttpHandler } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { api, failWith } from '../../../.storybook/mocks/api'
+import { getFail, getJson } from '../../../.storybook/mocks/api'
 import { uiSettings } from '../../../.storybook/mocks/shared'
+import { clickBtn, isChecked, isDisabled, noText, seeRole, seeText, withMaxWidth } from '../../../.storybook/storyHelpers'
 import {
-  AppearanceSection,
-  DiscoverSection,
-  HomeSectionsSection,
-  LanguageSection,
-  SeriesPageSection,
-  TitleLanguageSection,
+  AppearanceSection, DiscoverSection, HomeSectionsSection, LanguageSection, SeriesPageSection, TitleLanguageSection,
 } from './PreferenceCards'
 
-// One file for the group: the meta's component is the first card and the other stories render their
-// own through `render`.
 const meta = {
   component: DiscoverSection,
   tags: ['ai-generated'],
   parameters: { layout: 'padded', msw: settingsMsw() },
-  decorators: [
-    (Story) => (
-      <div style={{ maxWidth: 820 }}>
-        <Story />
-      </div>
-    ),
-  ],
+  decorators: [withMaxWidth(820)],
 } satisfies Meta<typeof DiscoverSection>
 
 export default meta
 type Story = StoryObj<typeof meta>
+type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
 
-export const ContentRating: Story = {
-  play: async ({ canvas, userEvent }) => {
-    const suggestive = await canvas.findByRole('button', { name: /^Suggestive/ })
-    await waitFor(() => expect(suggestive).toHaveAttribute('aria-pressed', 'true'))
-    await userEvent.click(await canvas.findByRole('button', { name: /^Erotica/ }))
-  },
-}
+const make = (Comp?: ComponentType) => (fn: (ctx: PlayCtx) => Promise<unknown>, ...h: HttpHandler[]): Story => ({
+  ...(Comp ? { render: () => <Comp /> } : {}),
+  ...(h.length ? { parameters: { msw: settingsMsw(...h) } } : {}),
+  play: async (ctx) => { await fn(ctx) },
+})
+const uiPatch = (patch: Partial<typeof uiSettings>) => getJson('/settings/ui', { ...uiSettings, ...patch })
 
-export const ContentRatingLoadFailed: Story = {
-  parameters: { msw: settingsMsw(http.get(api('/settings/discover'), () => failWith(500))) },
-  play: async ({ canvas }) => {
-    // Falls back to the server default while the setting cannot be read.
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Erotica/ })).toHaveAttribute('aria-pressed', 'true'))
-  },
-}
+const discover = make()
+export const ContentRating = discover(async ({ canvas, userEvent }) => {
+  const suggestive = await canvas.findByRole('button', { name: /^Suggestive/ })
+  await waitFor(() => expect(suggestive).toHaveAttribute('aria-pressed', 'true'))
+  await clickBtn(canvas, userEvent, /^Erotica/)
+})
+export const ContentRatingLoadFailed = discover(
+  ({ canvas }) => waitFor(() => expect(canvas.getByRole('button', { name: /^Erotica/ })).toHaveAttribute('aria-pressed', 'true')),
+  getFail('/settings/discover'),
+)
+export const Language = make(LanguageSection)(async ({ canvas }) => {
+  await expect(await canvas.findByLabelText('Interface language')).toBeInTheDocument()
+  await seeText(canvas, /machine-made/)
+})
+export const TitleLanguage = make(TitleLanguageSection)(async ({ canvas }) => {
+  const select = await canvas.findByLabelText('Title language', { selector: 'input' })
+  await waitFor(() => expect(select).toHaveValue('Japanese'))
+}, uiPatch({ titleLanguage: 'ja,en' }))
+export const SeriesPage = make(SeriesPageSection)(async ({ canvas }) => {
+  await isChecked(canvas, 'switch', /^More like this/, false)
+  await isChecked(canvas, 'switch', /^Related series/)
+}, uiPatch({ seriesSections: { related: true, similar: false } }))
 
-export const Language: Story = {
-  render: () => <LanguageSection />,
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByLabelText('Interface language')).toBeInTheDocument()
-    await expect(await canvas.findByText(/machine-made/)).toBeVisible()
-  },
-}
+const home = make(HomeSectionsSection)
+export const HomeAndStartPage = home(async ({ canvas }) => {
+  await waitFor(() => expect(canvas.getByRole('link', { name: /Edit Home layout/ })).toHaveAttribute('href', '/home?edit=1'))
+  await waitFor(() => expect(canvas.getByRole('link', { name: /Edit Discover layout/ })).toHaveAttribute('href', '/discover?edit=1'))
+  await isChecked(within(await canvas.findByRole('radiogroup', { name: 'Start page' })), 'radio', 'Home')
+})
+export const HomeTurnedOff = home(async ({ canvas }) => {
+  await isChecked(canvas, 'switch', /^Show the Home page/, false)
+  await waitFor(() => expect(canvas.getByRole('link', { name: /Edit Home layout/ })).toHaveAttribute('data-disabled', 'true'))
+}, uiPatch({ startPage: 'library', homeLayout: { ...uiSettings.homeLayout, enabled: false } }))
+export const HomeWithoutLocalDatabase = home(async ({ canvas }) => {
+  await seeRole(canvas, 'link', /Edit Home layout/)
+  await waitFor(() => expect(canvas.queryByRole('link', { name: /Edit Discover layout/ })).toBeNull())
+}, getJson('/settings/metadata', { dumpPresent: false, dumpSizeBytes: null, dumpRefreshedAt: null, dumpDownloadFailed: false }))
 
-export const TitleLanguage: Story = {
-  render: () => <TitleLanguageSection />,
-  parameters: {
-    msw: settingsMsw(http.get(api('/settings/ui'), () => HttpResponse.json({ ...uiSettings, titleLanguage: 'ja,en' }))),
-  },
-  play: async ({ canvas }) => {
-    const select = await canvas.findByLabelText('Title language', { selector: 'input' })
-    await waitFor(() => expect(select).toHaveValue('Japanese'))
-  },
-}
-
-export const SeriesPage: Story = {
-  render: () => <SeriesPageSection />,
-  parameters: {
-    msw: settingsMsw(
-      http.get(api('/settings/ui'), () => HttpResponse.json({ ...uiSettings, seriesSections: { related: true, similar: false } })),
-    ),
-  },
-  play: async ({ canvas }) => {
-    const similar = await canvas.findByRole('switch', { name: /^More like this/ })
-    await waitFor(() => expect(similar).not.toBeChecked())
-    await waitFor(() => expect(canvas.getByRole('switch', { name: /^Related series/ })).toBeChecked())
-  },
-}
-
-export const HomeAndStartPage: Story = {
-  render: () => <HomeSectionsSection />,
-  play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByRole('link', { name: /Edit Home layout/ })).toHaveAttribute('href', '/home?edit=1'))
-    await waitFor(() => expect(canvas.getByRole('link', { name: /Edit Discover layout/ })).toHaveAttribute('href', '/discover?edit=1'))
-    const startPage = await canvas.findByRole('radiogroup', { name: 'Start page' })
-    await waitFor(() => expect(within(startPage).getByRole('radio', { name: 'Home' })).toBeChecked())
-  },
-}
-
-export const HomeTurnedOff: Story = {
-  render: () => <HomeSectionsSection />,
-  parameters: {
-    msw: settingsMsw(
-      http.get(api('/settings/ui'), () =>
-        HttpResponse.json({ ...uiSettings, startPage: 'library', homeLayout: { ...uiSettings.homeLayout, enabled: false } }),
-      ),
-    ),
-  },
-  play: async ({ canvas }) => {
-    const toggle = await canvas.findByRole('switch', { name: /^Show the Home page/ })
-    await waitFor(() => expect(toggle).not.toBeChecked())
-    await waitFor(() => expect(canvas.getByRole('link', { name: /Edit Home layout/ })).toHaveAttribute('data-disabled', 'true'))
-  },
-}
-
-export const HomeWithoutLocalDatabase: Story = {
-  render: () => <HomeSectionsSection />,
-  parameters: {
-    msw: settingsMsw(
-      http.get(api('/settings/metadata'), () =>
-        HttpResponse.json({ dumpPresent: false, dumpSizeBytes: null, dumpRefreshedAt: null, dumpDownloadFailed: false }),
-      ),
-    ),
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('link', { name: /Edit Home layout/ })).toBeVisible()
-    await waitFor(() => expect(canvas.queryByRole('link', { name: /Edit Discover layout/ })).toBeNull())
-  },
-}
-
-export const ReduceMotion: Story = {
-  render: () => <AppearanceSection />,
-  play: async ({ canvas, userEvent }) => {
-    const group = within(await canvas.findByRole('radiogroup', { name: 'Reduce motion' }))
-    await userEvent.click(group.getByRole('radio', { name: 'Always' }))
-    await waitFor(() => expect(document.documentElement.dataset.reduceMotion).toBe(''))
-    await waitFor(() => expect(canvas.getByRole('switch', { name: 'Page transitions' })).toBeDisabled())
-    await expect(canvas.queryByText(/Your device asks for reduced motion/)).toBeNull()
-  },
-}
-
-export const Appearance: Story = {
-  render: () => <AppearanceSection />,
-  play: async ({ canvas, userEvent }) => {
-    const group = within(await canvas.findByRole('radiogroup', { name: 'Background' }))
-    const light = await group.findByRole('radio', { name: 'Light' })
-    await userEvent.click(light)
-    await waitFor(() => expect(light).toHaveAttribute('aria-checked', 'true'))
-  },
-}
+const appearance = make(AppearanceSection)
+export const ReduceMotion = appearance(async ({ canvas, userEvent }) => {
+  await userEvent.click(within(await canvas.findByRole('radiogroup', { name: 'Reduce motion' })).getByRole('radio', { name: 'Always' }))
+  await waitFor(() => expect(document.documentElement.dataset.reduceMotion).toBe(''))
+  await isDisabled(canvas, 'switch', 'Page transitions')
+  await noText(canvas, /Your device asks for reduced motion/)
+})
+export const Appearance = appearance(async ({ canvas, userEvent }) => {
+  const light = await within(await canvas.findByRole('radiogroup', { name: 'Background' })).findByRole('radio', { name: 'Light' })
+  await userEvent.click(light)
+  await waitFor(() => expect(light).toHaveAttribute('aria-checked', 'true'))
+})

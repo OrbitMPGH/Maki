@@ -1,20 +1,20 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Menu, Text } from '@mantine/core'
+import { Trans, useLingui } from '@lingui/react/macro'
 import {
   IconArrowUpRight,
   IconBook,
   IconBug,
   IconChevronUp,
   IconHelpCircle,
-  IconMessages,
   IconMegaphone,
+  IconMessages,
   IconStarFilled,
   IconX,
 } from '../../lib/icons'
-import { Trans, useLingui } from '@lingui/react/macro'
 import { useAppVersion, useUpdateStatus } from '../../api/hooks'
-import { getSkippedVersion, setSkippedVersion, subscribeSkippedVersion } from '../../lib/updateSkip'
 import { useAuth } from '../../auth/AuthProvider'
+import { getSkippedVersion, setSkippedVersion, subscribeSkippedVersion } from '../../lib/updateSkip'
 import { UserMenu } from '../UserMenu'
 import { Tooltip } from '../ui/Tooltip'
 
@@ -22,24 +22,12 @@ const REPO_URL = 'https://github.com/OrbitMPGH/Maki'
 const STAR_DISMISSED_KEY = 'star-nudge-dismissed'
 
 function readStarDismissed(): boolean {
-  try {
-    return localStorage.getItem(STAR_DISMISSED_KEY) === '1'
-  } catch {
-    return false
-  }
+  try { return localStorage.getItem(STAR_DISMISSED_KEY) === '1' } catch { return false }
 }
 
-export default function SidebarFooter({
-  onNavigate,
-  actions,
-}: {
-  onNavigate?: () => void
-  /** Icon buttons drawn beside the account row. */
-  actions?: ReactNode
-}) {
+export default function SidebarFooter({ onNavigate, actions }: { onNavigate?: () => void; actions?: ReactNode }) {
   const { t } = useLingui()
   const { data: version } = useAppVersion()
-  // Only an admin can act on an update, so only an admin is told about one.
   const { can } = useAuth()
   const { data: update } = useUpdateStatus(can('Admin'))
   const skipped = useSyncExternalStore(subscribeSkippedVersion, getSkippedVersion)
@@ -53,15 +41,27 @@ export default function SidebarFooter({
 
   const dismissStar = () => {
     setStarDismissed(true)
-    try {
-      localStorage.setItem(STAR_DISMISSED_KEY, '1')
-    } catch {
-      /* private mode: dismissed for this visit only */
-    }
+    try { localStorage.setItem(STAR_DISMISSED_KEY, '1') } catch { /* private mode */ }
   }
 
   const unofficial = version ? /-(dev|nightly)/.test(version) : false
-  const tagged = !!version && !unofficial
+  const notice = showUpdate && latestVersion
+    ? {
+        href: update?.releaseUrl ?? `${REPO_URL}/releases`,
+        label: <Trans>Update {latestVersion} available</Trans>,
+        dismissLabel: t`Skip ${latestVersion}`,
+        onDismiss: () => setSkippedVersion(latestVersion),
+      }
+    : showStar
+      ? {
+          href: REPO_URL,
+          icon: <IconStarFilled size={13} className="nav-footer-star" />,
+          label: <Trans>Star on GitHub</Trans>,
+          dismissLabel: t`Dismiss`,
+          onClick: dismissStar,
+          onDismiss: dismissStar,
+        }
+      : null
 
   return (
     <div className="nav-footer">
@@ -70,95 +70,45 @@ export default function SidebarFooter({
         {actions}
       </div>
 
-      {showUpdate && latestVersion ? (
+      {notice && (
         <div className="nav-footer-notice">
-          <a
-            href={update?.releaseUrl ?? `${REPO_URL}/releases`}
-            target="_blank"
-            rel="noreferrer"
-            className="nav-footer-link"
-          >
-            <Trans>Update {latestVersion} available</Trans>
+          <a href={notice.href} target="_blank" rel="noreferrer" className="nav-footer-link" onClick={notice.onClick}>
+            {notice.icon}
+            {notice.label}
             <IconArrowUpRight size={16} />
           </a>
           <button
             type="button"
             className="nav-footer-dismiss"
-            aria-label={t`Skip ${latestVersion}`}
-            title={t`Skip ${latestVersion}`}
-            onClick={() => setSkippedVersion(latestVersion)}
+            aria-label={notice.dismissLabel}
+            title={notice.dismissLabel}
+            onClick={notice.onDismiss}
           >
             <IconX size={12} />
           </button>
         </div>
-      ) : showStar ? (
-        <div className="nav-footer-notice">
-          <a
-            href={REPO_URL}
-            target="_blank"
-            rel="noreferrer"
-            className="nav-footer-link"
-            onClick={dismissStar}
-          >
-            <IconStarFilled size={13} className="nav-footer-star" />
-            <Trans>Star on GitHub</Trans>
-            <IconArrowUpRight size={16} />
-          </a>
-          <button
-            type="button"
-            className="nav-footer-dismiss"
-            aria-label={t`Dismiss`}
-            title={t`Dismiss`}
-            onClick={dismissStar}
-          >
-            <IconX size={12} />
-          </button>
-        </div>
-      ) : null}
+      )}
 
-      <HelpMenu version={tagged ? version : null} runningVersion={version ?? null} />
+      <HelpMenu version={version && !unofficial ? version : null} runningVersion={version ?? null} />
 
       {version && (
         <div className="nav-footer-row">
-          <VersionLabel
-            version={version}
-            unofficial={unofficial}
-            latestVersion={updateAvailable ? latestVersion : null}
-            isSkipped={isSkipped}
-          />
+          <VersionLabel version={version} unofficial={unofficial} latestVersion={updateAvailable ? latestVersion : null} isSkipped={isSkipped} />
         </div>
       )}
     </div>
   )
 }
 
-function HelpMenu({
-  version,
-  runningVersion,
-}: {
-  version: string | null
-  runningVersion: string | null
-}) {
+function HelpMenu({ version, runningVersion }: { version: string | null; runningVersion: string | null }) {
   const bugReportUrl = `${REPO_URL}/issues/new?${new URLSearchParams({
     template: 'bug_report.yml',
     ...(runningVersion ? { version: runningVersion } : {}),
   })}`
-
-  const menuItem = (
-    href: string,
-    icon: ReactNode,
-    label: ReactNode,
-    description?: ReactNode,
-  ) => (
+  const item = (href: string, icon: ReactNode, label: ReactNode, description?: ReactNode) => (
     <Menu.Item component="a" href={href} target="_blank" rel="noreferrer" leftSection={icon}>
-      <Text fz="sm" lh={1.3}>
-        {label}
-      </Text>
-      {description && (
-        <Text fz="xs" c="var(--ink-3)" lh={1.3}>
-          {description}
-        </Text>
-      )}
+      <Text fz="sm" lh={1.3}>{label}</Text>
+      {description && <Text fz="xs" c="var(--ink-3)" lh={1.3}>{description}</Text>}
     </Menu.Item>
   )
 
@@ -172,53 +122,26 @@ function HelpMenu({
         </button>
       </Menu.Target>
       <Menu.Dropdown>
-        {menuItem(
-          bugReportUrl,
-          <IconBug size={16} />,
-          <Trans>Report a bug</Trans>,
-        )}
-        {menuItem(
-          `${REPO_URL}/discussions`,
-          <IconMessages size={16} />,
-          <Trans>Ask or suggest</Trans>,
-          <Trans>GitHub Discussions.</Trans>,
-        )}
-        {menuItem(`${REPO_URL}#readme`, <IconBook size={16} />, <Trans>Documentation</Trans>)}
+        {item(bugReportUrl, <IconBug size={16} />, <Trans>Report a bug</Trans>)}
+        {item(`${REPO_URL}/discussions`, <IconMessages size={16} />, <Trans>Ask or suggest</Trans>, <Trans>GitHub Discussions.</Trans>)}
+        {item(`${REPO_URL}#readme`, <IconBook size={16} />, <Trans>Documentation</Trans>)}
         <Menu.Divider />
-        {menuItem(
-          REPO_URL,
-          <IconStarFilled size={16} style={{ color: 'var(--rating)' }} />,
-          <Trans>Star on GitHub</Trans>,
-        )}
+        {item(REPO_URL, <IconStarFilled size={16} style={{ color: 'var(--rating)' }} />, <Trans>Star on GitHub</Trans>)}
         {version
-          ? menuItem(
-              `${REPO_URL}/releases/tag/v${version}`,
-              <IconMegaphone size={16} />,
-              <Trans>What's new in v{version}</Trans>,
-            )
-          : menuItem(
-              `${REPO_URL}/releases`,
-              <IconMegaphone size={16} />,
-              <Trans>Release notes</Trans>,
-            )}
+          ? item(`${REPO_URL}/releases/tag/v${version}`, <IconMegaphone size={16} />, <Trans>What's new in v{version}</Trans>)
+          : item(`${REPO_URL}/releases`, <IconMegaphone size={16} />, <Trans>Release notes</Trans>)}
       </Menu.Dropdown>
     </Menu>
   )
 }
 
-function VersionLabel({
-  version,
-  unofficial,
-  latestVersion,
-  isSkipped,
-}: {
+function VersionLabel({ version, unofficial, latestVersion, isSkipped }: {
   version: string
   unofficial: boolean
   latestVersion: string | null
   isSkipped: boolean
 }) {
   const { t } = useLingui()
-  // A nightly's build stamp ("-nightly.202610210024-") is too long for the sidebar; the tooltip keeps it.
   const shown = version.replace(/-nightly\.\d+-/, '-nightly ')
   const tooltip = unofficial
     ? `${t`Unofficial build (not a tagged release)`}: v${version}`
@@ -231,11 +154,7 @@ function VersionLabel({
   return (
     <Tooltip label={tooltip}>
       {latestVersion ? (
-        <button
-          type="button"
-          className="nav-footer-version nav-footer-version-button"
-          onClick={() => setSkippedVersion(null)}
-        >
+        <button type="button" className="nav-footer-version nav-footer-version-button" onClick={() => setSkippedVersion(null)}>
           <span className="nav-footer-dot" />
           <span className="nav-footer-version-text">v{shown}</span>
         </button>

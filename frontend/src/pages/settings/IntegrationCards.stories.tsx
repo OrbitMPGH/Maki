@@ -1,165 +1,103 @@
+import type { ComponentType } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
-import { http, HttpResponse } from 'msw'
+import { expect, waitFor } from 'storybook/test'
+import type { HttpHandler } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { api, failWith } from '../../../.storybook/mocks/api'
+import { getFail, getJson } from '../../../.storybook/mocks/api'
 import { importListsSettings, scrobbleSettings } from '../../../.storybook/mocks/settings/data'
+import { bodyOf, clickBtn, isChecked, noRole, seeText, textPlay, withMaxWidth } from '../../../.storybook/storyHelpers'
 import { ImportListSettingsSection, KavitaCard, ScrobbleSection } from './IntegrationCards'
 
 const meta = {
   component: ScrobbleSection,
   tags: ['ai-generated'],
   parameters: { layout: 'padded', msw: settingsMsw() },
-  decorators: [
-    (Story) => (
-      <div style={{ maxWidth: 860 }}>
-        <Story />
-      </div>
-    ),
-  ],
+  decorators: [withMaxWidth(860)],
 } satisfies Meta<typeof ScrobbleSection>
 
 export default meta
 type Story = StoryObj<typeof meta>
+type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
 
-export const TrackersAdmin: Story = {
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^AniList/ }))
-    const clientId = await canvas.findAllByRole('textbox', { name: 'Client ID' })
-    await waitFor(() => expect(clientId[0]).toHaveValue('48211'))
-    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Sync interval (minutes)' })).toHaveValue('30'))
-  },
-}
+const make = (Comp?: ComponentType) => (fn: (ctx: PlayCtx) => Promise<unknown>, ...h: HttpHandler[]): Story => ({
+  ...(Comp ? { render: () => <Comp /> } : {}),
+  ...(h.length ? { parameters: { msw: settingsMsw(...h) } } : {}),
+  play: async (ctx) => { await fn(ctx) },
+})
 
-export const TrackersSecretSaved: Story = {
-  play: async ({ canvas, userEvent }) => {
-    // The server never sends a client secret back; a stored one shows as a placeholder only.
-    await userEvent.click(await canvas.findByRole('button', { name: /^AniList/ }))
-    const [anilistSecret] = await canvas.findAllByLabelText('Client secret')
-    await expect(anilistSecret).toHaveValue('')
-    await expect(anilistSecret).toHaveAttribute('placeholder', 'Saved')
-    // Typing and deleting again leaves the stored secret alone: nothing to save.
-    await userEvent.type(anilistSecret, 'x')
-    await expect(await canvas.findByText('Unsaved')).toBeVisible()
-    await userEvent.clear(anilistSecret)
-    await waitFor(() => expect(canvas.queryByText('Unsaved')).toBeNull())
-    await userEvent.click(canvas.getByRole('button', { name: /^MyAnimeList/ }))
-    // MAL has none stored, so its field has no placeholder.
-    await waitFor(() =>
-      expect(canvas.getAllByLabelText('Client secret').some((field) => !field.hasAttribute('placeholder'))).toBe(true),
-    )
-  },
-}
-
+const scrobble = make()
+export const TrackersAdmin = scrobble(async ({ canvas, userEvent }) => {
+  await clickBtn(canvas, userEvent, /^AniList/)
+  const clientId = await canvas.findAllByRole('textbox', { name: 'Client ID' })
+  await waitFor(() => expect(clientId[0]).toHaveValue('48211'))
+  await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Sync interval (minutes)' })).toHaveValue('30'))
+})
+export const TrackersSecretSaved = scrobble(async ({ canvas, userEvent }) => {
+  await clickBtn(canvas, userEvent, /^AniList/)
+  const [anilistSecret] = await canvas.findAllByLabelText('Client secret')
+  await expect(anilistSecret).toHaveValue('')
+  await expect(anilistSecret).toHaveAttribute('placeholder', 'Saved')
+  await userEvent.type(anilistSecret, 'x')
+  await seeText(canvas, 'Unsaved')
+  await userEvent.clear(anilistSecret)
+  await waitFor(() => expect(canvas.queryByText('Unsaved')).toBeNull())
+  await clickBtn(canvas, userEvent, /^MyAnimeList/)
+  await waitFor(() => expect(canvas.getAllByLabelText('Client secret').some((f) => !f.hasAttribute('placeholder'))).toBe(true))
+})
 export const TrackersReader: Story = {
-  parameters: {
-    auth: 'reader',
-    msw: settingsMsw(http.get(api('/settings/scrobble'), () => HttpResponse.json({ ...scrobbleSettings, isAdmin: false }))),
-  },
+  parameters: { auth: 'reader', msw: settingsMsw(getJson('/settings/scrobble', { ...scrobbleSettings, isAdmin: false })) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByLabelText('Personal Access Token')).toBeInTheDocument()
-    await expect(canvas.queryByRole('textbox', { name: 'Client ID' })).toBeNull()
-    await expect(canvas.queryByRole('textbox', { name: 'Sync interval (minutes)' })).toBeNull()
+    await noRole(canvas, 'textbox', 'Client ID')
+    await noRole(canvas, 'textbox', 'Sync interval (minutes)')
   },
 }
+export const TrackersEditShowsSave = scrobble(async ({ canvas, userEvent }) => {
+  await clickBtn(canvas, userEvent, /^Kitsu/)
+  const email = await canvas.findByRole('textbox', { name: 'Email' })
+  await waitFor(() => expect(email).toHaveValue('rin@example.test'))
+  await userEvent.type(email, '.au')
+  await seeText(canvas, 'Unsaved')
+})
+export const TrackersPlanToRead = scrobble(
+  ({ canvas }) => isChecked(canvas, 'switch', /^Add unread series as plan-to-read/),
+  getJson('/settings/scrobble', { ...scrobbleSettings, planToRead: true }),
+)
 
-export const TrackersEditShowsSave: Story = {
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Kitsu/ }))
-    const email = await canvas.findByRole('textbox', { name: 'Email' })
-    await waitFor(() => expect(email).toHaveValue('rin@example.test'))
-    await userEvent.type(email, '.au')
-    await expect(await canvas.findByText('Unsaved')).toBeVisible()
-  },
-}
+const kavita = make(KavitaCard)
+export const KavitaConnected = kavita(async ({ canvas }) => {
+  await waitFor(() => expect(canvas.getByRole('textbox', { name: 'URL' })).toHaveValue('http://192.168.1.20:5000'))
+  await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Path as Maki sees it' })).toHaveValue('/library'))
+  await waitFor(() => expect(canvas.getByLabelText("Attribute Kavita's reading to")).toHaveValue('Maki'))
+})
+export const KavitaLibraryFilter = kavita(textPlay('Manga'))
+export const KavitaNotSetUp = kavita(
+  textPlay('Set up the Kavita connection above to pick libraries.'),
+  getJson('/settings/kavita', { url: null, apiKey: null, pathMapFrom: null, pathMapTo: null, userId: null }),
+)
+export const KavitaLibrariesUnavailable = kavita(
+  textPlay(/Could not load libraries from Kavita/),
+  getFail('/settings/kavita/libraries', 502, 'Kavita did not answer.'),
+)
+export const KavitaTestConnection = kavita(async ({ canvas, userEvent }) => {
+  await waitFor(() => expect(canvas.getByRole('textbox', { name: 'URL' })).toHaveValue('http://192.168.1.20:5000'))
+  await clickBtn(canvas, userEvent, 'Test')
+  await seeText(bodyOf(), 'Kavita is reachable')
+})
 
-export const TrackersPlanToRead: Story = {
-  parameters: {
-    msw: settingsMsw(http.get(api('/settings/scrobble'), () => HttpResponse.json({ ...scrobbleSettings, planToRead: true }))),
-  },
-  play: async ({ canvas }) => {
-    const toggle = await canvas.findByRole('switch', { name: /^Add unread series as plan-to-read/ })
-    await waitFor(() => expect(toggle).toBeChecked())
-  },
-}
-
-export const KavitaConnected: Story = {
-  render: () => <KavitaCard />,
-  play: async ({ canvas }) => {
-    const url = await canvas.findByRole('textbox', { name: 'URL' })
-    await waitFor(() => expect(url).toHaveValue('http://192.168.1.20:5000'))
-    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Path as Maki sees it' })).toHaveValue('/library'))
-    await waitFor(() => expect(canvas.getByLabelText("Attribute Kavita's reading to")).toHaveValue('Maki'))
-  },
-}
-
-export const KavitaLibraryFilter: Story = {
-  render: () => <KavitaCard />,
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Manga')).toBeVisible()
-  },
-}
-
-export const KavitaNotSetUp: Story = {
-  render: () => <KavitaCard />,
-  parameters: {
-    msw: settingsMsw(
-      http.get(api('/settings/kavita'), () =>
-        HttpResponse.json({ url: null, apiKey: null, pathMapFrom: null, pathMapTo: null, userId: null }),
-      ),
-    ),
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Set up the Kavita connection above to pick libraries.')).toBeVisible()
-  },
-}
-
-export const KavitaLibrariesUnavailable: Story = {
-  render: () => <KavitaCard />,
-  parameters: {
-    msw: settingsMsw(http.get(api('/settings/kavita/libraries'), () => failWith(502, 'Kavita did not answer.'))),
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/Could not load libraries from Kavita/)).toBeVisible()
-  },
-}
-
-export const KavitaTestConnection: Story = {
-  render: () => <KavitaCard />,
-  play: async ({ canvas, userEvent }) => {
-    const url = await canvas.findByRole('textbox', { name: 'URL' })
-    await waitFor(() => expect(url).toHaveValue('http://192.168.1.20:5000'))
-    await userEvent.click(await canvas.findByRole('button', { name: 'Test' }))
-    await expect(await within(document.body).findByText('Kavita is reachable')).toBeVisible()
-  },
-}
-
-export const ImportListsAdmin: Story = {
-  render: () => <ImportListSettingsSection />,
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('switch', { name: 'Enable import lists for everyone' })).toBeInTheDocument()
-    await expect(await canvas.findByText(/could not be matched and (was|were) not added/)).toBeVisible()
-  },
-}
-
+const imports = make(ImportListSettingsSection)
+export const ImportListsAdmin = imports(async ({ canvas }) => {
+  await expect(await canvas.findByRole('switch', { name: 'Enable import lists for everyone' })).toBeInTheDocument()
+  await seeText(canvas, /could not be matched and (was|were) not added/)
+})
 export const ImportListsReader: Story = {
-  render: () => <ImportListSettingsSection />,
+  ...imports(async ({ canvas }) => {
+    await seeText(canvas, /could not be matched and (was|were) not added/)
+    await noRole(canvas, 'switch', 'Enable import lists for everyone')
+  }),
   parameters: { auth: 'reader' },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/could not be matched and (was|were) not added/)).toBeVisible()
-    await expect(canvas.queryByRole('switch', { name: 'Enable import lists for everyone' })).toBeNull()
-  },
 }
-
-export const ImportListsDisabledInstanceWide: Story = {
-  render: () => <ImportListSettingsSection />,
-  parameters: {
-    msw: settingsMsw(
-      http.get(api('/settings/importlists'), () => HttpResponse.json({ ...importListsSettings, enabled: false })),
-    ),
-  },
-  play: async ({ canvas }) => {
-    const toggle = await canvas.findByRole('switch', { name: 'Enable import lists for everyone' })
-    await waitFor(() => expect(toggle).not.toBeChecked())
-  },
-}
+export const ImportListsDisabledInstanceWide = imports(
+  ({ canvas }) => isChecked(canvas, 'switch', 'Enable import lists for everyone', false),
+  getJson('/settings/importlists', { ...importListsSettings, enabled: false }),
+)

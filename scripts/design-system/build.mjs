@@ -1,28 +1,7 @@
 #!/usr/bin/env node
-/**
- * Builds the design system's tokens and preview styles from the code that the app ships.
- *
- * Values come from the code: shared CSS custom properties in `frontend/src/theme.css` (per theme,
- * with ground, accent and light overrides applied), the Mantine palettes, radii, shadows, headings and primary
- * shade in `theme.ts`, and the theme list in `theme-context.tsx`. What the code cannot say lives in
- * `design-system/`: a usage note per token and the type styles (`tokens.notes.json`), the brand book
- * and component guidelines, the static previews, and `preview.css`, which stands in for the parts
- * Mantine draws at runtime.
- *
- * `components/bundle.css` is `preview.css` followed by the rules theme.css has for the components the
- * previews show, with Mantine's runtime variables mapped onto tokens.
- *
- * The result lands in `design-system/out/project/`, laid out as the design system artifact expects.
- * It warns about any token without a usage note, any note whose token is gone, and any variable the
- * bundle uses that nothing defines.
- *
- * The frontend changes daily and the design system does not need to follow each change, so the build
- * also says what differs from the last publish, recorded in `design-system/published.json`: which
- * tokens changed, were added or went, and which files would need sending. Nothing listed, nothing to
- * publish. After a publish, `--mark-published` records the build as the new baseline.
- *
- * Usage: node scripts/design-system/build.mjs [--mark-published]   (or `npm run ds:build` in frontend/)
- */
+// Builds design-system/out/project/ (tokens.json, components/bundle.css, README.md, previews,
+// assets) from frontend/src/theme.css, theme.ts, theme-context.tsx, and design-system/.
+// Usage: node scripts/design-system/build.mjs [--mark-published]
 
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -48,40 +27,37 @@ const notes = JSON.parse(read(path.join(DS, 'tokens.notes.json')))
 
 const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '')
 
-/** Top-level `{ ... }` blocks as [prelude, body], nested blocks kept whole inside the body. */
+function splitBalanced(str, sep) {
+  const parts = []
+  let depth = 0, cur = ''
+  for (const ch of str) {
+    if (ch === '(') depth++
+    else if (ch === ')') depth--
+    if (ch === sep && depth === 0) { parts.push(cur.trim()); cur = '' }
+    else cur += ch
+  }
+  if (cur.trim()) parts.push(cur.trim())
+  return parts
+}
+
 function blocks(css) {
   const out = []
-  let depth = 0
-  let start = 0
-  let open = -1
+  let depth = 0, start = 0, open = -1
   for (let i = 0; i < css.length; i++) {
-    if (css[i] === '{') {
-      if (depth === 0) open = i
-      depth++
-    } else if (css[i] === '}') {
-      depth--
-      if (depth === 0) {
-        out.push([css.slice(start, open).trim(), css.slice(open + 1, i)])
-        start = i + 1
-      }
+    if (css[i] === '{') { if (depth++ === 0) open = i }
+    else if (css[i] === '}' && --depth === 0) {
+      out.push([css.slice(start, open).trim(), css.slice(open + 1, i)])
+      start = i + 1
     }
   }
   return out
 }
 
-/** `--name: value;` declarations of a block body, in order. Values may span lines. */
 function customProps(body) {
   const out = new Map()
-  let depth = 0
-  let cur = ''
-  for (const ch of body) {
-    if (ch === '(') depth++
-    if (ch === ')') depth--
-    if (ch === ';' && depth === 0) {
-      const m = /^\s*--([\w-]+)\s*:\s*([\s\S]+?)\s*$/.exec(cur)
-      if (m) out.set(m[1], m[2].replace(/\s+/g, ' '))
-      cur = ''
-    } else cur += ch
+  for (const decl of splitBalanced(body, ';')) {
+    const m = /^--([\w-]+)\s*:\s*([\s\S]+)$/.exec(decl)
+    if (m) out.set(m[1], m[2].replace(/\s+/g, ' '))
   }
   return out
 }
@@ -95,76 +71,52 @@ const propsOf = (selector) => {
 const rootVars = propsOf(':root')
 const lightVars = propsOf(":root[data-theme='light']")
 
-// --- Themes (theme-context.tsx) -----------------------------------------------------------------
+// --- Themes (theme-context.tsx) ---------------------------------------------------------------
 
-// Show every accent on the default ground and every other ground with the default accent.
-const accentEntries = [...themeContext.matchAll(/\{\s*id:\s*'(\w+)',\s*label:\s*msg`([^`]+)`,\s*swatch:/g)]
-  .map(([, id, label]) => ({ id, label }))
-const backgrounds = [...themeContext.matchAll(/id:\s*'(\w+)',\s*label:\s*msg`([^`]+)`,\s*scheme:\s*'(dark|light|system)',\s*ground:\s*'(\w+)'/g)]
-  .map(([, id, name, scheme, ground]) => ({ id, name, scheme, ground }))
+const accentEntries = [...themeContext.matchAll(/\{\s*id:\s*'(\w+)',\s*label:\s*msg`([^`]+)`,\s*swatch:/g)].map(([, id, label]) => ({ id, label }))
+const backgrounds = [...themeContext.matchAll(/id:\s*'(\w+)',\s*label:\s*msg`([^`]+)`,\s*scheme:\s*'(dark|light|system)',\s*ground:\s*'(\w+)'/g)].map(([, id, name, scheme, ground]) => ({ id, name, scheme, ground }))
 const defaultAccent = /const DEFAULT_ACCENT[^=]*=\s*'(\w+)'/.exec(themeContext)?.[1]
 const defaultBackground = /const DEFAULT_BACKGROUND\s*=\s*'(\w+)'/.exec(themeContext)?.[1]
 const background = backgrounds.find((b) => b.id === defaultBackground)
 if (!background || !accentEntries.some((a) => a.id === defaultAccent)) throw new Error('Could not read the appearance defaults from theme-context.tsx')
+
 const themes = [
-  ...accentEntries.map((a) => ({
-    ...background,
-    id: a.id === defaultAccent ? 'dark' : a.id,
-    name: `${background.name} · ${a.label}`,
-    accent: a.id,
-  })),
+  ...accentEntries.map((a) => ({ ...background, id: a.id === defaultAccent ? 'dark' : a.id, name: `${background.name} · ${a.label}`, accent: a.id })),
   ...backgrounds.filter((b) => b !== background && b.scheme !== 'system').map((b) => ({ ...b, accent: defaultAccent })),
-]
-themes.sort((a, b) => (a.id === 'dark' ? -1 : b.id === 'dark' ? 1 : a.id === 'light' ? -1 : b.id === 'light' ? 1 : 0))
+].sort((a, b) => (a.id === 'dark' ? -1 : b.id === 'dark' ? 1 : a.id === 'light' ? -1 : b.id === 'light' ? 1 : 0))
 
 const varsFor = (theme) => {
-  const accent = `[data-accent='${theme.accent}']`
-  const ground = `[data-ground='${theme.ground}']`
-  const light = "[data-theme='light']"
-  const props = (selector) => propsOf(`:root${selector}`)
+  const accent = `[data-accent='${theme.accent}']`, ground = `[data-ground='${theme.ground}']`, light = "[data-theme='light']"
+  const props = (sel) => propsOf(`:root${sel}`)
   return new Map([
-    ...rootVars,
-    ...props(accent),
-    ...props(ground),
-    ...(theme.scheme === 'light' ? [
-      ...lightVars,
-      ...props(light + accent),
-      ...props(light + ground),
-      ...props(light + ground + accent),
-    ] : []),
+    ...rootVars, ...props(accent), ...props(ground),
+    ...(theme.scheme === 'light' ? [...lightVars, ...props(light + accent), ...props(light + ground), ...props(light + ground + accent)] : []),
   ])
 }
 const themeVars = Object.fromEntries(themes.map((t) => [t.id, varsFor(t)]))
 
-// --- theme.ts -----------------------------------------------------------------------------------
+// --- theme.ts ---------------------------------------------------------------------------------
 
 const palettes = Object.fromEntries(
   [...themeTs.matchAll(/const (\w+): MantineColorsTuple = \[([\s\S]*?)\]/g)].map(([, name, body]) => [
-    name,
-    [...body.matchAll(/'(#[0-9a-fA-F]{6})'/g)].map((m) => m[1].toLowerCase()),
+    name, [...body.matchAll(/'(#[0-9a-fA-F]{6})'/g)].map((m) => m[1].toLowerCase()),
   ]),
 )
-const accentsBody = /export const accents[^=]*=\s*\{([^}]*)\}/.exec(themeTs)?.[1] ?? ''
 const accentPalette = Object.fromEntries(
-  accentsBody.split(',').map((s) => s.trim()).filter(Boolean).map((s) => {
+  (/export const accents[^=]*=\s*\{([^}]*)\}/.exec(themeTs)?.[1] ?? '').split(',').map((s) => s.trim()).filter(Boolean).map((s) => {
     const [k, v] = s.split(':').map((x) => x.trim())
     return [k, v ?? k]
   }),
 )
 const baseShade = /primaryShade:\s*\{\s*light:\s*(\d+),\s*dark:\s*(\d+)\s*\}/.exec(themeTs)
 const shadeOverrides = Object.fromEntries(
-  [...themeTs.matchAll(/\[(\w+),\s*\{\s*light:\s*(\d+),\s*dark:\s*(\d+)\s*\}\]/g)].map(([, pal, light, dark]) => [
-    pal,
-    { light: +light, dark: +dark },
-  ]),
+  [...themeTs.matchAll(/\[(\w+),\s*\{\s*light:\s*(\d+),\s*dark:\s*(\d+)\s*\}\]/g)].map(([, pal, light, dark]) => [pal, { light: +light, dark: +dark }]),
 )
 const autoContrast = /autoContrast:\s*true/.test(themeTs)
 const luminanceThreshold = Number(/luminanceThreshold:\s*([\d.]+)/.exec(themeTs)?.[1] ?? 0.3)
-const tsString = (key) => /* the value is single-quoted in theme.ts */ new RegExp(`${key}:\\s*'([^']+)'`).exec(themeTs)?.[1]
-const tsBlock = (key) => new RegExp(`${key}:\\s*\\{([^}]*)\\}`).exec(themeTs)?.[1] ?? ''
-const tsPairs = (body) => Object.fromEntries([...body.matchAll(/(\w+):\s*'([^']+)'/g)].map((m) => [m[1], m[2]]))
-const tsRadius = tsPairs(tsBlock('radius'))
-const tsShadows = tsPairs(tsBlock('shadows'))
+const tsString = (key) => new RegExp(`${key}:\\s*'([^']+)'`).exec(themeTs)?.[1]
+const tsPairs = (key) => Object.fromEntries([...(new RegExp(`${key}:\\s*\\{([^}]*)\\}`).exec(themeTs)?.[1] ?? '').matchAll(/(\w+):\s*'([^']+)'/g)].map((m) => [m[1], m[2]]))
+const tsRadius = tsPairs('radius'), tsShadows = tsPairs('shadows')
 const headingWeight = /headings:\s*\{\s*fontWeight:\s*'(\d+)'/.exec(themeTs)?.[1] ?? '700'
 const headings = Object.fromEntries(
   [...themeTs.matchAll(/(h[1-6]):\s*\{\s*fontSize:\s*'([^']+)',\s*lineHeight:\s*'([^']+)'(?:,\s*fontWeight:\s*'(\d+)')?\s*\}/g)].map(
@@ -172,40 +124,32 @@ const headings = Object.fromEntries(
   ),
 )
 
-// --- Colour helpers -----------------------------------------------------------------------------
+// --- Colour helpers ---------------------------------------------------------------------------
 
 const rgbOf = (hex) => {
-  let h = hex.slice(1)
-  if (h.length === 3) h = [...h].map((c) => c + c).join('')
-  const n = parseInt(h.slice(0, 6), 16)
+  const h = hex.length === 4 ? [...hex.slice(1)].map((c) => c + c).join('') : hex.slice(1, 7)
+  const n = parseInt(h, 16)
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
 }
 const luminance = (hex) =>
-  rgbOf(hex)
-    .map((c) => c / 255)
-    .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
-    .reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0)
-
+  rgbOf(hex).map((c) => (c /= 255) <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0)
 const isColourValue = (v) => /^(#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|color-mix\(|var\(--)/.test(v)
 
 function rgbIn(name, vars) {
   const value = vars.get(name)
   const alias = /^var\(--([\w-]+)\)$/.exec(value)
   if (alias) return rgbIn(alias[1], vars)
-  if (/^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(value)) return rgbOf(value)
-  return mixedRgb(value, vars)
+  return /^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(value) ? rgbOf(value) : mixedRgb(value, vars)
 }
 
 function mixedRgb(value, vars) {
   const mix = /^color-mix\(in srgb, (#[\da-f]{6}) (\d+(?:\.\d+)?)%, var\(--([\w-]+)\)\)$/i.exec(value)
-  if (!mix) return null
-  const tint = rgbIn(mix[3], vars)
+  const tint = mix && rgbIn(mix[3], vars)
   if (!tint) return null
-  const ratio = Number(mix[2]) / 100
-  return rgbOf(mix[1]).map((channel, i) => Number((channel * ratio + tint[i] * (1 - ratio)).toFixed(4)))
+  const r = Number(mix[2]) / 100
+  return rgbOf(mix[1]).map((ch, i) => Number((ch * r + tint[i] * (1 - r)).toFixed(4)))
 }
 
-/** A colour variable's value in one theme, as the design system writes it, or null. */
 function colourIn(name, vars) {
   const v = vars.get(name)
   if (v == null) return null
@@ -213,8 +157,7 @@ function colourIn(name, vars) {
   if ((m = /^var\(--([\w-]+)\)$/.exec(v))) return `{${m[1]}}`
   if ((m = /^color-mix\(in srgb, var\(--([\w-]+)\) (\d+(?:\.\d+)?)%, transparent\)$/.exec(v))) {
     const target = rgbIn(m[1], vars)
-    if (!target) return null
-    return `rgba(${target.join(', ')}, ${Number(m[2]) / 100})`
+    return target ? `rgba(${target.join(', ')}, ${Number(m[2]) / 100})` : null
   }
   const mixed = mixedRgb(v, vars)
   if (mixed) return `rgb(${mixed.join(', ')})`
@@ -223,35 +166,25 @@ function colourIn(name, vars) {
   return null
 }
 
-/** Collapses per-theme values: one string when every theme agrees, else dark plus the differences. */
 function perTheme(valueOf) {
   const vals = Object.fromEntries(themes.map((t) => [t.id, valueOf(t)]))
   const first = vals[themes[0].id]
   if (themes.every((t) => vals[t.id] === first)) return first
-  const out = { [themes[0].id]: first }
-  for (const t of themes.slice(1)) if (vals[t.id] !== first) out[t.id] = vals[t.id]
-  return out
+  return Object.fromEntries([[themes[0].id, first], ...themes.slice(1).filter((t) => vals[t.id] !== first).map((t) => [t.id, vals[t.id]])])
 }
 
-// --- Tokens -------------------------------------------------------------------------------------
+// --- Tokens -----------------------------------------------------------------------------------
 
 const used = new Set()
-const usageOf = (name) => {
+const token = (name, value) => {
   used.add(name)
-  const u = notes.usage[name]
-  if (!u) warn(`no usage note for token "${name}" (add it to design-system/tokens.notes.json)`)
-  return u ?? ''
+  const usage = notes.usage[name]
+  if (!usage) warn(`no usage note for token "${name}" (add it to design-system/tokens.notes.json)`)
+  return { name, value, usage: usage ?? '' }
 }
-const token = (name, value) => ({ name, value, usage: usageOf(name) })
 
 const SKIP = /^(mantine-|reader-|font-|ease($|-)|dur-|z-)/
-const FAMILY = [
-  ['fontSize', /^type-/],
-  ['fontWeight', /^fw-/],
-  ['radius', /^radius-/],
-  ['shadow', /^shadow-/],
-  ['layout', /^(content-|section-space$|control-height-)/],
-]
+const FAMILY = [['fontSize', /^type-/], ['fontWeight', /^fw-/], ['radius', /^radius-/], ['shadow', /^shadow-/], ['layout', /^(content-|section-space$|control-height-)/]]
 const families = { fontSize: [], fontWeight: [], radius: [], shadow: [], layout: [] }
 const colours = []
 
@@ -267,22 +200,17 @@ for (const [name, value] of rootVars) {
   } else warn(`"--${name}: ${value}" fits no token family; skipped`)
 }
 
-// Mantine primary: the brand palette at primaryShade, one shade down for hover, and the label colour
-// autoContrast picks for it.
 const primaryOf = (t, step = 0) => {
   const pal = accentPalette[t.accent]
   const s = shadeOverrides[pal] ?? { light: +baseShade[1], dark: +baseShade[2] }
   return palettes[pal][s[t.scheme === 'light' ? 'light' : 'dark'] + step]
 }
-const glowAt = colours.findIndex((c) => c.name === 'brand-glow')
 colours.splice(
-  glowAt + 1,
-  0,
+  colours.findIndex((c) => c.name === 'brand-glow') + 1, 0,
   token('primary', perTheme((t) => primaryOf(t))),
   token('primary-hover', perTheme((t) => primaryOf(t, 1))),
   token('primary-on', perTheme((t) => (autoContrast && luminance(primaryOf(t)) > luminanceThreshold ? '#000000' : '#ffffff'))),
 )
-// Colours no stylesheet declares (the brand mark's fixed inks) carry their own value and note.
 for (const c of notes.extraColors) colours.push({ name: c.name, value: c.value, usage: c.usage })
 for (const [accent, pal] of [...Object.entries(accentPalette), ['dark', 'dark']]) {
   palettes[pal].forEach((hex, i) => colours.push(token(`${accent}-${i}`, hex)))
@@ -318,17 +246,12 @@ const commit = `${git('rev-parse', '--abbrev-ref', 'HEAD')}@${git('rev-parse', '
 const ref = dirty ? `${commit} plus uncommitted changes` : commit
 
 const tokens = {
-  name: 'Maki',
-  version: 1,
+  name: 'Maki', version: 1,
   meta: { ...notes.meta, ref, synced: new Date().toISOString().slice(0, 10) },
   color: { themes: themes.map(({ id, name }) => ({ id, name })), tokens: colours },
   type: {
     fonts: notes.type.fonts.map(({ source, ...f }) => f),
-    families: {
-      sans: tsString('fontFamily'),
-      display: rootVars.get('font-display').replaceAll("'", '"'),
-      mono: tsString('fontFamilyMonospace'),
-    },
+    families: { sans: tsString('fontFamily'), display: rootVars.get('font-display').replaceAll("'", '"'), mono: tsString('fontFamilyMonospace') },
     groups: typeGroups,
   },
   fontSize: { note: notes.familyNotes.fontSize, tokens: families.fontSize },
@@ -343,20 +266,18 @@ const allNames = [...colours, ...notes.spacing, ...Object.values(families).flat(
 for (const n of allNames) if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(n)) warn(`token name "${n}" is not one the design system accepts`)
 for (const n of new Set(allNames.filter((n, i) => allNames.indexOf(n) !== i))) warn(`token name "${n}" appears twice`)
 
-// --- bundle.css ---------------------------------------------------------------------------------
+// --- bundle.css -------------------------------------------------------------------------------
 
 const CLASSES = new RegExp(
-  String.raw`(^|[\s,>+~(])\.(` +
-    [
-      String.raw`brand-mark\b`, 'brand-wordmark', String.raw`panel\b`, 'section-header', 'panel-title', 'status-dot', 'empty-state', 'empty-shelf', 'empty-missing',
-      'figure-strip',String.raw`tag-chips?\b`, 'tag-chip-body', 'tag-dot',
-      String.raw`cover-(card|poster|placeholder|scrim|corners?|badge|ring|meta|title|progress-row|bar|count|check|state|row|new)`,
-      'reading-card', 'rail-arrow', 'filter-bar', 'settings-summary', 'settings-drill',
-      String.raw`tip\b`, String.raw`discover-(card|rating|corner|meta|reason|sub|rail|density)`,
-      'engine-', 'series-row', 'series-title', String.raw`row-(check|cover|cover-placeholder|body|header|title|year|description|progress|bar)\b`,
-      'surface-frame', 'disclosure', String.raw`drill-(row|back|panel-back|choices?|choice-check|choice-text|choice-label|choice-hint|field|group|box|search|range|sliders?|switch|footer)`, 'mono-value', 'meta-list', 'table-panel', 'panel-table', 'ops-table', 'utility-modal', String.raw`modal-(heading|footer|note)`, String.raw`tnum\b`, String.raw`figure\b`, 'score-inline', String.raw`thumb\b`, 'callout', String.raw`note(?![-\w])`, String.raw`note-(icon|body|action)\b`, 'step-strip',
-    ].join('|') +
-    ')',
+  String.raw`(^|[\s,>+~(])\.(` + [
+    String.raw`brand-mark\b`, 'brand-wordmark', String.raw`panel\b`, 'section-header', 'panel-title', 'status-dot', 'empty-state', 'empty-shelf', 'empty-missing',
+    'figure-strip', String.raw`tag-chips?\b`, 'tag-chip-body', 'tag-dot',
+    String.raw`cover-(card|poster|placeholder|scrim|corners?|badge|ring|meta|title|progress-row|bar|count|check|state|row|new)`,
+    'reading-card', 'rail-arrow', 'filter-bar', 'settings-summary', 'settings-drill',
+    String.raw`tip\b`, String.raw`discover-(card|rating|corner|meta|reason|sub|rail|density)`,
+    'engine-', 'series-row', 'series-title', String.raw`row-(check|cover|cover-placeholder|body|header|title|year|description|progress|bar)\b`,
+    'surface-frame', 'disclosure', String.raw`drill-(row|back|panel-back|choices?|choice-check|choice-text|choice-label|choice-hint|field|group|box|search|range|sliders?|switch|footer)`, 'mono-value', 'meta-list', 'table-panel', 'panel-table', 'ops-table', 'utility-modal', String.raw`modal-(heading|footer|note)`, String.raw`tnum\b`, String.raw`figure\b`, 'score-inline', String.raw`thumb\b`, 'callout', String.raw`note(?![-\w])`, String.raw`note-(icon|body|action)\b`, 'step-strip',
+  ].join('|') + ')',
 )
 const VAR_MAP = [
   [/var\(--mantine-radius-default\)/g, 'var(--radius-md)'],
@@ -372,7 +293,6 @@ const VAR_MAP = [
   [/--mantine-font-family(?![-\w])/g, '--font-sans'],
   [/var\(--mantine-color-white\)/g, '#ffffff'],
   [/var\(--mantine-color-black\)/g, '#000000'],
-  // Mantine's own grays, which the tooltip copies.
   [/var\(--mantine-color-gray-9\)/g, '#212529'],
   [/var\(--mantine-color-gray-2\)/g, '#e9ecef'],
 ]
@@ -382,31 +302,13 @@ const SCHEME_MAP = [
   [/\[data-mantine-color-scheme\]/g, '[data-theme]'],
 ]
 
-const splitSelectors = (s) => {
-  const parts = []
-  let depth = 0
-  let cur = ''
-  for (const ch of s) {
-    if (ch === '(') depth++
-    if (ch === ')') depth--
-    if (ch === ',' && depth === 0) {
-      parts.push(cur.trim())
-      cur = ''
-    } else cur += ch
-  }
-  parts.push(cur.trim())
-  return parts
-}
-
 function keepRule(prelude, body) {
-  const parts = splitSelectors(prelude)
+  const parts = splitBalanced(prelude, ',')
     .filter((part) => CLASSES.test(' ' + part))
-    .map((part) => SCHEME_MAP.reduce((selector, [re, to]) => selector.replace(re, to), part))
+    .map((part) => SCHEME_MAP.reduce((sel, [re, to]) => sel.replace(re, to), part))
     .filter((part) => !/mantine/i.test(part))
   if (!parts.length) return null
-  let decls = body
-  for (const [re, to] of VAR_MAP) decls = decls.replace(re, to)
-  decls = decls
+  const decls = VAR_MAP.reduce((s, [re, to]) => s.replace(re, to), body)
     .split(/;(?![^(]*\))/)
     .filter((d) => {
       if (!/--mantine-/.test(d)) return true
@@ -418,7 +320,6 @@ function keepRule(prelude, body) {
 }
 
 const kept = []
-const animations = new Set()
 for (const [prelude, body] of top) {
   if (/^@(media|supports|container)\b/.test(prelude)) {
     const inner = blocks(body).map(([p, b]) => keepRule(p, b)).filter(Boolean)
@@ -428,7 +329,7 @@ for (const [prelude, body] of top) {
     if (rule) kept.push(rule)
   }
 }
-for (const rule of kept) for (const m of rule.matchAll(/animation(?:-name)?:\s*([\w-]+)/g)) animations.add(m[1])
+const animations = new Set(kept.flatMap((r) => [...r.matchAll(/animation(?:-name)?:\s*([\w-]+)/g)].map((m) => m[1])))
 for (const [prelude, body] of top) {
   const m = /^@keyframes\s+([\w-]+)/.exec(prelude)
   if (m && animations.has(m[1])) kept.push(`${prelude} {${body}}`)
@@ -436,41 +337,28 @@ for (const [prelude, body] of top) {
 
 const motionVars = [...rootVars].filter(([k]) => k === 'ease' || k.startsWith('ease-') || k.startsWith('dur-'))
 const bundle = [
-  '/* Generated by scripts/design-system/build.mjs from design-system/preview.css and frontend/src/theme.css. Do not edit. */',
-  '',
+  '/* Generated by scripts/design-system/build.mjs from design-system/preview.css and frontend/src/theme.css. Do not edit. */', '',
   read(path.join(DS, 'preview.css')).trim(),
-  `:root[data-theme='paper'] { --paper-grain: ${propsOf(":root[data-theme='light'][data-ground='paper']").get('paper-grain')}; }`,
-  '',
+  `:root[data-theme='paper'] { --paper-grain: ${propsOf(":root[data-theme='light'][data-ground='paper']").get('paper-grain')}; }`, '',
   '/* --- Motion (the design system has no motion token family) ----------------- */',
-  `:root {\n${motionVars.map(([k, v]) => `  --${k}: ${v};`).join('\n')}\n}`,
-  '',
+  `:root {\n${motionVars.map(([k, v]) => `  --${k}: ${v};`).join('\n')}\n}`, '',
   '/* --- From frontend/src/theme.css -------------------------------------------- */',
-  kept.join('\n\n'),
-  '',
+  kept.join('\n\n'), '',
 ].join('\n')
 
-// Every variable the bundle or a preview reads must be a token, a motion variable, or declared locally.
 const previewsDir = path.join(DS, 'components')
-const previews = fs
-  .readdirSync(previewsDir, { withFileTypes: true })
-  .filter((d) => d.isDirectory())
-  .map((d) => path.join(previewsDir, d.name, 'preview.html'))
-  .filter((p) => fs.existsSync(p))
-  .map(read)
-  .join('\n')
+const previews = fs.readdirSync(previewsDir, { withFileTypes: true })
+  .filter((d) => d.isDirectory()).map((d) => path.join(previewsDir, d.name, 'preview.html')).filter(fs.existsSync).map(read).join('\n')
 const everything = bundle + previews
 const defined = new Set([
-  ...allNames,
-  ...motionVars.map(([k]) => k),
-  ...Object.keys(tokens.type.families).map((k) => `font-${k}`),
+  ...allNames, ...motionVars.map(([k]) => k), ...Object.keys(tokens.type.families).map((k) => `font-${k}`),
   ...[...everything.matchAll(/--([\w-]+)\s*:/g)].map((m) => m[1]),
 ])
-const undefinedVars = new Set(
-  [...everything.matchAll(/var\(--([\w-]+)\s*(,)?/g)].filter(([, n, fallback]) => !fallback && !defined.has(n)).map((m) => m[1]),
-)
-for (const n of undefinedVars) warn(`bundle or previews read --${n}, which nothing defines`)
+for (const n of new Set([...everything.matchAll(/var\(--([\w-]+)\s*(,)?/g)].filter(([, name, fb]) => !fb && !defined.has(name)).map((m) => m[1]))) {
+  warn(`bundle or previews read --${n}, which nothing defines`)
+}
 
-// --- README -------------------------------------------------------------------------------------
+// --- README & write ---------------------------------------------------------------------------
 
 const durNotes = motionVars.filter(([k]) => k.startsWith('dur-'))
 for (const [k] of motionVars) if (k !== 'ease' && !notes.motion[`--${k}`]) warn(`no motion note for --${k}`)
@@ -479,9 +367,15 @@ const motion = [
   `- One for everything that loops, \`--ease-loop\`: \`${rootVars.get('ease-loop')}\` (${notes.motion['--ease-loop']}).`,
   `- ${['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'][durNotes.length] ?? durNotes.length} durations: ${durNotes.map(([k, v]) => `\`--${k}\` ${v} (${notes.motion[`--${k}`] ?? ''})`).join(', ')}. Entrance animations keep their own choreographed timings.`,
 ].join('\n')
-const readme = read(path.join(DS, 'README.md')).replace('{{REF}}', `\`${commit}\`${dirty ? ' plus uncommitted changes' : ''}`).replace('{{MOTION}}', motion)
+const readmeSrc = read(path.join(DS, 'README.md'))
+const readme = readmeSrc.replace('{{REF}}', `\`${commit}\`${dirty ? ' plus uncommitted changes' : ''}`).replace('{{MOTION}}', motion)
 
-// --- Write --------------------------------------------------------------------------------------
+const icons = new Map([...read(path.join(SRC, 'lib/icons.tsx')).matchAll(/make\('(Icon\w+)', '([^']+)'(?:, '([^']+)')?\)/g)].map(([, name, regular, bold]) => [name, { regular, bold }]))
+const renderIcons = (html) => html.replace(/<svg data-icon="(Icon\w+)"(?: data-size="(\d+)")?([^>]*)><\/svg>/g, (tag, name, size = '16', attrs) => {
+  const paths = icons.get(name)
+  if (!paths) { warn(`unknown preview icon "${name}"`); return tag }
+  return `<svg viewBox="0 0 256 256" width="${size}" height="${size}" fill="currentColor" aria-hidden="true"${attrs}><path d="${Number(size) < 14 ? paths.bold ?? paths.regular : paths.regular}"/></svg>`
+})
 
 fs.rmSync(path.join(DS, 'out'), { recursive: true, force: true })
 const write = (rel, content) => {
@@ -491,29 +385,12 @@ const write = (rel, content) => {
 }
 const copyTree = (from, to) => {
   for (const e of fs.readdirSync(from, { withFileTypes: true })) {
-    const src = path.join(from, e.name)
-    if (e.isDirectory()) copyTree(src, path.join(to, e.name))
-    else if (e.name === 'preview.html') write(path.join(to, e.name), renderIcons(read(src)))
-    else if (/\.(md|ts)$/.test(e.name)) write(path.join(to, e.name), read(src))
-    else write(path.join(to, e.name), fs.readFileSync(src))
+    const src = path.join(from, e.name), dst = path.join(to, e.name)
+    if (e.isDirectory()) copyTree(src, dst)
+    else write(dst, e.name === 'preview.html' ? renderIcons(read(src)) : /\.(md|ts)$/.test(e.name) ? read(src) : fs.readFileSync(src))
   }
 }
 
-const icons = new Map(
-  [...read(path.join(SRC, 'lib/icons.tsx')).matchAll(/make\('(Icon\w+)', '([^']+)'(?:, '([^']+)')?\)/g)]
-    .map(([, name, regular, bold]) => [name, { regular, bold }]),
-)
-function renderIcons(html) {
-  return html.replace(/<svg data-icon="(Icon\w+)"(?: data-size="(\d+)")?([^>]*)><\/svg>/g, (tag, name, size = '16', attrs) => {
-    const paths = icons.get(name)
-    if (!paths) {
-      warn(`unknown preview icon "${name}"`)
-      return tag
-    }
-    const d = Number(size) < 14 ? paths.bold ?? paths.regular : paths.regular
-    return `<svg viewBox="0 0 256 256" width="${size}" height="${size}" fill="currentColor" aria-hidden="true"${attrs}><path d="${d}"/></svg>`
-  })
-}
 write('README.md', readme)
 write('tokens.json', JSON.stringify(tokens, null, 2) + '\n')
 write('components/bundle.css', bundle)
@@ -531,27 +408,18 @@ const walk = (d) => {
 }
 walk(OUT)
 
-// --- What changed since the last publish ---------------------------------------------------------
+// --- Diff since last publish ------------------------------------------------------------------
 
-// The commit line and the build date differ on every build, so they are left out of the hashes: a
-// rebuild of unchanged code has to come out as "nothing changed".
 const hash = (data) => createHash('sha256').update(data).digest('hex').slice(0, 16)
 const stableTokens = { ...tokens, meta: { ...tokens.meta, ref: undefined, synced: undefined } }
-const stableReadme = read(path.join(DS, 'README.md')).replace('{{REF}}', '').replace('{{MOTION}}', motion)
+const stableReadme = readmeSrc.replace('{{REF}}', '').replace('{{MOTION}}', motion)
 const snapshot = {
-  ref,
-  publishedAt: new Date().toISOString().slice(0, 10),
-  files: Object.fromEntries(
-    files.sort().map((f) => {
-      const rel = f.replace(/^project\//, '')
-      if (rel === 'tokens.json') return [rel, hash(JSON.stringify(stableTokens))]
-      if (rel === 'README.md') return [rel, hash(stableReadme)]
-      return [rel, hash(fs.readFileSync(path.join(DS, 'out', f)))]
-    }),
-  ),
-  tokens: Object.fromEntries(
-    [...colours, ...Object.values(families).flat(), ...notes.spacing].map((t) => [t.name, hash(JSON.stringify([t.value, t.usage]))]),
-  ),
+  ref, publishedAt: new Date().toISOString().slice(0, 10),
+  files: Object.fromEntries(files.sort().map((f) => {
+    const rel = f.replace(/^project\//, '')
+    return [rel, hash(rel === 'tokens.json' ? JSON.stringify(stableTokens) : rel === 'README.md' ? stableReadme : fs.readFileSync(path.join(DS, 'out', f)))]
+  })),
+  tokens: Object.fromEntries([...colours, ...Object.values(families).flat(), ...notes.spacing].map((t) => [t.name, hash(JSON.stringify([t.value, t.usage]))])),
 }
 
 const PUBLISHED = path.join(DS, 'published.json')
@@ -559,16 +427,14 @@ const published = fs.existsSync(PUBLISHED) ? JSON.parse(read(PUBLISHED)) : null
 const listed = (names) => (names.length > 8 ? `${names.slice(0, 8).join(', ')} and ${names.length - 8} more` : names.join(', '))
 const changes = []
 if (published) {
-  const was = published.tokens
-  const now = snapshot.tokens
+  const was = published.tokens, now = snapshot.tokens
+  const changed = Object.keys(now).filter((n) => n in was && was[n] !== now[n])
   const added = Object.keys(now).filter((n) => !(n in was))
   const removed = Object.keys(was).filter((n) => !(n in now))
-  const changed = Object.keys(now).filter((n) => n in was && was[n] !== now[n])
+  const changedFiles = [...new Set([...Object.keys(published.files), ...Object.keys(snapshot.files)])].filter((f) => published.files[f] !== snapshot.files[f])
   if (changed.length) changes.push(`${changed.length} token${changed.length === 1 ? '' : 's'} changed: ${listed(changed)}`)
   if (added.length) changes.push(`${added.length} added: ${listed(added)}`)
   if (removed.length) changes.push(`${removed.length} removed: ${listed(removed)}`)
-  const fileNames = new Set([...Object.keys(published.files), ...Object.keys(snapshot.files)])
-  const changedFiles = [...fileNames].filter((f) => published.files[f] !== snapshot.files[f])
   if (changedFiles.length) changes.push(`${changedFiles.length} file${changedFiles.length === 1 ? '' : 's'} to publish: ${listed(changedFiles)}`)
 }
 
@@ -576,13 +442,10 @@ console.log(`Design system built from ${ref}: ${colours.length} colours in ${the
 console.log(`${files.length} files in design-system/out/project/.`)
 if (!published) console.log('\nNo record of a publish yet. After publishing, run the build again with --mark-published.')
 else if (!changes.length) console.log(`\nNothing the design system shows has changed since the last publish (${published.ref}, ${published.publishedAt}).`)
-else {
-  console.log(`\nSince the last publish (${published.ref}, ${published.publishedAt}):`)
-  for (const c of changes) console.log(`  - ${c}`)
-}
+else { console.log(`\nSince the last publish (${published.ref}, ${published.publishedAt}):`); for (const c of changes) console.log(`  - ${c}`) }
 if (process.argv.includes('--mark-published')) {
   fs.writeFileSync(PUBLISHED, JSON.stringify(snapshot, null, 2) + '\n')
-  console.log(`\nRecorded this build as published in design-system/published.json. Commit it.`)
+  console.log('\nRecorded this build as published in design-system/published.json. Commit it.')
 }
 if (warnings.length) {
   console.log(`\n${warnings.length} warning${warnings.length === 1 ? '' : 's'}:`)

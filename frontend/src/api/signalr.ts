@@ -5,6 +5,7 @@ import { notifications } from '../lib/toast'
 import { isPageScrolling } from '../lib/pageScrolling'
 import { whenIdle } from '../lib/routePreload'
 import { api } from './client'
+import { invalidateAll } from './queryHelpers'
 import { inboxPrefsQuery, type InboxPush } from './inbox'
 import { InboxToastTitle } from '../components/NotificationBell'
 import { refreshNotes } from './notes'
@@ -15,15 +16,11 @@ import { patchQueuePage, patchSeriesQueueChapters, type SeriesQueueChapterDto } 
 
 let connection: HubConnection | null = null
 let connectionPromise: Promise<HubConnection> | null = null
-// Bumped by stopConnection so a start loop that was in flight when the account changed gives up
-// instead of handing the old account's socket to the new one.
 let generation = 0
+let connected = false
 
 const reconnectListeners = new Set<() => void>()
-
-let connected = false
 const connectedListeners = new Set<() => void>()
-/** The newest row id each notification stack has toasted. */
 const latestStackToast = new Map<string, number>()
 
 function setConnected(next: boolean) {
@@ -32,7 +29,6 @@ function setConnected(next: boolean) {
   for (const listener of connectedListeners) listener()
 }
 
-/** Sent to the reader's own group as each page it asked the server to upscale finishes. */
 export interface PageEnhancedEvent {
   chapterId: number
   page: number
@@ -42,28 +38,14 @@ export interface PageEnhancedEvent {
 
 export const PAGE_ENHANCED = 'pageEnhanced'
 
-// 0, 2, 5, 10 and then 30 s for as long as it takes. The built-in policy gives up after four tries
-// (about 45 s), which is shorter than an update or a container restart, and once it has given up
-// nothing ever starts the connection again. A tab left open through a restart went deaf until a
-// reload without saying so.
 const RETRY_DELAYS_MS = [0, 2000, 5000, 10000, 30000]
-function retryDelay(attempt: number): number {
-  const base = RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)]
-  return base + Math.floor(Math.random() * 1000)
-}
+const retryDelay = (attempt: number) =>
+  RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)] + Math.floor(Math.random() * 1000)
 
-// The negotiate request is made by the SignalR client, not api(), so a 401 on it never reaches the
-// unauthorized handler and an expired session retried forever. Every failed start or reconnect
-// asks the API who the caller is instead; a 401 there signs the tab out, which stops the socket.
-function checkSession(): void {
-  void api('/auth/me').catch(() => {})
-}
+const checkSession = () => { void api('/auth/me').catch(() => {}) }
 
 async function build(): Promise<HubConnection> {
   const { HubConnectionBuilder, LogLevel } = await import('@microsoft/signalr')
-  // No credential in the URL: the handshake is same-origin, so the browser sends the session
-  // cookie with it. The hub requires an authenticated user and puts the connection in that user's
-  // group, which is how instance events reach admins only.
   const conn = new HubConnectionBuilder()
     .withUrl('/signalr/events')
     .withAutomaticReconnect({
@@ -74,71 +56,48 @@ async function build(): Promise<HubConnection> {
     })
     .configureLogging(LogLevel.Warning)
     .build()
-  conn.onreconnecting(() => {
-    if (conn === connection) setConnected(false)
-  })
+  conn.onreconnecting(() => { if (conn === connection) setConnected(false) })
   conn.onreconnected(() => {
     if (conn === connection) setConnected(true)
     for (const listener of reconnectListeners) listener()
   })
-  conn.onclose(() => {
-    if (conn === connection) setConnected(false)
-  })
+  conn.onclose(() => { if (conn === connection) setConnected(false) })
   return conn
 }
 
 class ConnectionStopped extends Error {}
 
 function ensureConnection(): Promise<HubConnection> {
-  // Cache the promise, not the connection: concurrent callers during startup
-  // must not each build their own connection.
   if (!connectionPromise) {
     const mine = generation
     const pending = (async () => {
-      // Let initial page data finish before opening the SignalR chunk and WebSocket handshake.
       await new Promise<void>((resolve) => {
         const cancel = whenIdle(resolve)
-        window.setTimeout(() => {
-          cancel()
-          resolve()
-        }, 250)
+        window.setTimeout(() => { cancel(); resolve() }, 250)
       })
       if (mine !== generation) throw new ConnectionStopped()
       for (let attempt = 0; ; attempt++) {
         try {
           const conn = await build()
           await conn.start()
-          if (mine !== generation) {
-            void conn.stop()
-            throw new ConnectionStopped()
-          }
+          if (mine !== generation) { void conn.stop(); throw new ConnectionStopped() }
           connection = conn
           setConnected(true)
           return conn
         } catch (err) {
-          if (err instanceof ConnectionStopped) throw err
-          if (mine !== generation) throw new ConnectionStopped()
-          // A rejected start or transient chunk load hiccup must not wedge connectionPromise forever.
+          if (err instanceof ConnectionStopped || mine !== generation) throw new ConnectionStopped()
           checkSession()
           await new Promise((resolve) => setTimeout(resolve, retryDelay(attempt)))
           if (mine !== generation) throw new ConnectionStopped()
         }
       }
     })()
-    pending.catch(() => {
-      if (connectionPromise === pending) connectionPromise = null
-    })
+    pending.catch(() => { if (connectionPromise === pending) connectionPromise = null })
     connectionPromise = pending
   }
   return connectionPromise
 }
 
-/**
- * Closes the live connection and forgets it, so the next subscriber opens a fresh one under the
- * account that is signed in by then. Group membership on the server is fixed when a connection
- * opens, so a socket that outlived a sign-out would keep delivering the previous account's inbox
- * and admin events to whoever signed in next on the same tab.
- */
 export function stopConnection(): void {
   generation++
   const conn = connection
@@ -148,33 +107,19 @@ export function stopConnection(): void {
   if (conn) void conn.stop()
 }
 
-/** Whether the shared live connection is up right now. False while it starts or reconnects. */
-export function useHubConnected(): boolean {
-  return useSyncExternalStore(watchConnected, () => connected)
-}
-
 function watchConnected(listener: () => void) {
   connectedListeners.add(listener)
-  return () => {
-    connectedListeners.delete(listener)
-  }
+  return () => { connectedListeners.delete(listener) }
 }
+
+export const useHubConnected = (): boolean => useSyncExternalStore(watchConnected, () => connected)
 
 function subscribe(cb: (conn: HubConnection) => void): () => void {
   let cancelled = false
-  ensureConnection()
-    .then((conn) => {
-      if (!cancelled) cb(conn)
-    })
-    .catch(() => {
-      // Only ConnectionStopped reaches here: the start loop never gives up otherwise.
-    })
-  return () => {
-    cancelled = true
-  }
+  ensureConnection().then((conn) => { if (!cancelled) cb(conn) }).catch(() => {})
+  return () => { cancelled = true }
 }
 
-/** Subscribes to a single hub event outside React, until the returned function is called. */
 export function onHubEvent<T>(event: string, handler: (payload: T) => void): () => void {
   const listener = (payload: T) => handler(payload)
   const unsubscribe = subscribe((conn) => conn.on(event, listener))
@@ -184,45 +129,44 @@ export function onHubEvent<T>(event: string, handler: (payload: T) => void): () 
   }
 }
 
-/** Subscribes to a single hub event while the calling component is mounted. */
 export function useHubEvent<T>(event: string, handler: (payload: T) => void) {
   const handlerRef = useRef(handler)
   handlerRef.current = handler
-
-  useEffect(() => {
-    const listener = (payload: T) => handlerRef.current(payload)
-    const unsubscribe = subscribe((conn) => conn.on(event, listener))
-
-    return () => {
-      unsubscribe()
-      connection?.off(event, listener)
-    }
-  }, [event])
+  useEffect(() => onHubEvent<T>(event, (payload) => handlerRef.current(payload)), [event])
 }
 
-/** Subscribes the query cache to live queue/import events for the app's lifetime. */
+const RECONNECT_KEYS = [
+  ['queue'], ['queue-summary'], ['queue-history'], ['queue-pause'], ['queue-eta'],
+  ['inbox'], ['notes'], ['series'], ['series-files'], ['chapters'],
+  ['reader-continue'], ['reader-ending'], ['reader-progress'], ['progress'],
+  ['sourcemappings'], ['sourcenearmisses'], ['source-order'], ['sourcematch-progress'],
+  ['requests'], ['home'], ['system', 'update'], ['settings', 'metadata'],
+] as const
+
 export function useLiveEvents() {
-  const queryClient = useQueryClient()
+  const qc = useQueryClient()
 
   useEffect(() => {
-    const seriesList = createSeriesListRefresher(queryClient)
-    let summaryTimer: ReturnType<typeof setTimeout> | null = null
-    let historyTimer: ReturnType<typeof setTimeout> | null = null
-    let queueTimer: ReturnType<typeof setTimeout> | null = null
-    const scheduleQueueRefetch = () => {
-      if (queueTimer !== null) return
-      queueTimer = setTimeout(() => {
-        queueTimer = null
-        void queryClient.invalidateQueries({ queryKey: ['queue'] })
-      }, 2000)
+    const seriesList = createSeriesListRefresher(qc)
+    const timers: ReturnType<typeof setTimeout>[] = []
+    const makeCoalescer = (ms: number, fn: () => void) => {
+      let id: ReturnType<typeof setTimeout> | null = null
+      const schedule = () => {
+        if (id !== null) return
+        id = setTimeout(() => { id = null; fn() }, ms)
+        timers.push(id)
+      }
+      return { schedule, clear: () => { if (id !== null) { clearTimeout(id); id = null } } }
     }
+
+    const queueRefetch = makeCoalescer(2000, () => void qc.invalidateQueries({ queryKey: ['queue'] }))
+    const historyRefetch = makeCoalescer(1500, () => void qc.invalidateQueries({ queryKey: ['queue-history'] }))
+    const summaryRefetch = makeCoalescer(1000, () => void qc.invalidateQueries({ queryKey: ['queue-summary'] }))
+
     let seriesTimer: ReturnType<typeof setTimeout> | null = null
     const importedSeries = new Set<number>()
 
-    // A finished download leaves the series queue at once, but its chapter row only gets the file
-    // when flushSeriesRefresh refetches the chapters, so the row read Missing in between. The item's
-    // last state stays on the series queue until a chapter list with the file lands, re-added if a
-    // queue poll drops it first. The timeout covers a list nobody refetches (page closed).
+    // Keep completed items on the series queue until chapter rows receive the file.
     const held = new Map<number, Map<number, QueueItemDto>>()
     const heldTimers = new Map<number, ReturnType<typeof setTimeout>>()
     const releaseHeld = (seriesId: number, itemIds: number[]) => {
@@ -235,7 +179,7 @@ export function useLiveEvents() {
       }
       if (items.size === 0) held.delete(seriesId)
       const drop = new Set(itemIds)
-      queryClient.setQueryData<QueueHistoryDto>(['queue', 'series', seriesId], (old) =>
+      qc.setQueryData<QueueHistoryDto>(['queue', 'series', seriesId], (old) =>
         old && Array.isArray(old.items) ? { ...old, items: old.items.filter((q) => !drop.has(q.id)) } : old,
       )
     }
@@ -246,21 +190,23 @@ export function useLiveEvents() {
       clearTimeout(heldTimers.get(item.id))
       heldTimers.set(item.id, setTimeout(() => releaseHeld(item.seriesId, [item.id]), 30_000))
     }
-    const unsubscribeCache = queryClient.getQueryCache().subscribe((event) => {
+
+    const unsubscribeCache = qc.getQueryCache().subscribe((event) => {
       if (event.type !== 'updated' || event.action.type !== 'success') return
       const [root, a, b] = event.query.queryKey as unknown[]
       if (root === 'chapters' && typeof a === 'number') {
         const items = held.get(a)
-        if (!items) return
         const data = event.query.state.data as ChapterDto[] | undefined
-        if (!data) return
+        if (!items || !data) return
         const byId = new Map(data.map((c) => [c.id, c]))
         releaseHeld(
           a,
-          [...items.values()].filter((q) => {
-            const chapter = q.chapterId == null ? undefined : byId.get(q.chapterId)
-            return !chapter || chapter.hasFile
-          }).map((q) => q.id),
+          [...items.values()]
+            .filter((q) => {
+              const ch = q.chapterId == null ? undefined : byId.get(q.chapterId)
+              return !ch || ch.hasFile
+            })
+            .map((q) => q.id),
         )
       } else if (root === 'queue' && a === 'series' && typeof b === 'number') {
         const items = held.get(b)
@@ -268,72 +214,26 @@ export function useLiveEvents() {
         if (!items || !data || !Array.isArray(data.items)) return
         const present = new Set(data.items.map((q) => q.id))
         const missing = [...items.values()].filter((q) => !present.has(q.id))
-        if (missing.length > 0) {
-          queryClient.setQueryData<QueueHistoryDto>(['queue', 'series', b], { ...data, items: [...missing, ...data.items] })
-        }
+        if (missing.length > 0) qc.setQueryData<QueueHistoryDto>(['queue', 'series', b], { ...data, items: [...missing, ...data.items] })
       }
     })
 
-    // A bulk download fires one chapterImported per chapter. The library list is the heaviest thing
-    // they touch, so every event just marks work as pending and one timer refreshes it every few
-    // seconds. Refetching it parses the whole list and re-renders the page showing it, so a flush
-    // that comes due mid-scroll waits for the scroll to stop.
     const flushSeriesRefresh = () => {
-      if (isPageScrolling()) {
-        seriesTimer = setTimeout(flushSeriesRefresh, 250)
-        return
-      }
+      if (isPageScrolling()) { seriesTimer = setTimeout(flushSeriesRefresh, 250); return }
       seriesTimer = null
       const ids = [...importedSeries]
       importedSeries.clear()
       for (const id of ids) {
-        void queryClient.invalidateQueries({ queryKey: ['chapters', id] })
-        void queryClient.invalidateQueries({ queryKey: ['series-files', id] })
-        void queryClient.invalidateQueries({ queryKey: ['reader-continue', id] })
-        void queryClient.invalidateQueries({ queryKey: ['reader-ending', id] })
+        invalidateAll(qc, [['chapters', id], ['series-files', id], ['reader-continue', id], ['reader-ending', id]])
       }
-      if (ids.length > 0) {
-        void queryClient.invalidateQueries({ queryKey: ['home', 'recently-added'] })
-      }
+      if (ids.length > 0) void qc.invalidateQueries({ queryKey: ['home', 'recently-added'] })
       seriesList.flush()
     }
     const scheduleSeriesRefresh = () => {
-      if (seriesTimer !== null) return
-      seriesTimer = setTimeout(flushSeriesRefresh, 3000)
+      seriesTimer ??= setTimeout(flushSeriesRefresh, 3000)
     }
 
-    // Events sent while the socket was down are gone, and the queue lists are patched in place from
-    // events rather than refetched, so a download that finished during a blip stayed "in progress"
-    // and a Sources card waited forever for a sourceMatchFinished nobody would resend. Everything
-    // the handlers below maintain is refetched once the socket is back.
-    const onReconnected = () => {
-      for (const queryKey of [
-        ['queue'],
-        ['queue-summary'],
-        ['queue-history'],
-        ['queue-pause'],
-        ['queue-eta'],
-        ['inbox'],
-        ['notes'],
-        ['series'],
-        ['series-files'],
-        ['chapters'],
-        ['reader-continue'],
-        ['reader-ending'],
-        ['reader-progress'],
-        ['progress'],
-        ['sourcemappings'],
-        ['sourcenearmisses'],
-        ['source-order'],
-        ['sourcematch-progress'],
-        ['requests'],
-        ['home'],
-        ['system', 'update'],
-        ['settings', 'metadata'],
-      ]) {
-        void queryClient.invalidateQueries({ queryKey })
-      }
-    }
+    const onReconnected = () => invalidateAll(qc, RECONNECT_KEYS)
     reconnectListeners.add(onReconnected)
 
     const registered: Array<[string, Parameters<HubConnection['off']>[1]]> = []
@@ -345,200 +245,86 @@ export function useLiveEvents() {
 
     const unsubscribe = subscribe((conn) => {
       liveConn = conn
-      // These stop polling once the socket is up, so whatever changed between their first fetch and
-      // the handlers below being registered would otherwise stay missed.
-      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-pause'] })
+      invalidateAll(qc, [['queue-summary'], ['queue-pause']])
+
       listen(conn, 'queueUpdated', (item: QueueItemDto) => {
         const isDone = item.status === 'Completed' || item.status === 'Cancelled'
-        // An in-flight progress push arriving before DELETE /queue/{id} lands would otherwise find
-        // idx === -1 and re-insert the optimistically removed download at the top of the queue.
         if (!isDone && isQueueRemovalPending(item.id)) return
-        // Only the paged lists ['queue', page, pageSize] and the per-series ['queue', 'series', id]
-        // hold `items`; the import plan, keyed ['import-plan', id], is outside this prefix. A row
-        // past the end of a truncated page is refetched, once per burst, rather than prepended.
-        const patch = (old: QueueHistoryDto | undefined) => patchQueuePage(old, item, scheduleQueueRefetch)
-        queryClient.setQueriesData<QueueHistoryDto>({
-          queryKey: ['queue'],
-          predicate: (q) => typeof q.queryKey[1] === 'number',
-        }, patch)
+        const patch = (old: QueueHistoryDto | undefined) => patchQueuePage(old, item, queueRefetch.schedule)
+        qc.setQueriesData<QueueHistoryDto>({ queryKey: ['queue'], predicate: (q) => typeof q.queryKey[1] === 'number' }, patch)
         const seriesKey = ['queue', 'series', item.seriesId]
-        const shown = queryClient.getQueryData<QueueHistoryDto>(seriesKey)?.items?.find((q) => q.id === item.id)
-        const chapter = queryClient
-          .getQueryData<ChapterDto[]>(['chapters', item.seriesId])
-          ?.find((c) => c.id === item.chapterId)
-        if (item.status === 'Completed' && shown && chapter && !chapter.hasFile) {
-          holdCompleted(item, shown)
-        } else {
-          queryClient.setQueryData<QueueHistoryDto>(seriesKey, patch)
-        }
-        queryClient.setQueryData<SeriesQueueChapterDto[]>([...seriesKey, 'chapters'], (old) =>
-          patchSeriesQueueChapters(old, item),
-        )
-        // The item moved into history, so refresh the paginated history feed, once per burst.
-        if (isDone && historyTimer === null) {
-          historyTimer = setTimeout(() => {
-            historyTimer = null
-            void queryClient.invalidateQueries({ queryKey: ['queue-history'] })
-          }, 1500)
-        }
-        // The shell badge reads the summary endpoint; a download burst fires many of these, so
-        // coalesce to one refetch per second.
-        if (summaryTimer === null) {
-          summaryTimer = setTimeout(() => {
-            summaryTimer = null
-            void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
-          }, 1000)
-        }
+        const shown = qc.getQueryData<QueueHistoryDto>(seriesKey)?.items?.find((q) => q.id === item.id)
+        const chapter = qc.getQueryData<ChapterDto[]>(['chapters', item.seriesId])?.find((c) => c.id === item.chapterId)
+        if (item.status === 'Completed' && shown && chapter && !chapter.hasFile) holdCompleted(item, shown)
+        else qc.setQueryData<QueueHistoryDto>(seriesKey, patch)
+        qc.setQueryData<SeriesQueueChapterDto[]>([...seriesKey, 'chapters'], (old) => patchSeriesQueueChapters(old, item))
+        if (isDone) historyRefetch.schedule()
+        summaryRefetch.schedule()
       })
 
-      // Refetched rather than taken from the push: the paused series' titles are filtered to what this
-      // viewer may see, and the push is one payload for every manager.
-      listen(conn, 'queuePauseChanged', () => {
-        void queryClient.invalidateQueries({ queryKey: ['queue-pause'] })
-        void queryClient.invalidateQueries({ queryKey: ['queue-eta'] })
-      })
+      listen(conn, 'queuePauseChanged', () => invalidateAll(qc, [['queue-pause'], ['queue-eta']]))
+      listen(conn, 'queueReordered', () => void qc.invalidateQueries({ queryKey: ['queue'] }))
 
-      // Rows moved to the front for a reader nearing the end of a series. No row changed state, so
-      // queueUpdated never fires and the lists would keep the old order.
-      listen(conn, 'queueReordered', () => {
-        void queryClient.invalidateQueries({ queryKey: ['queue'] })
-      })
-
-      // The flush also refreshes Home's recently-added rail (keyed on ChapterFile.DateAdded, which
-      // an import just wrote) and the detail page's Read button gate (`reader-continue`).
       listen(conn, 'chapterImported', ({ seriesId }: { seriesId: number }) => {
         importedSeries.add(seriesId)
         seriesList.mark(seriesId)
         scheduleSeriesRefresh()
       })
 
-      // Track match runs per series so a delayed progress clear from a finished run cannot wipe
-      // a newer run's `Searching` pushes.
       const matchGeneration = new Map<number, number>()
 
-      // Auto-matching finished for a series added a moment ago. The sources card, the chapter
-      // table and the series row itself (which carries the pending flag the spinner reads) all
-      // change at once, so all three are refetched.
       listen(conn, 'sourceMatchFinished', ({ seriesId, failedSources }: { seriesId: number; failedSources?: string[] }) => {
         const gen = matchGeneration.get(seriesId) ?? 0
-        queryClient.setQueryData(['sourcematch-failed', seriesId], failedSources ?? [])
-        void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId] })
+        qc.setQueryData(['sourcematch-failed', seriesId], failedSources ?? [])
+        void qc.invalidateQueries({ queryKey: ['chapters', seriesId] })
         seriesList.mark(seriesId)
         scheduleSeriesRefresh()
-        // Keep the per-source pending rows on screen until the real mappings, source order, and
-        // series row finish refetching, so the Sources table swaps cleanly instead of collapsing
-        // to empty while the refetches are in flight.
         void Promise.allSettled([
-          queryClient.invalidateQueries({ queryKey: ['sourcemappings', seriesId] }),
-          queryClient.invalidateQueries({ queryKey: ['sourcenearmisses', seriesId] }),
-          // The scout-on-match run is registered before this push goes out; the refetch sees it
-          // running and starts the source order's progress polling.
-          queryClient.invalidateQueries({ queryKey: ['source-order', seriesId] }),
-          // The detail row carries the pending flag the spinner reads, so it refreshes at once;
-          // the library list joins the coalesced refresh.
-          queryClient.invalidateQueries({ queryKey: ['series', seriesId] }),
+          qc.invalidateQueries({ queryKey: ['sourcemappings', seriesId] }),
+          qc.invalidateQueries({ queryKey: ['sourcenearmisses', seriesId] }),
+          qc.invalidateQueries({ queryKey: ['source-order', seriesId] }),
+          qc.invalidateQueries({ queryKey: ['series', seriesId] }),
         ]).finally(() => {
-          if ((matchGeneration.get(seriesId) ?? 0) === gen) {
-            queryClient.setQueryData(['sourcematch-progress', seriesId], {})
-          }
+          if ((matchGeneration.get(seriesId) ?? 0) === gen) qc.setQueryData(['sourcematch-progress', seriesId], {})
         })
       })
 
-      // An imported series' files were linked after its match. The chapter table, the Files tab and
-      // the series row (which carries the pending flag the detail page polls on) all change.
       listen(conn, 'seriesFilesLinked', ({ seriesId }: { seriesId: number }) => {
-        void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId] })
-        void queryClient.invalidateQueries({ queryKey: ['series-files', seriesId] })
-        void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
+        invalidateAll(qc, [['chapters', seriesId], ['series-files', seriesId], ['series', seriesId]])
         seriesList.mark(seriesId)
         scheduleSeriesRefresh()
       })
 
-      // One source's progress inside a match that's still running. Decoration on top of
-      // `sourceMatchFinished`, which is still what makes the real rows appear. A client that
-      // misses these just sees the finished table, as it did before.
-      listen(conn, 
-        'sourceMatchProgress',
-        ({
-          seriesId,
-          sourceName,
-          state,
-        }: {
-          seriesId: number
-          sourceName: string
-          state: SourceMatchState
-        }) => {
-          if (state === 'Searching') {
-            matchGeneration.set(seriesId, (matchGeneration.get(seriesId) ?? 0) + 1)
-          }
-          queryClient.setQueryData<SourceMatchProgress>(
-            ['sourcematch-progress', seriesId],
-            (prev) => {
-              // The pushes are sent in order but not delivered under any guarantee, so a late
-              // 'Searching' must never walk back a source that has already resolved.
-              if (state === 'Searching' && prev?.[sourceName]) return prev
-              return { ...prev, [sourceName]: state }
-            },
-          )
-          // A new run has started, so the last one's failures no longer describe anything.
-          if (state === 'Searching') queryClient.setQueryData(['sourcematch-failed', seriesId], [])
-        },
-      )
+      listen(conn, 'sourceMatchProgress', ({ seriesId, sourceName, state }: { seriesId: number; sourceName: string; state: SourceMatchState }) => {
+        if (state === 'Searching') matchGeneration.set(seriesId, (matchGeneration.get(seriesId) ?? 0) + 1)
+        qc.setQueryData<SourceMatchProgress>(['sourcematch-progress', seriesId], (prev) =>
+          state === 'Searching' && prev?.[sourceName] ? prev : { ...prev, [sourceName]: state },
+        )
+        if (state === 'Searching') qc.setQueryData(['sourcematch-failed', seriesId], [])
+      })
 
-      // Kavita's live sync marked chapters read. Same queries a manual mark-read invalidates.
       listen(conn, 'readProgressChanged', ({ seriesId }: { seriesId: number }) => {
-        void queryClient.invalidateQueries({ queryKey: ['reader-progress', seriesId] })
-        void queryClient.invalidateQueries({ queryKey: ['reader-continue', seriesId] })
-        void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId, 'summary'] })
-        void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
+        invalidateAll(qc, [
+          ['reader-progress', seriesId], ['reader-continue', seriesId],
+          ['chapters', seriesId, 'summary'], ['series', seriesId], ['home'], ['progress'],
+        ])
         seriesList.mark(seriesId)
         scheduleSeriesRefresh()
-        void queryClient.invalidateQueries({ queryKey: ['home'] })
-        void queryClient.invalidateQueries({ queryKey: ['progress'] })
       })
 
-      // Only ids travel: the text and the author come back through the filtered endpoints.
-      listen(conn, 'chapterNotesChanged', ({ seriesId, chapterId }: { seriesId: number; chapterId: number }) => {
-        refreshNotes(queryClient, seriesId, chapterId)
-      })
+      listen(conn, 'chapterNotesChanged', ({ seriesId, chapterId }: { seriesId: number; chapterId: number }) =>
+        refreshNotes(qc, seriesId, chapterId),
+      )
+      listen(conn, 'updateAvailable', () => void qc.invalidateQueries({ queryKey: ['system', 'update'] }))
+      listen(conn, 'seriesRequested', () => void qc.invalidateQueries({ queryKey: ['requests'] }))
 
-      listen(conn, 'updateAvailable', () => {
-        void queryClient.invalidateQueries({ queryKey: ['system', 'update'] })
-      })
-
-      // Admins only: the hub puts this one in the admin group. Covers both the nav badge and an
-      // open Requests page, so a request filed while an admin is looking at it lands without a
-      // reload.
-      listen(conn, 'seriesRequested', () => {
-        void queryClient.invalidateQueries({ queryKey: ['requests'] })
-      })
-
-      // Addressed to one user's group, not a broadcast: this is somebody's own mail.
       listen(conn, 'inboxNotification', async (item: InboxPush) => {
-        // The push carries the recipient's new unread count, so the badge updates without a
-        // round trip. The feed is invalidated rather than patched: it is paged and filtered, and
-        // splicing a row into every cached filter combination is more ways to be wrong than it is
-        // worth for a refetch of 25 rows.
-        queryClient.setQueryData(['inbox', 'unread'], { count: item.unread })
-        void queryClient.invalidateQueries({ queryKey: ['inbox', 'feed'] })
-
-        // Read through the query client rather than a hook: this handler is registered once for
-        // the app's lifetime and must not re-subscribe every time the preference changes. The
-        // bell keeps the query cached; ensureQueryData covers a push that beats its first fetch.
-        // If the prefs cannot be loaded the toast shows, matching the server default.
-        const prefs = await queryClient.ensureQueryData(inboxPrefsQuery).catch(() => null)
+        qc.setQueryData(['inbox', 'unread'], { count: item.unread })
+        void qc.invalidateQueries({ queryKey: ['inbox', 'feed'] })
+        const prefs = await qc.ensureQueryData(inboxPrefsQuery).catch(() => null)
         if (prefs?.toasts === false) return
-        // The reader owns the whole viewport and the toast stack sits over its bottom bar and tap
-        // zone; the badge and feed above are already updated, so the mail is there afterwards.
-        // Unlocks and level-ups are the exception: they are raised moments after the chapter's
-        // last page, and the reader is where somebody is when they land.
         const earned = item.type === 'achievementUnlocked' || item.type === 'levelUp'
         if (window.location.pathname.startsWith('/read/') && !earned) return
-
-        // A repeat folded into a stack arrives as a new row id, so the toast keys on the stack and one
-        // still on screen updates in place. Raises push outside the server's write gate, so an older
-        // push can land after a newer one; a lower id than the stack's last is that, and is dropped.
         if (item.stack) {
           if (item.id < (latestStackToast.get(item.stack) ?? 0)) return
           latestStackToast.set(item.stack, item.id)
@@ -555,13 +341,14 @@ export function useLiveEvents() {
     return () => {
       unsubscribe()
       reconnectListeners.delete(onReconnected)
-      if (summaryTimer !== null) clearTimeout(summaryTimer)
-      if (historyTimer !== null) clearTimeout(historyTimer)
-      if (queueTimer !== null) clearTimeout(queueTimer)
+      queueRefetch.clear()
+      historyRefetch.clear()
+      summaryRefetch.clear()
+      for (const id of timers) clearTimeout(id)
       if (seriesTimer !== null) clearTimeout(seriesTimer)
       unsubscribeCache()
       for (const timer of heldTimers.values()) clearTimeout(timer)
       for (const [name, handler] of registered) liveConn?.off(name, handler)
     }
-  }, [queryClient])
+  }, [qc])
 }

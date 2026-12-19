@@ -1,99 +1,74 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor } from 'storybook/test'
-import { http, HttpResponse } from 'msw'
-import { adminMe, api, failWith, neverResolve } from '../../.storybook/mocks/api'
+import { http } from 'msw'
+import { adminMe, api, failApi, neverResolve, postJson } from '../../.storybook/mocks/api'
+import { clickBtn, isDisabled, isEnabled, noText, phoneViewport, seeRole, seeText, type ClickUser, type Scope } from '../../.storybook/storyHelpers'
 import { SetupAccountPage } from './SetupAccountPage'
 
+const PASSWORD = 'correct horse battery'
+type TypeUser = ClickUser & { type: (el: Element, text: string) => Promise<void> }
+async function fillPasswords(canvas: Scope, user: TypeUser, submit = true) {
+  await user.type(await canvas.findByLabelText(/^password/i, { selector: 'input' }), PASSWORD)
+  await user.type(await canvas.findByLabelText(/^confirm password/i), PASSWORD)
+  if (submit) await clickBtn(canvas, user, 'Create account')
+}
+const submitStory = (handler: ReturnType<typeof postJson>, check: (c: Scope) => Promise<void>): Story => ({
+  parameters: { msw: [handler] },
+  play: async ({ canvas, userEvent }) => { await fillPasswords(canvas, userEvent); await check(canvas) },
+})
+
 const meta = {
-  component: SetupAccountPage,
-  tags: ['ai-generated'],
-  // Nobody is signed in before the administrator is claimed.
+  component: SetupAccountPage, tags: ['ai-generated'],
   parameters: { layout: 'fullscreen', auth: 'signedOut' },
 } satisfies Meta<typeof SetupAccountPage>
-
 export default meta
 type Story = StoryObj<typeof meta>
 
-const PASSWORD = 'correct horse battery'
-
 export const Default: Story = {
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('heading', { name: 'Create your account' })).toBeVisible()
+    await seeRole(canvas, 'heading', 'Create your account')
     await waitFor(() => expect(canvas.getByLabelText(/^username/i)).toHaveValue('admin'))
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Create account' })).toBeDisabled())
-    await expect(await canvas.findByText('Before exposing Maki to the internet')).toBeVisible()
+    await isDisabled(canvas, 'button', 'Create account')
+    await seeText(canvas, 'Before exposing Maki to the internet')
   },
 }
-
-/** The length rule waits until the field is left, not the first keystroke. */
 export const PasswordTooShort: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.type(await canvas.findByLabelText(/^password/i, { selector: 'input' }), 'short')
-    await expect(canvas.queryByText('Use at least 10 characters')).toBeNull()
+    await noText(canvas, 'Use at least 10 characters')
     await userEvent.tab()
-    await expect(await canvas.findByText('Use at least 10 characters')).toBeVisible()
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Create account' })).toBeDisabled())
+    await seeText(canvas, 'Use at least 10 characters')
+    await isDisabled(canvas, 'button', 'Create account')
   },
 }
-
 export const PasswordsDoNotMatch: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.type(await canvas.findByLabelText(/^password/i, { selector: 'input' }), PASSWORD)
     const confirm = await canvas.findByLabelText(/^confirm password/i)
-    // A correct start is not flagged while it is still being typed.
     await userEvent.type(confirm, 'correct horse')
-    await expect(canvas.queryByText('Passwords do not match')).toBeNull()
+    await noText(canvas, 'Passwords do not match')
     await userEvent.type(confirm, ' batter')
     await userEvent.tab()
-    await expect(await canvas.findByText('Passwords do not match')).toBeVisible()
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Create account' })).toBeDisabled())
+    await seeText(canvas, 'Passwords do not match')
+    await isDisabled(canvas, 'button', 'Create account')
   },
 }
-
 export const ReadyToSubmit: Story = {
   play: async ({ canvas, userEvent }) => {
     const username = await canvas.findByLabelText(/^username/i)
     await userEvent.clear(username)
     await userEvent.type(username, 'maki')
-    await userEvent.type(await canvas.findByLabelText(/^password/i, { selector: 'input' }), PASSWORD)
-    await userEvent.type(await canvas.findByLabelText(/^confirm password/i), PASSWORD)
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Create account' })).toBeEnabled())
+    await fillPasswords(canvas, userEvent, false)
+    await isEnabled(canvas, 'button', 'Create account')
   },
 }
-
-export const Submitting: Story = {
-  parameters: { msw: [http.post(api('/auth/setup'), () => neverResolve())] },
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.type(await canvas.findByLabelText(/^password/i, { selector: 'input' }), PASSWORD)
-    await userEvent.type(await canvas.findByLabelText(/^confirm password/i), PASSWORD)
-    await userEvent.click(await canvas.findByRole('button', { name: 'Create account' }))
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Create account' })).toHaveAttribute('data-loading', 'true'))
-  },
-}
-
-export const CreatesTheAccount: Story = {
-  parameters: { msw: [http.post(api('/auth/setup'), () => HttpResponse.json(adminMe))] },
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.type(await canvas.findByLabelText(/^password/i, { selector: 'input' }), PASSWORD)
-    await userEvent.type(await canvas.findByLabelText(/^confirm password/i), PASSWORD)
-    await userEvent.click(await canvas.findByRole('button', { name: 'Create account' }))
-    await expect(canvas.queryByRole('alert')).not.toBeInTheDocument()
-  },
-}
-
-export const ServerRefuses: Story = {
-  parameters: {
-    msw: [http.post(api('/auth/setup'), () => failWith(409, 'This instance already has an administrator.', 'error.auth.alreadySetUp'))],
-  },
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.type(await canvas.findByLabelText(/^password/i, { selector: 'input' }), PASSWORD)
-    await userEvent.type(await canvas.findByLabelText(/^confirm password/i), PASSWORD)
-    await userEvent.click(await canvas.findByRole('button', { name: 'Create account' }))
-    await waitFor(() => expect(canvas.getByRole('alert')).toHaveTextContent('This instance already has an administrator.'))
-  },
-}
-
-export const Mobile: Story = {
-  parameters: { viewport: { defaultViewport: 'mobile1' } },
-  globals: { viewport: { value: 'mobile1', isRotated: false } },
-}
+export const Submitting = submitStory(
+  http.post(api('/auth/setup'), neverResolve),
+  async (c) => { await waitFor(() => expect(c.getByRole('button', { name: 'Create account' })).toHaveAttribute('data-loading', 'true')) },
+)
+export const CreatesTheAccount = submitStory(postJson('/auth/setup', adminMe), async (c) => { await expect(c.queryByRole('alert')).not.toBeInTheDocument() })
+export const ServerRefuses = submitStory(
+  failApi('post', '/auth/setup', 409, 'This instance already has an administrator.', 'error.auth.alreadySetUp'),
+  async (c) => { await waitFor(() => expect(c.getByRole('alert')).toHaveTextContent('This instance already has an administrator.')) },
+)
+export const Mobile: Story = phoneViewport

@@ -1,11 +1,3 @@
-using System.Globalization;
-using System.Text.RegularExpressions;
-using AngleSharp.Dom;
-using AngleSharp.Html.Parser;
-using Maki.Core.Http;
-using Maki.Core.Parsing;
-using Maki.Core.Sources;
-
 namespace Maki.Sources.MangaWorld;
 
 /// <summary>

@@ -1,13 +1,9 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
     public partial class CustomRails : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             // A pinned Discover preset was drawn as a catalogue rail. Custom rails replace that, so
@@ -31,17 +27,5 @@ namespace Maki.Data.Migrations
                 table: "SavedFilters");
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.AddColumn<bool>(
-                name: "Pinned",
-                table: "SavedFilters",
-                type: "INTEGER",
-                nullable: false,
-                defaultValue: false);
-
-            migrationBuilder.Sql("DELETE FROM SavedFilters WHERE Scope IN ('homerail', 'discoverrail');");
-        }
     }
 }

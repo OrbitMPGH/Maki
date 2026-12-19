@@ -1,105 +1,50 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor } from 'storybook/test'
-import { http, HttpResponse } from 'msw'
-import { api, failWith, neverResolve } from '../../../../.storybook/mocks/api'
+import { getFail, getHang, getRoutes } from '../../../../.storybook/mocks/api'
 import {
-  leaderboard,
-  progressSummaryHandler,
-  progressSummaryNewcomer,
-  progressSummaryOff,
-  progressSummaryRich,
-  sectionProps,
+  leaderboard, progressSummaryHandler, progressSummaryNewcomer,
+  progressSummaryOff, progressSummaryRich, sectionProps,
 } from '../../../../.storybook/mocks/insights'
+import { noRole, noText, seeText, textPlay } from '../../../../.storybook/storyHelpers'
 import ProgressSection from './ProgressSection'
 
 const meta = {
-  component: ProgressSection,
-  tags: ['ai-generated'],
+  component: ProgressSection, tags: ['ai-generated'],
   parameters: { layout: 'padded', msw: [progressSummaryHandler(progressSummaryRich)] },
-  decorators: [
-    (Story) => (
-      <div className="stats-layout">
-        <Story />
-      </div>
-    ),
-  ],
-  args: sectionProps,
+  decorators: [(Story) => <div className="stats-layout"><Story /></div>], args: sectionProps,
 } satisfies Meta<typeof ProgressSection>
-
 export default meta
 type Story = StoryObj<typeof meta>
 
-export const Default: Story = {
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Level 12')).toBeVisible()
-    await expect(await canvas.findByText('Goals')).toBeVisible()
-    await expect(await canvas.findByText('Leaderboard')).toBeVisible()
-    await expect(await canvas.findByText('Badges')).toBeVisible()
-    await expect(await canvas.findByText(/Closest badge/)).toBeVisible()
-  },
-}
-
+export const Default: Story = { play: textPlay('Level 12', 'Goals', 'Leaderboard', 'Badges', /Closest badge/) }
 export const NewReader: Story = {
-  parameters: {
-    msw: [
-      progressSummaryHandler(progressSummaryNewcomer),
-      http.get(api('/progress/achievements'), () => HttpResponse.json([])),
-      http.get(api('/progress/leaderboard'), () => HttpResponse.json(leaderboard.slice(0, 1))),
-    ],
-  },
+  parameters: { msw: [progressSummaryHandler(progressSummaryNewcomer), ...getRoutes({ '/progress/achievements': [], '/progress/leaderboard': leaderboard.slice(0, 1) })] },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('No goals set yet.')).toBeVisible()
-    await expect(await canvas.findByRole('link', { name: 'Set a goal' })).toHaveAttribute(
-      'href',
-      '/settings?tab=reading&s=progress',
-    )
-    await expect(await canvas.findByText('No one else on this instance has opted in yet.')).toBeVisible()
-    await expect(canvas.queryByText('Badges')).toBeNull()
+    await seeText(canvas, 'No goals set yet.')
+    await expect(await canvas.findByRole('link', { name: 'Set a goal' })).toHaveAttribute('href', '/settings?tab=reading&s=progress')
+    await seeText(canvas, 'No one else on this instance has opted in yet.')
+    await noText(canvas, 'Badges')
   },
 }
-
-/** An admin looking at another reader sees no leaderboard: it answers about who opted in, not about
- * them. Level and Goals then share the row in two columns instead of leaving a third empty. */
 export const ViewingAnotherReader: Story = {
   args: { userId: 2 },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Level 12')).toBeVisible()
-    await expect(canvas.queryByText('Leaderboard')).toBeNull()
+    await seeText(canvas, 'Level 12')
+    await noText(canvas, 'Leaderboard')
     const grid = (await canvas.findByText('Goals')).closest('.mantine-SimpleGrid-root')!
     await waitFor(() => expect(getComputedStyle(grid).gridTemplateColumns.split(' ')).toHaveLength(2))
   },
 }
-
-/** Someone else's goals are theirs to set, so their empty Goals panel offers no action. */
 export const AnotherReaderWithoutGoals: Story = {
-  args: { userId: 2 },
-  parameters: { msw: [progressSummaryHandler(progressSummaryNewcomer)] },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('No goals set yet.')).toBeVisible()
-    await expect(canvas.queryByRole('link', { name: 'Set a goal' })).toBeNull()
-  },
+  args: { userId: 2 }, parameters: { msw: [progressSummaryHandler(progressSummaryNewcomer)] },
+  play: async ({ canvas }) => { await seeText(canvas, 'No goals set yet.'); await noRole(canvas, 'link', 'Set a goal') },
 }
-
-export const SwitchedOff: Story = {
-  parameters: { msw: [progressSummaryHandler(progressSummaryOff)] },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/Progress tracking is switched off/)).toBeVisible()
-  },
-}
-
-/** The skeleton holds the loaded layout: the insight line, the three panels and the badges panel. */
+export const SwitchedOff: Story = { parameters: { msw: [progressSummaryHandler(progressSummaryOff)] }, play: textPlay(/Progress tracking is switched off/) }
 export const Loading: Story = {
-  parameters: { msw: [http.get(api('/progress/summary'), () => neverResolve())] },
+  parameters: { msw: [getHang('/progress/summary')] },
   play: async ({ canvasElement }) => {
     await waitFor(() => expect(canvasElement.querySelector('.stats-insight')).not.toBeNull())
     await waitFor(() => expect(canvasElement.querySelectorAll('.panel')).toHaveLength(4))
   },
 }
-
-/** A failed request is not reported as "switched off". */
-export const LoadFailed: Story = {
-  parameters: { msw: [http.get(api('/progress/summary'), () => failWith(500))] },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/Could not load your progress/)).toBeVisible()
-  },
-}
+export const LoadFailed: Story = { parameters: { msw: [getFail('/progress/summary', 500)] }, play: textPlay(/Could not load your progress/) }

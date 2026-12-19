@@ -4,26 +4,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Services;
 
-/// <summary>
-/// Re-attaches the history a deleted series left behind to the same series added back later.
-/// <para>
-/// A hard delete severs <c>StatsEvent.SeriesId</c> and <c>ReadingState.SeriesId</c> to NULL rather
-/// than cascading, so the rows outlive the series — but nothing pointed them at the new row, and
-/// the aggregation saw one history as two: an orphaned half with no cover and no link, and a live
-/// half starting from zero. Worse for reading, where the high-water mark restarting means the same
-/// chapters can be reported as read a second time.
-/// </para>
-/// <para>
-/// Called on every series create, not just ones known to be re-adds — an add with nothing to adopt
-/// costs one indexed lookup that matches no rows.
-/// </para>
-/// </summary>
 public class SeriesIdentityService(MakiDbContext db, ILogger<SeriesIdentityService> logger)
 {
-    /// <summary>
-    /// Adopts orphaned activity and reading rows into <paramref name="series"/>, which must already
-    /// be saved. Returns how many rows moved, for logging.
-    /// </summary>
     public async Task<(int Events, int ReadingStates)> AdoptOrphansAsync(Series series, CancellationToken ct)
     {
         // Two keys, because a re-added series usually resolves to a provider id while the rows it
@@ -54,10 +36,7 @@ public class SeriesIdentityService(MakiDbContext db, ILogger<SeriesIdentityServi
         var readingStates = await AdoptReadingStatesAsync(series, titleKey, ct);
 
         // Visible orphans adopted by a Full series become hidden, so cached stats must miss.
-        if (canAdoptHidden && (events > 0 || sessions > 0))
-        {
-            StatsEventService.InvalidateVisibility();
-        }
+        if (canAdoptHidden && (events > 0 || sessions > 0)) StatsEventService.InvalidateVisibility();
 
         if (events > 0 || readingStates > 0)
         {
@@ -69,21 +48,8 @@ public class SeriesIdentityService(MakiDbContext db, ILogger<SeriesIdentityServi
         return (events, readingStates);
     }
 
-    /// <summary>
-    /// Moves this series' own activity rows from <paramref name="oldKey"/> to the key it resolves to
-    /// now. Needed when a hand edit renames a series with no provider ids, whose key is its title:
-    /// without it, events written after the rename aggregate as a second series. Scoped to the series
-    /// id, so another series that shares the old title keeps its rows, and the same narrow rule as
-    /// <see cref="SeriesIdentityRepairService"/>. Run it in the transaction that saves the rename.
-    /// </summary>
     public Task RekeyAsync(Series series, string oldKey, CancellationToken ct) => RekeyAsync(db, series, oldKey, ct);
 
-    /// <summary>
-    /// Settles what a metadata refresh applied to <paramref name="series"/> changed about its identity. A MangaBaka
-    /// id the dump merged into one another series already holds is not adopted, since two series on one id is
-    /// what linking refuses; when the identity did change, the activity rows are re-keyed so the series' stats do
-    /// not split in two. Run in the transaction that saves the refresh.
-    /// </summary>
     internal static async Task SettleRefreshAsync(
         MakiDbContext db, Series series, int? mangaBakaIdBefore, string keyBefore, CancellationToken ct)
     {
@@ -92,9 +58,7 @@ public class SeriesIdentityService(MakiDbContext db, ILogger<SeriesIdentityServi
         if (series.MangaBakaId != mangaBakaIdBefore && series.MangaBakaId is { } adopted &&
             (db.Series.Local.Any(s => s.MangaBakaId == adopted && s.Id != series.Id) ||
              await db.Series.IgnoreQueryFilters().AnyAsync(s => s.MangaBakaId == adopted && s.Id != series.Id, ct)))
-        {
             series.MangaBakaId = mangaBakaIdBefore;
-        }
 
         await RekeyAsync(db, series, keyBefore, ct);
     }
@@ -102,10 +66,7 @@ public class SeriesIdentityService(MakiDbContext db, ILogger<SeriesIdentityServi
     private static async Task RekeyAsync(MakiDbContext db, Series series, string oldKey, CancellationToken ct)
     {
         var key = SeriesIdentity.For(series);
-        if (key == oldKey)
-        {
-            return;
-        }
+        if (key == oldKey) return;
 
         await db.StatsEvents.IgnoreQueryFilters()
             .Where(e => e.SeriesId == series.Id && e.SeriesKey == oldKey)
@@ -115,18 +76,6 @@ public class SeriesIdentityService(MakiDbContext db, ILogger<SeriesIdentityServi
             .ExecuteUpdateAsync(u => u.SetProperty(r => r.SeriesKey, key), ct);
     }
 
-    /// <summary>
-    /// Re-points tombstoned reading marks (both keys null — the shape a hard delete leaves) at the
-    /// new series.
-    /// <para>
-    /// Matched on normalized title alone: <c>ReadingState</c> carries no key column, and giving it
-    /// one would not help, since the rows that matter here are exactly the ones whose series is
-    /// gone. Merged rather than re-pointed blindly, because a user may already have a live row for
-    /// this series from a Kavita scan that ran between the delete and the add — two rows with the
-    /// same <c>SeriesId</c> are legal, but leaving the further-along one unmerged would let
-    /// <c>PickAsync</c> answer with the lower mark and re-emit reads that were already counted.
-    /// </para>
-    /// </summary>
     private async Task<int> AdoptReadingStatesAsync(Series series, string titleKey, CancellationToken ct)
     {
         // Probe before materializing. The title comparison is a regex normalization SQLite cannot
@@ -141,28 +90,19 @@ public class SeriesIdentityService(MakiDbContext db, ILogger<SeriesIdentityServi
         }
 
         var tombstones = await db.ReadingStates.IgnoreQueryFilters()
-            .Where(r => r.SeriesId == null && r.KavitaSeriesId == null)
-            .ToListAsync(ct);
+            .Where(r => r.SeriesId == null && r.KavitaSeriesId == null).ToListAsync(ct);
 
-        var matches = tombstones
-            .Where(r => SeriesIdentity.ForTitle(r.Title) == titleKey)
-            .ToList();
-        if (matches.Count == 0)
-        {
-            return 0;
-        }
+        var matches = tombstones.Where(r => SeriesIdentity.ForTitle(r.Title) == titleKey).ToList();
+        if (matches.Count == 0) return 0;
 
-        var live = await db.ReadingStates.IgnoreQueryFilters()
-            .Where(r => r.SeriesId == series.Id)
-            .ToListAsync(ct);
+        var live = await db.ReadingStates.IgnoreQueryFilters().Where(r => r.SeriesId == series.Id).ToListAsync(ct);
 
         var adopted = 0;
         foreach (var group in matches.GroupBy(r => r.UserId))
         {
             // Per user: their tombstones plus whatever they already have for this series.
             var existing = live.Where(r => r.UserId == group.Key)
-                .OrderByDescending(r => r.MaxChapter)
-                .FirstOrDefault();
+                .OrderByDescending(r => r.MaxChapter).FirstOrDefault();
 
             if (existing is null)
             {
@@ -172,9 +112,7 @@ public class SeriesIdentityService(MakiDbContext db, ILogger<SeriesIdentityServi
                 best.Title = series.Title;
                 best.UpdatedAt = DateTime.UtcNow;
                 foreach (var extra in group.Where(r => r != best))
-                {
                     db.ReadingStates.Remove(extra);
-                }
 
                 adopted++;
                 continue;
@@ -187,10 +125,7 @@ public class SeriesIdentityService(MakiDbContext db, ILogger<SeriesIdentityServi
                 existing.MaxChapter = Math.Max(existing.MaxChapter, t.MaxChapter);
                 existing.MaxVolume = Math.Max(existing.MaxVolume, t.MaxVolume);
                 existing.Finished |= t.Finished;
-                if (t.LastProgressAt > existing.LastProgressAt)
-                {
-                    existing.LastProgressAt = t.LastProgressAt;
-                }
+                if (t.LastProgressAt > existing.LastProgressAt) existing.LastProgressAt = t.LastProgressAt;
 
                 db.ReadingStates.Remove(t);
                 adopted++;

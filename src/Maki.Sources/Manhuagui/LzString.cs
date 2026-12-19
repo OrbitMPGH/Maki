@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace Maki.Sources.Manhuagui;
 
 /// <summary>

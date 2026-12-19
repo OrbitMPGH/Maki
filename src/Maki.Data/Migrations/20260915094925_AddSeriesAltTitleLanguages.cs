@@ -1,5 +1,3 @@
-using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
@@ -17,9 +15,9 @@ namespace Maki.Data.Migrations
     /// after this nothing in a live database is in it.
     /// </para>
     /// </summary>
+    [DbContext(typeof(MakiDbContext)), Migration("20260915094925_AddSeriesAltTitleLanguages")]
     public partial class AddSeriesAltTitleLanguages : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             // json_type(…, '$[0]') is 'text' only for the old bare-string shape; an already-migrated
@@ -35,18 +33,5 @@ namespace Maki.Data.Migrations
                 """);
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.Sql("""
-                UPDATE Series
-                SET AltTitles = (
-                    SELECT json_group_array(json_extract(je.value, '$.Title'))
-                    FROM json_each(Series.AltTitles) je)
-                WHERE AltTitles IS NOT NULL
-                  AND json_valid(AltTitles)
-                  AND json_type(AltTitles, '$[0]') = 'object';
-                """);
-        }
     }
 }

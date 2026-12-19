@@ -1,13 +1,10 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20260926191801_DownloadQueueClaimIndex")]
     public partial class DownloadQueueClaimIndex : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateIndex(
@@ -16,12 +13,5 @@ namespace Maki.Data.Migrations
                 columns: new[] { "Protocol", "Status", "SortOrder", "QueuedAt" });
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropIndex(
-                name: "IX_DownloadQueue_Protocol_Status_SortOrder_QueuedAt",
-                table: "DownloadQueue");
-        }
     }
 }

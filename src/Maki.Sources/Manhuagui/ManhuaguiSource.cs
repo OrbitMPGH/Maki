@@ -1,10 +1,4 @@
-using System.Globalization;
-using System.Text.RegularExpressions;
-using AngleSharp.Dom;
 using AngleSharp.Html.Dom;
-using AngleSharp.Html.Parser;
-using Maki.Core.Sources;
-using Maki.Sources.Common;
 
 namespace Maki.Sources.Manhuagui;
 

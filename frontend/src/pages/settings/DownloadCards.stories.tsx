@@ -1,653 +1,325 @@
+import type { ComponentType } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor, within } from 'storybook/test'
-import { http, HttpResponse } from 'msw'
+import { expect, fn, waitFor } from 'storybook/test'
+import { http, HttpResponse, type HttpHandler } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { api, failWith } from '../../../.storybook/mocks/api'
+import { api, failApi, getFail, getJson, postJson, spyJson } from '../../../.storybook/mocks/api'
+import * as d from '../../../.storybook/mocks/settings/data'
 import {
-  downloadSettings,
-  indexerJackett,
-  indexerProwlarr,
-  readFileCleanup,
-  sourceLanguages,
-  upgradeSettings,
-} from '../../../.storybook/mocks/settings/data'
+  bodyOf, calledWith, clickBtn, clickRole, isChecked, isDisabled, isEnabled, noRole, noText, openDialog, seeRole,
+  seeText, textPlay, withMaxWidth, type ClickUser, type Scope, type TextMatch,
+} from '../../../.storybook/storyHelpers'
 import {
-  DownloadClientCard,
-  DownloadQueueSection,
-  FlareSolverrCard,
-  IndexerSection,
-  ReadFileCleanupSection,
-  SourceLanguageSection,
-  SourcePrioritySection,
-  SourceProxyCard,
-  UpgradeScanSection,
-  VolumeReleasesSection,
+  DownloadClientCard, DownloadQueueSection, FlareSolverrCard, IndexerSection, ReadFileCleanupSection,
+  SourceLanguageSection, SourcePrioritySection, SourceProxyCard, UpgradeScanSection, VolumeReleasesSection,
 } from './DownloadCards'
 
 const meta = {
   component: DownloadQueueSection,
   tags: ['ai-generated'],
   parameters: { layout: 'padded', msw: settingsMsw() },
-  decorators: [
-    (Story) => (
-      <div style={{ maxWidth: 860 }}>
-        <Story />
-      </div>
-    ),
-  ],
+  decorators: [withMaxWidth(860)],
 } satisfies Meta<typeof DownloadQueueSection>
 
 export default meta
 type Story = StoryObj<typeof meta>
+type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
+type EditUser = ClickUser & { clear: (el: Element) => Promise<void>; type: (el: Element, text: string) => Promise<void> }
 
-type Canvas = ReturnType<typeof within>
-type User = { click: (element: Element) => Promise<void> }
+const msw = (...h: HttpHandler[]) => (h.length ? { parameters: { msw: settingsMsw(...h) } } : {})
+const make = (Comp?: ComponentType) => (fnPlay: (ctx: PlayCtx) => Promise<unknown>, ...h: HttpHandler[]): Story => ({
+  ...(Comp ? { render: () => <Comp /> } : {}),
+  ...msw(...h),
+  play: async (ctx) => { await fnPlay(ctx) },
+})
+const spyStory = (
+  Comp: ComponentType | undefined, path: string,
+  fnPlay: (ctx: PlayCtx, spy: ReturnType<typeof fn>) => Promise<unknown>,
+  ...extra: HttpHandler[]
+): Story => {
+  const spy = fn()
+  return {
+    ...(Comp ? { render: () => <Comp /> } : {}),
+    ...msw(spyJson('put', path, (b) => spy(b)), ...extra),
+    beforeEach: () => spy.mockClear(),
+    play: async (ctx) => { await fnPlay(ctx, spy) },
+  }
+}
+const hasVal = (s: Scope, role: string, name: TextMatch, v: string) => waitFor(() => expect(s.getByRole(role, { name })).toHaveValue(v))
+const labelVal = (s: Scope, label: TextMatch, v: string, opts?: Parameters<Scope['getByLabelText']>[1]) =>
+  waitFor(() => expect(s.getByLabelText(label, opts)).toHaveValue(v))
 
-// A drill row opens its page in the card; the page's back header shows once it is there.
-async function openRow(canvas: Canvas, userEvent: User, row: RegExp) {
-  const button = await canvas.findByRole('button', { name: row })
-  await waitFor(() => expect(button).toBeEnabled())
-  await userEvent.click(button)
-  await canvas.findByRole('button', { name: /^Back/ })
+async function openRow(c: Scope, u: ClickUser, row: RegExp) {
+  const btn = await c.findByRole('button', { name: row })
+  await waitFor(() => expect(btn).toBeEnabled())
+  await u.click(btn)
+  await c.findByRole('button', { name: /^Back/ })
+}
+async function editConcurrent(c: Scope, u: EditUser, value: string) {
+  await seeRole(c, 'button', /^Chapters at once.*2/)
+  await openRow(c, u, /^Chapters at once/)
+  const field = await c.findByRole('textbox', { name: 'Concurrent chapter downloads' })
+  await waitFor(() => expect(field).toHaveValue('2'))
+  await u.clear(field)
+  await u.type(field, value)
+  return field
+}
+async function testUrl(c: Scope, u: ClickUser, url: string) {
+  await hasVal(c, 'textbox', 'URL', url)
+  await clickBtn(c, u, 'Test')
 }
 
-export const DownloadQueueEditShowsSave: Story = {
-  play: async ({ canvas, userEvent }) => {
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Chapters at once.*2/ })).toBeVisible())
-    await openRow(canvas, userEvent, /^Chapters at once/)
-    const field = await canvas.findByRole('textbox', { name: 'Concurrent chapter downloads' })
-    await waitFor(() => expect(field).toHaveValue('2'))
-    await userEvent.clear(field)
-    await userEvent.type(field, '4')
-    await expect(await canvas.findByText('Unsaved')).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: 'Discard' }))
-    await waitFor(() => expect(field).toHaveValue('2'))
-    await expect(canvas.queryByText('Unsaved')).toBeNull()
-  },
-}
+const emptyClient = { kind: null, url: null, username: null, password: null, label: null, pathMapFrom: null, pathMapTo: null }
+const getDl = (patch: Partial<typeof d.downloadSettings>) => getJson('/settings/download', { ...d.downloadSettings, ...patch })
+const getUpgrades = (patch: Partial<typeof d.upgradeSettings>) => getJson('/settings/upgrades', { ...d.upgradeSettings, ...patch })
+const getClient = (patch: Record<string, unknown> = {}) => getJson('/settings/downloadclient', { ...emptyClient, ...patch })
+const afterSeeding = (...h: HttpHandler[]) => [...h, getDl({ removeCompleted: 'afterseeding' })]
 
-const onDownloadSave = fn()
+const queue = make()
+export const DownloadQueueEditShowsSave = queue(async ({ canvas, userEvent }) => {
+  const field = await editConcurrent(canvas, userEvent, '4')
+  await seeText(canvas, 'Unsaved')
+  await clickBtn(canvas, userEvent, 'Discard')
+  await waitFor(() => expect(field).toHaveValue('2'))
+  await noText(canvas, 'Unsaved')
+})
+export const DownloadQueueSave = spyStory(undefined, '/settings/download', async ({ canvas, userEvent }, spy) => {
+  await editConcurrent(canvas, userEvent, '3')
+  await clickBtn(canvas, userEvent, 'Save')
+  await seeText(bodyOf(), 'Saved')
+  await calledWith(spy, { ...d.downloadSettings, concurrentChapters: 3 })
+})
+export const DownloadQueueSaveRejected = queue(async ({ canvas, userEvent }) => {
+  await editConcurrent(canvas, userEvent, '3')
+  await clickBtn(canvas, userEvent, 'Save')
+  await isEnabled(canvas, 'button', 'Save')
+  await seeText(canvas, 'Unsaved')
+  await noText(bodyOf(), 'Saved')
+}, failApi('put', '/settings/download', 400, 'Concurrent downloads must be between 1 and 8.'))
+export const DownloadQueueRangeErrorOnField = queue(async ({ canvas, userEvent }) => {
+  await editConcurrent(canvas, userEvent, '3')
+  await clickBtn(canvas, userEvent, /^Back/)
+  await clickBtn(canvas, userEvent, 'Save')
+  const refused = await canvas.findByRole('textbox', { name: 'Concurrent chapter downloads' })
+  await waitFor(() => expect(refused).toHaveAttribute('aria-invalid', 'true'))
+  await seeText(canvas, 'Concurrent downloads must be between 1 and 8.')
+  await new Promise((r) => setTimeout(r, 400))
+  await expect(bodyOf().getAllByText('Concurrent downloads must be between 1 and 8.')).toHaveLength(1)
+  await clickBtn(canvas, userEvent, 'Discard')
+  await waitFor(() => expect(refused).not.toHaveAttribute('aria-invalid', 'true'))
+  await userEvent.clear(refused)
+  await userEvent.type(refused, '3')
+  await expect(refused).not.toHaveAttribute('aria-invalid', 'true')
+}, failApi('put', '/settings/download', 400, 'Concurrent downloads must be between 1 and 8.', 'error.settings.concurrentDownloadsRange'))
+export const DownloadQueueNoTimeout = queue(async ({ canvas }) => {
+  await seeRole(canvas, 'button', /^Time limit per chapter.*No limit/)
+  await seeRole(canvas, 'button', /^Auto-queue limit.*Always queue/)
+}, getDl({ itemTimeoutMinutes: 0, bulkHoldThreshold: 0 }))
+export const SmartDownload = queue(async ({ canvas, userEvent }) => {
+  await seeRole(canvas, 'button', /^Smart download.*Fetch 10/)
+  await openRow(canvas, userEvent, /^Smart download/)
+  await hasVal(canvas, 'textbox', 'Fetch more when unread chapters drop to', '5')
+  await hasVal(canvas, 'textbox', 'Chapters to fetch each time', '10')
+})
 
-export const DownloadQueueSave: Story = {
-  parameters: {
-    msw: settingsMsw(
-      http.put(api('/settings/download'), async ({ request }) => {
-        const body = await request.json()
-        onDownloadSave(body)
-        return HttpResponse.json(body)
-      }),
-    ),
-  },
-  beforeEach: () => onDownloadSave.mockClear(),
-  play: async ({ canvas, userEvent }) => {
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Chapters at once.*2/ })).toBeVisible())
-    await openRow(canvas, userEvent, /^Chapters at once/)
-    const field = await canvas.findByRole('textbox', { name: 'Concurrent chapter downloads' })
-    await waitFor(() => expect(field).toHaveValue('2'))
-    await userEvent.clear(field)
-    await userEvent.type(field, '3')
-    await userEvent.click(await canvas.findByRole('button', { name: 'Save' }))
-    await expect(await within(document.body).findByText('Saved')).toBeVisible()
-    // The edited field goes out and every other setting rides along unchanged.
-    await waitFor(() => expect(onDownloadSave).toHaveBeenCalledWith({ ...downloadSettings, concurrentChapters: 3 }))
-  },
-}
+const cleanup = make(ReadFileCleanupSection)
+export const ReadFileCleanupOff = cleanup(({ canvas }) => isChecked(canvas, 'switch', /^Delete read chapters for every series/, false))
+export const ReadFileCleanupOn = cleanup(async ({ canvas }) => {
+  await isChecked(canvas, 'switch', /^Delete read chapters for every series/)
+  await seeRole(canvas, 'button', /^Days after reading.*14 days/)
+}, getJson('/settings/readcleanup', { ...d.readFileCleanup, enabled: true, days: 14 }))
 
-export const DownloadQueueSaveRejected: Story = {
-  parameters: { msw: settingsMsw(http.put(api('/settings/download'), () => failWith(400, 'Concurrent downloads must be between 1 and 8.'))) },
-  play: async ({ canvas, userEvent }) => {
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Chapters at once.*2/ })).toBeVisible())
-    await openRow(canvas, userEvent, /^Chapters at once/)
-    const field = await canvas.findByRole('textbox', { name: 'Concurrent chapter downloads' })
-    await waitFor(() => expect(field).toHaveValue('2'))
-    await userEvent.clear(field)
-    await userEvent.type(field, '3')
-    await userEvent.click(await canvas.findByRole('button', { name: 'Save' }))
-    // The edit stays unsaved when the server refuses it.
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Save' })).toBeEnabled())
-    await expect(await canvas.findByText('Unsaved')).toBeVisible()
-    await expect(within(document.body).queryByText('Saved')).toBeNull()
-  },
-}
+const langs = make(SourceLanguageSection)
+export const LanguagesToggleMarksUnsaved = langs(async ({ canvas, userEvent }) => {
+  await clickBtn(canvas, userEvent, 'Add French')
+  await seeText(canvas, 'Unsaved')
+  await seeRole(canvas, 'button', 'Remove French')
+})
+export const LanguagesNoneEnabledBlocksSave = langs(async ({ canvas, userEvent }) => {
+  await seeText(canvas, 'At least one language must stay enabled.')
+  await clickBtn(canvas, userEvent, 'Add French')
+  await waitFor(() => expect(canvas.queryByText('At least one language must stay enabled.')).toBeNull())
+  await isEnabled(canvas, 'button', 'Save')
+}, getJson('/settings/sources/languages', { ...d.sourceLanguages, order: ['en', 'fr'], disabled: ['en', 'fr'] }))
+export const LanguagesKeepFocus = langs(async ({ canvas, userEvent }) => {
+  await clickBtn(canvas, userEvent, 'Add French')
+  await waitFor(() => expect(canvas.getByRole('button', { name: 'Remove French' })).toHaveFocus())
+  await clickBtn(canvas, userEvent, 'Remove French')
+  await waitFor(() => expect(canvas.getByRole('button', { name: 'Add French' })).toHaveFocus())
+})
+export const LanguagesKeepsTheLastOne = langs(
+  ({ canvas }) => isDisabled(canvas, 'button', 'Remove English'),
+  getJson('/settings/sources/languages', { ...d.sourceLanguages, order: ['en'], disabled: [] }),
+)
 
-export const DownloadQueueRangeErrorOnField: Story = {
-  parameters: {
-    msw: settingsMsw(
-      http.put(api('/settings/download'), () =>
-        failWith(400, 'Concurrent downloads must be between 1 and 8.', 'error.settings.concurrentDownloadsRange'),
-      ),
-    ),
-  },
-  play: async ({ canvas, userEvent }) => {
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Chapters at once.*2/ })).toBeVisible())
-    await openRow(canvas, userEvent, /^Chapters at once/)
-    const field = await canvas.findByRole('textbox', { name: 'Concurrent chapter downloads' })
-    await waitFor(() => expect(field).toHaveValue('2'))
-    await userEvent.clear(field)
-    await userEvent.type(field, '3')
-    // Saved from the first page, the refusal opens the field's page and shows under the field.
-    await userEvent.click(canvas.getByRole('button', { name: /^Back/ }))
-    await userEvent.click(await canvas.findByRole('button', { name: 'Save' }))
-    const refused = await canvas.findByRole('textbox', { name: 'Concurrent chapter downloads' })
-    await waitFor(() => expect(refused).toHaveAttribute('aria-invalid', 'true'))
-    await expect(canvas.getByText('Concurrent downloads must be between 1 and 8.')).toBeVisible()
-    // Shown on the field only: no toast repeats it.
-    await new Promise((resolve) => setTimeout(resolve, 400))
-    await expect(within(document.body).getAllByText('Concurrent downloads must be between 1 and 8.')).toHaveLength(1)
-    // Discard puts the saved value back and clears the error, which stays gone when the same value is typed again.
-    await userEvent.click(canvas.getByRole('button', { name: 'Discard' }))
-    await waitFor(() => expect(refused).not.toHaveAttribute('aria-invalid', 'true'))
-    await userEvent.clear(refused)
-    await userEvent.type(refused, '3')
-    await expect(refused).not.toHaveAttribute('aria-invalid', 'true')
-  },
-}
+const sourcesCard = make(SourcePrioritySection)
+export const Sources = sourcesCard(textPlay(/of 8 sources enabled/, /Covers \d+ languages/))
+export const SourcesPickByQuality = sourcesCard(async ({ canvas, userEvent }) => {
+  await canvas.findByText(/of 8 sources enabled/)
+  await clickRole(canvas, userEvent, 'radio', 'Best measured quality')
+  await seeText(canvas, 'Unsaved')
+})
+export const SourcesManageOpensModal = sourcesCard(async ({ canvas, canvasElement, userEvent }) => {
+  await clickBtn(canvas, userEvent, 'Manage sources')
+  const dlg = await bodyOf(canvasElement).findByRole('dialog')
+  await waitFor(() => expect(dlg).toBeVisible())
+})
 
-export const DownloadQueueNoTimeout: Story = {
-  parameters: {
-    msw: settingsMsw(http.get(api('/settings/download'), () => HttpResponse.json({ ...downloadSettings, itemTimeoutMinutes: 0, bulkHoldThreshold: 0 }))),
-  },
-  play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Time limit per chapter.*No limit/ })).toBeVisible())
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Auto-queue limit.*Always queue/ })).toBeVisible())
-  },
-}
+const flare = make(FlareSolverrCard)
+export const FlareSolverr = flare(({ canvas }) => hasVal(canvas, 'textbox', 'URL', 'http://192.168.1.10:8191'))
+export const FlareSolverrTest = flare(async ({ canvas, userEvent }) => {
+  await testUrl(canvas, userEvent, 'http://192.168.1.10:8191')
+  await seeText(bodyOf(), 'FlareSolverr is reachable')
+})
+export const FlareSolverrUnreachable = flare(async ({ canvas, userEvent }) => {
+  await testUrl(canvas, userEvent, 'http://192.168.1.10:8191')
+  await isEnabled(canvas, 'button', 'Test')
+  await noText(bodyOf(), 'FlareSolverr is reachable')
+}, failApi('post', '/settings/flaresolverr/test', 502, 'Could not connect to http://192.168.1.10:8191.'))
 
-export const SmartDownload: Story = {
-  play: async ({ canvas, userEvent }) => {
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Smart download.*Fetch 10/ })).toBeVisible())
-    await openRow(canvas, userEvent, /^Smart download/)
-    const left = await canvas.findByRole('textbox', { name: 'Fetch more when unread chapters drop to' })
-    await waitFor(() => expect(left).toHaveValue('5'))
-    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Chapters to fetch each time' })).toHaveValue('10'))
-  },
-}
+const proxy = make(SourceProxyCard)
+export const SourceProxyNotSetUp = proxy(async ({ canvas }) => {
+  await canvas.findByRole('textbox', { name: 'URL' })
+  await isDisabled(canvas, 'button', 'Test')
+}, getJson('/settings/source-proxy', { url: null, sources: [] }))
+export const SourceProxyTest = proxy(async ({ canvas, userEvent }) => {
+  await testUrl(canvas, userEvent, 'http://192.168.1.20:3128')
+  await seeText(bodyOf(), 'The proxy reached Weeb Central')
+})
+export const SourceProxyAllowsPrivate = proxy(async ({ canvas, userEvent }) => {
+  await testUrl(canvas, userEvent, 'http://192.168.1.20:3128')
+  await seeText(bodyOf(), /also connects to private addresses/)
+}, postJson('/settings/source-proxy/test', { success: true, status: 200, allowsPrivate: true, flareSolverr: null }))
+export const SourceProxySave = spyStory(SourceProxyCard, '/settings/source-proxy', async ({ canvas, userEvent }, spy) => {
+  const url = await canvas.findByRole('textbox', { name: 'URL' })
+  await waitFor(() => expect(url).toHaveValue('http://192.168.1.20:3128'))
+  await userEvent.clear(url)
+  await userEvent.type(url, 'http://10.0.0.9:8888')
+  await clickBtn(canvas, userEvent, 'Save')
+  await calledWith(spy, { url: 'http://10.0.0.9:8888', sources: ['weebcentral'] })
+})
 
-export const ReadFileCleanupOff: Story = {
-  render: () => <ReadFileCleanupSection />,
-  play: async ({ canvas }) => {
-    const toggle = await canvas.findByRole('switch', { name: /^Delete read chapters for every series/ })
-    await waitFor(() => expect(toggle).not.toBeChecked())
-  },
-}
+const client = make(DownloadClientCard)
+export const DownloadClient = client(async ({ canvas }) => {
+  await labelVal(canvas, 'Client', 'qBittorrent')
+  await hasVal(canvas, 'textbox', 'Username', 'maki')
+})
+export const DownloadClientNotConfigured = client(({ canvas }) => labelVal(canvas, 'Client', ''), getClient())
+export const DownloadClientDelugeHasNoUsername = client(async ({ canvas }) => {
+  await labelVal(canvas, 'Client', 'Deluge')
+  await noRole(canvas, 'textbox', 'Username')
+}, getClient({ kind: 'deluge', url: 'http://192.168.1.20:8112' }))
 
-export const ReadFileCleanupOn: Story = {
-  render: () => <ReadFileCleanupSection />,
-  parameters: {
-    msw: settingsMsw(http.get(api('/settings/readcleanup'), () => HttpResponse.json({ ...readFileCleanup, enabled: true, days: 14 }))),
-  },
-  play: async ({ canvas }) => {
-    const toggle = await canvas.findByRole('switch', { name: /^Delete read chapters for every series/ })
-    await waitFor(() => expect(toggle).toBeChecked())
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Days after reading.*14 days/ })).toBeVisible())
-  },
-}
+const upgrades = make(UpgradeScanSection)
+export const UpgradeScan = upgrades(async ({ canvas }) => {
+  await isChecked(canvas, 'switch', /^Run the daily scan/)
+  await seeRole(canvas, 'button', /^Default profile.*Balanced/)
+})
+export const UpgradeScanOff = upgrades(
+  ({ canvas }) => isChecked(canvas, 'switch', /^Run the daily scan/, false),
+  getUpgrades({ enabled: false, defaultProfileId: null }),
+)
+export const UpgradeScanNow = upgrades(async ({ canvas, userEvent }) => {
+  await isEnabled(canvas, 'button', 'Scan now')
+  await clickBtn(canvas, userEvent, 'Scan now')
+})
+export const UpgradeScanSkipReadChapters = spyStory(UpgradeScanSection, '/settings/upgrades', async ({ canvas, userEvent }, spy) => {
+  await seeRole(canvas, 'button', /^Read chapters.*Scanned/)
+  await openRow(canvas, userEvent, /^Read chapters/)
+  await clickRole(canvas, userEvent, 'radio', /^Skipped/)
+  await clickBtn(canvas, userEvent, /^Back/)
+  await seeRole(canvas, 'button', /^Read chapters.*Skipped/)
+  await clickBtn(canvas, userEvent, 'Save')
+  await calledWith(spy, expect.objectContaining({ unreadOnly: true }))
+})
 
-export const LanguagesToggleMarksUnsaved: Story = {
-  render: () => <SourceLanguageSection />,
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Add French' }))
-    await expect(await canvas.findByText('Unsaved')).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Remove French' })).toBeVisible()
-  },
-}
+const volumes = make(VolumeReleasesSection)
+export const VolumeReleasesMissingSearchWithVolumeSearchOff = volumes(async ({ canvas }) => {
+  await isChecked(canvas, 'switch', /^Search torrents for chapters no source has/)
+  await isEnabled(canvas, 'switch', /^Search torrents for chapters no source has/)
+  await isEnabled(canvas, 'button', /^Minimum seeders/)
+  await isDisabled(canvas, 'button', /^Auto-grab size limit/)
+}, getUpgrades({ volumeSearch: false }))
+export const VolumeReleasesSearchOffLocksOpenPage = volumes(async ({ canvas, userEvent }) => {
+  await openRow(canvas, userEvent, /^Search limits/)
+  await isEnabled(canvas, 'textbox', 'Volume searches per run')
+  await clickRole(canvas, userEvent, 'switch', /^Search torrents for volume releases/)
+  await isDisabled(canvas, 'textbox', 'Volume searches per run')
+})
+export const VolumeReleasesSaveMinimumSeeders = spyStory(VolumeReleasesSection, '/settings/upgrades', async ({ canvas, userEvent }, spy) => {
+  await openRow(canvas, userEvent, /^Minimum seeders/)
+  const field = await canvas.findByRole('textbox', { name: 'Minimum seeders' })
+  await waitFor(() => expect(field).toHaveValue('1'))
+  await userEvent.clear(field)
+  await userEvent.type(field, '5')
+  await clickBtn(canvas, userEvent, /^Back/)
+  await seeRole(canvas, 'button', /^Minimum seeders.*5/)
+  await clickRole(canvas, userEvent, 'switch', /^Search torrents for chapters no source has/)
+  await clickBtn(canvas, userEvent, 'Save')
+  await calledWith(spy, expect.objectContaining({ torrentMinSeeders: 5, missingSearch: false }))
+})
 
-/** A saved set with every language off says so until one is added back. */
-export const LanguagesNoneEnabledBlocksSave: Story = {
-  render: () => <SourceLanguageSection />,
-  parameters: {
-    msw: settingsMsw(
-      http.get(api('/settings/sources/languages'), () =>
-        HttpResponse.json({ ...sourceLanguages, order: ['en', 'fr'], disabled: ['en', 'fr'] }),
-      ),
-    ),
-  },
-  play: async ({ canvas, userEvent }) => {
-    await expect(await canvas.findByText('At least one language must stay enabled.')).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: 'Add French' }))
-    await waitFor(() => expect(canvas.queryByText('At least one language must stay enabled.')).toBeNull())
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Save' })).toBeEnabled())
-  },
-}
+const indexer = make(IndexerSection)
+export const Indexer = indexer(async ({ canvas }) => {
+  await isChecked(canvas, 'checkbox', 'Nyaa Mirror')
+  await isChecked(canvas, 'checkbox', 'Tokyo Archive (disabled in Prowlarr)', false)
+  await isChecked(canvas, 'checkbox', 'Fakebay')
+})
+export const IndexerNotConfigured = indexer(async ({ canvas }) => {
+  await labelVal(canvas, 'Indexer', 'Prowlarr', { selector: 'input' })
+  await noRole(canvas, 'checkbox', 'Nyaa Mirror')
+}, getJson('/settings/indexer', { ...d.indexerProwlarr, url: null, apiKey: null }))
+export const IndexerListFailed = indexer(
+  textPlay(/Could not load indexers from Prowlarr/),
+  getFail('/settings/indexer/indexers', 502, 'Prowlarr refused the API key.'),
+)
+export const IndexerSwitchBackend = indexer(async ({ canvas, userEvent }) => {
+  await userEvent.click(await canvas.findByLabelText('Indexer', { selector: 'input' }))
+  await clickRole(bodyOf(), userEvent, 'option', 'Jackett')
+  await seeText(canvas, /Save to switch to Jackett/)
+}, http.get(api('/settings/indexer'), ({ request }) =>
+  HttpResponse.json(new URL(request.url).searchParams.get('backend') === 'jackett' ? d.indexerJackett : d.indexerProwlarr),
+))
 
-/** Adding or removing a language keeps focus on that language's other button. */
-export const LanguagesKeepFocus: Story = {
-  render: () => <SourceLanguageSection />,
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Add French' }))
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Remove French' })).toHaveFocus())
-    await userEvent.click(canvas.getByRole('button', { name: 'Remove French' }))
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Add French' })).toHaveFocus())
-  },
-}
-
-/** The last language that is on cannot be removed, so there is always one to download in. */
-export const LanguagesKeepsTheLastOne: Story = {
-  render: () => <SourceLanguageSection />,
-  parameters: {
-    msw: settingsMsw(
-      http.get(api('/settings/sources/languages'), () => HttpResponse.json({ ...sourceLanguages, order: ['en'], disabled: [] })),
-    ),
-  },
-  play: async ({ canvas }) => {
-    const remove = await canvas.findByRole('button', { name: 'Remove English' })
-    await waitFor(() => expect(remove).toBeDisabled())
-  },
-}
-
-export const Sources: Story = {
-  render: () => <SourcePrioritySection />,
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/of 8 sources enabled/)).toBeVisible()
-    await expect(await canvas.findByText(/Covers \d+ languages/)).toBeVisible()
-  },
-}
-
-export const SourcesPickByQuality: Story = {
-  render: () => <SourcePrioritySection />,
-  play: async ({ canvas, userEvent }) => {
-    await canvas.findByText(/of 8 sources enabled/)
-    await userEvent.click(await canvas.findByRole('radio', { name: 'Best measured quality' }))
-    await expect(await canvas.findByText('Unsaved')).toBeVisible()
-  },
-}
-
-export const SourcesManageOpensModal: Story = {
-  render: () => <SourcePrioritySection />,
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Manage sources' }))
-    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
-    await waitFor(() => expect(dialog).toBeVisible())
-  },
-}
-
-export const FlareSolverr: Story = {
-  render: () => <FlareSolverrCard />,
-  play: async ({ canvas }) => {
-    const url = await canvas.findByRole('textbox', { name: 'URL' })
-    await waitFor(() => expect(url).toHaveValue('http://192.168.1.10:8191'))
-  },
-}
-
-export const FlareSolverrTest: Story = {
-  render: () => <FlareSolverrCard />,
-  play: async ({ canvas, userEvent }) => {
-    const url = await canvas.findByRole('textbox', { name: 'URL' })
-    await waitFor(() => expect(url).toHaveValue('http://192.168.1.10:8191'))
-    await userEvent.click(await canvas.findByRole('button', { name: 'Test' }))
-    await expect(await within(document.body).findByText('FlareSolverr is reachable')).toBeVisible()
-  },
-}
-
-export const FlareSolverrUnreachable: Story = {
-  render: () => <FlareSolverrCard />,
-  parameters: {
-    msw: settingsMsw(http.post(api('/settings/flaresolverr/test'), () => failWith(502, 'Could not connect to http://192.168.1.10:8191.'))),
-  },
-  play: async ({ canvas, userEvent }) => {
-    const url = await canvas.findByRole('textbox', { name: 'URL' })
-    await waitFor(() => expect(url).toHaveValue('http://192.168.1.10:8191'))
-    await userEvent.click(await canvas.findByRole('button', { name: 'Test' }))
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Test' })).toBeEnabled())
-    await expect(within(document.body).queryByText('FlareSolverr is reachable')).toBeNull()
-  },
-}
-
-const savedSourceProxy = fn()
-
-export const SourceProxyNotSetUp: Story = {
-  render: () => <SourceProxyCard />,
-  parameters: {
-    msw: settingsMsw(http.get(api('/settings/source-proxy'), () => HttpResponse.json({ url: null, sources: [] }))),
-  },
-  play: async ({ canvas }) => {
-    await canvas.findByRole('textbox', { name: 'URL' })
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Test' })).toBeDisabled())
-  },
-}
-
-export const SourceProxyTest: Story = {
-  render: () => <SourceProxyCard />,
-  play: async ({ canvas, userEvent }) => {
-    const url = await canvas.findByRole('textbox', { name: 'URL' })
-    await waitFor(() => expect(url).toHaveValue('http://192.168.1.20:3128'))
-    await userEvent.click(await canvas.findByRole('button', { name: 'Test' }))
-    await expect(await within(document.body).findByText('The proxy reached Weeb Central')).toBeVisible()
-  },
-}
-
-export const SourceProxyAllowsPrivate: Story = {
-  render: () => <SourceProxyCard />,
-  parameters: {
-    msw: settingsMsw(http.post(api('/settings/source-proxy/test'), () =>
-      HttpResponse.json({ success: true, status: 200, allowsPrivate: true, flareSolverr: null }))),
-  },
-  play: async ({ canvas, userEvent }) => {
-    const url = await canvas.findByRole('textbox', { name: 'URL' })
-    await waitFor(() => expect(url).toHaveValue('http://192.168.1.20:3128'))
-    await userEvent.click(await canvas.findByRole('button', { name: 'Test' }))
-    await expect(await within(document.body).findByText(/also connects to private addresses/)).toBeVisible()
-  },
-}
-
-export const SourceProxySave: Story = {
-  render: () => <SourceProxyCard />,
-  parameters: {
-    msw: settingsMsw(http.put(api('/settings/source-proxy'), async ({ request }) => {
-      const body = await request.json()
-      savedSourceProxy(body)
-      return HttpResponse.json(body)
-    })),
-  },
-  play: async ({ canvas, userEvent }) => {
-    const url = await canvas.findByRole('textbox', { name: 'URL' })
-    await waitFor(() => expect(url).toHaveValue('http://192.168.1.20:3128'))
-    await userEvent.clear(url)
-    await userEvent.type(url, 'http://10.0.0.9:8888')
-    await userEvent.click(await canvas.findByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(savedSourceProxy).toHaveBeenCalledWith({ url: 'http://10.0.0.9:8888', sources: ['weebcentral'] }))
-  },
-}
-
-export const DownloadClient: Story = {
-  render: () => <DownloadClientCard />,
-  play: async ({ canvas }) => {
-    const client = await canvas.findByLabelText('Client')
-    await waitFor(() => expect(client).toHaveValue('qBittorrent'))
-    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Username' })).toHaveValue('maki'))
-  },
-}
-
-export const DownloadClientNotConfigured: Story = {
-  render: () => <DownloadClientCard />,
-  parameters: {
-    msw: settingsMsw(
-      http.get(api('/settings/downloadclient'), () =>
-        HttpResponse.json({ kind: null, url: null, username: null, password: null, label: null, pathMapFrom: null, pathMapTo: null }),
-      ),
-    ),
-  },
-  play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByLabelText('Client')).toHaveValue(''))
-  },
-}
-
-export const DownloadClientDelugeHasNoUsername: Story = {
-  render: () => <DownloadClientCard />,
-  parameters: {
-    msw: settingsMsw(
-      http.get(api('/settings/downloadclient'), () =>
-        HttpResponse.json({ kind: 'deluge', url: 'http://192.168.1.20:8112', username: null, password: null, label: null, pathMapFrom: null, pathMapTo: null }),
-      ),
-    ),
-  },
-  play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByLabelText('Client')).toHaveValue('Deluge'))
-    await expect(canvas.queryByRole('textbox', { name: 'Username' })).toBeNull()
-  },
-}
-
-export const UpgradeScan: Story = {
-  render: () => <UpgradeScanSection />,
-  play: async ({ canvas }) => {
-    const toggle = await canvas.findByRole('switch', { name: /^Run the daily scan/ })
-    await waitFor(() => expect(toggle).toBeChecked())
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Default profile.*Balanced/ })).toBeVisible())
-  },
-}
-
-export const UpgradeScanOff: Story = {
-  render: () => <UpgradeScanSection />,
-  parameters: {
-    msw: settingsMsw(http.get(api('/settings/upgrades'), () => HttpResponse.json({ ...upgradeSettings, enabled: false, defaultProfileId: null }))),
-  },
-  play: async ({ canvas }) => {
-    const toggle = await canvas.findByRole('switch', { name: /^Run the daily scan/ })
-    await waitFor(() => expect(toggle).not.toBeChecked())
-  },
-}
-
-export const UpgradeScanNow: Story = {
-  render: () => <UpgradeScanSection />,
-  play: async ({ canvas, userEvent }) => {
-    const button = await canvas.findByRole('button', { name: 'Scan now' })
-    await waitFor(() => expect(button).toBeEnabled())
-    await userEvent.click(button)
-  },
-}
-
-const onReadChaptersSave = fn()
-
-export const UpgradeScanSkipReadChapters: Story = {
-  render: () => <UpgradeScanSection />,
-  parameters: {
-    msw: settingsMsw(
-      http.put(api('/settings/upgrades'), async ({ request }) => {
-        const body = await request.json()
-        onReadChaptersSave(body)
-        return HttpResponse.json(body)
-      }),
-    ),
-  },
-  beforeEach: () => onReadChaptersSave.mockClear(),
-  play: async ({ canvas, userEvent }) => {
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Read chapters.*Scanned/ })).toBeVisible())
-    await openRow(canvas, userEvent, /^Read chapters/)
-    await userEvent.click(await canvas.findByRole('radio', { name: /^Skipped/ }))
-    await userEvent.click(await canvas.findByRole('button', { name: /^Back/ }))
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Read chapters.*Skipped/ })).toBeVisible())
-    await userEvent.click(await canvas.findByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(onReadChaptersSave).toHaveBeenCalledWith(expect.objectContaining({ unreadOnly: true })))
-  },
-}
-
-export const VolumeReleasesMissingSearchWithVolumeSearchOff: Story = {
-  render: () => <VolumeReleasesSection />,
-  parameters: {
-    msw: settingsMsw(http.get(api('/settings/upgrades'), () => HttpResponse.json({ ...upgradeSettings, volumeSearch: false }))),
-  },
-  play: async ({ canvas }) => {
-    const missing = await canvas.findByRole('switch', { name: /^Search torrents for chapters no source has/ })
-    await waitFor(() => expect(missing).toBeChecked())
-    await expect(missing).toBeEnabled()
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Minimum seeders/ })).toBeEnabled())
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Auto-grab size limit/ })).toBeDisabled())
-  },
-}
-
-/** Turning volume search off with one of its pages open locks that page's fields too. */
-export const VolumeReleasesSearchOffLocksOpenPage: Story = {
-  render: () => <VolumeReleasesSection />,
-  play: async ({ canvas, userEvent }) => {
-    await openRow(canvas, userEvent, /^Search limits/)
-    const perRun = await canvas.findByRole('textbox', { name: 'Volume searches per run' })
-    await waitFor(() => expect(perRun).toBeEnabled())
-    await userEvent.click(canvas.getByRole('switch', { name: /^Search torrents for volume releases/ }))
-    await waitFor(() => expect(perRun).toBeDisabled())
-  },
-}
-
-const onUpgradeSave = fn()
-
-export const VolumeReleasesSaveMinimumSeeders: Story = {
-  render: () => <VolumeReleasesSection />,
-  parameters: {
-    msw: settingsMsw(
-      http.put(api('/settings/upgrades'), async ({ request }) => {
-        const body = await request.json()
-        onUpgradeSave(body)
-        return HttpResponse.json(body)
-      }),
-    ),
-  },
-  beforeEach: () => onUpgradeSave.mockClear(),
-  play: async ({ canvas, userEvent }) => {
-    await openRow(canvas, userEvent, /^Minimum seeders/)
-    const field = await canvas.findByRole('textbox', { name: 'Minimum seeders' })
-    await waitFor(() => expect(field).toHaveValue('1'))
-    await userEvent.clear(field)
-    await userEvent.type(field, '5')
-    await userEvent.click(canvas.getByRole('button', { name: /^Back/ }))
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Minimum seeders.*5/ })).toBeVisible())
-    await userEvent.click(await canvas.findByRole('switch', { name: /^Search torrents for chapters no source has/ }))
-    await userEvent.click(await canvas.findByRole('button', { name: 'Save' }))
-    await waitFor(() =>
-      expect(onUpgradeSave).toHaveBeenCalledWith(
-        expect.objectContaining({ torrentMinSeeders: 5, missingSearch: false }),
-      ),
-    )
-  },
-}
-
-export const Indexer: Story = {
-  render: () => <IndexerSection />,
-  play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByRole('checkbox', { name: 'Nyaa Mirror' })).toBeChecked())
-    await waitFor(() => expect(canvas.getByRole('checkbox', { name: 'Tokyo Archive (disabled in Prowlarr)' })).not.toBeChecked())
-    await waitFor(() => expect(canvas.getByRole('checkbox', { name: 'Fakebay' })).toBeChecked())
-  },
-}
-
-export const IndexerNotConfigured: Story = {
-  render: () => <IndexerSection />,
-  parameters: {
-    msw: settingsMsw(http.get(api('/settings/indexer'), () => HttpResponse.json({ ...indexerProwlarr, url: null, apiKey: null }))),
-  },
-  play: async ({ canvas }) => {
-    const backend = await canvas.findByLabelText('Indexer', { selector: 'input' })
-    await waitFor(() => expect(backend).toHaveValue('Prowlarr'))
-    await expect(canvas.queryByRole('checkbox', { name: 'Nyaa Mirror' })).toBeNull()
-  },
-}
-
-export const IndexerListFailed: Story = {
-  render: () => <IndexerSection />,
-  parameters: {
-    msw: settingsMsw(http.get(api('/settings/indexer/indexers'), () => failWith(502, 'Prowlarr refused the API key.'))),
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/Could not load indexers from Prowlarr/)).toBeVisible()
-  },
-}
-
-export const IndexerSwitchBackend: Story = {
-  render: () => <IndexerSection />,
-  parameters: {
-    msw: settingsMsw(
-      http.get(api('/settings/indexer'), ({ request }) => {
-        const backend = new URL(request.url).searchParams.get('backend')
-        return HttpResponse.json(backend === 'jackett' ? indexerJackett : indexerProwlarr)
-      }),
-    ),
-  },
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByLabelText('Indexer', { selector: 'input' }))
-    await userEvent.click(await within(document.body).findByRole('option', { name: 'Jackett' }))
-    await expect(await canvas.findByText(/Save to switch to Jackett/)).toBeVisible()
-  },
-}
-
-const afterSeeding = (...overrides: Parameters<typeof settingsMsw>) =>
-  settingsMsw(
-    ...overrides,
-    http.get(api('/settings/download'), () => HttpResponse.json({ ...downloadSettings, removeCompleted: 'afterseeding' })),
-  )
-
-export const DownloadClientRemovesAfterSeeding: Story = {
-  render: () => <DownloadClientCard />,
-  parameters: { msw: afterSeeding() },
-  play: async ({ canvas, userEvent }) => {
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Stalled torrents.*Given up after 1 hour/ })).toBeVisible())
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Finished torrents.*removed after seeding/ })).toBeVisible())
-    await openRow(canvas, userEvent, /^Finished torrents/)
-    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Seed ratio' })).toHaveValue('2'))
-    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Seeding time (minutes)' })).toHaveValue('4320'))
-    await expect(canvas.getByRole('radio', { name: 'After seeding' })).toBeChecked()
-  },
-}
-
-export const DownloadClientRemovesRightAfterImport: Story = {
-  render: () => <DownloadClientCard />,
-  parameters: {
-    msw: settingsMsw(
-      http.get(api('/settings/download'), () => HttpResponse.json({ ...downloadSettings, removeCompleted: 'afterimport' })),
-    ),
-  },
-  play: async ({ canvas, userEvent }) => {
-    await openRow(canvas, userEvent, /^Finished torrents/)
-    await waitFor(() => expect(canvas.getByRole('radio', { name: 'Right after import' })).toBeChecked())
-    await expect(canvas.queryByRole('textbox', { name: 'Seed ratio' })).toBeNull()
-  },
-}
-
-const onLifecycleSave = fn()
-
-export const DownloadClientSeedTargetSaves: Story = {
-  render: () => <DownloadClientCard />,
-  parameters: {
-    msw: afterSeeding(
-      http.put(api('/settings/downloadclient/lifecycle'), async ({ request }) => {
-        const body = await request.json()
-        onLifecycleSave(body)
-        return HttpResponse.json(body)
-      }),
-    ),
-  },
-  beforeEach: () => onLifecycleSave.mockClear(),
-  play: async ({ canvas, userEvent }) => {
-    await openRow(canvas, userEvent, /^Finished torrents/)
-    const ratio = await canvas.findByRole('textbox', { name: 'Seed ratio' })
-    await waitFor(() => expect(ratio).toHaveValue('2'))
-    await userEvent.clear(ratio)
-    await userEvent.type(ratio, '1.5')
-    await expect(await canvas.findByText('Unsaved')).toBeVisible()
-    await userEvent.click(canvas.getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(onLifecycleSave).toHaveBeenCalledWith({ stallHours: 1, seedRatio: 1.5, seedMinutes: 4320 }))
-  },
-}
-
-export const DownloadClientWithoutSeedTargets: Story = {
-  render: () => <DownloadClientCard />,
-  parameters: {
-    msw: afterSeeding(
-      http.get(api('/settings/downloadclient/lifecycle'), () =>
-        HttpResponse.json({ stallHours: 0, seedRatio: null, seedMinutes: null })),
-      http.post(api('/settings/downloadclient/lifecycle/import'), () =>
-        HttpResponse.json({ seedRatio: null, seedMinutes: null, found: false })),
-    ),
-  },
-  play: async ({ canvas, userEvent }) => {
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Stalled torrents.*Off/ })).toBeVisible())
-    await openRow(canvas, userEvent, /^Finished torrents/)
-    await expect(await canvas.findByText('With no target, torrents stay in the client after import.')).toBeVisible()
-    await userEvent.click(canvas.getByRole('button', { name: 'Read from qBittorrent' }))
-    await expect(
-      await within(document.body).findByText('qBittorrent has no seed limits set, so there are no targets'),
-    ).toBeVisible()
-  },
-}
-
-export const DownloadClientTransmissionHasNoSeedTime: Story = {
-  render: () => <DownloadClientCard />,
-  parameters: {
-    msw: afterSeeding(
-      http.get(api('/settings/downloadclient'), () =>
-        HttpResponse.json({ kind: 'transmission', url: 'http://192.168.1.20:9091', username: null, password: null, label: null, pathMapFrom: null, pathMapTo: null }),
-      ),
-    ),
-  },
-  play: async ({ canvas, userEvent }) => {
-    await openRow(canvas, userEvent, /^Finished torrents/)
-    await expect(await canvas.findByText('Transmission has no seeding time limit to read.')).toBeVisible()
-    await expect(canvas.getByRole('button', { name: 'Read from Transmission' })).toBeVisible()
-  },
-}
-
-export const DownloadClientOpensDeclinedReleases: Story = {
-  render: () => <DownloadClientCard />,
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Declined releases' }))
-    const modal = within(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Declined releases' }))
-    await expect(await modal.findByText('Lanterns Over Kasumi v01-10 (2023) (Digital) (Paperlamp)')).toBeVisible()
-  },
-}
+export const DownloadClientRemovesAfterSeeding = client(async ({ canvas, userEvent }) => {
+  await seeRole(canvas, 'button', /^Stalled torrents.*Given up after 1 hour/)
+  await seeRole(canvas, 'button', /^Finished torrents.*removed after seeding/)
+  await openRow(canvas, userEvent, /^Finished torrents/)
+  await hasVal(canvas, 'textbox', 'Seed ratio', '2')
+  await hasVal(canvas, 'textbox', 'Seeding time (minutes)', '4320')
+  await isChecked(canvas, 'radio', 'After seeding')
+}, ...afterSeeding())
+export const DownloadClientRemovesRightAfterImport = client(async ({ canvas, userEvent }) => {
+  await openRow(canvas, userEvent, /^Finished torrents/)
+  await isChecked(canvas, 'radio', 'Right after import')
+  await noRole(canvas, 'textbox', 'Seed ratio')
+}, getDl({ removeCompleted: 'afterimport' }))
+export const DownloadClientSeedTargetSaves = spyStory(DownloadClientCard, '/settings/downloadclient/lifecycle', async ({ canvas, userEvent }, spy) => {
+  await openRow(canvas, userEvent, /^Finished torrents/)
+  const ratio = await canvas.findByRole('textbox', { name: 'Seed ratio' })
+  await waitFor(() => expect(ratio).toHaveValue('2'))
+  await userEvent.clear(ratio)
+  await userEvent.type(ratio, '1.5')
+  await seeText(canvas, 'Unsaved')
+  await clickBtn(canvas, userEvent, 'Save')
+  await calledWith(spy, { stallHours: 1, seedRatio: 1.5, seedMinutes: 4320 })
+}, ...afterSeeding())
+export const DownloadClientWithoutSeedTargets = client(async ({ canvas, userEvent }) => {
+  await seeRole(canvas, 'button', /^Stalled torrents.*Off/)
+  await openRow(canvas, userEvent, /^Finished torrents/)
+  await seeText(canvas, 'With no target, torrents stay in the client after import.')
+  await clickBtn(canvas, userEvent, 'Read from qBittorrent')
+  await seeText(bodyOf(), 'qBittorrent has no seed limits set, so there are no targets')
+}, ...afterSeeding(
+  getJson('/settings/downloadclient/lifecycle', { stallHours: 0, seedRatio: null, seedMinutes: null }),
+  postJson('/settings/downloadclient/lifecycle/import', { seedRatio: null, seedMinutes: null, found: false }),
+))
+export const DownloadClientTransmissionHasNoSeedTime = client(async ({ canvas, userEvent }) => {
+  await openRow(canvas, userEvent, /^Finished torrents/)
+  await seeText(canvas, 'Transmission has no seeding time limit to read.')
+  await seeRole(canvas, 'button', 'Read from Transmission')
+}, ...afterSeeding(getClient({ kind: 'transmission', url: 'http://192.168.1.20:9091' })))
+export const DownloadClientOpensDeclinedReleases = client(async ({ canvas, canvasElement, userEvent }) => {
+  const modal = await openDialog(canvas, userEvent, 'Declined releases', 'Declined releases', canvasElement)
+  await seeText(modal, 'Lanterns Over Kasumi v01-10 (2023) (Digital) (Paperlamp)')
+})

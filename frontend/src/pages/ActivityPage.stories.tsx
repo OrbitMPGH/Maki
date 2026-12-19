@@ -1,29 +1,15 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
-import {
-  awaitingImportItem,
-  downloadingItem,
-  cutoffUnmetPage,
-  failedItems,
-  longTitleItem,
-  pausedAll,
-  pausedSeriesAndDisk,
-  pausedSources,
-  proposals,
-  queueItems,
-  queuePage,
-  upgradeHistoryPage,
-  upgradeSettings,
-  upgradesSummary,
-} from '../../.storybook/mocks/operations/queue'
+import { api, getFail, getHang, getJson, getRoutes } from '../../.storybook/mocks/api'
+import { awaitingImportItem, cutoffUnmetPage, downloadingItem, failedItems, longTitleItem, pausedAll, pausedSeriesAndDisk, pausedSources, proposals, queueItems, queuePage, upgradeHistoryPage, upgradeSettings, upgradesSummary } from '../../.storybook/mocks/operations/queue'
+import { bodyOf, calledWith, clickBtn, clickRole, dialogOf, isDisabled, noRole, noText, phoneViewport, route, seeRole, seeText, textPlay } from '../../.storybook/storyHelpers'
 import ActivityPage from './ActivityPage'
 
 const meta = {
   component: ActivityPage,
   tags: ['ai-generated'],
-  parameters: { layout: 'fullscreen', router: { path: '/activity', initialEntries: ['/activity'] } },
+  parameters: { layout: 'fullscreen', ...route('/activity', ['/activity']) },
 } satisfies Meta<typeof ActivityPage>
 
 export default meta
@@ -32,67 +18,56 @@ type Story = StoryObj<typeof meta>
 const emptyPage = { items: [], total: 0, page: 1, pageSize: 25 }
 const emptySummary = { active: 0, awaitingImport: 0, failed: 0 }
 const emptyGroups = { entries: [], total: 0, itemTotal: 0, page: 1, pageSize: 25 }
+const emptyQueueMsw = getRoutes({ '/queue': queuePage([]), '/queue/summary': emptySummary, '/queue/history/grouped': emptyGroups, '/queue/history': emptyPage })
 
-/** The upgrades endpoints, pinned here so the tab's content does not depend on another area's mocks. */
-const upgradesData = [
-  http.get(api('/upgrades/summary'), () => HttpResponse.json(upgradesSummary)),
-  http.get(api('/settings/upgrades'), () => HttpResponse.json(upgradeSettings)),
-  http.get(api('/upgrades/proposals'), () => HttpResponse.json(proposals)),
-  http.get(api('/upgrades/history'), () => HttpResponse.json(upgradeHistoryPage())),
-  http.get(api('/upgrades/cutoff-unmet'), () => HttpResponse.json(cutoffUnmetPage())),
-]
-const upgradesTab = { router: { path: '/activity', initialEntries: ['/activity?tab=upgrades'] } }
+const upgradesData = getRoutes({
+  '/upgrades/summary': upgradesSummary,
+  '/settings/upgrades': upgradeSettings,
+  '/upgrades/proposals': proposals,
+  '/upgrades/history': upgradeHistoryPage(),
+  '/upgrades/cutoff-unmet': cutoffUnmetPage(),
+})
+const upgradesTab = route('/activity', ['/activity?tab=upgrades'])
+const upgradesWithSummary = (summaryHandler: (typeof upgradesData)[number]) => ({ ...upgradesTab, msw: [summaryHandler, ...upgradesData.slice(1)] })
+const emptyUpgradesParams = (summaryPatch: object) => ({
+  ...upgradesTab,
+  msw: getRoutes({
+    '/upgrades/summary': { ...upgradesSummary, lastScanDate: null, lastVolumeSearchDate: null, trashBytes: 0, trashFiles: 0, ...summaryPatch },
+    '/upgrades/proposals': [],
+    '/upgrades/history': upgradeHistoryPage([]),
+    '/upgrades/cutoff-unmet': { rows: [], total: 0, page: 1, pageSize: 25 },
+    '/settings/upgrades': upgradeSettings,
+  }),
+})
 
 export const Default: Story = {
   play: async ({ canvas }) => {
-    await waitFor(() => expect((canvas.getAllByText('Lanterns Over Kasumi')).length).toBeGreaterThan(0))
+    await waitFor(() => expect(canvas.getAllByText('Lanterns Over Kasumi').length).toBeGreaterThan(0))
     await waitFor(() => expect(canvas.getAllByText('Needs review').length).toBeGreaterThan(0))
-    await expect(await canvas.findByText('The source returned no pages')).toBeVisible()
-    await expect(await canvas.findByText('History')).toBeVisible()
+    await seeText(canvas, 'The source returned no pages', 'History')
   },
 }
 
-/** The summary polls apart from the list; a stale one never makes the strip say fewer than the rows. */
 export const StripNeverUndercountsTheRows: Story = {
-  parameters: {
-    msw: [http.get(api('/queue/summary'), () => HttpResponse.json({ active: 0, awaitingImport: 0, failed: 0 }))],
-  },
+  parameters: { msw: [getJson('/queue/summary', emptySummary)] },
   play: async ({ canvasElement }) => {
     const figure = (label: string) =>
-      [...canvasElement.querySelectorAll('.figure-strip-item')].find((cell) => cell.querySelector('.figure-strip-l')?.textContent === label)
-        ?.querySelector('.figure-strip-n')?.textContent
-    const failed = String(queueItems.filter((q) => q.status === 'Failed').length)
-    const review = String(queueItems.filter((q) => q.status === 'AwaitingImport').length)
-    await waitFor(() => expect(figure('Failed')).toBe(failed))
-    await expect(figure('Needs review')).toBe(review)
+      [...canvasElement.querySelectorAll('.figure-strip-item')].find((c) => c.querySelector('.figure-strip-l')?.textContent === label)?.querySelector('.figure-strip-n')?.textContent
+    await waitFor(() => expect(figure('Failed')).toBe(String(queueItems.filter((q) => q.status === 'Failed').length)))
+    await expect(figure('Needs review')).toBe(String(queueItems.filter((q) => q.status === 'AwaitingImport').length))
   },
 }
 
-export const EmptyQueue: Story = {
-  parameters: {
-    msw: [
-      http.get(api('/queue'), () => HttpResponse.json(queuePage([]))),
-      http.get(api('/queue/summary'), () => HttpResponse.json(emptySummary)),
-      http.get(api('/queue/history/grouped'), () => HttpResponse.json(emptyGroups)),
-      http.get(api('/queue/history'), () => HttpResponse.json(emptyPage)),
-    ],
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Nothing in the queue')).toBeVisible()
-    await expect(await canvas.findByText('No history yet')).toBeVisible()
-  },
-}
+export const EmptyQueue: Story = { parameters: { msw: emptyQueueMsw }, play: textPlay('Nothing in the queue', 'No history yet') }
+export const Loading: Story = { parameters: { msw: [getHang('/queue'), getHang('/queue/history/grouped')] } }
+export const SourcesPaused: Story = { parameters: { msw: [getJson('/queue/pause', pausedSources)] }, play: textPlay('Asura Scans paused') }
+export const TimeLeft: Story = { play: textPlay('Time left', 'About 10m left') }
+export const TruncatedList: Story = { parameters: { msw: [getJson('/queue', queuePage(queueItems, 1450))] }, play: textPlay(/Showing \d+ of 1450 queued items/) }
+export const LongTitles: Story = { parameters: { msw: [getJson('/queue', queuePage([longTitleItem, ...queueItems.slice(0, 4)]))] }, play: textPlay(/The Unabridged Account of the Lamp Keepers/) }
+export const HistoryFailed: Story = { parameters: { msw: [getFail('/queue/history/grouped', 500, 'The history could not be read')] }, play: textPlay('The history could not be read') }
 
-/** Nothing to count, so the figure strip stays out of the page. */
 export const StatsStripHiddenAtZero: Story = {
-  parameters: {
-    msw: [
-      http.get(api('/queue'), () => HttpResponse.json(queuePage([]))),
-      http.get(api('/queue/summary'), () => HttpResponse.json(emptySummary)),
-      http.get(api('/queue/history/grouped'), () => HttpResponse.json(emptyGroups)),
-      http.get(api('/queue/history'), () => HttpResponse.json(emptyPage)),
-    ],
-  },
+  parameters: { msw: emptyQueueMsw },
   play: async ({ canvas, canvasElement }) => {
     await canvas.findByText('Nothing in the queue')
     const strip = canvasElement.querySelector('.figure-strip-reveal')
@@ -101,81 +76,40 @@ export const StatsStripHiddenAtZero: Story = {
   },
 }
 
-/** One count above zero brings the strip back. */
 export const StatsStripShownWithValue: Story = {
-  parameters: {
-    msw: [
-      http.get(api('/queue'), () => HttpResponse.json(queuePage([failedItems[0]]))),
-      http.get(api('/queue/history/grouped'), () => HttpResponse.json(emptyGroups)),
-      http.get(api('/queue/history'), () => HttpResponse.json(emptyPage)),
-    ],
-  },
+  parameters: { msw: getRoutes({ '/queue': queuePage([failedItems[0]]), '/queue/history/grouped': emptyGroups, '/queue/history': emptyPage }) },
   play: async ({ canvasElement }) => {
-    const strip = await waitFor(() => {
-      const found = canvasElement.querySelector('.figure-strip-reveal')
-      expect(found).not.toBeNull()
-      return found!
-    })
+    const strip = await waitFor(() => { const f = canvasElement.querySelector('.figure-strip-reveal'); expect(f).not.toBeNull(); return f! })
     await expect(strip).not.toHaveAttribute('data-hidden')
     await expect(within(strip as HTMLElement).getByText('Failed')).toBeVisible()
   },
 }
 
-export const Loading: Story = {
-  parameters: {
-    msw: [
-      http.get(api('/queue'), () => neverResolve()),
-      http.get(api('/queue/history/grouped'), () => neverResolve()),
-    ],
-  },
-}
-
 export const QueueLoadFailed: Story = {
-  parameters: {
-    msw: [
-      http.get(api('/queue'), () => failWith(500, 'The queue could not be read')),
-      http.get(api('/queue/history/grouped'), () => failWith(500, 'The history could not be read')),
-    ],
-  },
+  parameters: { msw: [getFail('/queue', 500, 'The queue could not be read'), getFail('/queue/history/grouped', 500, 'The history could not be read')] },
   play: async ({ canvas }) => {
-    await waitFor(() => expect((canvas.getAllByText("Couldn't load this section")).length).toBeGreaterThan(0))
+    await waitFor(() => expect(canvas.getAllByText("Couldn't load this section").length).toBeGreaterThan(0))
     await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Retry' }).length).toBeGreaterThan(0))
   },
 }
 
 export const AllDownloadsPaused: Story = {
-  parameters: { msw: [http.get(api('/queue/pause'), () => HttpResponse.json(pausedAll))] },
+  parameters: { msw: [getJson('/queue/pause', pausedAll)] },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Downloads paused')).toBeVisible()
-    await waitFor(() => expect((canvas.getAllByText('Paused')).length).toBeGreaterThan(0))
-  },
-}
-
-export const SourcesPaused: Story = {
-  parameters: { msw: [http.get(api('/queue/pause'), () => HttpResponse.json(pausedSources))] },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Asura Scans paused')).toBeVisible()
+    await seeText(canvas, 'Downloads paused')
+    await waitFor(() => expect(canvas.getAllByText('Paused').length).toBeGreaterThan(0))
   },
 }
 
 export const SeriesPausedAndDiskLow: Story = {
-  parameters: { msw: [http.get(api('/queue/pause'), () => HttpResponse.json(pausedSeriesAndDisk))] },
+  parameters: { msw: [getJson('/queue/pause', pausedSeriesAndDisk)] },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/^Downloads for .+ paused$/)).toBeVisible()
-    await expect(await canvas.findByText(/Downloads into \/mnt\/ssd\/manga wait for disk space/)).toBeVisible()
+    await seeText(canvas, /^Downloads for .+ paused$/, /Downloads into \/mnt\/ssd\/manga wait for disk space/)
     await waitFor(() => expect(canvas.getAllByText('Waiting for disk space').length).toBeGreaterThan(0))
     await waitFor(() => expect(canvas.getAllByRole('button', { name: /^Resume downloads for / }).length).toBeGreaterThan(0))
   },
 }
 
-export const TimeLeft: Story = {
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Time left')).toBeVisible()
-    await expect(await canvas.findByText('About 10m left')).toBeVisible()
-  },
-}
-
-/** A row's time left sits under the series title, lined up with its text rather than its cover. */
 export const TimeLeftLinesUpWithTheTitle: Story = {
   play: async ({ canvas }) => {
     const eta = (await canvas.findAllByText(/^About .+ left$/, { selector: 'td .queue-eta' }))[0]
@@ -186,60 +120,33 @@ export const TimeLeftLinesUpWithTheTitle: Story = {
   },
 }
 
-/** On a phone the source column is hidden, and an upgrade keeps its badge under the status. */
 export const UpgradeBadgeOnPhone: Story = {
-  parameters: { viewport: { defaultViewport: 'mobile1' } },
-  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  ...phoneViewport,
   play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getAllByText('Upgrade').some((badge) => badge.checkVisibility())).toBe(true))
-    await expect(canvas.getAllByText('Replace').some((badge) => badge.checkVisibility())).toBe(true)
+    await waitFor(() => expect(canvas.getAllByText('Upgrade').some((b) => b.checkVisibility())).toBe(true))
+    await expect(canvas.getAllByText('Replace').some((b) => b.checkVisibility())).toBe(true)
   },
 }
 
 export const TimeLeftHiddenWithoutHistory: Story = {
-  parameters: {
-    msw: [http.get(api('/queue/eta'), () => HttpResponse.json({ queueSeconds: null, series: [], held: false }))],
-  },
+  parameters: { msw: [getJson('/queue/eta', { queueSeconds: null, series: [], held: false })] },
   play: async ({ canvas }) => {
     await waitFor(() => expect(canvas.getAllByText('Lanterns Over Kasumi').length).toBeGreaterThan(0))
     await expect(canvas.queryByText('Time left')).not.toBeInTheDocument()
   },
 }
 
-export const TruncatedList: Story = {
-  parameters: {
-    msw: [http.get(api('/queue'), () => HttpResponse.json(queuePage(queueItems, 1450)))],
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/Showing \d+ of 1450 queued items/)).toBeVisible()
-  },
-}
-
-export const LongTitles: Story = {
-  parameters: {
-    msw: [http.get(api('/queue'), () => HttpResponse.json(queuePage([longTitleItem, ...queueItems.slice(0, 4)])))],
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/The Unabridged Account of the Lamp Keepers/)).toBeVisible()
-  },
-}
-
-/** An applied upgrade in History whose trashed copy is gone says so in its row, not in a tooltip on a disabled button. */
 export const HistoryUpgradeOldCopyGone: Story = {
   parameters: {
     msw: [
-      http.get(api('/queue/history/grouped'), () => {
+      getJson('/queue/history/grouped', () => {
         const base = queueItems.find((q) => q.upgrade?.outcome === 'rejected')!
-        const gone: typeof base = {
-          ...base,
-          upgrade: { ...base.upgrade!, outcome: 'applied', reason: null, historyId: 77, trashAvailable: false },
-        }
-        return HttpResponse.json({ entries: [{ items: [gone] }], total: 1, itemTotal: 1, page: 1, pageSize: 25 })
+        return { entries: [{ items: [{ ...base, upgrade: { ...base.upgrade!, outcome: 'applied', reason: null, historyId: 77, trashAvailable: false } }] }], total: 1, itemTotal: 1, page: 1, pageSize: 25 }
       }),
     ],
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Old copy gone')).toBeVisible()
+    await seeText(canvas, 'Old copy gone')
     await expect(canvas.queryByRole('button', { name: 'Revert this upgrade' })).not.toBeInTheDocument()
   },
 }
@@ -247,21 +154,19 @@ export const HistoryUpgradeOldCopyGone: Story = {
 export const ReaderView: Story = {
   parameters: { auth: 'reader' },
   play: async ({ canvas }) => {
-    await waitFor(() => expect((canvas.getAllByText('Lanterns Over Kasumi')).length).toBeGreaterThan(0))
-    await expect(canvas.queryByRole('button', { name: 'Pause downloads' })).not.toBeInTheDocument()
-    await expect(canvas.queryByRole('button', { name: 'More queue actions' })).not.toBeInTheDocument()
-    await expect(canvas.queryByRole('button', { name: 'Review' })).not.toBeInTheDocument()
+    await waitFor(() => expect(canvas.getAllByText('Lanterns Over Kasumi').length).toBeGreaterThan(0))
+    for (const name of ['Pause downloads', 'More queue actions', 'Review']) await expect(canvas.queryByRole('button', { name })).not.toBeInTheDocument()
   },
 }
 
 export const ClearQueueConfirm: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'More queue actions' }))
-    const body = within(canvasElement.ownerDocument.body)
-    await userEvent.click(await body.findByRole('menuitem', { name: 'Clear queue' }))
-    const dialog = await body.findByRole('dialog')
-    await waitFor(() => expect(within(dialog).getByText(/Pending downloads will be removed/)).toBeVisible())
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Cancel' }))
+    await clickBtn(canvas, userEvent, 'More queue actions')
+    const body = bodyOf(canvasElement)
+    await clickRole(body, userEvent, 'menuitem', 'Clear queue')
+    const dialog = await dialogOf(undefined, canvasElement)
+    await waitFor(() => expect(dialog.getByText(/Pending downloads will be removed/)).toBeVisible())
+    await clickBtn(dialog, userEvent, 'Cancel')
     await waitFor(() => expect(body.queryByRole('dialog')).not.toBeInTheDocument())
   },
 }
@@ -269,222 +174,129 @@ export const ClearQueueConfirm: Story = {
 export const RemoveTorrentRelease: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const row = (await canvas.findByText(awaitingImportItem.releaseTitle!)).closest('tr')!
-    await userEvent.click(await within(row).findByRole('button', { name: /^Remove .* from the queue$/ }))
-    const body = within(canvasElement.ownerDocument.body)
-    const dialog = await body.findByRole('dialog')
-    await waitFor(() => expect(within(dialog).getByRole('checkbox', { name: "Don't grab this release again" })).toBeChecked())
+    await clickBtn(within(row), userEvent, /^Remove .* from the queue$/)
+    const dialog = await dialogOf(undefined, canvasElement)
+    await waitFor(() => expect(dialog.getByRole('checkbox', { name: "Don't grab this release again" })).toBeChecked())
   },
 }
 
 const restored = fn()
-
-/** One chapter row goes on one click, and the toast's Undo asks the server to put it back. */
 export const RemoveOneDownloadUndo: Story = {
-  parameters: {
-    msw: [
-      http.post(api('/queue/:id/restore'), ({ params }) => {
-        restored(Number(params.id))
-        return new HttpResponse(null, { status: 204 })
-      }),
-    ],
-  },
+  parameters: { msw: [http.post(api('/queue/:id/restore'), ({ params }) => { restored(Number(params.id)); return new HttpResponse(null, { status: 204 }) })] },
   play: async ({ canvas, canvasElement, userEvent }) => {
     restored.mockClear()
-    await userEvent.click(await canvas.findByRole('button', { name: /^Remove .*\b143 from the queue$/ }))
-    const body = within(canvasElement.ownerDocument.body)
-    await expect(body.queryByRole('dialog')).toBeNull()
-    await expect(await body.findByText(/^Removed .*\b143 from the queue\.$/)).toBeVisible()
-    await userEvent.click(await body.findByRole('button', { name: 'Undo' }))
-    await waitFor(() => expect(restored).toHaveBeenCalledWith(downloadingItem.id))
+    await clickBtn(canvas, userEvent, /^Remove .*\b143 from the queue$/)
+    const body = bodyOf(canvasElement)
+    await noRole(body, 'dialog')
+    await seeText(body, /^Removed .*\b143 from the queue\.$/)
+    await clickBtn(body, userEvent, 'Undo')
+    await calledWith(restored, downloadingItem.id)
   },
 }
 
 export const ReviewParkedDownload: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click((await canvas.findAllByRole('button', { name: 'Review' }))[0])
-    const body = within(canvasElement.ownerDocument.body)
-    const dialog = await body.findByRole('dialog', { name: 'Review import' })
-    await waitFor(async () => expect(await within(dialog).findByRole('checkbox', { name: 'Import Clockwork Tea House v01.cbz' })).toBeVisible())
+    const dialog = await dialogOf('Review import', canvasElement)
+    await waitFor(async () => expect(await dialog.findByRole('checkbox', { name: 'Import Clockwork Tea House v01.cbz' })).toBeVisible())
   },
 }
 
 export const HistoryPaging: Story = {
   play: async ({ canvas, userEvent }) => {
     await canvas.findAllByText('Lanterns Over Kasumi')
-    await userEvent.click(await canvas.findByRole('button', { name: '2' }))
+    await clickBtn(canvas, userEvent, '2')
     await waitFor(() => expect(canvas.queryByRole('button', { name: '3' })).not.toBeInTheDocument())
   },
 }
 
-/** A series' burst is one row; opened, its chapters show as chips, the odd source dashed. */
 export const HistoryGroupedRun: Story = {
   play: async ({ canvas, userEvent }) => {
-    await expect(await canvas.findByText('10 chapters')).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: /^Chapters of / }))
-    await expect(await canvas.findByText('Vol. 3')).toBeVisible()
+    await seeText(canvas, '10 chapters')
+    await clickBtn(canvas, userEvent, /^Chapters of /)
+    await seeText(canvas, 'Vol. 3')
     await waitFor(() => expect(document.querySelectorAll('.history-chip').length).toBe(10))
     await waitFor(() => expect(document.querySelectorAll('.history-chip-alt').length).toBe(1))
   },
 }
 
-/** Switching grouping off lists every chapter on its own row again, and the choice is remembered. */
 export const HistoryUngrouped: Story = {
   play: async ({ canvas, userEvent }) => {
     await canvas.findByText('10 chapters')
-    await userEvent.click(await canvas.findByRole('switch', { name: 'Group chapters' }))
+    await clickRole(canvas, userEvent, 'switch', 'Group chapters')
     await waitFor(() => expect(canvas.queryByText('10 chapters')).toBeNull())
     await waitFor(() => expect(localStorage.getItem('maki.activity.historyGrouped')).toBe('off'))
   },
 }
 
-/** A filter that matches nothing says so and offers the way back. */
 export const HistoryFilteredEmpty: Story = {
   play: async ({ canvas, userEvent }) => {
     await canvas.findByText('10 chapters')
     await userEvent.type(await canvas.findByRole('textbox', { name: 'Filter by series' }), 'zzz')
-    await expect(await canvas.findByText('Nothing matches these filters')).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: 'Clear filters' }))
-    await expect(await canvas.findByText('10 chapters')).toBeVisible()
-  },
-}
-
-export const HistoryFailed: Story = {
-  parameters: { msw: [http.get(api('/queue/history/grouped'), () => failWith(500, 'The history could not be read'))] },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('The history could not be read')).toBeVisible()
+    await seeText(canvas, 'Nothing matches these filters')
+    await clickBtn(canvas, userEvent, 'Clear filters')
+    await seeText(canvas, '10 chapters')
   },
 }
 
 export const UpgradesTab: Story = {
   parameters: { ...upgradesTab, msw: upgradesData },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Recent upgrades')).toBeVisible()
-    await expect(await canvas.findByText('Volume releases waiting for you')).toBeVisible()
-    await expect(await canvas.findByText('Cutoff unmet')).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Scan now' })).toBeVisible()
-    // An upgrade whose trashed copy is gone says so in the row, not in a tooltip on a disabled button.
-    await expect(await canvas.findByText('Old copy gone')).toBeVisible()
+    await seeText(canvas, 'Recent upgrades', 'Volume releases waiting for you', 'Cutoff unmet', 'Old copy gone')
+    await seeRole(canvas, 'button', 'Scan now')
   },
 }
 
 export const UpcomingTab: Story = {
-  parameters: { router: { path: '/activity', initialEntries: ['/activity?tab=upcoming'] } },
+  parameters: route('/activity', ['/activity?tab=upcoming']),
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Running late')).toBeVisible()
+    await seeText(canvas, 'Running late')
     await expect(await canvas.findByRole('tab', { name: 'Upcoming', selected: true })).toBeVisible()
   },
 }
 
 export const SwitchToUpcoming: Story = {
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('tab', { name: 'Upcoming' }))
-    await expect(await canvas.findByText('Further out')).toBeVisible()
-  },
+  play: async ({ canvas, userEvent }) => { await clickRole(canvas, userEvent, 'tab', 'Upcoming'); await seeText(canvas, 'Further out') },
 }
 
 export const SwitchToUpgrades: Story = {
   parameters: { msw: upgradesData },
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('tab', { name: /Upgrades/ }))
-    await expect(await canvas.findByText('Recent upgrades')).toBeVisible()
-  },
+  play: async ({ canvas, userEvent }) => { await clickRole(canvas, userEvent, 'tab', /Upgrades/); await seeText(canvas, 'Recent upgrades') },
 }
 
 export const UpgradesScanRunning: Story = {
-  parameters: {
-    ...upgradesTab,
-    msw: [
-      http.get(api('/upgrades/summary'), () => HttpResponse.json({ ...upgradesSummary, scanRunning: true })),
-      ...upgradesData.slice(1),
-    ],
-  },
-  play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Scan running…' })).toBeDisabled())
-  },
+  parameters: upgradesWithSummary(getJson('/upgrades/summary', { ...upgradesSummary, scanRunning: true })),
+  play: async ({ canvas }) => { await isDisabled(canvas, 'button', 'Scan running…') },
 }
 
 export const UpgradesNothingYet: Story = {
-  parameters: {
-    ...upgradesTab,
-    msw: [
-      http.get(api('/upgrades/summary'), () =>
-        HttpResponse.json({ ...upgradesSummary, lastScanDate: null, lastVolumeSearchDate: null, trashBytes: 0, trashFiles: 0 }),
-      ),
-      http.get(api('/upgrades/proposals'), () => HttpResponse.json([])),
-      http.get(api('/upgrades/history'), () => HttpResponse.json(upgradeHistoryPage([]))),
-      http.get(api('/upgrades/cutoff-unmet'), () =>
-        HttpResponse.json({ rows: [], total: 0, page: 1, pageSize: 25 }),
-      ),
-      http.get(api('/settings/upgrades'), () => HttpResponse.json(upgradeSettings)),
-    ],
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Every file meets its cutoff')).toBeVisible()
-    await expect(canvas.queryByText('Recent upgrades')).toBeNull()
-  },
+  parameters: emptyUpgradesParams({}),
+  play: async ({ canvas }) => { await seeText(canvas, 'Every file meets its cutoff'); await noText(canvas, 'Recent upgrades') },
 }
 
-/** A fresh instance: never scanned, no quality profile, nothing upgraded. */
 export const UpgradesFreshInstance: Story = {
-  parameters: {
-    ...upgradesTab,
-    msw: [
-      http.get(api('/upgrades/summary'), () =>
-        HttpResponse.json({
-          ...upgradesSummary,
-          profilesConfigured: false,
-          lastScanDate: null,
-          lastVolumeSearchDate: null,
-          trashBytes: 0,
-          trashFiles: 0,
-        }),
-      ),
-      http.get(api('/upgrades/proposals'), () => HttpResponse.json([])),
-      http.get(api('/upgrades/history'), () => HttpResponse.json(upgradeHistoryPage([]))),
-      http.get(api('/upgrades/cutoff-unmet'), () =>
-        HttpResponse.json({ rows: [], total: 0, page: 1, pageSize: 25 }),
-      ),
-      http.get(api('/settings/upgrades'), () => HttpResponse.json(upgradeSettings)),
-    ],
-  },
+  parameters: emptyUpgradesParams({ profilesConfigured: false }),
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Upgrades are not set up yet')).toBeVisible()
-    await expect(await canvas.findByRole('link', { name: 'Set up quality profiles' })).toBeVisible()
-    await expect(canvas.queryByText('Cutoff unmet')).toBeNull()
+    await seeText(canvas, 'Upgrades are not set up yet')
+    await seeRole(canvas, 'link', 'Set up quality profiles')
+    await noText(canvas, 'Cutoff unmet')
   },
 }
 
 export const UpgradesNoProfile: Story = {
-  parameters: {
-    ...upgradesTab,
-    msw: [
-      http.get(api('/upgrades/summary'), () => HttpResponse.json({ ...upgradesSummary, profilesConfigured: false })),
-      ...upgradesData.slice(1),
-    ],
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('No quality profile assigned yet')).toBeVisible()
-  },
+  parameters: upgradesWithSummary(getJson('/upgrades/summary', { ...upgradesSummary, profilesConfigured: false })),
+  play: textPlay('No quality profile assigned yet'),
 }
-
-export const UpgradesLoading: Story = {
-  parameters: { ...upgradesTab, msw: [http.get(api('/upgrades/summary'), () => neverResolve()), ...upgradesData.slice(1)] },
-}
-
+export const UpgradesLoading: Story = { parameters: upgradesWithSummary(getHang('/upgrades/summary')) }
 export const UpgradesLoadFailed: Story = {
-  parameters: {
-    ...upgradesTab,
-    msw: [http.get(api('/upgrades/summary'), () => failWith(500, 'The upgrade summary failed')), ...upgradesData.slice(1)],
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('The upgrade summary failed')).toBeVisible()
-  },
+  parameters: upgradesWithSummary(getFail('/upgrades/summary', 500, 'The upgrade summary failed')),
+  play: textPlay('The upgrade summary failed'),
 }
 
 export const UpgradesReaderView: Story = {
   parameters: { ...upgradesTab, auth: 'reader', msw: upgradesData },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Recent upgrades')).toBeVisible()
+    await seeText(canvas, 'Recent upgrades')
     await expect(canvas.queryByRole('button', { name: 'Scan now' })).not.toBeInTheDocument()
   },
 }

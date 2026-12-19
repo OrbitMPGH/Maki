@@ -1,23 +1,9 @@
 namespace Maki.Metadata.Embedding;
 
-/// <summary>
-/// Orders a page so its mix of types and genres stays near the shelf's (Steck 2018, calibrated
-/// recommendations). Every channel that scores a candidate against the whole shelf at once gives a
-/// title fitting a fifth of the shelf about a fifth of the signal, so a reader's second taste falls
-/// off the page even when it is in the pool. See distribution/history, "v9: why a second taste
-/// falls off the page".
-/// </summary>
 public static class ShelfCalibration
 {
     private const double Smoothing = 0.01;
 
-    /// <summary>
-    /// A row's facet mix: half on its type, half spread evenly over its genres (all on the type
-    /// when it has none). Facets are type ids first, then genre ids offset by <paramref name="typeCount"/>.
-    /// With <paramref name="joint"/> the facets are type x genre cells instead (the row spread evenly
-    /// over its own type's cells, cell 0 of a type for a row with no genre), so a shelf's romance
-    /// webtoons are a facet of their own and not a share of "webtoon" plus a share of "Romance".
-    /// </summary>
     public static double[] Facets(VectorIndex index, int row, int typeCount, int dims, bool joint = false)
     {
         var v = new double[dims];
@@ -26,18 +12,11 @@ public static class ShelfCalibration
         if (joint)
         {
             var width = typeCount == 0 ? 0 : dims / typeCount;
-            if (type >= typeCount || width == 0)
-            {
-                return v;
-            }
-
+            if (type >= typeCount || width == 0) return v;
             var placed = 0;
             foreach (var g in genres)
             {
-                if (g + 1 < width)
-                {
-                    placed++;
-                }
+                if (g + 1 < width) placed++;
             }
 
             if (placed == 0)
@@ -58,10 +37,7 @@ public static class ShelfCalibration
         }
 
         var typeShare = genres.Length == 0 ? 1.0 : 0.5;
-        if (type < typeCount)
-        {
-            v[type] += typeShare;
-        }
+        if (type < typeCount) v[type] += typeShare;
 
         foreach (var g in genres)
         {
@@ -74,23 +50,12 @@ public static class ShelfCalibration
         return v;
     }
 
-    /// <summary>
-    /// Greedy order over the window: each step takes the candidate maximising
-    /// (1 - <paramref name="lambda"/>) x the list's mean relevance - lambda x KL(shelf || list),
-    /// so every prefix of the result is calibrated, not only the whole. With
-    /// <paramref name="diversity"/> above 0 a candidate's relevance is first discounted by its
-    /// nearest already-picked neighbour, as in <see cref="EmbeddingMath.SelectDiverse"/>.
-    /// </summary>
     public static IReadOnlyList<int> Order(
         IReadOnlyList<double> relevance, IReadOnlyList<double[]> facets, double[] target, int take,
         double lambda, Func<int, int, double>? similarity = null, double diversity = 0)
     {
         take = Math.Min(take, relevance.Count);
-        if (take <= 0)
-        {
-            return [];
-        }
-
+        if (take <= 0) return [];
         var dims = target.Length;
         var support = Enumerable.Range(0, dims).Where(d => target[d] > 0).ToArray();
         var acc = new double[dims];
@@ -134,10 +99,7 @@ public static class ShelfCalibration
             remaining.RemoveAt(best);
             total += bestRelevance;
             var chosenFacets = facets[chosen];
-            for (var d = 0; d < dims; d++)
-            {
-                acc[d] += chosenFacets[d];
-            }
+            for (var d = 0; d < dims; d++) acc[d] += chosenFacets[d];
 
             if (mmr)
             {

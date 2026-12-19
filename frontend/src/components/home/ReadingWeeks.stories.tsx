@@ -2,10 +2,10 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import type { HeatmapDay } from '../../api/hooks'
 import { continueReading, progressSummary } from '../../../.storybook/mocks/home'
+import { noRole, noText, phoneViewport, seeText, type Scope } from '../../../.storybook/storyHelpers'
 import { ContinueHero } from './ContinueHero'
 import { ReadingWeeks } from './ReadingWeeks'
 
-// Local dates, the way the server buckets them for the reader's own time zone.
 const localDay = (back: number) => {
   const d = new Date()
   d.setDate(d.getDate() - back)
@@ -13,96 +13,47 @@ const localDay = (back: number) => {
 }
 const pattern = [0, 9, 14, 2, 5, 0, 3, 12, 0, 21, 5, 3, 0, 7, 1, 0, 9, 4, 6, 0, 2, 11, 3, 0, 8, 5, 2, 0, 4, 9, 1, 6, 0, 3, 7]
 const history = (readToday: boolean): HeatmapDay[] =>
-  pattern
-    .map((chapters, back) => ({ date: localDay(back), chapters: back === 0 ? (readToday ? 4 : 0) : chapters, seconds: 0 }))
-    .map((d) => ({ ...d, seconds: d.chapters * 340 }))
-    .filter((d) => d.chapters > 0)
+  pattern.map((c, back) => ({ date: localDay(back), chapters: back === 0 ? (readToday ? 4 : 0) : c, seconds: 0 }))
+    .map((d) => ({ ...d, seconds: d.chapters * 340 })).filter((d) => d.chapters > 0)
 
 const meta = {
-  component: ReadingWeeks,
-  tags: ['ai-generated'],
-  args: { days: history(false), summary: progressSummary },
-  parameters: { layout: 'padded' },
+  component: ReadingWeeks, tags: ['ai-generated'], args: { days: history(false), summary: progressSummary }, parameters: { layout: 'padded' },
 } satisfies Meta<typeof ReadingWeeks>
-
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** In the Continue hero, which is where Home puts it: a right-hand column when wide, a row under the actions otherwise. */
-export const InTheHero: Story = {
-  args: { hosted: true },
-  render: (args) => <ContinueHero items={continueReading} glance={<ReadingWeeks {...args} />} />,
-  play: async ({ canvas }) => {
-    const glance = await canvas.findByRole('region', { name: 'Last 5 weeks' })
-    await expect(within(glance).getByText('Read today to keep it going')).toBeVisible()
-    await expect(within(glance).getByLabelText('Current streak: 6 days')).toBeVisible()
-    await waitFor(() => expect(within(glance).getByRole('progressbar', { name: 'This week' })).toHaveAttribute('aria-valuenow', '14'))
-  },
-}
+const inHero: Story['render'] = (args) => <ContinueHero items={continueReading} glance={<ReadingWeeks {...args} />} />
+const glanceStory = (play: (g: Scope, el: HTMLElement) => Promise<unknown>, extra?: Partial<Story>, region = 'Last 5 weeks'): Story => ({
+  ...extra,
+  play: async ({ canvas }) => { const el = await canvas.findByRole('region', { name: region }); await play(within(el), el) },
+})
 
-export const ReadToday: Story = {
-  args: { days: history(true), hosted: true },
-  render: (args) => <ContinueHero items={continueReading} glance={<ReadingWeeks {...args} />} />,
-  play: async ({ canvas }) => {
-    const glance = await canvas.findByRole('region', { name: 'Last 5 weeks' })
-    await expect(within(glance).getByText('You read today. Longest streak: 31 days')).toBeVisible()
-  },
-}
-
-/** On a phone the heading is read but not shown, so the count line is the way to Stats. */
-export const PhoneLinksToStats: Story = {
-  args: { hosted: true },
-  globals: { viewport: { value: 'mobile1', isRotated: false } },
-  render: (args) => <ContinueHero items={continueReading} glance={<ReadingWeeks {...args} />} />,
-  play: async ({ canvas }) => {
-    const glance = await canvas.findByRole('region', { name: 'This week' })
-    const links = within(glance).getAllByRole('link')
-    await expect(links).toHaveLength(1)
-    await expect(links[0]).toHaveAttribute('href', '/stats?section=rhythm')
-    await expect(links[0]).toBeVisible()
-  },
-}
-
-/** At its own slot, when the layout puts it away from the hero. */
-export const OnItsOwn: Story = {
-  play: async ({ canvas }) => {
-    const glance = await canvas.findByRole('region', { name: 'Last 5 weeks' })
-    await expect(glance).not.toHaveAttribute('data-hosted')
-    await expect(within(glance).getByText('Days read')).toBeVisible()
-  },
-}
-
-export const NewReader: Story = {
-  args: { days: [], summary: { ...progressSummary, currentStreak: 0, longestStreak: 0, goals: [] } },
-  play: async ({ canvas }) => {
-    const glance = await canvas.findByRole('region', { name: 'Last 5 weeks' })
-    await expect(within(glance).getByText('Read a chapter to start a streak')).toBeVisible()
-    await expect(within(glance).queryByRole('progressbar')).toBeNull()
-  },
-}
-
-export const StreaksSwitchedOff: Story = {
-  args: { summary: { ...progressSummary, showStreaks: false } },
-  play: async ({ canvas }) => {
-    const glance = await canvas.findByRole('region', { name: 'Last 5 weeks' })
-    await expect(within(glance).queryByLabelText(/Current streak/)).toBeNull()
-    await expect(within(glance).queryByText('Read today to keep it going')).toBeNull()
-  },
-}
-
-export const GoalMet: Story = {
+export const InTheHero = glanceStory(async (g) => {
+  await seeText(g, 'Read today to keep it going')
+  await expect(g.getByLabelText('Current streak: 6 days')).toBeVisible()
+  await waitFor(() => expect(g.getByRole('progressbar', { name: 'This week' })).toHaveAttribute('aria-valuenow', '14'))
+}, { args: { hosted: true }, render: inHero })
+export const ReadToday = glanceStory((g) => seeText(g, 'You read today. Longest streak: 31 days'), {
+  args: { days: history(true), hosted: true }, render: inHero,
+})
+export const PhoneLinksToStats = glanceStory(async (g) => {
+  const links = g.getAllByRole('link')
+  await expect(links).toHaveLength(1)
+  await expect(links[0]).toHaveAttribute('href', '/stats?section=rhythm')
+  await expect(links[0]).toBeVisible()
+}, { args: { hosted: true }, globals: phoneViewport.globals, render: inHero }, 'This week')
+export const OnItsOwn = glanceStory(async (g, el) => { await expect(el).not.toHaveAttribute('data-hosted'); await seeText(g, 'Days read') })
+export const NewReader = glanceStory(async (g) => {
+  await seeText(g, 'Read a chapter to start a streak')
+  await noRole(g, 'progressbar')
+}, { args: { days: [], summary: { ...progressSummary, currentStreak: 0, longestStreak: 0, goals: [] } } })
+export const StreaksSwitchedOff = glanceStory(async (g) => {
+  await expect(g.queryByLabelText(/Current streak/)).toBeNull()
+  await noText(g, 'Read today to keep it going')
+}, { args: { summary: { ...progressSummary, showStreaks: false } } })
+export const GoalMet = glanceStory((g) => seeText(g, /120 minutes/), {
   args: { summary: { ...progressSummary, goals: [{ id: 1, period: 'Week', metric: 'Minutes', target: 120, progress: 150 }] } },
-  play: async ({ canvas }) => {
-    const glance = await canvas.findByRole('region', { name: 'Last 5 weeks' })
-    await expect(within(glance).getByText('120 minutes', { exact: false })).toBeVisible()
-  },
-}
-
-/** A month goal does not fit a five-week window, so the card leaves it to Stats. */
-export const OnlyAMonthGoal: Story = {
+})
+export const OnlyAMonthGoal = glanceStory((g) => noRole(g, 'progressbar'), {
   args: { summary: { ...progressSummary, goals: [{ id: 1, period: 'Month', metric: 'Chapters', target: 120, progress: 80 }] } },
-  play: async ({ canvas }) => {
-    const glance = await canvas.findByRole('region', { name: 'Last 5 weeks' })
-    await expect(within(glance).queryByRole('progressbar')).toBeNull()
-  },
-}
+})

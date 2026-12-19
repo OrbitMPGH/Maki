@@ -1,5 +1,3 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
@@ -21,9 +19,9 @@ namespace Maki.Data.Migrations
     /// AppConfig in this same database, so no startup fixup is needed to see it.
     /// </para>
     /// </summary>
+    [DbContext(typeof(MakiDbContext)), Migration("20260903013512_RenameChapterMonitoredToWanted")]
     public partial class RenameChapterMonitoredToWanted : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.RenameColumn(
@@ -42,15 +40,5 @@ namespace Maki.Data.Migrations
                        OR Number = CAST(Number AS INTEGER));");
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            // The flags this overwrote were machine state with no user meaning, so there is nothing
-            // to restore; only the rename comes back.
-            migrationBuilder.RenameColumn(
-                name: "Wanted",
-                table: "Chapters",
-                newName: "Monitored");
-        }
     }
 }

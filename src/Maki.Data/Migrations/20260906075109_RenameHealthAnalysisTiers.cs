@@ -1,13 +1,10 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20260906075109_RenameHealthAnalysisTiers")]
     public partial class RenameHealthAnalysisTiers : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.RenameColumn(
@@ -21,18 +18,5 @@ namespace Maki.Data.Migrations
                 newName: "VerifiedVersion");
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.RenameColumn(
-                name: "Verify",
-                table: "HealthScans",
-                newName: "Deep");
-
-            migrationBuilder.RenameColumn(
-                name: "VerifiedVersion",
-                table: "HealthFiles",
-                newName: "DeepVersion");
-        }
     }
 }

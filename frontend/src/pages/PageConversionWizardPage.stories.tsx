@@ -1,621 +1,387 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { delay, http, HttpResponse } from 'msw'
-import { api } from '../../.storybook/mocks/api'
+import { api, failApi, getHang, getJson, neverResolve, postJson } from '../../.storybook/mocks/api'
 import { chaptersFor } from '../../.storybook/mocks/series/fixtures'
 import { settingsMsw } from '../../.storybook/mocks/settings'
 import { pageConversionIdle, pageConversionOff, pageConversionRunning } from '../../.storybook/mocks/settings/data'
-import {
-  estimateFailed,
-  estimateIdle,
-  estimateRunning,
-  keptPreviewHandler,
-  pageConversionRules,
-  pageConversionScope,
-} from '../../.storybook/mocks/settings/pageConversion'
+import { estimateFailed, estimateIdle, estimateRunning, keptPreviewHandler, pageConversionRules, pageConversionScope } from '../../.storybook/mocks/settings/pageConversion'
+import { bodyOf, clickBtn, clickRole, dialogOf, noRole, noText, openDialog, route, seeRole, seeText, textPlay, type ClickUser, type Scope, type TextMatch } from '../../.storybook/storyHelpers'
 import PageConversionWizardPage from './PageConversionWizardPage'
 
 const meta = {
   component: PageConversionWizardPage,
   tags: ['ai-generated'],
-  parameters: {
-    layout: 'fullscreen',
-    router: { path: '/settings/page-conversion', initialEntries: ['/settings/page-conversion'] },
-    msw: settingsMsw(),
-  },
+  parameters: { layout: 'fullscreen', ...route('/settings/page-conversion', ['/settings/page-conversion']), msw: settingsMsw() },
 } satisfies Meta<typeof PageConversionWizardPage>
 
 export default meta
 type Story = StoryObj<typeof meta>
-
+type Ctx = Parameters<NonNullable<Story['play']>>[0]
 type StorySettings = {
-  format: 'webp' | 'avif' | null
-  stop: string
-  pngLossless: boolean
-  splitHeight?: number | null
-  colourFormat?: 'webp' | 'avif' | null
-  colourStop?: string | null
+  format: 'webp' | 'avif' | null; stop: string; pngLossless: boolean
+  splitHeight?: number | null; colourFormat?: 'webp' | 'avif' | null; colourStop?: string | null
 }
 
-const settingsHandler = (settings: StorySettings) =>
-  http.get(api('/pageconversion'), () => HttpResponse.json({ ...pageConversionIdle, settings }))
-
-/** WebP Balanced for black-and-white pages, AVIF High for colour ones. */
+const msw = (...h: Parameters<typeof settingsMsw>) => ({ msw: settingsMsw(...h) })
+const settingsHandler = (settings: StorySettings) => getJson('/pageconversion', { ...pageConversionIdle, settings })
 const colourAvif: StorySettings = { format: 'webp', stop: 'balanced', pngLossless: true, colourFormat: 'avif', colourStop: 'high' }
+const BW_REST = 'Black-and-white pages, Everything else'
+const COL_REST = 'Colour pages, Everything else'
+const BW_VOL = 'Black-and-white pages, Squeeze volumes harder'
+const COL_VOL = 'Colour pages, Squeeze volumes harder'
+const PAUSE = 'Pause the running pass?'
+const noRules = getJson('/pageconversion/rules', { rules: [] })
+const runningStatus = getJson('/pageconversion', pageConversionRunning)
+const pastClaimWindow = () => new Promise((r) => setTimeout(r, 600))
+const toastsSaying = (text: string) => [...document.querySelectorAll('.maki-toast')].filter((t) => t.textContent?.includes(text))
 
-const body = (canvasElement: HTMLElement) => within(canvasElement.ownerDocument.body)
-
-/** A target chip by its row and kind; its name goes on with the target it shows. */
-const chipName = (name: string) => (accessibleName: string) => accessibleName.startsWith(`${name}: `)
-const chip = (canvas: ReturnType<typeof within>, name: string) => canvas.getByRole('button', { name: chipName(name) })
-
-const noRules = http.get(api('/pageconversion/rules'), () => HttpResponse.json({ rules: [] }))
+const chipName = (name: string) => (acc: string) => acc.startsWith(`${name}: `)
+const chip = (c: Scope, name: string) => c.getByRole('button', { name: chipName(name) })
+const btn = (s: Scope, name: TextMatch) => s.getByRole('button', { name })
+const radio = (s: Scope, name: TextMatch) => s.getByRole('radio', { name })
+const openChip = async (c: Scope, u: ClickUser, el: HTMLElement, row: string, title?: TextMatch) => {
+  await clickBtn(c, u, chipName(row))
+  return dialogOf(title, el)
+}
+const chipStory = (row: string, fn: (d: Scope, ctx: Ctx) => Promise<void>, opts?: { title?: TextMatch; h?: Parameters<typeof settingsMsw> }): Story => ({
+  ...(opts?.h ? { parameters: msw(...opts.h) } : {}),
+  play: async (ctx) => fn(await openChip(ctx.canvas, ctx.userEvent, ctx.canvasElement, row, opts?.title), ctx),
+})
+const editBwToWebp = async ({ canvas, userEvent, canvasElement }: Ctx) => {
+  const sheet = await openChip(canvas, userEvent, canvasElement, BW_REST)
+  await clickRole(sheet, userEvent, 'radio', 'WebP')
+  await clickBtn(sheet, userEvent, 'Done')
+}
 
 let saved: { settings: StorySettings; rules: Array<Record<string, unknown>> } | null = null
 let starts = 0
-
 const recordSave = http.put(api('/pageconversion/plan'), async ({ request }) => {
   saved = (await request.json()) as NonNullable<typeof saved>
   return HttpResponse.json({ ...pageConversionIdle, settings: saved.settings })
 })
+const recordStart = http.post(api('/pageconversion/start'), () => { starts += 1; return HttpResponse.json(pageConversionRunning) })
 
-const recordStart = http.post(api('/pageconversion/start'), () => {
-  starts += 1
-  return HttpResponse.json(pageConversionRunning)
-})
+const retryStaysPutStory = (method: 'get' | 'post', path: string, okBody: object, extra?: (c: Scope) => Promise<unknown>): Story => {
+  let asked = 0
+  return {
+    parameters: msw(http[method](api(path), async () => (++asked === 1 ? HttpResponse.json({ error: 'No' }, { status: 500 }) : (await delay(60_000), HttpResponse.json(okBody))))),
+    beforeEach: () => { asked = 0 },
+    play: async ({ canvas, userEvent }) => {
+      const retry = await canvas.findByRole('button', { name: 'Retry' })
+      await userEvent.click(retry)
+      await waitFor(() => expect(retry).toHaveAttribute('data-loading'))
+      await expect(retry).toBeInTheDocument()
+      if (extra) await extra(canvas)
+    },
+  }
+}
 
 export const Plan: Story = {
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('table', { name: 'Conversion plan' })).toBeVisible()
-    await expect(canvas.getByText('1. Leave scraped chapters alone')).toBeVisible()
-    await expect(canvas.getByText('Skipped, left as they are')).toBeVisible()
-    await expect(canvas.getByText('2. Squeeze volumes harder')).toBeVisible()
-    await expect(chip(canvas, 'Black-and-white pages, Squeeze volumes harder')).toHaveTextContent('WebPBalanced')
-    await expect(chip(canvas, 'Colour pages, Squeeze volumes harder')).toHaveTextContent('Same as black-and-white')
-    await expect(chip(canvas, 'Black-and-white pages, Everything else')).toHaveTextContent('WebPBalanced')
-    await expect(canvas.getByText('Files no rule above matches')).toBeVisible()
+    await seeRole(canvas, 'table', 'Conversion plan')
+    await seeText(canvas, '1. Leave scraped chapters alone', 'Skipped, left as they are', '2. Squeeze volumes harder', 'Files no rule above matches')
+    await expect(chip(canvas, BW_VOL)).toHaveTextContent('WebPBalanced')
+    await expect(chip(canvas, COL_VOL)).toHaveTextContent('Same as black-and-white')
+    await expect(chip(canvas, BW_REST)).toHaveTextContent('WebPBalanced')
   },
 }
 
 export const EstimateInFooter: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await expect(await canvas.findByText('477 files, 77.8 GB now, about 52.9 GB after')).toBeVisible()
-    await expect(canvas.getByText(/^Likely 51\.1 GB to 54\.7 GB\. Takes about \S.* on this server \(.+ to .+\)\.$/)).toBeVisible()
-    await expect(canvas.getByText('about 50.4 GB after')).toBeVisible()
-
-    await userEvent.click(canvas.getByRole('button', { name: 'Details' }))
-    const dialog = within(await body(canvasElement).findByRole('dialog'))
-    await expect(dialog.getByText('Passed over')).toBeVisible()
-    await expect(dialog.getByText('Series with their own setting')).toBeVisible()
-    await expect(dialog.getByText('Converted earlier')).toBeVisible()
+    await seeText(canvas, '477 files, 77.8 GB now, about 52.9 GB after', /^Likely 51\.1 GB to 54\.7 GB\. Takes about \S.* on this server \(.+ to .+\)\.$/, 'about 50.4 GB after')
+    await seeText(await openDialog(canvas, userEvent, 'Details', undefined, canvasElement), 'Passed over', 'Series with their own setting', 'Converted earlier')
   },
 }
 
 export const EstimateRunning: Story = {
-  parameters: {
-    msw: settingsMsw(
-      http.get(api('/pageconversion/estimate'), () => HttpResponse.json(estimateRunning)),
-      http.post(api('/pageconversion/estimate'), () => HttpResponse.json(estimateRunning)),
-    ),
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Sampling 14 of 36 files')).toBeVisible()
-  },
+  parameters: msw(getJson('/pageconversion/estimate', estimateRunning), postJson('/pageconversion/estimate', estimateRunning)),
+  play: textPlay('Sampling 14 of 36 files'),
 }
 
 export const EstimateFailed: Story = {
-  parameters: {
-    msw: settingsMsw(
-      http.get(api('/pageconversion/estimate'), () => HttpResponse.json(estimateIdle)),
-      http.post(api('/pageconversion/estimate'), () => HttpResponse.json(estimateFailed)),
-    ),
-  },
+  parameters: msw(getJson('/pageconversion/estimate', estimateIdle), postJson('/pageconversion/estimate', estimateFailed)),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await expect(
-      await canvas.findByText('The estimate did not finish. Open the details to try again.'),
-    ).toBeVisible()
-    await userEvent.click(canvas.getByRole('button', { name: 'Details' }))
-    const dialog = within(await body(canvasElement).findByRole('dialog'))
-    await expect(dialog.getByText('The estimate failed')).toBeVisible()
-    await expect(dialog.getByRole('button', { name: 'Try again' })).toBeVisible()
+    await seeText(canvas, 'The estimate did not finish. Open the details to try again.')
+    const d = await openDialog(canvas, userEvent, 'Details', undefined, canvasElement)
+    await seeText(d, 'The estimate failed')
+    await seeRole(d, 'button', 'Try again')
   },
 }
 
-export const ColourTargetSheet: Story = {
-  parameters: { msw: settingsMsw(settingsHandler(colourAvif)) },
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: chipName('Colour pages, Everything else') }))
-    const dialog = within(await body(canvasElement).findByRole('dialog', { name: 'Colour pages, Everything else' }))
-    await expect(await dialog.findByRole('button', { name: /Ashen Crown Regression.*Ch\.12/ })).toBeVisible()
-    await expect(dialog.getByRole('radio', { name: 'AVIF' })).toBeChecked()
-    await waitFor(() => expect(dialog.getByText(/, 62%$/)).toBeVisible())
-    await waitFor(() => expect(dialog.getByText('As WebP')).toBeVisible())
-    await waitFor(() => expect(dialog.getByText('As JPEG XL')).toBeVisible())
+export const ColourTargetSheet: Story = chipStory(COL_REST, async (d, { canvas, userEvent }) => {
+  await seeRole(d, 'button', /Ashen Crown Regression.*Ch\.12/)
+  await expect(radio(d, 'AVIF')).toBeChecked()
+  for (const t of [/, 62%$/, 'As WebP', 'As JPEG XL']) await waitFor(() => expect(d.getByText(t)).toBeVisible())
+  d.getByRole('slider', { name: 'Quality' }).focus()
+  await userEvent.keyboard('{Home}')
+  await waitFor(() => expect(d.getByText(/, 27%$/)).toBeVisible())
+  await clickBtn(d, userEvent, 'Done')
+  await waitFor(() => expect(chip(canvas, COL_REST)).toHaveTextContent('AVIFSmallest'))
+}, { title: COL_REST, h: [settingsHandler(colourAvif)] })
 
-    dialog.getByRole('slider', { name: 'Quality' }).focus()
-    await userEvent.keyboard('{Home}')
-    await waitFor(() => expect(dialog.getByText(/, 27%$/)).toBeVisible())
+export const ColourSameAsBlackAndWhite: Story = chipStory(COL_VOL, async (d, { canvas, userEvent }) => {
+  await expect(radio(d, 'Same')).toBeChecked()
+  await seeText(d, 'Colour pages are stored like black-and-white pages in this row: WebP, Balanced.')
+  await noRole(d, 'slider', 'Quality')
+  await clickRole(d, userEvent, 'radio', 'AVIF')
+  await seeRole(d, 'slider', 'Quality')
+  await clickBtn(d, userEvent, 'Done')
+  await waitFor(() => expect(chip(canvas, COL_VOL)).toHaveTextContent('AVIFBalanced'))
+}, { title: COL_VOL })
 
-    await userEvent.click(dialog.getByRole('button', { name: 'Done' }))
-    await waitFor(() => expect(chip(canvas, 'Colour pages, Everything else')).toHaveTextContent('AVIFSmallest'))
-  },
-}
+export const BlackAndWhiteSheetUsesGreyPages: Story = chipStory(BW_REST, async (d, { userEvent }) => {
+  await seeRole(d, 'button', /Lanterns Over Kasumi/)
+  await noRole(d, 'radio', 'Same')
+  await expect(await d.findByRole('img', { name: 'Converted page' })).toBeInTheDocument()
+  await clickRole(d, userEvent, 'radio', 'Fit')
+  await expect(radio(d, 'Fit')).toBeChecked()
+})
 
-export const ColourSameAsBlackAndWhite: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: chipName('Colour pages, Squeeze volumes harder') }))
-    const dialog = within(await body(canvasElement).findByRole('dialog', { name: 'Colour pages, Squeeze volumes harder' }))
-    await expect(dialog.getByRole('radio', { name: 'Same' })).toBeChecked()
-    await expect(
-      dialog.getByText('Colour pages are stored like black-and-white pages in this row: WebP, Balanced.'),
-    ).toBeVisible()
-    await expect(dialog.queryByRole('slider', { name: 'Quality' })).toBeNull()
+export const KeptPageSaysWhy: Story = chipStory(BW_REST, async (d) => {
+  await seeText(d, 'Converting would not make this page at least 5% smaller, so the pass keeps it as it is.')
+}, { h: [keptPreviewHandler('notsmaller')] })
 
-    await userEvent.click(dialog.getByRole('radio', { name: 'AVIF' }))
-    await expect(await dialog.findByRole('slider', { name: 'Quality' })).toBeVisible()
-    await userEvent.click(dialog.getByRole('button', { name: 'Done' }))
-    await waitFor(() => expect(chip(canvas, 'Colour pages, Squeeze volumes harder')).toHaveTextContent('AVIFBalanced'))
-  },
-}
-
-export const BlackAndWhiteSheetUsesGreyPages: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: chipName('Black-and-white pages, Everything else') }))
-    const dialog = within(await body(canvasElement).findByRole('dialog'))
-    await expect(await dialog.findByRole('button', { name: /Lanterns Over Kasumi/ })).toBeVisible()
-    await expect(dialog.queryByRole('radio', { name: 'Same' })).toBeNull()
-    await expect(await dialog.findByRole('img', { name: 'Converted page' })).toBeInTheDocument()
-
-    await userEvent.click(dialog.getByRole('radio', { name: 'Fit' }))
-    await expect(dialog.getByRole('radio', { name: 'Fit' })).toBeChecked()
-  },
-}
-
-export const KeptPageSaysWhy: Story = {
-  parameters: { msw: settingsMsw(keptPreviewHandler('notsmaller')) },
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: chipName('Black-and-white pages, Everything else') }))
-    const dialog = within(await body(canvasElement).findByRole('dialog'))
-    await expect(
-      await dialog.findByText('Converting would not make this page at least 5% smaller, so the pass keeps it as it is.'),
-    ).toBeVisible()
-  },
-}
-
-export const NoPagesOfThatKind: Story = {
-  parameters: {
-    msw: settingsMsw(http.post(api('/pageconversion/samples/row'), () => HttpResponse.json({ samples: [] }))),
-  },
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: chipName('Colour pages, Everything else') }))
-    const dialog = within(await body(canvasElement).findByRole('dialog'))
-    await expect(
-      await dialog.findByText(
-        'Maki found no colour pages in the files this row converts. Pick a page from your library to see the target on.',
-      ),
-    ).toBeVisible()
-    await expect(dialog.getByRole('button', { name: 'Pick another page' })).toBeVisible()
-  },
-}
+export const NoPagesOfThatKind: Story = chipStory(COL_REST, async (d) => {
+  await seeText(d, 'Maki found no colour pages in the files this row converts. Pick a page from your library to see the target on.')
+  await seeRole(d, 'button', 'Pick another page')
+}, { h: [postJson('/pageconversion/samples/row', { samples: [] })] })
 
 export const EditRuleConditions: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Edit rule 2' }))
+    await clickBtn(canvas, userEvent, 'Edit rule 2')
     await expect(canvas.getByRole('textbox', { name: 'Name of rule 2' })).toHaveValue('Squeeze volumes harder')
-    await userEvent.click(canvas.getByRole('button', { name: 'Add condition to rule 2' }))
-    await userEvent.click(await body(canvasElement).findByRole('menuitem', { name: 'Series type' }))
-    await expect(await canvas.findByRole('combobox', { name: 'Series type' })).toBeVisible()
-
-    await userEvent.click(canvas.getByRole('radio', { name: 'Skipped' }))
-    await waitFor(() => expect(canvas.queryByRole('button', { name: chipName('Black-and-white pages, Squeeze volumes harder') })).toBeNull())
+    await clickBtn(canvas, userEvent, 'Add condition to rule 2')
+    await clickRole(bodyOf(canvasElement), userEvent, 'menuitem', 'Series type')
+    await seeRole(canvas, 'combobox', 'Series type')
+    await clickRole(canvas, userEvent, 'radio', 'Skipped')
+    await waitFor(() => expect(canvas.queryByRole('button', { name: chipName(BW_VOL) })).toBeNull())
     await expect(canvas.getAllByText('Skipped, left as they are')).toHaveLength(2)
   },
 }
 
 export const AddRuleFromTemplate: Story = {
-  parameters: { msw: settingsMsw(noRules) },
+  parameters: msw(noRules),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await expect(await canvas.findByText('Every file')).toBeVisible()
-    await userEvent.click(canvas.getByRole('button', { name: 'Start from a template' }))
-    await userEvent.click(await body(canvasElement).findByRole('menuitem', { name: /Keep scanlator releases exact/ }))
-    await expect(await canvas.findByText('1. Keep scanlator releases exact')).toBeVisible()
+    await seeText(canvas, 'Every file')
+    await clickBtn(canvas, userEvent, 'Start from a template')
+    await clickRole(bodyOf(canvasElement), userEvent, 'menuitem', /Keep scanlator releases exact/)
+    await seeText(canvas, '1. Keep scanlator releases exact', 'Files no rule above matches')
     await expect(chip(canvas, 'Black-and-white pages, Keep scanlator releases exact')).toHaveTextContent('Lossless')
-    await expect(canvas.getByText('Files no rule above matches')).toBeVisible()
   },
 }
 
 export const SaveOnly: Story = {
-  parameters: { msw: settingsMsw(recordSave) },
+  parameters: msw(recordSave),
   play: async ({ canvas, canvasElement, userEvent }) => {
     saved = null
-    // Nothing to save until the plan differs from the saved one.
     const saveOnly = await canvas.findByRole('button', { name: 'Save only' })
     await expect(saveOnly).toBeDisabled()
     await expect(saveOnly.closest('[data-tip]')).toHaveAttribute('data-tip', 'Nothing has changed yet')
-    await userEvent.click(await canvas.findByRole('button', { name: chipName('Colour pages, Everything else') }))
-    const dialog = within(await body(canvasElement).findByRole('dialog'))
-    await userEvent.click(dialog.getByRole('radio', { name: /^AVIF/ }))
-    await userEvent.click(dialog.getByRole('button', { name: 'Done' }))
-
-    await expect(canvas.getByRole('button', { name: 'Save only' })).toBeEnabled()
-    await userEvent.click(canvas.getByRole('button', { name: 'Save only' }))
-    await expect(await body(canvasElement).findByText('Saved')).toBeVisible()
+    const d = await openChip(canvas, userEvent, canvasElement, COL_REST)
+    await clickRole(d, userEvent, 'radio', /^AVIF/)
+    await clickBtn(d, userEvent, 'Done')
+    await expect(btn(canvas, 'Save only')).toBeEnabled()
+    await clickBtn(canvas, userEvent, 'Save only')
+    await seeText(bodyOf(canvasElement), 'Saved')
     expect(saved!.settings).toMatchObject({ format: 'webp', stop: 'balanced', colourFormat: 'avif', colourStop: 'balanced' })
     expect(saved!.rules.map((r) => r.name)).toEqual(pageConversionRules.rules.map((r) => r.name))
     expect(saved!.rules[0]).toMatchObject({ id: 1 })
   },
 }
 
-/** A colour target equal to black-and-white saves nothing new, and going back to the saved plan disables Save only again. */
 export const SaveOnlyFollowsWhatWouldSave: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const pickColour = async (format: string) => {
-      await userEvent.click(await canvas.findByRole('button', { name: chipName('Colour pages, Everything else') }))
-      const dialog = within(await body(canvasElement).findByRole('dialog'))
-      await userEvent.click(dialog.getByRole('radio', { name: format }))
-      await userEvent.click(dialog.getByRole('button', { name: 'Done' }))
-      await waitFor(() => expect(body(canvasElement).queryByRole('dialog')).toBeNull())
+      const d = await openChip(canvas, userEvent, canvasElement, COL_REST)
+      await clickRole(d, userEvent, 'radio', format)
+      await clickBtn(d, userEvent, 'Done')
+      await waitFor(() => expect(bodyOf(canvasElement).queryByRole('dialog')).toBeNull())
     }
     await expect(await canvas.findByRole('button', { name: 'Save only' })).toBeDisabled()
     await pickColour('WebP')
-    await expect(canvas.getByRole('button', { name: 'Save only' })).toBeDisabled()
+    await expect(btn(canvas, 'Save only')).toBeDisabled()
     await pickColour('AVIF')
-    await expect(canvas.getByRole('button', { name: 'Save only' })).toBeEnabled()
+    await expect(btn(canvas, 'Save only')).toBeEnabled()
     await pickColour('Same')
-    await expect(canvas.getByRole('button', { name: 'Save only' })).toBeDisabled()
-    await expect(canvas.getByRole('button', { name: 'Save and start' })).toBeEnabled()
+    await expect(btn(canvas, 'Save only')).toBeDisabled()
+    await expect(btn(canvas, 'Save and start')).toBeEnabled()
   },
 }
 
-/** Never set up. Switching on fills in the recommendation for where the library is read. */
-export const NeverSetUp: Story = {
-  parameters: {
-    msw: settingsMsw(
-      noRules,
-      http.get(api('/pageconversion'), () => HttpResponse.json({ ...pageConversionOff, jpegXlAvailable: true })),
-    ),
-  },
-}
+export const NeverSetUp: Story = { parameters: msw(noRules, getJson('/pageconversion', { ...pageConversionOff, jpegXlAvailable: true })) }
 
-/** Never set up, on a server without libjxl so the colour pick does not depend on the test browser. */
 export const FirstSwitchOnRecommends: Story = {
-  parameters: {
-    msw: settingsMsw(
-      noRules,
-      http.get(api('/pageconversion'), () => HttpResponse.json({ ...pageConversionOff, jpegXlAvailable: false })),
-    ),
-  },
+  parameters: msw(noRules, getJson('/pageconversion', { ...pageConversionOff, jpegXlAvailable: false })),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('switch', { name: 'Convert pages' }))
-    // Seeding waits for the browser's JPEG XL probe when it has not answered yet.
-    await waitFor(() => expect(chip(canvas, 'Black-and-white pages, Everything else')).toHaveTextContent('AVIFCompact'))
-    await expect(chip(canvas, 'Colour pages, Everything else')).toHaveTextContent('AVIFHigh')
-    await expect(canvas.getByRole('button', { name: /^Only in Maki/ })).toHaveAttribute('aria-pressed', 'true')
-
-    // Without JPEG XL the apps pick has the same targets as Maki, and stays the one selected.
-    await userEvent.click(canvas.getByRole('button', { name: /^Also in apps like Mihon/ }))
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Also in apps like Mihon/ })).toHaveAttribute('aria-pressed', 'true'))
-    await expect(canvas.getByRole('button', { name: /^Only in Maki/ })).toHaveAttribute('aria-pressed', 'false')
-
-    await userEvent.click(canvas.getByRole('button', { name: /^Also in KOReader/ }))
-    await expect(chip(canvas, 'Black-and-white pages, Everything else')).toHaveTextContent('WebPCompact')
-    await expect(chip(canvas, 'Colour pages, Everything else')).toHaveTextContent('WebPHigh')
-
-    await userEvent.click(chip(canvas, 'Colour pages, Everything else'))
-    const dialog = within(await body(canvasElement).findByRole('dialog'))
-    await expect(dialog.getByRole('radio', { name: /^WebP.*recommended$/ })).toBeChecked()
-    await expect(dialog.getByText('Recommended when KOReader or an e-reader reads your library.')).toBeVisible()
-    await userEvent.click(dialog.getByRole('radio', { name: 'AVIF' }))
-    await expect(dialog.queryByText('Recommended when KOReader or an e-reader reads your library.')).toBeNull()
-    await userEvent.click(dialog.getByRole('button', { name: 'Done' }))
-    await expect(canvas.getByRole('button', { name: /^Also in KOReader/ })).toHaveAttribute('aria-pressed', 'false')
+    await clickRole(canvas, userEvent, 'switch', 'Convert pages')
+    await waitFor(() => expect(chip(canvas, BW_REST)).toHaveTextContent('AVIFCompact'))
+    await expect(chip(canvas, COL_REST)).toHaveTextContent('AVIFHigh')
+    await expect(btn(canvas, /^Only in Maki/)).toHaveAttribute('aria-pressed', 'true')
+    await clickBtn(canvas, userEvent, /^Also in apps like Mihon/)
+    await waitFor(() => expect(btn(canvas, /^Also in apps like Mihon/)).toHaveAttribute('aria-pressed', 'true'))
+    await expect(btn(canvas, /^Only in Maki/)).toHaveAttribute('aria-pressed', 'false')
+    await clickBtn(canvas, userEvent, /^Also in KOReader/)
+    await expect(chip(canvas, BW_REST)).toHaveTextContent('WebPCompact')
+    await expect(chip(canvas, COL_REST)).toHaveTextContent('WebPHigh')
+    const d = await openChip(canvas, userEvent, canvasElement, COL_REST)
+    await expect(radio(d, /^WebP.*recommended$/)).toBeChecked()
+    await seeText(d, 'Recommended when KOReader or an e-reader reads your library.')
+    await clickRole(d, userEvent, 'radio', 'AVIF')
+    await noText(d, 'Recommended when KOReader or an e-reader reads your library.')
+    await clickBtn(d, userEvent, 'Done')
+    await expect(btn(canvas, /^Also in KOReader/)).toHaveAttribute('aria-pressed', 'false')
   },
 }
 
 export const ConversionOff: Story = {
-  parameters: { msw: settingsMsw(recordSave) },
+  parameters: msw(recordSave),
   play: async ({ canvas, canvasElement, userEvent }) => {
     saved = null
-    await userEvent.click(await canvas.findByRole('switch', { name: 'Convert pages' }))
-    await expect(canvas.queryByRole('table', { name: 'Conversion plan' })).toBeNull()
-    await expect(canvas.getByText('Conversion is off. Files converted earlier stay as they are.')).toBeVisible()
-    await expect(canvas.queryByRole('button', { name: 'Save and start' })).toBeNull()
-    // With nothing to start beside it, the button just saves.
-    await expect(canvas.queryByRole('button', { name: 'Save only' })).toBeNull()
-
-    await userEvent.click(canvas.getByRole('button', { name: 'Save' }))
-    await expect(await body(canvasElement).findByText('Saved')).toBeVisible()
+    await clickRole(canvas, userEvent, 'switch', 'Convert pages')
+    await noRole(canvas, 'table', 'Conversion plan')
+    await seeText(canvas, 'Conversion is off. Files converted earlier stay as they are.')
+    await noRole(canvas, 'button', 'Save and start')
+    await noRole(canvas, 'button', 'Save only')
+    await clickBtn(canvas, userEvent, 'Save')
+    await seeText(bodyOf(canvasElement), 'Saved')
     expect(saved!.settings.format).toBeNull()
   },
 }
 
 export const SaveWhilePassRunsAsksFirst: Story = {
-  parameters: {
-    msw: settingsMsw(http.get(api('/pageconversion'), () => HttpResponse.json(pageConversionRunning)), recordStart),
-  },
-  play: async ({ canvas, canvasElement, userEvent }) => {
+  parameters: msw(runningStatus, recordStart),
+  play: async (ctx) => {
     starts = 0
-    await userEvent.click(await canvas.findByRole('button', { name: chipName('Black-and-white pages, Everything else') }))
-    const sheet = within(await body(canvasElement).findByRole('dialog'))
-    await userEvent.click(sheet.getByRole('radio', { name: 'WebP' }))
-    await userEvent.click(sheet.getByRole('button', { name: 'Done' }))
-
-    await userEvent.click(canvas.getByRole('button', { name: 'Save and start' }))
-    const dialog = within(await body(canvasElement).findByRole('dialog', { name: 'Pause the running pass?' }))
-    await userEvent.click(dialog.getByRole('button', { name: 'Restart' }))
+    await editBwToWebp(ctx)
+    await clickBtn(await openDialog(ctx.canvas, ctx.userEvent, 'Save and start', PAUSE, ctx.canvasElement), ctx.userEvent, 'Restart')
     await waitFor(() => expect(starts).toBe(1))
   },
 }
 
-/** The question says what each of its answers does to the running pass. */
 export const PauseQuestionExplainsTheChoices: Story = {
-  parameters: { msw: settingsMsw(http.get(api('/pageconversion'), () => HttpResponse.json(pageConversionRunning))) },
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: chipName('Black-and-white pages, Everything else') }))
-    const sheet = within(await body(canvasElement).findByRole('dialog'))
-    await userEvent.click(sheet.getByRole('radio', { name: 'WebP' }))
-    await userEvent.click(sheet.getByRole('button', { name: 'Done' }))
-
-    await userEvent.click(canvas.getByRole('button', { name: 'Save only' }))
-    const dialog = within(await body(canvasElement).findByRole('dialog', { name: 'Pause the running pass?' }))
-    await expect(dialog.getByText(/^Save and pause saves the new plan and leaves the pass paused until you resume it in Settings\./)).toBeVisible()
-    await expect(dialog.getByText(/Restart saves it and runs the pass again under the new plan\.$/)).toBeVisible()
+  parameters: msw(runningStatus),
+  play: async (ctx) => {
+    await editBwToWebp(ctx)
+    await seeText(
+      await openDialog(ctx.canvas, ctx.userEvent, 'Save only', PAUSE, ctx.canvasElement),
+      /^Save and pause saves the new plan and leaves the pass paused until you resume it in Settings\./,
+      /Restart saves it and runs the pass again under the new plan\.$/,
+    )
   },
 }
 
-/** Turning conversion off while a pass runs leaves nothing to restart, so the question offers only pausing. */
 export const TurnOffWhilePassRuns: Story = {
-  parameters: {
-    msw: settingsMsw(http.get(api('/pageconversion'), () => HttpResponse.json(pageConversionRunning)), recordSave, recordStart),
-  },
+  parameters: msw(runningStatus, recordSave, recordStart),
   play: async ({ canvas, canvasElement, userEvent }) => {
     saved = null
     starts = 0
-    await userEvent.click(await canvas.findByRole('switch', { name: 'Convert pages' }))
-    await userEvent.click(canvas.getByRole('button', { name: 'Save' }))
-    const dialog = within(await body(canvasElement).findByRole('dialog', { name: 'Pause the running pass?' }))
-    await expect(dialog.getByText('Saving turns conversion off, so the pass stays paused. Files already converted stay converted.')).toBeVisible()
-    await expect(dialog.queryByRole('button', { name: 'Restart' })).toBeNull()
-    await userEvent.click(dialog.getByRole('button', { name: 'Save and pause' }))
-    await expect(await body(canvasElement).findByText('Saved')).toBeVisible()
+    await clickRole(canvas, userEvent, 'switch', 'Convert pages')
+    const d = await openDialog(canvas, userEvent, 'Save', PAUSE, canvasElement)
+    await seeText(d, 'Saving turns conversion off, so the pass stays paused. Files already converted stay converted.')
+    await noRole(d, 'button', 'Restart')
+    await clickBtn(d, userEvent, 'Save and pause')
+    await seeText(bodyOf(canvasElement), 'Saved')
     expect(saved!.settings.format).toBeNull()
     expect(starts).toBe(0)
   },
 }
 
 export const SaveFailsKeepsTheQuestion: Story = {
-  parameters: {
-    msw: settingsMsw(
-      http.get(api('/pageconversion'), () => HttpResponse.json(pageConversionRunning)),
-      http.put(api('/pageconversion/plan'), () => HttpResponse.json({ error: 'The plan could not be written' }, { status: 500 })),
-      recordStart,
-    ),
-  },
-  play: async ({ canvas, canvasElement, userEvent }) => {
+  parameters: msw(runningStatus, failApi('put', '/pageconversion/plan', 500, 'The plan could not be written'), recordStart),
+  play: async (ctx) => {
     starts = 0
-    await userEvent.click(await canvas.findByRole('button', { name: chipName('Black-and-white pages, Everything else') }))
-    const sheet = within(await body(canvasElement).findByRole('dialog'))
-    await userEvent.click(sheet.getByRole('radio', { name: 'WebP' }))
-    await userEvent.click(sheet.getByRole('button', { name: 'Done' }))
-
-    await userEvent.click(canvas.getByRole('button', { name: 'Save and start' }))
-    const dialog = within(await body(canvasElement).findByRole('dialog', { name: 'Pause the running pass?' }))
-    await userEvent.click(dialog.getByRole('button', { name: 'Restart' }))
-    await expect(await body(canvasElement).findByText('The plan could not be written')).toBeVisible()
-    // Nothing was saved, so nothing started, and the choice is still on screen to try again.
-    await expect(dialog.getByRole('button', { name: 'Restart' })).toBeEnabled()
+    await editBwToWebp(ctx)
+    const d = await openDialog(ctx.canvas, ctx.userEvent, 'Save and start', PAUSE, ctx.canvasElement)
+    await clickBtn(d, ctx.userEvent, 'Restart')
+    await seeText(bodyOf(ctx.canvasElement), 'The plan could not be written')
+    await expect(btn(d, 'Restart')).toBeEnabled()
     expect(starts).toBe(0)
   },
 }
 
 export const CountsFail: Story = {
-  parameters: {
-    msw: settingsMsw(http.post(api('/pageconversion/scope'), () => HttpResponse.json({ error: 'No' }, { status: 500 }))),
-  },
+  parameters: msw(failApi('post', '/pageconversion/scope', 500, 'No')),
   play: async ({ canvas }) => {
-    await expect(
-      await canvas.findByText('The counts could not be loaded. The rules still save as you wrote them.'),
-    ).toBeVisible()
-    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
+    await seeText(canvas, 'The counts could not be loaded. The rules still save as you wrote them.')
+    await seeRole(canvas, 'button', 'Retry')
   },
 }
 
-let countsAsked = 0
-
-/** Retry stays where it is, busy, while the counts are asked again, so keyboard focus has somewhere to be. */
-export const CountsRetryStaysPut: Story = {
-  parameters: {
-    msw: settingsMsw(
-      http.post(api('/pageconversion/scope'), async () => {
-        countsAsked += 1
-        if (countsAsked === 1) return HttpResponse.json({ error: 'No' }, { status: 500 })
-        await delay(60_000)
-        return HttpResponse.json(pageConversionScope)
-      }),
-    ),
-  },
-  beforeEach: () => {
-    countsAsked = 0
-  },
-  play: async ({ canvas, userEvent }) => {
-    const retry = await canvas.findByRole('button', { name: 'Retry' })
-    await userEvent.click(retry)
-    await waitFor(() => expect(retry).toHaveAttribute('data-loading'))
-    await expect(retry).toBeInTheDocument()
-  },
-}
-
-let rulesAsked = 0
-
-/** Retrying the rules keeps the plan on screen with the notice busy, rather than dropping to the skeleton. */
-export const RulesRetryKeepsThePlan: Story = {
-  parameters: {
-    msw: settingsMsw(
-      http.get(api('/pageconversion/rules'), async () => {
-        rulesAsked += 1
-        if (rulesAsked === 1) return HttpResponse.json({ error: 'No' }, { status: 500 })
-        await delay(60_000)
-        return HttpResponse.json({ rules: [] })
-      }),
-    ),
-  },
-  beforeEach: () => {
-    rulesAsked = 0
-  },
-  play: async ({ canvas, userEvent }) => {
-    const retry = await canvas.findByRole('button', { name: 'Retry' })
-    await userEvent.click(retry)
-    await waitFor(() => expect(retry).toHaveAttribute('data-loading'))
-    await expect(retry).toBeInTheDocument()
-    await expect(canvas.getByText('Every file')).toBeVisible()
-  },
-}
-
-const pastTheClaimWindow = () => new Promise((resolve) => setTimeout(resolve, 600))
-const toastsSaying = (text: string) =>
-  [...document.querySelectorAll('.maki-toast')].filter((toast) => toast.textContent?.includes(text))
+export const CountsRetryStaysPut: Story = retryStaysPutStory('post', '/pageconversion/scope', pageConversionScope)
+export const RulesRetryKeepsThePlan: Story = retryStaysPutStory('get', '/pageconversion/rules', { rules: [] }, (c) => seeText(c, 'Every file'))
 
 export const RulesFailToLoad: Story = {
-  parameters: {
-    msw: settingsMsw(
-      http.get(api('/pageconversion/rules'), () => HttpResponse.json({ error: 'The rules table is locked' }, { status: 500 })),
-    ),
-  },
+  parameters: msw(failApi('get', '/pageconversion/rules', 500, 'The rules table is locked')),
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Saved rules could not be loaded; saving will replace them.')).toBeVisible()
-    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
-    await expect(canvas.getByText('Every file')).toBeVisible()
-    // Saving replaces the unknown rules, so there is something to save.
-    await expect(canvas.getByRole('button', { name: 'Save only' })).toBeEnabled()
-    // Said once, in the Callout.
-    await pastTheClaimWindow()
+    await seeText(canvas, 'Saved rules could not be loaded; saving will replace them.', 'Every file')
+    await seeRole(canvas, 'button', 'Retry')
+    await expect(btn(canvas, 'Save only')).toBeEnabled()
+    await pastClaimWindow()
     await expect(toastsSaying('The rules table is locked')).toHaveLength(0)
   },
 }
 
 let statusAsked = 0
-
-/** The page's own status failing used to leave the skeleton up for good. Retry asks again and shows the plan. */
 export const StatusFailsToLoad: Story = {
-  parameters: {
-    msw: settingsMsw(
-      http.get(api('/pageconversion'), () => {
-        statusAsked += 1
-        return statusAsked === 1
-          ? HttpResponse.json({ error: 'Page conversion is unavailable' }, { status: 500 })
-          : HttpResponse.json(pageConversionIdle)
-      }),
-    ),
-  },
-  beforeEach: () => {
-    statusAsked = 0
-  },
+  parameters: msw(http.get(api('/pageconversion'), () => (++statusAsked === 1 ? HttpResponse.json({ error: 'Page conversion is unavailable' }, { status: 500 }) : HttpResponse.json(pageConversionIdle)))),
+  beforeEach: () => { statusAsked = 0 },
   play: async ({ canvas, userEvent }) => {
-    await expect(await canvas.findByText("Couldn't load page conversion")).toBeVisible()
-    await pastTheClaimWindow()
+    await seeText(canvas, "Couldn't load page conversion")
+    await pastClaimWindow()
     await expect(toastsSaying('Page conversion is unavailable')).toHaveLength(0)
-
-    await userEvent.click(canvas.getByRole('button', { name: 'Retry' }))
-    await expect(await canvas.findByRole('table', { name: 'Conversion plan' })).toBeVisible()
+    await clickBtn(canvas, userEvent, 'Retry')
+    await seeRole(canvas, 'table', 'Conversion plan')
     expect(statusAsked).toBe(2)
   },
 }
 
-/** With the page still loading, nothing shows the rules error in place, so it toasts. */
 export const RulesFailWhileThePageLoads: Story = {
-  parameters: {
-    msw: settingsMsw(
-      http.get(api('/pageconversion/rules'), () => HttpResponse.json({ error: 'Rules unreadable' }, { status: 500 })),
-      http.get(api('/pageconversion'), () => new Promise<never>(() => {})),
-    ),
-  },
-  play: async () => {
-    await waitFor(() => expect(toastsSaying('Rules unreadable')).toHaveLength(1))
-  },
+  parameters: msw(failApi('get', '/pageconversion/rules', 500, 'Rules unreadable'), getHang('/pageconversion')),
+  play: async () => { await waitFor(() => expect(toastsSaying('Rules unreadable')).toHaveLength(1)) },
 }
 
 export const SlowCounts: Story = {
-  parameters: {
-    msw: settingsMsw(
-      http.post(api('/pageconversion/scope'), async () => {
-        await delay(60_000)
-        return HttpResponse.json(pageConversionScope)
-      }),
-    ),
-  },
-  play: async ({ canvas }) => {
-    await expect((await canvas.findAllByText('Counting files')).length).toBeGreaterThan(0)
-  },
+  parameters: msw(http.post(api('/pageconversion/scope'), async () => { await delay(60_000); return HttpResponse.json(pageConversionScope) })),
+  play: async ({ canvas }) => { await expect((await canvas.findAllByText('Counting files')).length).toBeGreaterThan(0) },
 }
 
-/** Targets set by hand match no place, so no card is picked and the line under the cards says so. */
 export const CustomTargets: Story = {
-  parameters: { msw: settingsMsw(settingsHandler(colourAvif)) },
+  parameters: msw(settingsHandler(colourAvif)),
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('The targets for files no rule covers match none of these places; picking one replaces them.')).toBeVisible()
-    for (const name of [/^Only in Maki/, /^Also in apps like Mihon/, /^Also in KOReader/]) {
-      await expect(canvas.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'false')
-    }
-    await expect(canvas.queryByText('Sets the targets for files no rule covers.')).toBeNull()
+    await seeText(canvas, 'The targets for files no rule covers match none of these places; picking one replaces them.')
+    for (const name of [/^Only in Maki/, /^Also in apps like Mihon/, /^Also in KOReader/]) await expect(btn(canvas, name)).toHaveAttribute('aria-pressed', 'false')
+    await noText(canvas, 'Sets the targets for files no rule covers.')
   },
 }
 
-/** While the row's pages are found, the sheet holds the compare view's height so nothing jumps when they arrive. */
-export const SheetHoldsTheCompareHeight: Story = {
-  parameters: { msw: settingsMsw(http.post(api('/pageconversion/samples/row'), () => new Promise<never>(() => {}))) },
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: chipName('Black-and-white pages, Everything else') }))
-    const dialog = within(await body(canvasElement).findByRole('dialog'))
-    const held = await dialog.findByLabelText('Loading the page')
-    expect(held.getBoundingClientRect().height).toBeGreaterThanOrEqual(320)
-  },
-}
+export const SheetHoldsTheCompareHeight: Story = chipStory(BW_REST, async (d) => {
+  expect((await d.findByLabelText('Loading the page')).getBoundingClientRect().height).toBeGreaterThanOrEqual(320)
+}, { h: [http.post(api('/pageconversion/samples/row'), neverResolve)] })
 
-/** Picking a page before the row's pages arrive shows that page alone, not under a second placeholder. */
-export const PickWhileRowPagesLoad: Story = {
-  parameters: {
-    msw: settingsMsw(
-      http.post(api('/pageconversion/samples/row'), () => new Promise<never>(() => {})),
-      http.get(api('/series'), () => HttpResponse.json([{ id: 1, title: 'Starlit Ferry', displayTitle: 'Starlit Ferry', sortTitle: 'Starlit Ferry' }])),
-      http.get(api('/chapter'), () => HttpResponse.json(chaptersFor(1, { limit: 3, trailingMissing: 0 }))),
-    ),
-  },
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: chipName('Black-and-white pages, Everything else') }))
-    const sheet = within(await body(canvasElement).findByRole('dialog'))
-    await sheet.findByLabelText('Loading the page')
-    await userEvent.click(sheet.getByRole('button', { name: 'Pick another page' }))
-    const picker = within(await body(canvasElement).findByRole('dialog', { name: 'Pick another page' }))
-    await userEvent.click(await picker.findByRole('button', { name: 'Starlit Ferry' }))
-    await userEvent.click(await picker.findByRole('button', { name: /Ch\. ?1\b/ }))
-    await userEvent.click(picker.getByRole('button', { name: 'Compare this page' }))
-    await waitFor(() => expect(body(canvasElement).queryByRole('dialog', { name: 'Pick another page' })).toBeNull())
-    await waitFor(() => expect(canvasElement.ownerDocument.querySelector('.pc-compare-skeleton')).toBeNull())
-  },
-}
+export const PickWhileRowPagesLoad: Story = chipStory(BW_REST, async (sheet, { canvasElement, userEvent }) => {
+  await sheet.findByLabelText('Loading the page')
+  const picker = await openDialog(sheet, userEvent, 'Pick another page', 'Pick another page', canvasElement)
+  await clickBtn(picker, userEvent, 'Starlit Ferry')
+  await clickBtn(picker, userEvent, /Ch\. ?1\b/)
+  await clickBtn(picker, userEvent, 'Compare this page')
+  await waitFor(() => expect(bodyOf(canvasElement).queryByRole('dialog', { name: 'Pick another page' })).toBeNull())
+  await waitFor(() => expect(canvasElement.ownerDocument.querySelector('.pc-compare-skeleton')).toBeNull())
+}, {
+  h: [
+    http.post(api('/pageconversion/samples/row'), neverResolve),
+    getJson('/series', [{ id: 1, title: 'Starlit Ferry', displayTitle: 'Starlit Ferry', sortTitle: 'Starlit Ferry' }]),
+    getJson('/chapter', chaptersFor(1, { limit: 3, trailingMissing: 0 })),
+  ],
+})
 
 let rowSamplesAsked = 0
-
-/** The row's pages fail to load: the sheet says so with Retry, not that the row has no pages. */
 export const RowPagesFailToLoad: Story = {
-  parameters: {
-    msw: settingsMsw(
-      http.post(api('/pageconversion/samples/row'), () => {
-        rowSamplesAsked += 1
-        return HttpResponse.json({ error: 'The sample index is busy' }, { status: 500 })
-      }),
-    ),
-  },
-  beforeEach: () => {
-    rowSamplesAsked = 0
-  },
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: chipName('Black-and-white pages, Everything else') }))
-    const sheet = within(await body(canvasElement).findByRole('dialog'))
+  ...chipStory(BW_REST, async (sheet, { userEvent }) => {
     const title = await sheet.findByText("Couldn't load the pages for this row. Pick a page from your library instead.")
-    const alert = title.closest('[role="alert"]') as HTMLElement
-    await expect(sheet.queryByText(/^Maki found no /)).toBeNull()
-    await userEvent.click(within(alert).getByRole('button', { name: 'Retry' }))
+    await noText(sheet, /^Maki found no /)
+    await clickBtn(within(title.closest('[role="alert"]') as HTMLElement), userEvent, 'Retry')
     await waitFor(() => expect(rowSamplesAsked).toBe(2))
-  },
+  }, { h: [http.post(api('/pageconversion/samples/row'), () => (++rowSamplesAsked, HttpResponse.json({ error: 'The sample index is busy' }, { status: 500 })))] }),
+  beforeEach: () => { rowSamplesAsked = 0 },
 }

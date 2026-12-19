@@ -1,10 +1,3 @@
-using System.Text.RegularExpressions;
-using Maki.Core.Http;
-using Maki.Core.Http.Proxy;
-using Maki.Core.Sources;
-using Maki.Core.Sources.Custom;
-using Microsoft.Extensions.Logging;
-
 namespace Maki.Sources.Custom;
 
 /// <summary>Builds a <see cref="CustomSource"/> from a definition with the shared fetcher, page client and throttle.</summary>

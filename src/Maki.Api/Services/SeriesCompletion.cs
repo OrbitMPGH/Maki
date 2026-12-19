@@ -1,29 +1,10 @@
+using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Services;
 
-/// <summary>
-/// When a reader is done with a series. Two answers, kept apart on purpose:
-/// <para>
-/// <see cref="ReadThroughAsync"/> is the automatic one: the series has ended and every chapter its
-/// progress total counts is read. It is only asked once the read mark already reached the last chapter
-/// (<c>ReadingState.Finished</c>), so a source missing the final chapters, or a total that falls back to
-/// the few chapters somebody kept to try a series, never completes it.
-/// </para>
-/// <para>
-/// <see cref="AskAsync"/> is the question for everything else: every chapter the reader kept is read
-/// and the chapters they switched off account for all that is still unread, or nothing is unread but
-/// the automatic step did not run (the outlook held it back, MangaBaka marked the series Completed
-/// after the last read, or the reader set it back to Reading). Switching chapters off says nothing
-/// about whether they are extras or the rest of the story, so Maki asks instead of guessing.
-/// </para>
-/// Neither happens while the release outlook expects another chapter
-/// (<see cref="ReleaseOutlookService.ExpectsMore"/>): a series can be over on MangaBaka while its
-/// translation is still coming out. Both take an explicit user and ignore query filters, because the
-/// progress writer runs in background jobs as well as requests.
-/// </summary>
 public static class SeriesCompletion
 {
     public static async Task<bool> ReadThroughAsync(
@@ -31,30 +12,11 @@ public static class SeriesCompletion
         series.Status == SeriesStatus.Completed &&
         await TotalsAsync(db, userId, series, unmonitorSpecials, null, ct) is { Total: > 0 } t && t.Read >= t.Total;
 
-    /// <summary>
-    /// Whether to ask the reader if they are done with a finished series, and how many chapters they
-    /// switched off; null means no ask. Asked when every chapter they kept is read, nothing they want
-    /// is still to download, and the chapters still unread by the progress total are no more than the
-    /// ones they switched off. That last test is what keeps a source missing the final chapters from
-    /// asking: the MangaBaka total stays above what was kept. Never for a series that has not ended,
-    /// while more chapters are expected, for a status other than Plan to read or Reading, or after
-    /// "not yet". A None series stamps every chapter it discovers Wanted off, so its switches count as
-    /// nothing left out there.
-    /// <para>
-    /// <paramref name="reading"/> is the chapter the end screen is on, counted as read: its completing
-    /// write may not have landed when the screen asks. When reading it closes the series with nothing
-    /// unread, the automatic step owns it. <paramref name="expectsMore"/> is only called once the cheap
-    /// checks pass, since it builds the release outlook.
-    /// </para>
-    /// </summary>
     public static async Task<int?> AskAsync(
         MakiDbContext db, int userId, Series series, Func<Task<bool>> expectsMore, bool unmonitorSpecials,
         CancellationToken ct, Chapter? reading = null)
     {
-        if (series.Status != SeriesStatus.Completed)
-        {
-            return null;
-        }
+        if (series.Status != SeriesStatus.Completed) return null;
 
         var state = await db.UserSeriesStates.IgnoreQueryFilters().AsNoTracking()
             .Where(s => s.UserId == userId && s.SeriesId == series.Id)
@@ -62,9 +24,7 @@ public static class SeriesCompletion
             .FirstOrDefaultAsync(ct);
         if (state is { CompleteHintDismissedAt: not null } ||
             state?.Status is not (null or ReadingStatus.PlanToRead or ReadingStatus.Reading))
-        {
             return null;
-        }
 
         var chapters = db.Chapters.IgnoreQueryFilters().Where(c => c.SeriesId == series.Id);
         var seen = ReadCounts.SeenFor(db, userId);
@@ -79,39 +39,25 @@ public static class SeriesCompletion
                                        !seen.Any(p => p.ChapterId == c.Id)),
             })
             .FirstOrDefaultAsync(ct);
-        if (counts is not { Kept: > 0, Waiting: 0 })
-        {
-            return null;
-        }
+        if (counts is not { Kept: > 0, Waiting: 0 }) return null;
 
         var readingId = reading?.Id;
         if (await chapters.AnyAsync(c => (c.ChapterFileId != null || c.FileRemovedAt != null) &&
                                          c.Id != readingId && !seen.Any(p => p.ChapterId == c.Id), ct))
-        {
             return null;
-        }
 
         var leftOut = series.MonitorNewItems == NewChapterMonitorMode.None ? 0 : counts.LeftOut;
         var totals = await TotalsAsync(db, userId, series, unmonitorSpecials, reading, ct);
         var unread = Math.Max(0, totals.Total - (totals.Read ?? 0));
-        if (unread > leftOut)
-        {
-            return null;
-        }
+        if (unread > leftOut) return null;
 
         if (unread == 0 && reading?.Number is { } number && SeriesFinishRule.Closes(
                 series.Status, (double)number, await SeriesFinishRule.HighestNumberAsync(db, series.Id, ct)))
-        {
             return null;
-        }
 
         return await expectsMore() ? null : leftOut;
     }
 
-    /// <summary>
-    /// The series' progress totals for a named user. <paramref name="reading"/>, when given and not yet
-    /// read, is counted as read.
-    /// </summary>
     private static async Task<SeriesProgressScope.Totals> TotalsAsync(
         MakiDbContext db, int userId, Series series, bool unmonitorSpecials, Chapter? reading, CancellationToken ct)
     {
@@ -122,15 +68,141 @@ public static class SeriesCompletion
         if (reading is not null && !await seen.AnyAsync(p => p.ChapterId == reading.Id, ct))
         {
             read++;
-            if (Chapter.IsSpecial(reading.Number))
-            {
-                readSpecials++;
-            }
+            if (Chapter.IsSpecial(reading.Number)) readSpecials++;
         }
 
         var tallies = await LibraryListRows.ChapterTalliesAsync(
             db.Chapters.IgnoreQueryFilters().Where(c => c.SeriesId == series.Id), ReadCounts.SeenFor(db, userId), ct);
         return LibraryListRows.SeriesLength(
             series, tallies.GetValueOrDefault(series.Id), read, readSpecials, unmonitorSpecials);
+    }
+}
+
+public static class SeriesFinishRule
+{
+    public static bool Closes(SeriesStatus? status, double mark, decimal? highestNumber) =>
+        status == SeriesStatus.Completed && mark > 0 &&
+        highestNumber is { } highest && highest > 0 && Math.Floor(mark) >= Math.Floor((double)highest);
+
+    public static Task<decimal?> HighestNumberAsync(MakiDbContext db, int seriesId, CancellationToken ct) =>
+        db.Chapters
+            .Where(c => c.SeriesId == seriesId && c.Number != null).OrderByDescending(c => c.Number)
+            .Select(c => c.Number).FirstOrDefaultAsync(ct);
+}
+
+public class SeriesCompletionBackfillService(
+    MakiDbContext db, IAppSettings appSettings, ReleaseOutlookService outlooks,
+    ILogger<SeriesCompletionBackfillService> logger)
+{
+    public const string MarkerKey = "reading.completedBackfillDone";
+
+    public async Task RunOnceAsync(CancellationToken ct = default)
+    {
+        if (await db.AppConfig.AnyAsync(c => c.Key == MarkerKey, ct)) return;
+
+        var candidates = await db.ReadingStates.IgnoreQueryFilters().AsNoTracking()
+            .Where(r => r.Finished && r.SeriesId != null && db.Users.Any(u => u.Id == r.UserId))
+            .Join(db.Series.IgnoreQueryFilters().Where(s => s.Status == SeriesStatus.Completed),
+                r => r.SeriesId, s => s.Id, (r, s) => new { r.UserId, SeriesId = s.Id })
+            .Where(x => !db.UserSeriesStates.IgnoreQueryFilters().Any(u =>
+                u.UserId == x.UserId && u.SeriesId == x.SeriesId &&
+                u.Status != ReadingStatus.PlanToRead && u.Status != ReadingStatus.Reading))
+            .Distinct().ToListAsync(ct);
+
+        var unmonitorSpecials = await LibraryListRows.UnmonitorSpecialsAsync(appSettings, ct);
+        var series = await db.Series.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => candidates.Select(c => c.SeriesId).Contains(s.Id)).ToDictionaryAsync(s => s.Id, ct);
+
+        var completed = 0;
+        foreach (var c in candidates)
+        {
+            if (series.TryGetValue(c.SeriesId, out var s) &&
+                await SeriesCompletion.ReadThroughAsync(db, c.UserId, s, unmonitorSpecials, ct) &&
+                !ReleaseOutlookService.ExpectsMore(await outlooks.ForSeriesAsync(c.SeriesId, ct)))
+            {
+                await db.PromoteToCompletedAsync(c.UserId, c.SeriesId, ct);
+                completed++;
+            }
+        }
+
+        db.AppConfig.Add(new AppConfigEntry { Key = MarkerKey, Value = DateTime.UtcNow.ToString("O") });
+        await db.SaveChangesAsync(ct);
+        logger.LogInformation(
+            "Reading status backfill: {Completed} of {Candidates} finished series marked Completed",
+            completed, candidates.Count);
+    }
+}
+
+public static class SeriesProgressScope
+{
+    public sealed record Totals(
+        int Total, int Have, int? Read, bool SpecialsCounted, int ListedSpecials, int Skipped = 0, int IncludedSpecials = 0,
+        int? Readable = null);
+
+    public sealed record SwitchedOff(int Chapters, int Specials, double? HighestKeptMain);
+
+    public static Totals Wanted(
+        int wanted, int had, int? read, int listedSpecials, int switchedOff, int switchedOffSpecials,
+        int unwantedHad = 0) =>
+        new(wanted, had, read is { } r ? Math.Clamp(r, 0, wanted) : null, true, listedSpecials,
+            switchedOff, Math.Max(0, listedSpecials - switchedOffSpecials), Math.Max(0, had - unwantedHad));
+
+    public static bool CountsSpecials(NewChapterMonitorMode mode, bool unmonitorSpecials) =>
+        !unmonitorSpecials && mode != NewChapterMonitorMode.MainOnly;
+
+    public static Totals Compute(
+        Series series, int known, int had, int specials, int specialsHad, double? highestMain,
+        int? read, int readSpecials, bool unmonitorSpecials, SwitchedOff? switchedOff = null,
+        double? highestSpecial = null)
+    {
+        var countSpecials = CountsSpecials(series.MonitorNewItems, unmonitorSpecials);
+        var off = series.MonitorNewItems == NewChapterMonitorMode.None || switchedOff is null
+            ? new SwitchedOff(0, 0, highestMain)
+            : switchedOff;
+        var offMain = Math.Max(0, off.Chapters - off.Specials);
+        var mangaBaka = MangaBakaFloor(series, Math.Max(0, known - specials), highestMain, specials, highestSpecial);
+        var main = MainTotal(series, mangaBaka, Math.Max(0, known - specials - offMain), off.HighestKeptMain);
+        // What the switches actually took off: a MangaBaka total above the rows keeps its floor.
+        var mainOff = MainTotal(series, mangaBaka, Math.Max(0, known - specials), highestMain) - main;
+        var includedSpecials = countSpecials ? Math.Max(0, specials - off.Specials) : 0;
+        var total = main + includedSpecials;
+
+        return new Totals(
+            total,
+            Math.Max(0, had - (countSpecials ? 0 : specialsHad)),
+            read is { } r ? Math.Clamp(r - (countSpecials ? 0 : readSpecials), 0, total) : null,
+            countSpecials,
+            specials,
+            Math.Max(0, mainOff) + (countSpecials ? off.Specials : 0),
+            includedSpecials);
+    }
+
+    // Every main chapter listed is a floor too: a chapter 0, a one-shot or a volume entry is
+    // counted as had, and a total below the rows would read "100 of 99".
+    private static int MainTotal(Series series, int mangaBaka, int listedMain, double? highestMain)
+    {
+        if (series.IsLocked(SeriesMetadataField.TotalChapters) && series.TotalChapters is { } locked) return locked;
+
+        var highest = highestMain is { } h ? (int)Math.Floor(h) : 0;
+        return Math.Max(Math.Max(mangaBaka, highest), listedMain);
+    }
+
+    // MangaBaka's total as a floor, or 0 when it counts the listed specials and so says nothing the rows
+    // don't. It counts them when the main chapters fall short of it and the specials make up exactly the
+    // difference, or make up more than the difference on a finished series where some of them come after
+    // the last main chapter (side stories after the ending). A source that is just missing the final
+    // chapters keeps MangaBaka's number unless it is finished and lists a special right after the last
+    // chapter it has; MangaBaka's final_chapter would settle that, but the dump leaves it empty.
+    private static int MangaBakaFloor(
+        Series series, int listedMain, double? highestMain, int specials, double? highestSpecial)
+    {
+        if (series.TotalChapters is not { } t) return 0;
+
+        var main = Math.Max(listedMain, highestMain is { } h ? (int)Math.Floor(h) : 0);
+        if (specials == 0 || main >= t || main + specials < t) return t;
+
+        var afterTheEnd = series.Status == SeriesStatus.Completed &&
+                          highestSpecial is { } s && s > (highestMain ?? 0);
+        return main + specials == t || afterTheEnd ? 0 : t;
     }
 }

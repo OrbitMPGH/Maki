@@ -1,14 +1,10 @@
-﻿using System;
-using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20260711065549_Scrobbling")]
     public partial class Scrobbling : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateTable(
@@ -123,23 +119,5 @@ namespace Maki.Data.Migrations
                 unique: true);
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropTable(
-                name: "ScrobbleLog");
-
-            migrationBuilder.DropTable(
-                name: "ScrobbleMappings");
-
-            migrationBuilder.DropTable(
-                name: "ScrobbleSyncStates");
-
-            migrationBuilder.DropTable(
-                name: "ScrobbleTokens");
-
-            migrationBuilder.DropTable(
-                name: "ScrobbleUnmatched");
-        }
     }
 }

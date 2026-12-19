@@ -6,8 +6,8 @@ up to date, starts its own backend, captures every page and component in `manife
 stops the backend again. Rerun it after a UI change and every image comes out the same way.
 
 ```bash
-cd scripts/doc-shots
-npm install
+cd scripts/readme-images && npm ci   # once; provides puppeteer-core and sharp
+cd ../doc-shots
 npm run shots
 ```
 

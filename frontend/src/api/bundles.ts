@@ -1,54 +1,23 @@
-import type { InfiniteData, QueryClient, QueryFilters } from '@tanstack/react-query'
+import type { InfiniteData, QueryClient, QueryFilters, QueryKey } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { hashKey, matchQuery, partialMatchKey, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, currentSession, getInitialize, servedOffline, takePreload } from './client'
+import { useApiQuery } from './queryHelpers'
 import { ME_QUERY_KEY, type Me } from './auth'
 import { noteSignedInUser } from '../lib/pageState'
 import { setConnectivity } from '../lib/connectivity'
 import { SERIES_LOOKUP_KEY, type SeriesLookupRow } from './seriesLookup'
 import {
-  ANNOUNCEMENTS_KEY,
-  DUMP_PROGRESS_KEY,
-  HEALTH_KEY,
-  HOME_RAIL_LIMIT,
-  METADATA_SETTINGS_KEY,
-  QUEUE_PAUSE_KEY,
-  QUEUE_SUMMARY_KEY,
-  ROOT_FOLDERS_KEY,
-  SAVED_FILTERS_KEY,
-  SERIES_LIST_KEY,
-  SETUP_STATUS_KEY,
-  SOURCE_PRIORITY_KEY,
-  SOURCES_KEY,
-  SYSTEM_STATUS_KEY,
-  TAGS_KEY,
-  UI_SETTINGS_KEY,
-  UPDATE_STATUS_KEY,
-  discoverCohortKey,
-  discoverFeedKey,
-  discoverGenresKey,
-  discoverRailsKey,
-  discoverRecentActivityKey,
-  discoverSideInterestsKey,
-  homeReadingKey,
-  homeRecentlyAddedKey,
-  progressSummaryKey,
-  readingHeatmapKey,
-  recommendationDetailKey,
-  recommendationsKey,
-  seriesDetailKey,
-  seriesFilesSummaryKey,
-  seriesQueueKey,
-  seriesRelatedKey,
-  seriesScrobbleKey,
-  seriesSimilarKey,
-  sourceMappingsKey,
-  sourceNearMissesKey,
-  type DiscoverRail,
-  type MangaBakaDetail,
-  type MetadataSettings,
-  type RecommendationsResult,
-  type UiSettings,
+  ANNOUNCEMENTS_KEY, DUMP_PROGRESS_KEY, HEALTH_KEY, HOME_RAIL_LIMIT, METADATA_SETTINGS_KEY,
+  QUEUE_PAUSE_KEY, QUEUE_SUMMARY_KEY, ROOT_FOLDERS_KEY, SAVED_FILTERS_KEY, SERIES_LIST_KEY,
+  SETUP_STATUS_KEY, SOURCE_PRIORITY_KEY, SOURCES_KEY, SYSTEM_STATUS_KEY, TAGS_KEY,
+  UI_SETTINGS_KEY, UPDATE_STATUS_KEY,
+  discoverCohortKey, discoverFeedKey, discoverGenresKey, discoverRailsKey,
+  discoverRecentActivityKey, discoverSideInterestsKey, homeReadingKey, homeRecentlyAddedKey,
+  progressSummaryKey, readingHeatmapKey, recommendationDetailKey, recommendationsKey,
+  seriesDetailKey, seriesFilesSummaryKey, seriesQueueKey, seriesRelatedKey, seriesScrobbleKey,
+  seriesSimilarKey, sourceMappingsKey, sourceNearMissesKey,
+  type DiscoverRail, type MangaBakaDetail, type MetadataSettings, type RecommendationsResult, type UiSettings,
 } from './hooks'
 import { CUSTOM_RAILS_KEY, type CustomRail } from './customRails'
 import { FOLLOWED_CREATORS_KEY, followingFeedRequest, type FollowedCreators } from './following'
@@ -112,7 +81,6 @@ interface BootstrapPayload {
 
 interface HomeBundlePayload {
   reading?: unknown
-  /** The lead Continue card's Last pages; `pages` null when there are none (the endpoint's 204). */
   leadLastPages?: { seriesId: number; pages: LastPagesDto | null } | null
   recentlyAdded?: unknown
   fromAnime?: unknown
@@ -149,7 +117,6 @@ interface DiscoverBrowsePayload {
 interface SeriesPagePayload {
   series?: SeriesDto | null
   continueAt?: { chapterId: number; page: number } | null
-  /** Null when nothing in the series has been read or none of it is on disk (the endpoint's 204). */
   lastPages?: LastPagesDto | null
   readingStats?: unknown
   filesSummary?: unknown
@@ -196,7 +163,7 @@ function preloadHeroImage(url: string | null | undefined) {
 }
 
 async function readJsonOk<T>(res: Response | null): Promise<T | null> {
-  if (!res || !res.ok) return null
+  if (!res?.ok) return null
   if (servedOffline(res)) setConnectivity('offline')
   const text = await res.text()
   if (!text) return null
@@ -208,16 +175,10 @@ async function readJsonOk<T>(res: Response | null): Promise<T | null> {
 }
 
 type Invalidation = { at: number; filters: QueryFilters | undefined }
-
 const invalidations = new WeakMap<QueryClient, Invalidation[]>()
-/** Longer than any bundle request stays in flight. */
 const INVALIDATION_MEMORY_MS = 5 * 60_000
 
-/**
- * Records every invalidation and removal with its filters, so a bundle that started earlier never
- * seeds a key changed since: also a key with no query yet, or one already invalidated, which emit
- * no cache event.
- */
+/** Records invalidations/removals so an earlier-started bundle never overwrites newer changes. */
 function trackInvalidations(qc: QueryClient) {
   if (invalidations.has(qc)) return
   const log: Invalidation[] = []
@@ -250,7 +211,6 @@ function invalidatedSince(qc: QueryClient, queryKey: readonly unknown[], started
       if (matchQuery(filters, query)) return true
       continue
     }
-    // No query to test a predicate or state filter against: assume it matched.
     if (!filters.queryKey) return true
     if (filters.exact ? hashKey(filters.queryKey) === hashKey(queryKey) : partialMatchKey(queryKey, filters.queryKey)) {
       return true
@@ -259,28 +219,34 @@ function invalidatedSince(qc: QueryClient, queryKey: readonly unknown[], started
   return false
 }
 
-function seedDirect(
-  qc: QueryClient,
-  queryKey: readonly unknown[],
-  value: unknown,
-  updatedAt: number,
-  startedAt: number,
-) {
+function seedDirect(qc: QueryClient, queryKey: readonly unknown[], value: unknown, updatedAt: number, startedAt: number) {
   const query = qc.getQueryCache().find({ queryKey, exact: true })
-  if (query && query.state.dataUpdatedAt > startedAt) return
-  if (invalidatedSince(qc, queryKey, startedAt)) return
+  if ((query && query.state.dataUpdatedAt > startedAt) || invalidatedSince(qc, queryKey, startedAt)) return
   qc.setQueryData(queryKey, value, { updatedAt })
 }
 
-function seedIfPresent(
+function seedEntries(
   qc: QueryClient,
-  queryKey: readonly unknown[],
-  value: unknown,
   updatedAt: number,
   startedAt: number,
+  entries: readonly (readonly [QueryKey, unknown])[],
 ) {
-  if (value !== undefined && value !== null) {
-    seedDirect(qc, queryKey, value, updatedAt, startedAt)
+  for (const [key, value] of entries) {
+    if (value != null) seedDirect(qc, key, value, updatedAt, startedAt)
+  }
+}
+
+function seedFollowingFeed(
+  qc: QueryClient,
+  following: FollowedCreators | null | undefined,
+  feed: unknown,
+  limit: number,
+  now: number,
+  startedAt: number,
+) {
+  if (following?.creators?.length && feed != null) {
+    const req = followingFeedRequest(following.creators, limit)
+    if (req) seedDirect(qc, discoverFeedKey(req), feed, now, startedAt)
   }
 }
 
@@ -288,30 +254,30 @@ function applyBootstrap(qc: QueryClient, data: BootstrapPayload, startedAt: numb
   if (!data.me) return false
   const now = Date.now()
   noteSignedInUser(data.me.id)
-  seedDirect(qc, ME_QUERY_KEY, data.me, now, startedAt)
-  seedIfPresent(qc, UI_SETTINGS_KEY, data.ui, now, startedAt)
-  seedIfPresent(qc, METADATA_SETTINGS_KEY, data.metadata, now, startedAt)
-  seedIfPresent(qc, SETUP_STATUS_KEY, data.setup, now, startedAt)
-  seedIfPresent(qc, SHORTCUTS_KEY, data.shortcuts, now, startedAt)
-  seedIfPresent(qc, ANNOUNCEMENTS_KEY, data.announcements, now, startedAt)
-  seedIfPresent(qc, INBOX_UNREAD_KEY, data.unreadCount, now, startedAt)
-  seedIfPresent(qc, QUEUE_SUMMARY_KEY, data.queueSummary, now, startedAt)
-  seedIfPresent(qc, SYSTEM_STATUS_KEY, data.systemStatus, now, startedAt)
-  seedIfPresent(qc, UPDATE_STATUS_KEY, data.updateStatus, now, startedAt)
-  seedIfPresent(qc, progressSummaryKey(), data.progressSummary, now, startedAt)
-  seedIfPresent(qc, READER_USED_KEY, data.readerUsed, now, startedAt)
-  seedIfPresent(qc, ROOT_FOLDERS_KEY, data.rootFolders, now, startedAt)
-  seedIfPresent(qc, SERIES_LOOKUP_KEY, data.seriesLookup, now, startedAt)
-  if (data.customRails !== undefined && data.customRails !== null) {
-    seedDirect(qc, CUSTOM_RAILS_KEY, data.customRails, now, startedAt)
-  }
-  if (data.me.isAdmin) {
-    seedIfPresent(qc, DUMP_PROGRESS_KEY, data.dumpProgress, now, startedAt)
-    seedIfPresent(qc, HEALTH_KEY, data.health, now, startedAt)
-    if (!data.me.singleUser) {
-      seedIfPresent(qc, PENDING_REQUEST_COUNT_KEY, data.pendingRequests, now, startedAt)
-    }
-  }
+  seedEntries(qc, now, startedAt, [
+    [ME_QUERY_KEY, data.me],
+    [UI_SETTINGS_KEY, data.ui],
+    [METADATA_SETTINGS_KEY, data.metadata],
+    [SETUP_STATUS_KEY, data.setup],
+    [SHORTCUTS_KEY, data.shortcuts],
+    [ANNOUNCEMENTS_KEY, data.announcements],
+    [INBOX_UNREAD_KEY, data.unreadCount],
+    [QUEUE_SUMMARY_KEY, data.queueSummary],
+    [SYSTEM_STATUS_KEY, data.systemStatus],
+    [UPDATE_STATUS_KEY, data.updateStatus],
+    [progressSummaryKey(), data.progressSummary],
+    [READER_USED_KEY, data.readerUsed],
+    [ROOT_FOLDERS_KEY, data.rootFolders],
+    [SERIES_LOOKUP_KEY, data.seriesLookup],
+    [CUSTOM_RAILS_KEY, data.customRails],
+    ...(data.me.isAdmin
+      ? [
+          [DUMP_PROGRESS_KEY, data.dumpProgress] as const,
+          [HEALTH_KEY, data.health] as const,
+          ...(!data.me.singleUser ? ([[PENDING_REQUEST_COUNT_KEY, data.pendingRequests]] as const) : []),
+        ]
+      : []),
+  ])
   const ui = data.ui as UiSettings | undefined
   const meta = data.metadata as MetadataSettings | undefined
   if (ui && (ui.startPage !== 'discover' || meta !== undefined)) {
@@ -322,13 +288,18 @@ function applyBootstrap(qc: QueryClient, data: BootstrapPayload, startedAt: numb
 
 function applyHomeBundle(qc: QueryClient, data: HomeBundlePayload, startedAt: number): void {
   const now = Date.now()
-  seedIfPresent(qc, homeReadingKey(HOME_RAIL_LIMIT), data.reading, now, startedAt)
+  seedEntries(qc, now, startedAt, [
+    [homeReadingKey(HOME_RAIL_LIMIT), data.reading],
+    [homeRecentlyAddedKey(HOME_RAIL_LIMIT), data.recentlyAdded],
+    [HOME_FROM_ANIME_KEY, data.fromAnime],
+    [discoverRailsKey(0, 'popular'), data.popular],
+    [readingHeatmapKey(undefined, 42), data.heatmap],
+    [FOLLOWED_CREATORS_KEY, data.following],
+    [SHORTLIST_IDS_KEY, data.shortlistIds],
+  ])
   if (data.leadLastPages) {
     seedDirect(qc, lastPagesKey(data.leadLastPages.seriesId), data.leadLastPages.pages ?? null, now, startedAt)
   }
-  seedIfPresent(qc, homeRecentlyAddedKey(HOME_RAIL_LIMIT), data.recentlyAdded, now, startedAt)
-  seedIfPresent(qc, HOME_FROM_ANIME_KEY, data.fromAnime, now, startedAt)
-  seedIfPresent(qc, discoverRailsKey(0, 'popular'), data.popular, now, startedAt)
   if (data.recommended) {
     const infinite: InfiniteData<RecommendationsResult, { page: number; poolVersion: string | undefined; cursor: number | undefined }> = {
       pages: [data.recommended],
@@ -336,116 +307,89 @@ function applyHomeBundle(qc: QueryClient, data: HomeBundlePayload, startedAt: nu
     }
     seedDirect(qc, recommendationsKey({}), infinite, now, startedAt)
   }
-  seedIfPresent(qc, readingHeatmapKey(undefined, 42), data.heatmap, now, startedAt)
-  seedIfPresent(qc, FOLLOWED_CREATORS_KEY, data.following, now, startedAt)
-  if (data.following?.creators?.length && data.followingFeed !== undefined && data.followingFeed !== null) {
-    const req = followingFeedRequest(data.following.creators, 20)
-    if (req) seedDirect(qc, discoverFeedKey(req), data.followingFeed, now, startedAt)
-  }
-  seedIfPresent(qc, SHORTLIST_IDS_KEY, data.shortlistIds, now, startedAt)
+  seedFollowingFeed(qc, data.following, data.followingFeed, 20, now, startedAt)
   qc.setQueryData(['home-bundle'], true, { updatedAt: now })
-  const leadCover = (data.reading as { continueReading?: Array<{ coverUrl?: string | null }> } | undefined)
-    ?.continueReading?.[0]?.coverUrl
-  preloadHeroImage(leadCover)
+  preloadHeroImage((data.reading as { continueReading?: Array<{ coverUrl?: string | null }> } | undefined)?.continueReading?.[0]?.coverUrl)
 }
 
 function applyLibraryBundle(qc: QueryClient, data: LibraryBundlePayload, startedAt: number): void {
   const now = Date.now()
-  seedIfPresent(qc, SERIES_LIST_KEY, data.series, now, startedAt)
-  seedIfPresent(qc, SAVED_FILTERS_KEY, data.filters, now, startedAt)
-  seedIfPresent(qc, TAGS_KEY, data.tags, now, startedAt)
-  seedIfPresent(qc, RATING_SETTINGS_KEY, data.ratings, now, startedAt)
-  seedIfPresent(qc, SOURCES_KEY, data.sources, now, startedAt)
-  seedIfPresent(qc, UPGRADE_PROFILES_KEY, data.upgradeProfiles, now, startedAt)
+  seedEntries(qc, now, startedAt, [
+    [SERIES_LIST_KEY, data.series],
+    [SAVED_FILTERS_KEY, data.filters],
+    [TAGS_KEY, data.tags],
+    [RATING_SETTINGS_KEY, data.ratings],
+    [SOURCES_KEY, data.sources],
+    [UPGRADE_PROFILES_KEY, data.upgradeProfiles],
+  ])
   qc.setQueryData(['library-bundle'], true, { updatedAt: now })
 }
 
 function applyDiscoverBrowse(qc: QueryClient, data: DiscoverBrowsePayload, refreshNonce: number, startedAt: number): void {
   const now = Date.now()
-  if (data.recentIncluded && data.recent !== undefined) {
-    seedDirect(qc, discoverRecentActivityKey(refreshNonce), data.recent, now, startedAt)
-  }
-  if (data.sideInterests !== undefined && data.sideInterests !== null) {
-    seedDirect(qc, discoverSideInterestsKey(refreshNonce), data.sideInterests, now, startedAt)
-  }
-  if (data.cohortIncluded && data.cohort !== undefined) {
-    seedDirect(qc, discoverCohortKey({}), data.cohort, now, startedAt)
-  }
-  seedIfPresent(qc, discoverRailsKey(refreshNonce), data.rails, now, startedAt)
-  seedIfPresent(qc, discoverGenresKey(refreshNonce), data.genres, now, startedAt)
-  seedIfPresent(qc, FOLLOWED_CREATORS_KEY, data.following, now, startedAt)
-  if (data.following?.creators?.length && data.followingFeed !== undefined && data.followingFeed !== null) {
-    const req = followingFeedRequest(data.following.creators, 40)
-    if (req) seedDirect(qc, discoverFeedKey(req), data.followingFeed, now, startedAt)
-  }
-  seedIfPresent(qc, SHORTLIST_IDS_KEY, data.shortlistIds, now, startedAt)
+  if (data.recentIncluded && data.recent !== undefined) seedDirect(qc, discoverRecentActivityKey(refreshNonce), data.recent, now, startedAt)
+  if (data.cohortIncluded && data.cohort !== undefined) seedDirect(qc, discoverCohortKey({}), data.cohort, now, startedAt)
+  seedEntries(qc, now, startedAt, [
+    [discoverSideInterestsKey(refreshNonce), data.sideInterests],
+    [discoverRailsKey(refreshNonce), data.rails],
+    [discoverGenresKey(refreshNonce), data.genres],
+    [FOLLOWED_CREATORS_KEY, data.following],
+    [SHORTLIST_IDS_KEY, data.shortlistIds],
+  ])
+  seedFollowingFeed(qc, data.following, data.followingFeed, 40, now, startedAt)
   qc.setQueryData(['discover-browse-bundle', refreshNonce], true, { updatedAt: now })
 }
 
 function applySeriesPage(qc: QueryClient, seriesId: number, data: SeriesPagePayload, startedAt: number): void {
-  const now = Date.now()
   if (!data.series) return
+  const now = Date.now()
   seedDirect(qc, seriesDetailKey(seriesId), data.series, now, startedAt)
   seedDirect(qc, readerContinueKey(seriesId), data.continueAt ?? null, now, startedAt)
   if (data.lastPages !== undefined) seedDirect(qc, lastPagesKey(seriesId), data.lastPages, now, startedAt)
   if (data.readingStats !== undefined) seedDirect(qc, seriesReadingStatsKey(seriesId), data.readingStats, now, startedAt)
-  seedIfPresent(qc, seriesFilesSummaryKey(seriesId), data.filesSummary, now, startedAt)
-  seedIfPresent(qc, seriesQueueKey(seriesId), data.queue, now, startedAt)
-  seedIfPresent(qc, QUEUE_PAUSE_KEY, data.queuePause, now, startedAt)
-  seedIfPresent(qc, SOURCES_KEY, data.sources, now, startedAt)
-  seedIfPresent(qc, UPGRADE_PROFILES_KEY, data.upgradeProfiles, now, startedAt)
-  seedIfPresent(qc, RATING_SETTINGS_KEY, data.ratings, now, startedAt)
-  seedIfPresent(qc, TAGS_KEY, data.tags, now, startedAt)
-  seedIfPresent(qc, seriesScrobbleKey(seriesId), data.scrobble, now, startedAt)
-  seedIfPresent(qc, seriesOutlookKey(seriesId), data.outlook, now, startedAt)
   if (data.scanStatus !== undefined) seedDirect(qc, upgradeScanStatusKey(seriesId), data.scanStatus, now, startedAt)
-  seedIfPresent(qc, SHORTLIST_IDS_KEY, data.shortlistIds, now, startedAt)
-  seedIfPresent(qc, sourceMappingsKey(seriesId), data.sourceMappings, now, startedAt)
-  seedIfPresent(qc, sourceNearMissesKey(seriesId), data.nearMisses, now, startedAt)
-  seedIfPresent(qc, sourceOrderKey(seriesId), data.sourceQuality, now, startedAt)
-  seedIfPresent(qc, SOURCE_PRIORITY_KEY, data.sourcePriority, now, startedAt)
-  if (data.conversionHistory !== undefined && data.conversionHistory !== null) {
-    seedDirect(qc, seriesConversionKey(seriesId), data.conversionHistory, now, startedAt)
-  }
   if (data.animeResume !== undefined) seedDirect(qc, seriesAnimeResumeKey(seriesId), data.animeResume, now, startedAt)
+  seedEntries(qc, now, startedAt, [
+    [seriesFilesSummaryKey(seriesId), data.filesSummary],
+    [seriesQueueKey(seriesId), data.queue],
+    [QUEUE_PAUSE_KEY, data.queuePause],
+    [SOURCES_KEY, data.sources],
+    [UPGRADE_PROFILES_KEY, data.upgradeProfiles],
+    [RATING_SETTINGS_KEY, data.ratings],
+    [TAGS_KEY, data.tags],
+    [seriesScrobbleKey(seriesId), data.scrobble],
+    [seriesOutlookKey(seriesId), data.outlook],
+    [SHORTLIST_IDS_KEY, data.shortlistIds],
+    [sourceMappingsKey(seriesId), data.sourceMappings],
+    [sourceNearMissesKey(seriesId), data.nearMisses],
+    [sourceOrderKey(seriesId), data.sourceQuality],
+    [SOURCE_PRIORITY_KEY, data.sourcePriority],
+    [seriesConversionKey(seriesId), data.conversionHistory],
+    [seriesRelatedKey(seriesId), data.related],
+    [seriesSimilarKey(seriesId), data.similar],
+    [seriesChapterSummaryKey(seriesId), data.chapterSummary],
+  ])
   if (data.series.mangaBakaId != null && data.providerDetail) {
     seedDirect(qc, recommendationDetailKey(String(data.series.mangaBakaId)), data.providerDetail, now, startedAt)
   }
-  seedIfPresent(qc, seriesRelatedKey(seriesId), data.related, now, startedAt)
-  seedIfPresent(qc, seriesSimilarKey(seriesId), data.similar, now, startedAt)
-  seedIfPresent(qc, seriesChapterSummaryKey(seriesId), data.chapterSummary, now, startedAt)
   qc.setQueryData(['series-page-bundle', seriesId], true, { updatedAt: now })
   preloadHeroImage(data.series.coverUrl)
 }
 
 const inflight = new Map<string, Promise<void>>()
 
-/**
- * Seeds the cache from one bundle request, only for the session that asked, and registers it under
- * `key` so a mounting hook joins it instead of asking again. A null key runs without registering.
- */
 function startBundle<T>(key: string | null, request: Promise<T | null>, apply: (data: T) => void): Promise<void> {
   const session = currentSession()
-  const task: Promise<void> = request
-    .then((data) => {
-      if (data && session === currentSession()) apply(data)
-    })
-    .finally(() => {
-      if (key !== null && inflight.get(key) === task) inflight.delete(key)
-    })
+  const task = request
+    .then((data) => { if (data && session === currentSession()) apply(data) })
+    .finally(() => { if (key !== null && inflight.get(key) === task) inflight.delete(key) })
   if (key !== null) inflight.set(key, task)
   return task
 }
 
-function preloaded<T>(promise: Promise<Response | null>): Promise<T | null> {
-  return promise.then((res) => readJsonOk<T>(res)).catch(() => null)
-}
+const preloaded = <T,>(promise: Promise<Response | null>): Promise<T | null> =>
+  promise.then((res) => readJsonOk<T>(res)).catch(() => null)
 
-/**
- * Consumes preloaded boot requests started by `theme-init.js` (before main JS finished loading)
- * and hydrates the React Query cache so the first render skips the serial boot waterfall.
- * Bounded so a slow server or proxy never leaves the app on a blank screen before React mounts.
- */
 export async function hydratePreloadedBoot(qc: QueryClient): Promise<void> {
   trackInvalidations(qc)
   const startedAt = Date.now()
@@ -458,46 +402,23 @@ export async function hydratePreloadedBoot(qc: QueryClient): Promise<void> {
   let bootSettled = false
   let bootTask: Promise<void> | null = null
   if (bootPromise) {
-    // Consume the preloaded /initialize.json in parallel so the first post-boot api() call does not wait on it.
     void getInitialize().catch(() => {})
-    // A failed bootstrap falls back to individual queries on offline or auth error.
     bootTask = startBundle(null, preloaded<BootstrapPayload>(bootPromise), (data) => applyBootstrap(qc, data, startedAt))
       .catch(() => {})
-      .finally(() => {
-        bootSettled = true
-      })
+      .finally(() => { bootSettled = true })
   }
 
-  // Route bundles run in parallel and seed the cache as soon as they land; registered so mounting
-  // hooks join them.
   const routeTasks: Promise<void>[] = []
-  if (homePromise) {
-    routeTasks.push(startBundle('home', preloaded<HomeBundlePayload>(homePromise), (data) => applyHomeBundle(qc, data, startedAt)))
-  }
-  if (libraryPromise) {
-    routeTasks.push(
-      startBundle('library', preloaded<LibraryBundlePayload>(libraryPromise), (data) => applyLibraryBundle(qc, data, startedAt)),
-    )
-  }
-  if (discoverPromise) {
-    routeTasks.push(
-      startBundle('discover', preloaded<DiscoverBrowsePayload>(discoverPromise), (data) =>
-        applyDiscoverBrowse(qc, data, 0, startedAt),
-      ),
-    )
-  }
+  if (homePromise) routeTasks.push(startBundle('home', preloaded<HomeBundlePayload>(homePromise), (d) => applyHomeBundle(qc, d, startedAt)))
+  if (libraryPromise) routeTasks.push(startBundle('library', preloaded<LibraryBundlePayload>(libraryPromise), (d) => applyLibraryBundle(qc, d, startedAt)))
+  if (discoverPromise) routeTasks.push(startBundle('discover', preloaded<DiscoverBrowsePayload>(discoverPromise), (d) => applyDiscoverBrowse(qc, d, 0, startedAt)))
   if (seriesPreload) {
     const { id, promise } = seriesPreload
-    routeTasks.push(
-      startBundle(`series:${id}`, preloaded<SeriesPagePayload>(promise), (data) => applySeriesPage(qc, id, data, startedAt)),
-    )
+    routeTasks.push(startBundle(`series:${id}`, preloaded<SeriesPagePayload>(promise), (d) => applySeriesPage(qc, id, d, startedAt)))
   }
 
-  if (bootTask) {
-    await Promise.race([bootTask, new Promise<void>((r) => setTimeout(r, 250))])
-  }
+  if (bootTask) await Promise.race([bootTask, new Promise<void>((r) => setTimeout(r, 250))])
   if (bootSettled && routeTasks.length > 0) {
-    // Wait briefly so a fast local/LAN response lands before first render without stalling on slow networks.
     await Promise.race([Promise.all(routeTasks).catch(() => {}), new Promise<void>((r) => setTimeout(r, 150))])
   }
 }
@@ -510,193 +431,114 @@ function loadBundle<T>(qc: QueryClient, key: string | null, path: string, apply:
   return startBundle(key, api<T>(path), (data) => apply(data, startedAt))
 }
 
-function loadSeriesPage(qc: QueryClient, seriesId: number): Promise<void> {
-  return loadBundle<SeriesPagePayload>(qc, `series:${seriesId}`, `/series/${seriesId}/page`, (data, startedAt) =>
-    applySeriesPage(qc, seriesId, data, startedAt),
-  )
-}
+const loadSeriesPage = (qc: QueryClient, id: number) =>
+  loadBundle<SeriesPagePayload>(qc, `series:${id}`, `/series/${id}/page`, (d, t) => applySeriesPage(qc, id, d, t))
+const loadDiscoverBrowse = (qc: QueryClient, nonce: number) =>
+  loadBundle<DiscoverBrowsePayload>(qc, nonce > 0 ? null : 'discover', `/recommendations/discover/browse${nonce > 0 ? '?refresh=true' : ''}`, (d, t) => applyDiscoverBrowse(qc, d, nonce, t))
+const loadHomeBundle = (qc: QueryClient) =>
+  loadBundle<HomeBundlePayload>(qc, 'home', '/home/bundle', (d, t) => applyHomeBundle(qc, d, t))
+const loadLibraryBundle = (qc: QueryClient) =>
+  loadBundle<LibraryBundlePayload>(qc, 'library', '/library/bundle', (d, t) => applyLibraryBundle(qc, d, t))
 
-function loadDiscoverBrowse(qc: QueryClient, refreshNonce: number): Promise<void> {
-  const refresh = refreshNonce > 0
-  return loadBundle<DiscoverBrowsePayload>(
-    qc,
-    refresh ? null : 'discover',
-    `/recommendations/discover/browse${refresh ? '?refresh=true' : ''}`,
-    (data, startedAt) => applyDiscoverBrowse(qc, data, refreshNonce, startedAt),
-  )
-}
-
-function loadHomeBundle(qc: QueryClient): Promise<void> {
-  return loadBundle<HomeBundlePayload>(qc, 'home', '/home/bundle', (data, startedAt) => applyHomeBundle(qc, data, startedAt))
-}
-
-function loadLibraryBundle(qc: QueryClient): Promise<void> {
-  return loadBundle<LibraryBundlePayload>(qc, 'library', '/library/bundle', (data, startedAt) =>
-    applyLibraryBundle(qc, data, startedAt),
-  )
-}
-
-export function prefetchSeriesPage(qc: QueryClient, seriesId: number): Promise<void> {
-  if (!Number.isFinite(seriesId) || seriesId <= 0 || skipSpeculativeFetch()) return Promise.resolve()
-  const existing = qc.getQueryState(['series-page-bundle', seriesId])
-  if (existing?.data !== undefined && Date.now() - existing.dataUpdatedAt < 30_000) return Promise.resolve()
-  return loadSeriesPage(qc, seriesId).catch(() => {})
-}
-
-export function prefetchDiscoverBrowse(qc: QueryClient, refreshNonce = 0): Promise<void> {
+function prefetchIfStale(qc: QueryClient, queryKey: QueryKey | null, maxAgeMs: number, load: () => Promise<void>): Promise<void> {
   if (skipSpeculativeFetch()) return Promise.resolve()
-  if (refreshNonce === 0) {
-    const existing = qc.getQueryState(['discover-browse-bundle', 0])
-    if (existing?.data !== undefined && Date.now() - existing.dataUpdatedAt < 60_000) return Promise.resolve()
+  if (queryKey) {
+    const existing = qc.getQueryState(queryKey)
+    if (existing?.data !== undefined && Date.now() - existing.dataUpdatedAt < maxAgeMs) return Promise.resolve()
   }
-  return loadDiscoverBrowse(qc, refreshNonce).catch(() => {})
+  return load().catch(() => {})
 }
 
-export function prefetchHomeBundle(qc: QueryClient): Promise<void> {
-  if (skipSpeculativeFetch()) return Promise.resolve()
-  const existing = qc.getQueryState(['home-bundle'])
-  if (existing?.data !== undefined && Date.now() - existing.dataUpdatedAt < 15_000) return Promise.resolve()
-  return loadHomeBundle(qc).catch(() => {})
+export const prefetchSeriesPage = (qc: QueryClient, seriesId: number): Promise<void> =>
+  !Number.isFinite(seriesId) || seriesId <= 0
+    ? Promise.resolve()
+    : prefetchIfStale(qc, ['series-page-bundle', seriesId], 30_000, () => loadSeriesPage(qc, seriesId))
+
+export const prefetchDiscoverBrowse = (qc: QueryClient, refreshNonce = 0): Promise<void> =>
+  prefetchIfStale(qc, refreshNonce === 0 ? ['discover-browse-bundle', 0] : null, 60_000, () => loadDiscoverBrowse(qc, refreshNonce))
+
+export const prefetchHomeBundle = (qc: QueryClient): Promise<void> =>
+  prefetchIfStale(qc, ['home-bundle'], 15_000, () => loadHomeBundle(qc))
+
+export const prefetchLibraryBundle = (qc: QueryClient): Promise<void> =>
+  prefetchIfStale(qc, ['library-bundle'], 30_000, () => loadLibraryBundle(qc))
+
+function useBundleQuery(queryKey: QueryKey, load: () => Promise<void>, enabled: boolean, staleTime: number, meta: Record<string, unknown>): boolean {
+  const query = useQuery({
+    queryKey,
+    queryFn: async () => { await load(); return true },
+    enabled,
+    staleTime,
+    retry: false,
+    meta,
+  })
+  return enabled && query.isPending
 }
 
-export function prefetchLibraryBundle(qc: QueryClient): Promise<void> {
-  if (skipSpeculativeFetch()) return Promise.resolve()
-  const existing = qc.getQueryState(['library-bundle'])
-  if (existing?.data !== undefined && Date.now() - existing.dataUpdatedAt < 30_000) return Promise.resolve()
-  return loadLibraryBundle(qc).catch(() => {})
-}
-
-/** Triggers the single-request Series page bundle on mount when not already prefetched. */
 export function useSeriesPageBundle(seriesId: number): boolean {
   const qc = useQueryClient()
   const valid = Number.isFinite(seriesId) && seriesId > 0
-  // If the series row is already in cache (e.g. clicking from Library or Home), SeriesHero can
-  // paint immediately via placeholderData without freezing the page transition on the bundle.
-  const hasPlaceholder =
-    valid &&
-    (qc.getQueryData(seriesDetailKey(seriesId)) !== undefined ||
-      (qc.getQueryData<SeriesDto[]>(SERIES_LIST_KEY)?.some((s) => s.id === seriesId) ?? false))
-  const query = useQuery({
-    queryKey: ['series-page-bundle', seriesId],
-    queryFn: async () => {
-      await loadSeriesPage(qc, seriesId)
-      return true
-    },
-    enabled: valid,
-    staleTime: 30_000,
-    retry: false,
-    meta: { silent: true, inlineNotFound: true, transitionCritical: !hasPlaceholder },
+  const hasPlaceholder = valid && (
+    qc.getQueryData(seriesDetailKey(seriesId)) !== undefined ||
+    (qc.getQueryData<SeriesDto[]>(SERIES_LIST_KEY)?.some((s) => s.id === seriesId) ?? false)
+  )
+  return useBundleQuery(['series-page-bundle', seriesId], () => loadSeriesPage(qc, seriesId), valid, 30_000, {
+    silent: true, inlineNotFound: true, transitionCritical: !hasPlaceholder,
   })
-  return valid && query.isPending
 }
 
 export const seriesChapterSummaryKey = (seriesId: number) => ['chapters', seriesId, 'summary']
-
-export function useSeriesChapterSummary(seriesId: number, enabled = true) {
-  const valid = Number.isFinite(seriesId) && seriesId > 0
-  return useQuery<SeriesChapterSummary>({
-    queryKey: seriesChapterSummaryKey(seriesId),
-    queryFn: () => api<SeriesChapterSummary>(`/series/${seriesId}/chapter-summary`),
-    enabled: valid && enabled,
+export const useSeriesChapterSummary = (seriesId: number, enabled = true) =>
+  useApiQuery<SeriesChapterSummary>(seriesChapterSummaryKey(seriesId), `/series/${seriesId}/chapter-summary`, {
+    enabled: enabled && Number.isFinite(seriesId) && seriesId > 0,
     staleTime: 30_000,
     retry: false,
     meta: { silent: true },
   })
-}
 
-/** Triggers the single-request Discover Browse bundle when entering Discover without warm cache. */
 export function useDiscoverBrowseBundle(refreshNonce: number, enabled: boolean): boolean {
   const qc = useQueryClient()
-  const query = useQuery({
-    queryKey: ['discover-browse-bundle', refreshNonce],
-    queryFn: async () => {
-      await loadDiscoverBrowse(qc, refreshNonce)
-      return true
-    },
-    enabled,
-    staleTime: 60 * 60 * 1000,
-    retry: false,
-    meta: { silent: true },
-  })
-  return enabled && query.isPending
+  return useBundleQuery(['discover-browse-bundle', refreshNonce], () => loadDiscoverBrowse(qc, refreshNonce), enabled, 60 * 60 * 1000, { silent: true })
 }
 
-/** Triggers the single-request Home bundle on mount when Home cache is cold. */
 export function useHomeBundle(enabled: boolean): boolean {
   const qc = useQueryClient()
-  const query = useQuery({
-    queryKey: ['home-bundle'],
-    queryFn: async () => {
-      await loadHomeBundle(qc)
-      return true
-    },
-    enabled,
-    staleTime: 30_000,
-    retry: false,
-    meta: { silent: true, transitionCritical: true },
-  })
-  return enabled && query.isPending
+  return useBundleQuery(['home-bundle'], () => loadHomeBundle(qc), enabled, 30_000, { silent: true, transitionCritical: true })
 }
 
-/** Triggers the single-request Library bundle on mount when Library cache is cold. */
 export function useLibraryBundle(enabled: boolean): boolean {
   const qc = useQueryClient()
-  const hasSeries = qc.getQueryData(SERIES_LIST_KEY) !== undefined
-  const query = useQuery({
-    queryKey: ['library-bundle'],
-    queryFn: async () => {
-      await loadLibraryBundle(qc)
-      return true
-    },
-    enabled: enabled && !hasSeries,
-    staleTime: 30_000,
-    retry: false,
-    meta: { silent: true, transitionCritical: true },
-  })
-  return enabled && !hasSeries && query.isPending
+  const active = enabled && qc.getQueryData(SERIES_LIST_KEY) === undefined
+  return useBundleQuery(['library-bundle'], () => loadLibraryBundle(qc), active, 30_000, { silent: true, transitionCritical: true })
 }
 
-/**
- * Prefetches page bundles when the pointer settles on (or presses) links to series pages,
- * Discover, or Home, so the destination opens with warm data in memory.
- */
 export function usePrefetchRoutesDataOnHover() {
-  const queryClient = useQueryClient()
+  const qc = useQueryClient()
   useEffect(() => {
     let timer = 0
     const targetOf = (target: EventTarget | null) => {
       const link = target instanceof Element ? target.closest('a[href]') : null
       if (!link) return null
       const href = link.getAttribute('href') ?? ''
-      const seriesMatch = /^\/series\/(\d+)$/.exec(href)
-      if (seriesMatch) return { link, kind: 'series' as const, id: Number(seriesMatch[1]) }
-      if (href === '/discover' || href === '/discover/') return { link, kind: 'discover' as const, id: 0 }
-      if (href === '/home' || href === '/home/') return { link, kind: 'home' as const, id: 0 }
-      if (href === '/library' || href === '/library/') return { link, kind: 'library' as const, id: 0 }
+      const m = /^\/series\/(\d+)$/.exec(href)
+      if (m) return { link, run: () => void prefetchSeriesPage(qc, Number(m[1])) }
+      if (href === '/discover' || href === '/discover/') return { link, run: () => void prefetchDiscoverBrowse(qc) }
+      if (href === '/home' || href === '/home/') return { link, run: () => void prefetchHomeBundle(qc) }
+      if (href === '/library' || href === '/library/') return { link, run: () => void prefetchLibraryBundle(qc) }
       return null
     }
-    const run = (hit: NonNullable<ReturnType<typeof targetOf>>) => {
-      if (hit.kind === 'series') void prefetchSeriesPage(queryClient, hit.id)
-      else if (hit.kind === 'discover') void prefetchDiscoverBrowse(queryClient)
-      else if (hit.kind === 'home') void prefetchHomeBundle(queryClient)
-      else void prefetchLibraryBundle(queryClient)
-    }
+    const isInternal = (e: PointerEvent, link: Element) => e.relatedTarget instanceof Node && link.contains(e.relatedTarget)
     const onOver = (e: PointerEvent) => {
       const hit = targetOf(e.target)
-      if (!hit || (e.relatedTarget instanceof Node && hit.link.contains(e.relatedTarget))) return
+      if (!hit || isInternal(e, hit.link)) return
       window.clearTimeout(timer)
-      timer = window.setTimeout(() => run(hit), 80)
+      timer = window.setTimeout(hit.run, 80)
     }
     const onOut = (e: PointerEvent) => {
       const hit = targetOf(e.target)
-      if (hit && !(e.relatedTarget instanceof Node && hit.link.contains(e.relatedTarget))) {
-        window.clearTimeout(timer)
-      }
+      if (hit && !isInternal(e, hit.link)) window.clearTimeout(timer)
     }
-    const onDown = (e: PointerEvent) => {
-      const hit = targetOf(e.target)
-      if (hit) run(hit)
-    }
+    const onDown = (e: PointerEvent) => { targetOf(e.target)?.run() }
     document.addEventListener('pointerover', onOver, { passive: true })
     document.addEventListener('pointerout', onOut, { passive: true })
     document.addEventListener('pointerdown', onDown, { passive: true })
@@ -706,5 +548,5 @@ export function usePrefetchRoutesDataOnHover() {
       document.removeEventListener('pointerout', onOut)
       document.removeEventListener('pointerdown', onDown)
     }
-  }, [queryClient])
+  }, [qc])
 }

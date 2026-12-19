@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 using Maki.Core.Configuration;
@@ -14,45 +15,18 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Services;
 
-/// <summary>
-/// Refreshes a series' chapter list from its source mappings and diffs it
-/// against what is already known. New chapters are inserted; existing ones
-/// are matched by (Number, Language) — or title for one-shots. Volume is a
-/// wildcard: sources disagree on whether chapters carry volume info, so a
-/// null volume on either side still matches, and volume-aware sources
-/// backfill the volume onto chapters first seen without one. A chapter the user renumbered
-/// (<see cref="Chapter.EditedAt"/>) is matched through its link first (<see cref="EditedClaims"/>)
-/// and keeps the number, volume and title the user gave it.
-/// </summary>
-public class ChapterSyncService(
-    MakiDbContext db,
-    SourceRegistry sourceRegistry,
-    DownloadQueueService queue,
-    SourceAvailability sourceAvailability,
-    SourceChapterListCache chapterLists,
-    IAppSettings appSettings,
-    ILogger<ChapterSyncService> logger,
-    AnimeResumePendingService? animeResumePending = null,
-    PendingReadImportService? pendingReadImports = null,
-    CbzLinkService? cbzLinks = null,
-    ChapterListingSchedule? listingSchedule = null,
-    InboxService? inbox = null)
+public class ChapterSyncService(MakiDbContext db, SourceRegistry sourceRegistry, DownloadQueueService queue,
+    SourceAvailability sourceAvailability, SourceChapterListCache chapterLists, IAppSettings appSettings,
+    ILogger<ChapterSyncService> logger, AnimeResumePendingService? animeResumePending = null,
+    PendingReadImportService? pendingReadImports = null, CbzLinkService? cbzLinks = null,
+    ChapterListingSchedule? listingSchedule = null, InboxService? inbox = null)
 {
-    /// <returns>Ids of newly discovered chapters.</returns>
     public Task<List<int>> SyncSeriesAsync(int seriesId, CancellationToken ct = default) =>
         SyncSeriesAsync(seriesId, mappingIds: null, ChapterListingDepth.Full, ct);
 
-    /// <summary>
-    /// A full sync that may list a newest-first source only up to its first page of known chapters
-    /// (<see cref="ChapterListingDepth.NewestFirst"/>). Such a listing is merged, never replaces.
-    /// </summary>
     public Task<List<int>> SyncSeriesAsync(int seriesId, ChapterListingDepth depth, CancellationToken ct = default) =>
         SyncSeriesAsync(seriesId, mappingIds: null, depth, ct);
 
-    /// <summary>
-    /// Refreshes only the selected mappings. Used to populate missing cleanup snapshots without
-    /// re-requesting every source that already has one.
-    /// </summary>
     public Task<List<int>> SyncMappingsAsync(
         int seriesId, IReadOnlyCollection<int> mappingIds, CancellationToken ct = default) =>
         SyncSeriesAsync(seriesId, mappingIds.ToHashSet(), ChapterListingDepth.Full, ct);
@@ -98,16 +72,13 @@ public class ChapterSyncService(
         int seriesId, HashSet<int>? mappingIds, ChapterListingDepth depth, CancellationToken ct)
     {
         var series = await db.Series
-            .Include(s => s.SourceMappings)
-            .FirstOrDefaultAsync(s => s.Id == seriesId, ct)
+            .Include(s => s.SourceMappings).FirstOrDefaultAsync(s => s.Id == seriesId, ct)
             ?? throw new InvalidOperationException($"Series {seriesId} not found");
 
         // Loading every chapter's links also fills each mapping's ChapterLinks through fix-up, so the
         // series read does not repeat them.
         var existing = await db.Chapters
-            .Where(c => c.SeriesId == seriesId)
-            .Include(c => c.SourceLinks)
-            .ToListAsync(ct);
+            .Where(c => c.SeriesId == seriesId).Include(c => c.SourceLinks).ToListAsync(ct);
         var reads = new ReadRows(db, seriesId);
         await MergeDuplicatesAsync(existing, reads, ct);
         var folds = await db.ChapterFolds.Where(f => f.SeriesId == seriesId).ToListAsync(ct);
@@ -122,8 +93,7 @@ public class ChapterSyncService(
 
         // MangaBaka has no MangaDex ids, so the uuid can only come from a linked
         // source mapping; it feeds the series web links.
-        series.MangaDexUuid ??= series.SourceMappings
-            .FirstOrDefault(m => m.SourceName == "mangadex")?.SourceSeriesId;
+        series.MangaDexUuid ??= series.SourceMappings.FirstOrDefault(m => m.SourceName == "mangadex")?.SourceSeriesId;
 
         // A globally switched-off source counts as disabled here without its per-series
         // mappings being touched, so re-enabling it brings back the user's own layout.
@@ -131,9 +101,7 @@ public class ChapterSyncService(
         var enabledMappings = series.SourceMappings
             .Where(m => m.Enabled && !disabledSources.Contains(m.SourceName, StringComparer.OrdinalIgnoreCase))
             .ToList();
-        var liveMappings = enabledMappings
-            .Where(m => mappingIds is null || mappingIds.Contains(m.Id))
-            .ToList();
+        var liveMappings = enabledMappings.Where(m => mappingIds is null || mappingIds.Contains(m.Id)).ToList();
         var listedBefore = ListedByDelistingMappings(existing, enabledMappings);
         var withheld = new HashSet<int>();
         var groups = liveMappings.Any(m => sourceRegistry.Find(m.SourceName) is IScanlationGroupSource)
@@ -188,9 +156,7 @@ public class ChapterSyncService(
                     ? null
                     : mapping.ChapterLinks.Where(l => l.ChapterId != 0)
                         .ToDictionary(l => l.ChapterId, l => l.SourceChapterId);
-                var listedChapters = listing.Chapters
-                    .Select(ChapterIdentity.Labelled)
-                    .ToList();
+                var listedChapters = listing.Chapters.Select(ChapterIdentity.Labelled).ToList();
                 var sourceChapters = listedChapters;
                 if (sourceChapters.Count == 0 && mapping.ChapterLinks.Count > 0)
                 {
@@ -202,17 +168,13 @@ public class ChapterSyncService(
                 }
 
                 if (source is INextReleaseSource announcing)
-                {
                     mapping.AnnouncedNextReleaseAt = announcing.AnnouncedNextRelease(mapping.SourceSeriesId);
-                }
 
                 var listedUpTo = mapping.ChapterLinks.Max(l => l.Chapter?.Number);
 
                 if (listing.Complete && source is IPublisherNumberingSource publisher
                     && publisher.TryGetPublisherNumbers(mapping.SourceSeriesId, out var publisherNumbers))
-                {
                     mapping.PublisherNumbers = PublisherNumbering.Format(publisherNumbers);
-                }
 
                 // Folded parts list as the chapter they make up. The cache keeps the listing as the site
                 // has it; the resolver reads a folded chapter's parts from its link.
@@ -240,15 +202,12 @@ public class ChapterSyncService(
                     // check reads what the mapping links plus what this listing added.
                     anyPartialListing = true;
                     numbersBySource[mapping.SourceName] = mapping.ChapterLinks.Select(l => l.Chapter?.Number)
-                        .Concat(sourceChapters.Select(sc => sc.Number))
-                        .ToList();
+                        .Concat(sourceChapters.Select(sc => sc.Number)).ToList();
                 }
                 foreach (var blocked in listing.Withheld ?? [])
                 {
                     if (index.FirstMatch(ChapterIdentity.Labelled(blocked), existing, persistedOnly: true) is { } kept)
-                    {
                         withheld.Add(kept.Id);
-                    }
                 }
 
                 var snapshotLinks = new Dictionary<Chapter, SourceChapter>();
@@ -292,13 +251,8 @@ public class ChapterSyncService(
                             match.Volume ??= sc.Volume;
                             var incomingTitle = ChapterTitles.CleanSourceTitle(sc.Number, sc.Title);
                             if (ChapterTitles.IsJunk(match.Number, match.IsOneShot, match.Title))
-                            {
                                 match.Title = incomingTitle;
-                            }
-                            else
-                            {
-                                match.Title ??= incomingTitle;
-                            }
+                            else match.Title ??= incomingTitle;
                         }
 
                         if (!string.Equals(match.Language, sc.Language, StringComparison.Ordinal))
@@ -351,9 +305,7 @@ public class ChapterSyncService(
                     {
                         if (idsBeforeMove.TryGetValue(link.ChapterId, out var before) &&
                             before.Length > 0 && before != link.SourceChapterId)
-                        {
                             newIdByOld.TryAdd(before, link.SourceChapterId);
-                        }
                     }
 
                     queueRepoints.Add((mapping.Id, newIdByOld));
@@ -391,10 +343,7 @@ public class ChapterSyncService(
 
             if (fileGroups is not null)
             {
-                try
-                {
-                    await BackfillFileGroupsAsync(mapping.SourceName, fileGroups, ct);
-                }
+                try { await BackfillFileGroupsAsync(mapping.SourceName, fileGroups, ct); }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     logger.LogWarning(ex, "Could not fill in file groups from {Source} for series {SeriesId}",
@@ -403,10 +352,7 @@ public class ChapterSyncService(
             }
         }
 
-        if (promotedBesideExisting)
-        {
-            await MergeDuplicatesAsync(existing, reads, ct);
-        }
+        if (promotedBesideExisting) await MergeDuplicatesAsync(existing, reads, ct);
 
         await DropUnlistedLockedAsync(seriesId, existing, reads, ct);
         var delistedWithFiles = MarkDelisted(existing, enabledMappings, listedBefore, withheld);
@@ -434,45 +380,30 @@ public class ChapterSyncService(
         await db.SaveChangesAsync(ct);
 
         foreach (var (mappingId, newIdByOld) in queueRepoints)
-        {
             await RepointQueuedAsync(mappingId, newIdByOld, ct);
-        }
 
         // Only a full sync reschedules. A partial one saw a few mappings, and the job would
         // otherwise treat the whole series as checked.
-        if (mappingIds is null)
-        {
-            await ScheduleNextCheckAsync(series, liveMappings, ct);
-        }
+        if (mappingIds is null) await ScheduleNextCheckAsync(series, liveMappings, ct);
 
         if (newChapters.Count > 0 && animeResumePending is not null)
-        {
             await animeResumePending.ApplyAsync(seriesId, ct);
-        }
 
         if (newChapters.Count > 0 && pendingReadImports is not null)
-        {
             await pendingReadImports.ApplyAsync(seriesId, ct);
-        }
 
         return (newChapters.Select(c => c.Id).ToList(),
             newChapters.Count > 0 && cbzLinks is not null && existing.Any(Chapter.IsVolumeEntry),
             delistedWithFiles, series.RootFolderId);
     }
 
-    /// <summary>
-    /// Chapters a live mapping links whose losing the link would mean something. Links from a source
-    /// that only lists a free window, or from a mapping whose language filter just changed (snapshot
-    /// voided while its links still describe the old filter), are expected to go.
-    /// </summary>
     private HashSet<int> ListedByDelistingMappings(List<Chapter> existing, List<SourceMapping> enabledMappings)
     {
         var delisting = enabledMappings
             .Where(m => !(m.ChapterSnapshotAt is null && m.ChapterLinks.Count > 0))
             .Where(m => sourceRegistry.Find(m.SourceName) is not { } source ||
                         !source.Capabilities.HasFlag(SourceCapabilities.FreeWindowListing))
-            .Select(m => m.Id)
-            .ToHashSet();
+            .Select(m => m.Id).ToHashSet();
         return WithoutDetectChanges(() => existing
             .Where(c => c.Id != 0 && c.SourceLinks.Any(l =>
                 !IsDeleted(l) && delisting.Contains(l.SourceMappingId)))
@@ -480,12 +411,6 @@ public class ChapterSyncService(
             .ToHashSet());
     }
 
-    /// <summary>
-    /// Whether this sync removed the link. Read with change detection off (<see cref="WithoutDetectChanges"/>):
-    /// every removal here goes through <c>Remove</c>, which sets the state itself, and letting
-    /// <c>Entry</c> run its per-entity detection allocated tens of KB per link, hundreds of MB per
-    /// sync of a long series.
-    /// </summary>
     private bool IsDeleted(ChapterSourceLink link) => db.Entry(link).State == EntityState.Deleted;
 
     private T WithoutDetectChanges<T>(Func<T> read)
@@ -493,23 +418,13 @@ public class ChapterSyncService(
         var tracker = db.ChangeTracker;
         var was = tracker.AutoDetectChangesEnabled;
         tracker.AutoDetectChangesEnabled = false;
-        try
-        {
-            return read();
-        }
+        try { return read(); }
         finally
         {
             tracker.AutoDetectChangesEnabled = was;
         }
     }
 
-    /// <summary>
-    /// Stamps <see cref="Chapter.DelistedAt"/> on chapters that lost their last live link in this sync
-    /// and clears it on any chapter a live mapping links. Decided once after every mapping has synced,
-    /// so a chapter one source dropped and another picked up in the same pass is never stamped.
-    /// </summary>
-    /// <returns>How many chapters it newly stamped that have a file.</returns>
-    /// <param name="withheld">Chapters a source still lists, but only through blocked scanlation groups.</param>
     private int MarkDelisted(
         List<Chapter> existing, List<SourceMapping> enabledMappings, HashSet<int> listedBefore, HashSet<int> withheld)
     {
@@ -526,17 +441,11 @@ public class ChapterSyncService(
         foreach (var chapter in existing.Where(c => c.Id != 0))
         {
             var linked = live.Contains(chapter);
-            if (linked)
-            {
-                chapter.DelistedAt = null;
-            }
+            if (linked) chapter.DelistedAt = null;
             else if (chapter.DelistedAt is null && listedBefore.Contains(chapter.Id) && !withheld.Contains(chapter.Id))
             {
                 chapter.DelistedAt = now;
-                if (chapter.ChapterFileId is not null)
-                {
-                    withFiles++;
-                }
+                if (chapter.ChapterFileId is not null) withFiles++;
             }
         }
 
@@ -549,42 +458,23 @@ public class ChapterSyncService(
         return withFiles;
     }
 
-    /// <summary>
-    /// <see cref="ListAsync"/>, following a series the source moved to a new id
-    /// (<see cref="IMovedSeriesSource"/>) once: on a 404 the source is asked where it went, the
-    /// mapping takes the new id and the whole list is walked. Links match by number and language, so
-    /// chapters, files and reads stay; the walk rewrites each link's source id. Only a mapping that
-    /// already links numbered chapters is followed, and the new id is kept only when its list covers
-    /// them (<see cref="CoversLinkedChapters"/>), so another work under the same name is refused. When
-    /// the new id is refused the original 404 stands. <c>MovedFrom</c> is the old id and URL, for
-    /// the caller to put back when the rest of the sync fails.
-    /// </summary>
     private async Task<(ChapterListing Listing, (string Id, string Url)? MovedFrom)> ListFollowingMoveAsync(
         ISource source, SourceMapping mapping, Series series, ChapterListingDepth depth, bool freshSnapshot,
         ScanlationGroupPreference groups, Task<IReadOnlyList<SourceChapter>>? prefetched, CancellationToken ct)
     {
-        try
-        {
-            return (await ListAsync(source, mapping, depth, freshSnapshot, groups, ct, prefetched), null);
-        }
+        try { return (await ListAsync(source, mapping, depth, freshSnapshot, groups, ct, prefetched), null); }
         catch (HttpRequestException notFound) when (notFound.StatusCode == HttpStatusCode.NotFound &&
                                                    source is IMovedSeriesSource moving &&
                                                    NumberedLinks(mapping).Count > 0)
         {
             var moved = await FindMovedAsync(moving, mapping, series, ct);
-            if (moved is null)
-            {
-                throw;
-            }
+            if (moved is null) throw;
 
             var movedFrom = (mapping.SourceSeriesId, mapping.Url);
             mapping.SourceSeriesId = moved.SourceSeriesId;
             mapping.Url = moved.Url;
             ChapterListing listing;
-            try
-            {
-                listing = await ListAsync(source, mapping, ChapterListingDepth.Full, freshSnapshot, groups, ct);
-            }
+            try { listing = await ListAsync(source, mapping, ChapterListingDepth.Full, freshSnapshot, groups, ct); }
             catch (Exception ex) when (ct.IsCancellationRequested || RateLimitDetector.IsRateLimit(ex, out _))
             {
                 (mapping.SourceSeriesId, mapping.Url) = movedFrom;
@@ -614,17 +504,10 @@ public class ChapterSyncService(
         }
     }
 
-    /// <summary>
-    /// A move is kept only with the sync that made it, or links would point at the old id's uploads.
-    /// Chapters the new id's listing added go with it, since the old id never listed them.
-    /// </summary>
     private void UndoMove(SourceMapping mapping, (string Id, string Url)? movedFrom, List<Chapter> added,
         List<Chapter> existing, List<Chapter> newChapters, ChapterMatchIndex index)
     {
-        if (movedFrom is not { } from)
-        {
-            return;
-        }
+        if (movedFrom is not { } from) return;
 
         (mapping.SourceSeriesId, mapping.Url) = from;
         foreach (var chapter in added)
@@ -641,20 +524,14 @@ public class ChapterSyncService(
     private static HashSet<(decimal Number, string Language)> NumberedLinks(SourceMapping mapping) =>
         mapping.ChapterLinks
             .Where(l => l.Chapter is { Number: not null })
-            .Select(l => (l.Chapter!.Number!.Value, l.Chapter.Language.ToLowerInvariant()))
-            .ToHashSet();
+            .Select(l => (l.Chapter!.Number!.Value, l.Chapter.Language.ToLowerInvariant())).ToHashSet();
 
-    /// <summary>
-    /// Whether <paramref name="listed"/> holds at least <see cref="MovedCoverage"/> of the numbered
-    /// chapters the mapping links, by number and language.
-    /// </summary>
     internal static bool CoversLinkedChapters(SourceMapping mapping, IReadOnlyList<SourceChapter> listed)
     {
         var linked = NumberedLinks(mapping);
         var now = listed
             .Where(c => c.Number is not null)
-            .Select(c => (c.Number!.Value, SourceLanguages.Canonical(c.Language).ToLowerInvariant()))
-            .ToHashSet();
+            .Select(c => (c.Number!.Value, SourceLanguages.Canonical(c.Language).ToLowerInvariant())).ToHashSet();
         return linked.Count > 0 && linked.Count(now.Contains) >= MovedCoverage * linked.Count;
     }
 
@@ -676,11 +553,6 @@ public class ChapterSyncService(
         }
     }
 
-    /// <summary>
-    /// Points queued rows that still carry a moved mapping's old chapter ids at the new ones. A row
-    /// keeps the id it was resolved with, and the old id answers 404, so without this a retry on the
-    /// same mapping fails again.
-    /// </summary>
     private async Task RepointQueuedAsync(int mappingId, IReadOnlyDictionary<string, string> newIdByOld, CancellationToken ct)
     {
         foreach (var (oldId, newId) in newIdByOld)
@@ -692,12 +564,6 @@ public class ChapterSyncService(
         }
     }
 
-    /// <summary>
-    /// The mapping's listing: only the newest pages when the caller allows it, the source pages
-    /// newest first, the mapping already has a snapshot and its whole list was walked within
-    /// <see cref="ChapterListingSchedule.FullEvery"/>; the whole list otherwise.
-    /// </summary>
-    /// <param name="prefetched">The plain listing <see cref="PrefetchListings"/> already asked for.</param>
     private async Task<ChapterListing> ListAsync(
         ISource source, SourceMapping mapping, ChapterListingDepth depth, bool freshSnapshot,
         ScanlationGroupPreference groups, CancellationToken ct,
@@ -718,39 +584,22 @@ public class ChapterSyncService(
         {
             var newestPages = await newest.ListNewChaptersAsync(mapping.SourceSeriesId, mapping.LanguageFilter,
                 KnownChaptersOf(mapping), ct);
-            if (newestPages is { Complete: true, Chapters.Count: > 0 })
-            {
-                listingSchedule.Walked(mapping.Id);
-            }
+            if (newestPages is { Complete: true, Chapters.Count: > 0 }) listingSchedule.Walked(mapping.Id);
 
             return newestPages;
         }
 
         var chapters = await (prefetched ?? source.ListChaptersAsync(mapping.SourceSeriesId, mapping.LanguageFilter, ct));
-        if (source is INewestFirstChapterSource && chapters.Count > 0)
-        {
-            listingSchedule?.Walked(mapping.Id);
-        }
+        if (source is INewestFirstChapterSource && chapters.Count > 0) listingSchedule?.Walked(mapping.Id);
 
         return new ChapterListing(chapters, Complete: true);
     }
 
-    /// <summary>
-    /// Starts the plain listing of every live mapping at once, so a series on three sites waits for
-    /// the slowest of them rather than for all three in turn. Each source is a different site behind
-    /// its own rate limiter, and a series maps a source at most once. Left to the loop: a multi-group
-    /// source (its pick reads kept uploads from this context), a newest-first listing (it stops at
-    /// links an earlier mapping in the loop may still change), and anything after a move, which lists
-    /// again under the new id. Nothing here touches the context.
-    /// </summary>
     private Dictionary<int, (ISource Source, Task<IReadOnlyList<SourceChapter>> Listing)> PrefetchListings(
         List<SourceMapping> liveMappings, ChapterListingDepth depth, CancellationToken ct)
     {
         var started = new Dictionary<int, (ISource, Task<IReadOnlyList<SourceChapter>>)>();
-        if (liveMappings.Count < 2)
-        {
-            return started;
-        }
+        if (liveMappings.Count < 2) return started;
 
         foreach (var mapping in liveMappings)
         {
@@ -761,9 +610,7 @@ public class ChapterSyncService(
                 queue.CooldownRemaining(mapping.SourceName) > TimeSpan.Zero ||
                 source.Capabilities.HasFlag(SourceCapabilities.NeedsBrowser) ||
                 (source is INewestFirstChapterSource && depth == ChapterListingDepth.NewestFirst))
-            {
                 continue;
-            }
 
             var listing = ListUncachedAsync(source, mapping.SourceSeriesId, mapping.LanguageFilter, ct);
             // Observed here as well as where the loop awaits it, so a loop cut short by cancellation
@@ -776,7 +623,6 @@ public class ChapterSyncService(
         return started;
     }
 
-    /// <summary>Cancels prefetched listings the sync loop left behind when it ends early.</summary>
     private readonly struct CancelOnDispose(CancellationTokenSource cts) : IDisposable
     {
         public void Dispose() => cts.Cancel();
@@ -792,11 +638,6 @@ public class ChapterSyncService(
             mapping.ChapterLinks.Where(l => l.Chapter is not null)
                 .Select(l => (l.Chapter!.Number, l.Volume, l.Chapter.Language)));
 
-    /// <summary>
-    /// Sets when <c>RefreshMonitoredSeriesJob</c> next picks this series up. Runs after every full
-    /// sync, failed mappings included: the plan comes from the newest chapter, so a source that
-    /// keeps failing does not pull the series back onto the fastest tier.
-    /// </summary>
     private async Task ScheduleNextCheckAsync(Series series, List<SourceMapping> liveMappings, CancellationToken ct)
     {
         var now = DateTime.UtcNow;
@@ -814,23 +655,8 @@ public class ChapterSyncService(
         await db.SaveChangesAsync(ct);
     }
 
-    /// <summary>
-    /// More arrivals than this in one listing is a source adding its back catalogue, not releasing,
-    /// so none of them is stamped.
-    /// </summary>
     internal const int MaxArrivalsPerSync = 20;
 
-    /// <param name="arrivalsAbove">
-    /// Null on the mapping's first snapshot, when nothing it lists is an arrival. Otherwise a new
-    /// link is stamped <see cref="ChapterSourceLink.FirstSeenAt"/> when its chapter is new to the
-    /// series or numbered above everything the mapping listed before; an older chapter a source
-    /// adds later is not a release.
-    /// </param>
-    /// <returns>The group each linked chapter's file should carry, by ChapterFile id.</returns>
-    /// <param name="removeUnlisted">
-    /// False for a listing that stopped at the newest pages: it adds and updates links and removes
-    /// none, since the chapters it did not reach are still on the site.
-    /// </param>
     private Dictionary<int, string> ReplaceSnapshot(
         SourceMapping mapping,
         IReadOnlyDictionary<Chapter, SourceChapter> snapshot,
@@ -858,10 +684,7 @@ public class ChapterSyncService(
             {
                 link = new ChapterSourceLink { Chapter = chapter, SourceMapping = mapping };
                 db.ChapterSourceLinks.Add(link);
-                if (arrivalsAbove is { } above && (chapter.Id == 0 || chapter.Number > above))
-                {
-                    arrivals.Add(link);
-                }
+                if (arrivalsAbove is { } above && (chapter.Id == 0 || chapter.Number > above)) arrivals.Add(link);
             }
 
             var sameUpload = link.SourceChapterId == sourceChapter.SourceChapterId;
@@ -877,51 +700,31 @@ public class ChapterSyncService(
             link.PageHashes = sameUpload ? link.PageHashes : null;
             link.StripHashes = sameUpload ? link.StripHashes : null;
             link.Parts = foldedParts?.GetValueOrDefault(sourceChapter.SourceChapterId);
-            if (chapter.ChapterFileId is { } fileId && link.Group is { } group)
-            {
-                fileGroups.TryAdd(fileId, group);
-            }
+            if (chapter.ChapterFileId is { } fileId && link.Group is { } group) fileGroups.TryAdd(fileId, group);
         }
 
         if (arrivals.Count <= MaxArrivalsPerSync)
         {
             var seenAt = DateTime.UtcNow;
             foreach (var link in arrivals)
-            {
                 link.FirstSeenAt = seenAt;
-            }
         }
 
         return fileGroups;
     }
 
-    /// <summary>
-    /// A file downloaded before its link recorded a group has none of its own. Fills it in from
-    /// the link, for files that came from this same source only.
-    /// </summary>
     private async Task BackfillFileGroupsAsync(
         string sourceName, Dictionary<int, string> fileGroups, CancellationToken ct)
     {
-        if (fileGroups.Count == 0)
-        {
-            return;
-        }
+        if (fileGroups.Count == 0) return;
 
         var ids = fileGroups.Keys.ToList();
         var files = await db.ChapterFiles
-            .Where(f => ids.Contains(f.Id) && f.SourceName == sourceName && f.Group == null)
-            .ToListAsync(ct);
+            .Where(f => ids.Contains(f.Id) && f.SourceName == sourceName && f.Group == null).ToListAsync(ct);
         foreach (var file in files.Where(f => f.Group is null))
-        {
             file.Group = fileGroups[file.Id];
-        }
     }
 
-    /// <summary>
-    /// A one-shot stored under this listing's label as its title, now that the label parses to a
-    /// number. Promoting it keeps its file and reads rather than adding a second row beside it.
-    /// </summary>
-    /// <param name="unnumbered">The series' chapters with no number, in sync order.</param>
     internal static Chapter? PromotableOneShot(IReadOnlyList<Chapter> unnumbered, SourceChapter sc) =>
         sc.Number is null || string.IsNullOrWhiteSpace(sc.NumberRaw)
             ? null
@@ -932,18 +735,11 @@ public class ChapterSyncService(
                 SourceLanguages.Same(c.Language, sc.Language) &&
                 string.Equals(c.Title?.Trim(), sc.NumberRaw.Trim(), StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>
-    /// A one-shot stored before untitled chapters took their label as a title. Adopting it keeps its
-    /// file rather than downloading the same chapter again under the label. One already linked to a
-    /// different listing of this mapping belongs to that listing, not this one.
-    /// </summary>
     private static Chapter? UntitledOneShot(IReadOnlyList<Chapter> unnumbered, SourceChapter sc, SourceMapping mapping)
     {
         if (sc.Number is not null || sc.Title is null ||
             !string.Equals(sc.Title, sc.NumberRaw?.Trim(), StringComparison.OrdinalIgnoreCase))
-        {
             return null;
-        }
 
         var untitled = unnumbered
             .Where(c => c.Number is null && c.IsOneShot && c.Title is null && SourceLanguages.Same(c.Language, sc.Language))
@@ -955,14 +751,6 @@ public class ChapterSyncService(
                ?? untitled.FirstOrDefault(c => LinkedId(c) is null);
     }
 
-    /// <summary>
-    /// Which listed chapters each renumbered chapter stands for on this mapping: the one its link
-    /// names by upload id, else the one listed under the number and volume the link recorded, plus any
-    /// second upload listed under the same number and volume as a claimed one. A source that numbers a
-    /// series its own way (restarting at 1 each volume) keeps landing on the row the user renumbered
-    /// instead of on a row with the source's number. An upload id another row's link names is that
-    /// row's, so the number fallback never takes it.
-    /// </summary>
     internal static Dictionary<SourceChapter, Chapter> EditedClaims(
         IEnumerable<Chapter> existing, IReadOnlyList<SourceChapter> listed, int mappingId)
     {
@@ -971,13 +759,8 @@ public class ChapterSyncService(
         var edited = rows
             .Where(c => c.EditedAt is not null)
             .Select(c => (Chapter: c, Link: c.SourceLinks.FirstOrDefault(l => l.SourceMappingId == mappingId)))
-            .Where(x => x.Link is not null)
-            .Select(x => (x.Chapter, Link: x.Link!))
-            .ToList();
-        if (edited.Count == 0)
-        {
-            return claims;
-        }
+            .Where(x => x.Link is not null).Select(x => (x.Chapter, Link: x.Link!)).ToList();
+        if (edited.Count == 0) return claims;
 
         var linkedIds = TakenIds(rows, mappingId);
         bool Open(SourceChapter sc, Chapter chapter) =>
@@ -986,18 +769,14 @@ public class ChapterSyncService(
         foreach (var (chapter, link) in edited.Where(x => x.Link.SourceChapterId.Length > 0))
         {
             if (listed.FirstOrDefault(sc => Open(sc, chapter) && sc.SourceChapterId == link.SourceChapterId) is { } hit)
-            {
                 claims[hit] = chapter;
-            }
         }
 
         foreach (var (chapter, link) in edited.Where(x => !claims.ContainsValue(x.Chapter)))
         {
             if (listed.FirstOrDefault(sc => Open(sc, chapter) && !linkedIds.Contains(sc.SourceChapterId) &&
                                             ListedAs(link, sc)) is { } hit)
-            {
                 claims[hit] = chapter;
-            }
         }
 
         foreach (var sc in listed.Where(sc => !claims.ContainsKey(sc) && !linkedIds.Contains(sc.SourceChapterId)))
@@ -1005,26 +784,17 @@ public class ChapterSyncService(
             var twin = claims.FirstOrDefault(c =>
                 c.Key.Number == sc.Number && c.Key.Volume == sc.Volume &&
                 SourceLanguages.Same(c.Key.Language, sc.Language));
-            if (twin.Value is not null)
-            {
-                claims[sc] = twin.Value;
-            }
+            if (twin.Value is not null) claims[sc] = twin.Value;
         }
 
         return claims;
     }
 
-    /// <summary>The upload ids the links of <paramref name="mappingId"/> name.</summary>
     internal static HashSet<string> TakenIds(IEnumerable<Chapter> rows, int mappingId) =>
         rows.SelectMany(c => c.SourceLinks)
-            .Where(l => l.SourceMappingId == mappingId && l.SourceChapterId.Length > 0)
-            .Select(l => l.SourceChapterId)
+            .Where(l => l.SourceMappingId == mappingId && l.SourceChapterId.Length > 0).Select(l => l.SourceChapterId)
             .ToHashSet(StringComparer.Ordinal);
 
-    /// <summary>
-    /// Whether <paramref name="sc"/> carries the number and volume <paramref name="link"/> recorded, or,
-    /// for an unnumbered entry the link recorded with no label, its title and volume.
-    /// </summary>
     internal static bool ListedAs(ChapterSourceLink link, SourceChapter sc) =>
         link.Volume == sc.Volume &&
         (!string.IsNullOrWhiteSpace(link.NumberRaw)
@@ -1032,19 +802,11 @@ public class ChapterSyncService(
             : sc.Number is null && !string.IsNullOrWhiteSpace(link.Title) &&
               string.Equals(link.Title.Trim(), sc.Title?.Trim(), StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>
-    /// Merges rows sharing a number and language, for a caller already holding the series lock
-    /// (a renumber that lands a chapter on another row's number). Saves. Returns the label of an
-    /// <paramref name="editedIds"/> row still sharing its number with another row (both read by one
-    /// reader, or the other row downloading), or null when every such row merged.
-    /// </summary>
     public async Task<string?> HealDuplicatesUnderLockAsync(
         int seriesId, IReadOnlyCollection<int> editedIds, CancellationToken ct)
     {
         var existing = await db.Chapters
-            .Where(c => c.SeriesId == seriesId)
-            .Include(c => c.SourceLinks)
-            .ToListAsync(ct);
+            .Where(c => c.SeriesId == seriesId).Include(c => c.SourceLinks).ToListAsync(ct);
         await MergeDuplicatesAsync(existing, new ReadRows(db, seriesId), ct);
         await db.SaveChangesAsync(ct);
 
@@ -1056,22 +818,13 @@ public class ChapterSyncService(
         return left is null ? null : Maki.Core.Reading.ChapterLabel.For(left);
     }
 
-    /// <summary>
-    /// Heals duplicates created before volume became a wildcard in matching:
-    /// the same chapter synced once with a volume ("Vol.4 Ch.27") and once
-    /// without ("Ch.27"). Keeps the richest copy and deletes the rest.
-    /// </summary>
     private async Task MergeDuplicatesAsync(List<Chapter> existing, ReadRows reads, CancellationToken ct)
     {
         var groups = existing
             .Where(c => c.Number is not null)
-            .GroupBy(c => (c.Number, Language: SourceLanguages.Canonical(c.Language)))
-            .Where(g => g.Count() > 1)
+            .GroupBy(c => (c.Number, Language: SourceLanguages.Canonical(c.Language))).Where(g => g.Count() > 1)
             .ToList();
-        if (groups.Count == 0)
-        {
-            return;
-        }
+        if (groups.Count == 0) return;
 
         // Deleting a row cascades to its queue rows, so a worker downloading it would lose the row under it.
         var ids = groups.SelectMany(g => g).Where(c => c.Id != 0).Select(c => (int?)c.Id).ToList();
@@ -1084,25 +837,16 @@ public class ChapterSyncService(
         foreach (var group in groups)
         {
             // Two different explicit volumes means per-volume numbering, not a duplicate.
-            if (group.Select(c => c.Volume).OfType<int>().Distinct().Count() > 1)
-            {
-                continue;
-            }
+            if (group.Select(c => c.Volume).OfType<int>().Distinct().Count() > 1) continue;
 
             // A renumbered row beside a row one of the same mapping's listings landed on: two chapters of
             // that source sharing a number until the user renumbers the other one too.
-            if (group.Any(c => c.EditedAt is not null) && SharesMapping(group))
-            {
-                continue;
-            }
+            if (group.Any(c => c.EditedAt is not null) && SharesMapping(group)) continue;
 
             // Persisted rows before new ones: progress can only move onto a row that has an id.
             var keeper = group
-                .OrderByDescending(c => c.ChapterFileId != null)
-                .ThenByDescending(c => c.Id != 0)
-                .ThenByDescending(c => c.Volume != null)
-                .ThenBy(c => c.Id)
-                .First();
+                .OrderByDescending(c => c.ChapterFileId != null).ThenByDescending(c => c.Id != 0)
+                .ThenByDescending(c => c.Volume != null).ThenBy(c => c.Id).First();
 
             var merged = 0;
             foreach (var dup in group.Where(c => !ReferenceEquals(c, keeper)))
@@ -1138,14 +882,8 @@ public class ChapterSyncService(
                 {
                     keeper.Volume ??= dup.Volume;
                     var dupTitle = ChapterTitles.Meaningful(dup);
-                    if (ChapterTitles.IsJunk(keeper.Number, keeper.IsOneShot, keeper.Title))
-                    {
-                        keeper.Title = dupTitle;
-                    }
-                    else
-                    {
-                        keeper.Title ??= dupTitle;
-                    }
+                    if (ChapterTitles.IsJunk(keeper.Number, keeper.IsOneShot, keeper.Title)) keeper.Title = dupTitle;
+                    else keeper.Title ??= dupTitle;
                 }
 
                 keeper.ReleaseDate ??= dup.ReleaseDate;
@@ -1210,14 +948,8 @@ public class ChapterSyncService(
                 .Where(l => db.Entry(l).State != EntityState.Deleted)
                 .Select(l => l.SourceMappingId)
                 .Distinct())
-            .GroupBy(id => id)
-            .Any(g => g.Count() > 1);
+            .GroupBy(id => id).Any(g => g.Count() > 1);
 
-    /// <summary>
-    /// Locked and preview rows synced before sources stopped listing them (Suwayomi's 🔒, 💴 and
-    /// "(Preview)" labels). Once no source links one, it can never be fetched and only inflates the
-    /// series' chapter count. A row with a file, a removed file, a reader, a note or a live download stays.
-    /// </summary>
     private async Task DropUnlistedLockedAsync(int seriesId, List<Chapter> existing, ReadRows reads, CancellationToken ct)
     {
         var candidates = WithoutDetectChanges(() => existing
@@ -1225,24 +957,16 @@ public class ChapterSyncService(
                         ChapterAccessReader.Of(c.NumberRaw) != ChapterAccess.Free &&
                         c.SourceLinks.All(IsDeleted))
             .ToList());
-        if (candidates.Count == 0)
-        {
-            return;
-        }
+        if (candidates.Count == 0) return;
 
         var ids = candidates.Select(c => (int?)c.Id).ToList();
         var downloading = await db.DownloadQueue.IgnoreQueryFilters()
-            .Where(q => ids.Contains(q.ActiveChapterId))
-            .Select(q => q.ActiveChapterId!.Value)
-            .ToListAsync(ct);
+            .Where(q => ids.Contains(q.ActiveChapterId)).Select(q => q.ActiveChapterId!.Value).ToListAsync(ct);
 
         var dropped = 0;
         foreach (var chapter in candidates.Where(c => !downloading.Contains(c.Id)))
         {
-            if (await reads.HasReadsAsync(chapter, ct))
-            {
-                continue;
-            }
+            if (await reads.HasReadsAsync(chapter, ct)) continue;
 
             existing.Remove(chapter);
             db.Chapters.Remove(chapter);
@@ -1256,15 +980,6 @@ public class ChapterSyncService(
         }
     }
 
-    /// <summary>
-    /// The sync's chapters by number. A numbered listing can only match a row with the same number,
-    /// so each one compares against that number's few rows instead of every chapter of the series,
-    /// which made a long series' sync quadratic. Answers what a first-match scan over
-    /// <c>existing</c> answered: the earliest matching row in that list's order, kept as a sequence
-    /// number because a promoted one-shot joins its number's rows out of order. The sync keeps it
-    /// in step with <c>existing</c> through <see cref="Add"/>, <see cref="Remove"/> and
-    /// <see cref="Numbered"/>; between merges nothing else changes a number.
-    /// </summary>
     internal sealed class ChapterMatchIndex
     {
         private readonly Dictionary<Chapter, int> _order = new(ReferenceEqualityComparer.Instance);
@@ -1275,12 +990,9 @@ public class ChapterSyncService(
         public ChapterMatchIndex(IEnumerable<Chapter> chapters)
         {
             foreach (var chapter in chapters)
-            {
                 Add(chapter);
-            }
         }
 
-        /// <summary>The chapters with no number, in sync order.</summary>
         public IReadOnlyList<Chapter> Unnumbered => _unnumbered;
 
         public void Add(Chapter chapter)
@@ -1291,49 +1003,26 @@ public class ChapterSyncService(
 
         public void Remove(Chapter chapter)
         {
-            if (!_order.Remove(chapter))
-            {
-                return;
-            }
+            if (!_order.Remove(chapter)) return;
 
-            if (chapter.Number is { } number && _byNumber.TryGetValue(number, out var rows))
-            {
-                rows.Remove(chapter);
-            }
-            else
-            {
-                _unnumbered.Remove(chapter);
-            }
+            if (chapter.Number is { } number && _byNumber.TryGetValue(number, out var rows)) rows.Remove(chapter);
+            else _unnumbered.Remove(chapter);
         }
 
-        /// <summary>A one-shot the sync just gave a number.</summary>
         public void Numbered(Chapter chapter)
         {
-            if (_unnumbered.Remove(chapter))
-            {
-                Place(chapter);
-            }
+            if (_unnumbered.Remove(chapter)) Place(chapter);
         }
 
-        /// <summary>
-        /// The first chapter <see cref="ChapterIdentity.Matches"/> pairs with <paramref name="listed"/>.
-        /// An unnumbered listing matches by title, so it scans <paramref name="existing"/> as before.
-        /// </summary>
-        /// <param name="skip">Rows only their own link may match, such as the renumbered ones a mapping links.</param>
         public Chapter? FirstMatch(SourceChapter listed, List<Chapter> existing, bool persistedOnly = false,
             IReadOnlySet<Chapter>? skip = null)
         {
             listed = ChapterIdentity.Labelled(listed);
             if (listed.Number is not { } number)
-            {
                 return existing.FirstOrDefault(c =>
                     (!persistedOnly || c.Id != 0) && skip?.Contains(c) != true && ChapterIdentity.Matches(c, listed));
-            }
 
-            if (!_byNumber.TryGetValue(number, out var rows))
-            {
-                return null;
-            }
+            if (!_byNumber.TryGetValue(number, out var rows)) return null;
 
             Chapter? first = null;
             var firstOrder = int.MaxValue;
@@ -1354,42 +1043,25 @@ public class ChapterSyncService(
         {
             if (chapter.Number is { } number)
             {
-                if (!_byNumber.TryGetValue(number, out var rows))
-                {
-                    _byNumber[number] = rows = [];
-                }
+                if (!_byNumber.TryGetValue(number, out var rows)) _byNumber[number] = rows = [];
 
                 rows.Add(chapter);
             }
-            else
-            {
-                _unnumbered.Add(chapter);
-            }
+            else _unnumbered.Add(chapter);
         }
     }
 
-    /// <summary>
-    /// Every reader's progress, bookmarks and notes on the series, loaded only once a merge needs them.
-    /// Unfiltered, since a sync started from one user's request must not drop another user's reads.
-    /// </summary>
     private sealed class ReadRows(MakiDbContext db, int seriesId)
     {
         private List<ChapterProgress>? _progress;
         private List<ReaderBookmark>? _bookmarks;
         private List<ChapterNote>? _notes;
 
-        /// <summary>Whether one row can absorb the other without dropping a file or a reader's progress.</summary>
         public async Task<bool> CanMergeAsync(Chapter a, Chapter b, CancellationToken ct)
         {
-            if (a.ChapterFileId is { } fileA && b.ChapterFileId is { } fileB && fileA != fileB)
-            {
-                return false;
-            }
+            if (a.ChapterFileId is { } fileA && b.ChapterFileId is { } fileB && fileA != fileB) return false;
 
-            if (a.Id == 0 || b.Id == 0)
-            {
-                return true;
-            }
+            if (a.Id == 0 || b.Id == 0) return true;
 
             var progress = await ProgressAsync(ct);
             var readersOfA = progress.Where(p => p.ChapterId == a.Id).Select(p => p.UserId).ToHashSet();
@@ -1403,45 +1075,49 @@ public class ChapterSyncService(
 
         public async Task MoveAsync(Chapter from, Chapter to, CancellationToken ct)
         {
-            if (from.Id == 0 || to.Id == 0)
-            {
-                return;
-            }
+            if (from.Id == 0 || to.Id == 0) return;
 
             foreach (var row in (await ProgressAsync(ct)).Where(p => p.ChapterId == from.Id))
-            {
                 row.ChapterId = to.Id;
-            }
 
             var bookmarks = await BookmarksAsync(ct);
             foreach (var mark in bookmarks.Where(b => b.ChapterId == from.Id).ToList())
             {
                 // The same page bookmarked on both rows: the keeper's copy already covers it.
                 if (!bookmarks.Any(b => b.ChapterId == to.Id && b.UserId == mark.UserId && b.PageIndex == mark.PageIndex))
-                {
                     mark.ChapterId = to.Id;
-                }
             }
 
             foreach (var note in (await NotesAsync(ct)).Where(n => n.ChapterId == from.Id))
-            {
                 note.ChapterId = to.Id;
-            }
         }
 
         private async Task<List<ReaderBookmark>> BookmarksAsync(CancellationToken ct) =>
             _bookmarks ??= await db.ReaderBookmarks.IgnoreQueryFilters()
-                .Where(b => b.SeriesId == seriesId)
-                .ToListAsync(ct);
+                .Where(b => b.SeriesId == seriesId).ToListAsync(ct);
 
         private async Task<List<ChapterNote>> NotesAsync(CancellationToken ct) =>
-            _notes ??= await db.ChapterNotes.IgnoreQueryFilters()
-                .Where(n => n.SeriesId == seriesId)
-                .ToListAsync(ct);
+            _notes ??= await db.ChapterNotes.IgnoreQueryFilters().Where(n => n.SeriesId == seriesId).ToListAsync(ct);
 
         private async Task<List<ChapterProgress>> ProgressAsync(CancellationToken ct) =>
             _progress ??= await db.ChapterProgress.IgnoreQueryFilters()
-                .Where(p => p.SeriesId == seriesId)
-                .ToListAsync(ct);
+                .Where(p => p.SeriesId == seriesId).ToListAsync(ct);
     }
+}
+
+public enum ChapterListingDepth { Full, NewestFirst }
+
+public sealed class ChapterListingSchedule(TimeProvider time)
+{
+    public static readonly TimeSpan FullEvery = TimeSpan.FromDays(1);
+
+    private readonly ConcurrentDictionary<int, DateTimeOffset> _fullAt = new();
+
+    public bool FullDue(int mappingId)
+    {
+        var now = time.GetUtcNow();
+        return !_fullAt.TryGetValue(mappingId, out var at) || at > now || now - at >= FullEvery;
+    }
+
+    public void Walked(int mappingId) => _fullAt[mappingId] = time.GetUtcNow();
 }

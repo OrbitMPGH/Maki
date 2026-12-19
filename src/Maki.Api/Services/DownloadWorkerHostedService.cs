@@ -1,32 +1,24 @@
+using System.Collections.Concurrent;
+using System.Net.Sockets;
+using System.Net;
+using System.Security.Authentication;
 using Maki.Api.Dtos;
 using Maki.Api.Hubs;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
+using Maki.Core.Http.Proxy;
+using Maki.Core.Http;
 using Maki.Core.Io;
 using Maki.Core.Quality;
+using Maki.Core.Sources;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Services;
 
-/// <summary>
-/// Consumes the download queue channel with a bounded number of concurrent
-/// chapter workers. On startup, in-flight items from a previous run are reset
-/// to Queued and re-signaled.
-/// <para>
-/// The worker count and the per-item timeout are re-read on every cooldown poll, and saving them
-/// wakes the poll, so a change in Settings applies at once. All <see cref="MaxConcurrentChapters"/>
-/// loops exist from the start; the ones above the configured count wait for the count to change
-/// and read nothing from the channel.
-/// </para>
-/// </summary>
-public class DownloadWorkerHostedService(
-    DownloadQueueService queue,
-    DownloadBatchNotifier batches,
-    IServiceScopeFactory scopeFactory,
-    ILogger<DownloadWorkerHostedService> logger,
-    DownloadPauseService? pauses = null,
-    DownloadDiskHold? diskHold = null) : BackgroundService
+public class DownloadWorkerHostedService(DownloadQueueService queue, DownloadBatchNotifier batches,
+    IServiceScopeFactory scopeFactory, ILogger<DownloadWorkerHostedService> logger,
+    DownloadPauseService? pauses = null, DownloadDiskHold? diskHold = null) : BackgroundService
 {
     private const int DefaultConcurrentChapters = 2;
     private const int MaxConcurrentChapters = 8;
@@ -59,20 +51,11 @@ public class DownloadWorkerHostedService(
 
         var workers = Enumerable.Range(0, MaxConcurrentChapters)
             .Select(i => SuperviseAsync($"worker {i}", ct => WorkerLoopAsync(i, ct), stoppingToken))
-            .Append(SuperviseAsync("cooldown poll", PeriodicWakeAsync, stoppingToken))
-            .ToArray();
+            .Append(SuperviseAsync("cooldown poll", PeriodicWakeAsync, stoppingToken)).ToArray();
 
         await Task.WhenAll(workers);
     }
 
-    /// <summary>
-    /// Keeps one loop alive for the life of the service. A loop that throws used to fault its Task
-    /// silently: <see cref="Task.WhenAll(Task[])"/> can't surface it while the cooldown poller is
-    /// still running, and that poller never finishes, so a dead worker produced no log line and no
-    /// host shutdown — the queue simply stopped dispatching until someone restarted the app.
-    /// Everything here is retryable (a transient DB error, a bad row), so log it and start over
-    /// after a pause rather than losing a worker permanently.
-    /// </summary>
     private async Task SuperviseAsync(
         string name, Func<CancellationToken, Task> loop, CancellationToken ct, int? maxAttempts = null)
     {
@@ -97,10 +80,7 @@ public class DownloadWorkerHostedService(
 
                 logger.LogError(ex, "Download {Name} loop faulted; restarting in {Delay}s",
                     name, WorkerRestartDelay.TotalSeconds);
-                try
-                {
-                    await Task.Delay(WorkerRestartDelay, ct);
-                }
+                try { await Task.Delay(WorkerRestartDelay, ct); }
                 catch (OperationCanceledException)
                 {
                     return;
@@ -109,16 +89,6 @@ public class DownloadWorkerHostedService(
         }
     }
 
-    /// <summary>
-    /// A per-tracker cooldown lifting doesn't itself produce a channel signal, so a RateLimited item
-    /// parked on a source that just cleared could otherwise sit until unrelated queue activity wakes
-    /// a worker. Poking the channel periodically bounds how long that can stall.
-    /// <para>
-    /// Every five seconds while the queue is busy. Idle, it sleeps until the next cooldown or pause
-    /// ends, at most a minute: new work signals the channel itself, so the short tick was twelve
-    /// claim queries a minute on an empty queue for nothing.
-    /// </para>
-    /// </summary>
     private async Task PeriodicWakeAsync(CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
@@ -141,27 +111,18 @@ public class DownloadWorkerHostedService(
 
     internal async Task<TimeSpan> NextPollDelayAsync(CancellationToken ct)
     {
-        if (queue.Busy)
-        {
-            return CooldownPollInterval;
-        }
+        if (queue.Busy) return CooldownPollInterval;
 
         var now = queue.UtcNow;
         var next = now + IdlePollInterval;
-        if (queue.EarliestCooldownEnd() is { } cooldown && cooldown < next)
-        {
-            next = cooldown;
-        }
+        if (queue.EarliestCooldownEnd() is { } cooldown && cooldown < next) next = cooldown;
 
         if (pauses is not null)
         {
             var state = await pauses.ActiveAsync(ct);
             foreach (var entry in state.Sources.Values.Append(state.All))
             {
-                if (entry?.Until is { } until && until < next)
-                {
-                    next = until;
-                }
+                if (entry?.Until is { } until && until < next) next = until;
             }
         }
 
@@ -171,33 +132,19 @@ public class DownloadWorkerHostedService(
 
     private int _diskHoldVersion;
 
-    /// <summary>
-    /// Reads free space again once the last reading has aged out, and tells the open Activity pages
-    /// when a root folder became held or was let go. A lift needs no wake of its own: this tick
-    /// signals the workers right after.
-    /// </summary>
     private async Task RefreshDiskHoldsAsync(CancellationToken ct)
     {
-        if (diskHold is null)
-        {
-            return;
-        }
+        if (diskHold is null) return;
 
         try
         {
             await diskHold.RefreshAsync(ct);
             var version = diskHold.Version;
-            if (version == _diskHoldVersion)
-            {
-                return;
-            }
+            if (version == _diskHoldVersion) return;
 
             _diskHoldVersion = version;
             using var scope = scopeFactory.CreateScope();
-            if (scope.ServiceProvider.GetService<EventBroadcaster>() is { } events)
-            {
-                await events.QueuePauseChanged();
-            }
+            if (scope.ServiceProvider.GetService<EventBroadcaster>() is { } events) await events.QueuePauseChanged();
 
             await queue.WakeWorkersAsync(ct);
         }
@@ -207,33 +154,19 @@ public class DownloadWorkerHostedService(
         }
     }
 
-    /// <summary>
-    /// A pause with a resume time lifts on the next poll tick, which is also the signal that wakes the
-    /// workers, so no timer of its own is needed. Claiming already ignores an elapsed pause; this
-    /// clears the stored copy and tells the open Activity pages.
-    /// </summary>
     private async Task LiftElapsedPausesAsync(CancellationToken ct)
     {
-        if (pauses is null)
-        {
-            return;
-        }
+        if (pauses is null) return;
 
         try
         {
-            if (!await pauses.ExpireAsync(ct))
-            {
-                return;
-            }
+            if (!await pauses.ExpireAsync(ct)) return;
 
             logger.LogInformation("Download pause reached its resume time");
             using var scope = scopeFactory.CreateScope();
             if (scope.ServiceProvider.GetService<EventBroadcaster>() is { } events)
             {
-                try
-                {
-                    await events.QueuePauseChanged();
-                }
+                try { await events.QueuePauseChanged(); }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     logger.LogWarning(ex, "Could not broadcast the lifted download pause");
@@ -248,7 +181,6 @@ public class DownloadWorkerHostedService(
         }
     }
 
-    /// <summary>Both resolvers swallow their own failures, so this never throws out of the poll loop.</summary>
     private async Task RefreshSettingsAsync(CancellationToken ct)
     {
         var concurrency = await ResolveConcurrencyAsync(ct);
@@ -264,11 +196,6 @@ public class DownloadWorkerHostedService(
         _itemTimeoutMinutes = await ResolveItemTimeoutMinutesAsync(ct);
     }
 
-    /// <summary>
-    /// Reads the configured worker count. Clamped because each worker is a live scraper
-    /// connection — too many is a fast route to a site-wide rate limit, which stalls every
-    /// download rather than speeding any up.
-    /// </summary>
     private async Task<int> ResolveConcurrencyAsync(CancellationToken ct)
     {
         try
@@ -277,10 +204,7 @@ public class DownloadWorkerHostedService(
             var settings = scope.ServiceProvider.GetRequiredService<SettingsService>();
             var raw = await settings.GetAsync(SettingKeys.DownloadConcurrentChapters, ct);
 
-            if (!int.TryParse(raw, out var configured))
-            {
-                return DefaultConcurrentChapters;
-            }
+            if (!int.TryParse(raw, out var configured)) return DefaultConcurrentChapters;
 
             // No warning when out of range: this runs every few seconds, and the settings endpoint
             // already refuses values outside 1..MaxConcurrentChapters.
@@ -297,10 +221,6 @@ public class DownloadWorkerHostedService(
         }
     }
 
-    /// <summary>
-    /// Reads the per-item wall-clock cap in minutes. A non-positive value means no cap, which is the
-    /// escape hatch for somebody whose source is legitimately slower than any number we'd pick.
-    /// </summary>
     private async Task<int> ResolveItemTimeoutMinutesAsync(CancellationToken ct)
     {
         try
@@ -309,10 +229,7 @@ public class DownloadWorkerHostedService(
             var settings = scope.ServiceProvider.GetRequiredService<SettingsService>();
             var raw = await settings.GetAsync(SettingKeys.DownloadItemTimeoutMinutes, ct);
 
-            if (!int.TryParse(raw, out var minutes))
-            {
-                return DefaultItemTimeoutMinutes;
-            }
+            if (!int.TryParse(raw, out var minutes)) return DefaultItemTimeoutMinutes;
 
             return Math.Max(minutes, 0);
         }
@@ -353,18 +270,13 @@ public class DownloadWorkerHostedService(
         // for a missing root folder says nothing about its source and must not cool it down.
         foreach (var item in interrupted)
         {
-            if (item.Status == QueueStatus.Waiting)
-            {
-                continue;
-            }
+            if (item.Status == QueueStatus.Waiting) continue;
 
             if (item.Status == QueueStatus.RateLimited)
             {
                 if (item.NextAttempt is { } until && item.SourceMapping is { } mapping &&
                     item.ErrorKey != ChapterDownloadProcessor.RootFolderUnavailableKey)
-                {
                     queue.RestoreCooldown(mapping.SourceName, until);
-                }
                 continue;
             }
 
@@ -374,16 +286,12 @@ public class DownloadWorkerHostedService(
         await db.SaveChangesAsync(ct);
 
         foreach (var item in interrupted)
-        {
             await queue.SignalAsync(item.Id, ct);
-        }
 
         foreach (var item in stillResolving)
         {
             if (item.ChapterId is { } chapterId)
-            {
                 _ = queue.ResolveAndActivateAsync(item.Id, chapterId, CancellationToken.None);
-            }
         }
 
         if (pending.Count > 0)
@@ -392,12 +300,6 @@ public class DownloadWorkerHostedService(
         }
     }
 
-    /// <summary>
-    /// A channel write is just a wake-up, not a specific item — the actual next item is decided by
-    /// <see cref="DownloadQueueService.ClaimNextAsync"/> off <c>SortOrder</c>, so a manual reorder
-    /// takes effect on the very next dispatch. On each wake, drain every claimable item before
-    /// going back to sleep, since several signals can land for work one wake-up already covers.
-    /// </summary>
     private async Task WorkerLoopAsync(int workerId, CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
@@ -416,10 +318,7 @@ public class DownloadWorkerHostedService(
                 return; // clean exit: the channel completed
             }
 
-            if (workerId >= _concurrency || !queue.Reader.TryRead(out var signal))
-            {
-                continue;
-            }
+            if (workerId >= _concurrency || !queue.Reader.TryRead(out var signal)) continue;
 
             // Parked between the wait and the read: hand the wake-up back for a live worker rather
             // than leaving its item for the next periodic poll.
@@ -440,10 +339,7 @@ public class DownloadWorkerHostedService(
                     // killed the worker for good. Drop back to waiting for the next signal instead;
                     // a claim that threw keeps the queue Busy, so PeriodicWakeAsync sends one within
                     // CooldownPollInterval.
-                    if (await queue.ClaimNextAsync(ct) is not { } claimed)
-                    {
-                        break;
-                    }
+                    if (await queue.ClaimNextAsync(ct) is not { } claimed) break;
 
                     queueItemId = claimed;
                 }
@@ -514,11 +410,6 @@ public class DownloadWorkerHostedService(
         }
     }
 
-    /// <summary>
-    /// Last-resort fail for an item whose processing blew up outside the processor's own handling.
-    /// Uses a fresh scope because the one that threw may hold a broken DbContext. Best-effort: if
-    /// even this fails the DB is unreachable, and startup recovery re-queues the item.
-    /// </summary>
     private async Task TryFailAsync(int queueItemId, Exception cause, CancellationToken ct, string? key = null)
     {
         try
@@ -527,14 +418,10 @@ public class DownloadWorkerHostedService(
             var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
 
             var item = await db.DownloadQueue
-                .Include(q => q.Chapter)
-                .Include(q => q.Series)
-                .FirstOrDefaultAsync(q => q.Id == queueItemId, ct);
+                .Include(q => q.Chapter).Include(q => q.Series).FirstOrDefaultAsync(q => q.Id == queueItemId, ct);
 
             if (item is null || item.Status is QueueStatus.Completed or QueueStatus.Cancelled or QueueStatus.Failed)
-            {
                 return;
-            }
 
             var (classified, detail) = key is null ? DownloadFailureReason.Classify(cause) : (key, null);
             key = classified;
@@ -560,5 +447,185 @@ public class DownloadWorkerHostedService(
             logger.LogError(ex, "Could not mark queue item {Id} as failed", queueItemId);
         }
     }
+}
 
+public interface IDownloadQueueLiveness
+{
+    Task<IReadOnlySet<int>> StillActiveAsync(IReadOnlyCollection<int> queueItemIds, CancellationToken ct = default);
+}
+
+public sealed class DownloadQueueLiveness(IServiceScopeFactory scopes) : IDownloadQueueLiveness
+{
+    public async Task<IReadOnlySet<int>> StillActiveAsync(IReadOnlyCollection<int> queueItemIds, CancellationToken ct = default)
+    {
+        if (queueItemIds.Count == 0) return new HashSet<int>();
+
+        using var scope = scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+        // ActiveChapterId is the computed "not in a terminal status" column that backs the one
+        // active row per chapter index, so it is exactly the liveness test the queue itself uses.
+        var ids = queueItemIds.ToList();
+        var alive = await db.DownloadQueue.IgnoreQueryFilters()
+            .Where(i => ids.Contains(i.Id) && i.ActiveChapterId != null).Select(i => i.Id).ToListAsync(ct);
+        return alive.ToHashSet();
+    }
+}
+
+internal sealed class DownloadIdleRelease
+{
+    public static readonly TimeSpan Quiet = TimeSpan.FromMinutes(2);
+
+    private long _seen;
+    private bool _pending;
+    private DateTime? _idleSince;
+
+    public bool Due(long handedOut, bool busy, DateTime now)
+    {
+        if (handedOut != _seen)
+        {
+            _seen = handedOut;
+            _pending = true;
+            _idleSince = null;
+            return false;
+        }
+
+        if (busy || !_pending)
+        {
+            _idleSince = null;
+            return false;
+        }
+
+        _idleSince ??= now;
+        if (now - _idleSince < Quiet) return false;
+
+        _pending = false;
+        _idleSince = null;
+        return true;
+    }
+}
+
+public interface IStalledDownloadResearch
+{
+    void Request(int seriesId);
+}
+
+public sealed class StalledDownloadResearch(IServiceScopeFactory scopeFactory, IHostApplicationLifetime lifetime,
+    ILogger<StalledDownloadResearch> logger) : IStalledDownloadResearch
+{
+    internal static readonly TimeSpan Deadline = TimeSpan.FromMinutes(5);
+
+    private readonly ConcurrentDictionary<int, byte> _running = new();
+
+    public void Request(int seriesId)
+    {
+        if (_running.TryAdd(seriesId, 0)) _ = Task.Run(() => RunAsync(seriesId), CancellationToken.None);
+    }
+
+    internal async Task RunAsync(int seriesId)
+    {
+        try
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(lifetime.ApplicationStopping);
+            deadline.CancelAfter(Deadline);
+            using var scope = scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+            if (!await db.Series.AnyAsync(s => s.Id == seriesId && s.ArchivedAt == null, deadline.Token)) return;
+
+            var result = await scope.ServiceProvider.GetRequiredService<TorrentUpgradeService>()
+                .SearchSeriesAsync(seriesId, deadline.Token, missing: true);
+            if (result.Grabbed is { } grabbed)
+            {
+                logger.LogInformation("Grabbed another release for series {SeriesId} after a stalled torrent (queue row {Row})",
+                    seriesId, grabbed);
+            }
+            else
+            {
+                logger.LogInformation("No replacement grabbed for series {SeriesId} after a stalled torrent ({Reason})",
+                    seriesId, result.Reason ?? (result.ProposalId is null ? "nothing better found" : "proposed"));
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            logger.LogWarning("Search after a stalled torrent for series {SeriesId} did not finish", seriesId);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Search after a stalled torrent for series {SeriesId} failed", seriesId);
+        }
+        finally
+        {
+            _running.TryRemove(seriesId, out _);
+        }
+    }
+}
+
+public static class DownloadFailureReason
+{
+    public const string SourceRejected = "error.download.sourceRejected";
+    public const string SourceError = "error.download.sourceError";
+    public const string Network = "error.download.network";
+    public const string Disk = "error.download.disk";
+    public const string Unexpected = "error.download.unexpected";
+    public const string ChallengeNotSolved = "error.download.challengeNotSolved";
+
+    public const string Proxy = "error.download.proxy";
+
+    public const string GhostChapter = "error.download.ghostChapter";
+
+    public const string NeedsPurchase = "error.download.sourceNeedsPurchase";
+
+    private const int MaxDetailLength = 300;
+
+    public static (string Key, string? Detail) Classify(Exception ex)
+    {
+        switch (ex)
+        {
+            // First: it is an HttpRequestException, and the network branch below would word it as the
+            // site being unreachable when it is the proxy.
+            case SourceProxyException proxy:
+                return (Proxy, Trim(proxy.Message));
+            case Maki.Core.Download.GhostChapterException ghost:
+                return (GhostChapter, Trim(ghost.Message));
+            case HttpRequestException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden } http:
+                return (SourceRejected, $"HTTP {(int)http.StatusCode!}");
+            case HttpRequestException { StatusCode: { } status }:
+                return (SourceError, $"HTTP {(int)status}");
+            case ChallengeNotSolvedException challenge:
+                return (ChallengeNotSolved, challenge.Host);
+            case SourceErrorException:
+                return (SourceError, Trim(ex.Message));
+            case ChapterUnavailableException unavailable:
+                return (unavailable.Key, unavailable.Key == ChapterUnavailableException.NotListed ? Trim(ex.Message) : null);
+            case HttpRequestException or HttpIOException or SocketException or AuthenticationException:
+                return (Network, Trim(Innermost(ex).Message));
+            case TimeoutException or TaskCanceledException:
+                return (Network, Trim(ex.Message));
+            // The headless browser's navigation wraps its own timeout and Chromium's net::ERR_ codes,
+            // and its selector waits time out as a PuppeteerException, none of them a TimeoutException.
+            case PuppeteerSharp.NavigationException nav
+                when nav.InnerException is TimeoutException || nav.Message.StartsWith("net::", StringComparison.Ordinal):
+            case PuppeteerSharp.WaitTaskTimeoutException:
+                return (Network, Trim(ex.Message));
+            case IOException or UnauthorizedAccessException:
+                return (Disk, Trim(ex.Message));
+            default:
+                return (Unexpected, Trim(ex.Message));
+        }
+    }
+
+    private static Exception Innermost(Exception ex)
+    {
+        while (ex.InnerException is { } inner)
+            ex = inner;
+
+        return ex;
+    }
+
+    private static string? Trim(string? message)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return null;
+
+        message = message.Trim();
+        return message.Length <= MaxDetailLength ? message : message[..MaxDetailLength] + "...";
+    }
 }

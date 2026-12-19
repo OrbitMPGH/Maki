@@ -1,13 +1,3 @@
-using System.Collections.Concurrent;
-using System.Net;
-using System.Text.Json;
-using System.Text.RegularExpressions;
-using AngleSharp.Dom;
-using AngleSharp.Html.Parser;
-using Maki.Core.Sources;
-using Maki.Core.Sources.Custom;
-using Maki.Sources.Common;
-
 namespace Maki.Sources.Custom;
 
 /// <summary>One fetched response, parsed as HTML only when an extractor asks for it.</summary>

@@ -1,12 +1,3 @@
-using System.Globalization;
-using System.Text.Json;
-using System.Text.RegularExpressions;
-using AngleSharp.Html.Parser;
-using Maki.Core.Http;
-using Maki.Core.Parsing;
-using Maki.Core.Sources;
-using Maki.Sources.Common;
-
 namespace Maki.Sources.Manhwa18Net;
 
 /// <summary>

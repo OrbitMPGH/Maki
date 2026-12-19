@@ -1,29 +1,7 @@
-using System.Text;
-
 namespace Maki.Metadata.Catalogue;
 
-/// <summary>One <c>author:</c>-style term lifted out of a query.</summary>
 public readonly record struct CreditTerm(CreditRole Roles, string Name);
 
-/// <summary>
-/// A search box split into the credits it names and the words left over.
-///
-/// <para>
-/// The syntax is <c>author:</c>, <c>artist:</c>, <c>studio:</c> (with <c>publisher:</c> as an
-/// alias) and <c>by:</c>, which covers writing and art together. A quoted value is exactly what is
-/// between the quotes; an unquoted one runs to the next keyword or the end of the box, because
-/// almost nobody types <c>author:"Junji Ito"</c> and <c>author:junji</c> plus a stray "ito" finds
-/// the wrong person. <c>CreditResolver</c> hands back whatever of an unquoted value turned out not
-/// to be part of a name, so <c>author:junji ito uzumaki</c> still searches for Uzumaki.
-/// </para>
-///
-/// <para>
-/// A <c>word:</c> sequence is only read as a keyword when <c>word</c> is one of those five and it
-/// starts a token. That restriction is the whole reason this is a hand-rolled scan rather than a
-/// split on colons: "Kaguya-sama: Love is War" is a title, not a field, and so is every other
-/// subtitled series in the catalogue.
-/// </para>
-/// </summary>
 public sealed record CatalogueQuery(string FreeText, IReadOnlyList<CreditTerm> Credits)
 {
     public static readonly CatalogueQuery Empty = new(string.Empty, []);
@@ -38,24 +16,16 @@ public sealed record CatalogueQuery(string FreeText, IReadOnlyList<CreditTerm> C
     ];
 
     public bool HasCredits => Credits.Count > 0;
-
     public bool HasFreeText => FreeText.Length > 0;
 
     public static CatalogueQuery Parse(string? query)
     {
         var text = query?.Trim() ?? string.Empty;
-        if (text.Length == 0)
-        {
-            return Empty;
-        }
+        if (text.Length == 0) return Empty;
 
         // Nothing to scan for in the common case, and this keeps an ordinary title query off the
         // character-by-character path entirely.
-        if (!text.Contains(':', StringComparison.Ordinal))
-        {
-            return new CatalogueQuery(text, []);
-        }
-
+        if (!text.Contains(':', StringComparison.Ordinal)) return new CatalogueQuery(text, []);
         var free = new StringBuilder(text.Length);
         var credits = new List<CreditTerm>();
 
@@ -101,7 +71,6 @@ public sealed record CatalogueQuery(string FreeText, IReadOnlyList<CreditTerm> C
         return false;
     }
 
-    /// <summary>Reads the keyword's value and returns the index just past it.</summary>
     private static int ReadValue(string text, int at, out string value)
     {
         if (at < text.Length && text[at] == '"')
@@ -126,20 +95,10 @@ public sealed record CatalogueQuery(string FreeText, IReadOnlyList<CreditTerm> C
         var i = at;
         while (i < text.Length)
         {
-            while (i < text.Length && char.IsWhiteSpace(text[i]))
-            {
-                i++;
-            }
+            while (i < text.Length && char.IsWhiteSpace(text[i])) i++;
 
-            if (i >= text.Length || TryReadKeyword(text, i, out _, out _))
-            {
-                break;
-            }
-
-            while (i < text.Length && !char.IsWhiteSpace(text[i]))
-            {
-                i++;
-            }
+            if (i >= text.Length || TryReadKeyword(text, i, out _, out _)) break;
+            while (i < text.Length && !char.IsWhiteSpace(text[i])) i++;
 
             end = i;
         }
@@ -148,7 +107,6 @@ public sealed record CatalogueQuery(string FreeText, IReadOnlyList<CreditTerm> C
         return end;
     }
 
-    /// <summary>Squeezes the holes a lifted keyword leaves behind out of the remaining text.</summary>
     private static string Collapse(StringBuilder builder)
     {
         var result = new StringBuilder(builder.Length);

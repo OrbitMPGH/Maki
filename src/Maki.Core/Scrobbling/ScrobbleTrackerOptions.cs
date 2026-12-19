@@ -1,9 +1,5 @@
 namespace Maki.Core.Scrobbling;
 
-/// <summary>
-/// Tracker endpoint URLs. Defaults are the real services; overridable (via the
-/// MAKI_SCROBBLE_* env vars in Program.cs) so E2E tests can point at mocks.
-/// </summary>
 public record ScrobbleTrackerOptions(
     string AniListApiUrl = "https://graphql.anilist.co",
     string AniListOAuthUrl = "https://anilist.co/api/v2/oauth",

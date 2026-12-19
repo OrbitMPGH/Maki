@@ -1,96 +1,64 @@
-using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Maki.Core.Paths;
 using Microsoft.Win32.SafeHandles;
 
 namespace Maki.Core.Io;
 
-public enum FileSameness
-{
-    Different,
-    Same,
-    Unknown,
-}
+public enum FileSameness { Different, Same, Unknown }
 
-/// <summary>
-/// Whether two paths open one file, from the filesystem's own identity: device and inode on Linux,
-/// volume serial and file index on Windows. Path strings cannot answer it: two roots can name one
-/// share (<c>Z:\Manga</c> and <c>\\nas\manga</c>), and a case-insensitive mount opens two spellings
-/// as one file. Anything that acts on "these are two copies" must treat <see cref="FileSameness.Unknown"/>
-/// as the same file.
-/// </summary>
+/// <summary>Checks whether two paths open the same file via OS file identity; treat Unknown as Same.</summary>
 public static class FileIdentity
 {
+    private const int FileBasicInfoClass = 0;
+
+    private static bool IsLinux64 =>
+        OperatingSystem.IsLinux() && Environment.Is64BitProcess &&
+        RuntimeInformation.ProcessArchitecture is Architecture.X64 or Architecture.Arm64;
+
     public static FileSameness Compare(string a, string b)
     {
         var fullA = Path.GetFullPath(a);
         var fullB = Path.GetFullPath(b);
-        if (string.Equals(fullA, fullB, StringComparison.Ordinal))
-        {
-            return FileSameness.Same;
-        }
+        if (string.Equals(fullA, fullB, StringComparison.Ordinal)) return FileSameness.Same;
 
-        // CIFS without serverino and FUSE mounts invent an inode per name, so two spellings of one
-        // file can carry two numbers. Only a listing that holds both spellings proves two files.
+        // CIFS without serverino and FUSE mounts can invent an inode per spelling; check directory listing.
         if (string.Equals(fullA, fullB, StringComparison.OrdinalIgnoreCase) && File.Exists(fullA) && File.Exists(fullB))
         {
-            try
-            {
-                return LibraryPaths.IsSameFile(fullA, fullB) ? FileSameness.Same : FileSameness.Different;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                return FileSameness.Same;
-            }
+            try { return LibraryPaths.IsSameFile(fullA, fullB) ? FileSameness.Same : FileSameness.Different; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return FileSameness.Same; }
         }
 
-        if (Of(a) is not { } first || Of(b) is not { } second)
-        {
-            return FileSameness.Unknown;
-        }
-
-        return first == second ? FileSameness.Same : FileSameness.Different;
+        return Of(a) is { } first && Of(b) is { } second
+            ? (first == second ? FileSameness.Same : FileSameness.Different)
+            : FileSameness.Unknown;
     }
 
     private static (ulong Device, ulong Index)? Of(string path)
     {
         try
         {
-            if (OperatingSystem.IsWindows())
+            if (OperatingSystem.IsWindows()) return OfWindows(path);
+            if (IsLinux64)
             {
-                return OfWindows(path);
-            }
-
-            if (OperatingSystem.IsLinux() && Environment.Is64BitProcess &&
-                RuntimeInformation.ProcessArchitecture is Architecture.X64 or Architecture.Arm64)
-            {
-                // The first two fields of struct stat, 64-bit on both layouts.
+                // First two fields of struct stat are 64-bit on x64 and arm64.
                 var buffer = new byte[256];
-                return stat(path, buffer) == 0
-                    ? (BitConverter.ToUInt64(buffer, 0), BitConverter.ToUInt64(buffer, 8))
-                    : null;
+                return stat(path, buffer) == 0 ? (BitConverter.ToUInt64(buffer, 0), BitConverter.ToUInt64(buffer, 8)) : null;
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or EntryPointNotFoundException
-                                       or DllNotFoundException or ArgumentException or NotSupportedException)
+            or DllNotFoundException or ArgumentException or NotSupportedException)
         {
         }
 
         return null;
     }
 
-    /// <summary>Filesystem identity read directly from an already-opened handle, or null when unavailable.</summary>
     internal static (ulong Device, ulong Index)? OfHandle(SafeFileHandle handle)
     {
         try
         {
-            if (OperatingSystem.IsWindows())
-            {
-                return OfWindowsHandle(handle);
-            }
-
-            if (OperatingSystem.IsLinux() && Environment.Is64BitProcess &&
-                RuntimeInformation.ProcessArchitecture is Architecture.X64 or Architecture.Arm64)
+            if (OperatingSystem.IsWindows()) return OfWindowsHandle(handle);
+            if (IsLinux64)
             {
                 Span<byte> buffer = stackalloc byte[256];
                 var addedRef = false;
@@ -101,23 +69,17 @@ public static class FileIdentity
                     unsafe
                     {
                         fixed (byte* ptr = buffer)
-                        {
                             if (fstat(fd, ptr) != 0) return null;
-                        }
                     }
 
-                    var dev = BitConverter.ToUInt64(buffer);
                     var ino = BitConverter.ToUInt64(buffer[8..]);
-                    return ino == 0 ? null : (dev, ino);
+                    return ino == 0 ? null : (BitConverter.ToUInt64(buffer), ino);
                 }
-                finally
-                {
-                    if (addedRef) handle.DangerousRelease();
-                }
+                finally { if (addedRef) handle.DangerousRelease(); }
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or EntryPointNotFoundException
-                                       or DllNotFoundException or ArgumentException or NotSupportedException or ObjectDisposedException)
+            or DllNotFoundException or ArgumentException or NotSupportedException or ObjectDisposedException)
         {
         }
 
@@ -134,73 +96,46 @@ public static class FileIdentity
     [SupportedOSPlatform("windows")]
     private static (ulong, ulong)? OfWindowsHandle(SafeFileHandle handle)
     {
-        if (!GetFileInformationByHandle(handle, out var info))
-        {
-            return null;
-        }
-
+        if (!GetFileInformationByHandle(handle, out var info)) return null;
         var index = ((ulong)info.FileIndexHigh << 32) | info.FileIndexLow;
-        // Some network filesystems report no index at all, which would make every file the same.
+        // Network filesystems that report 0 would make every file collide.
         return index == 0 ? null : (info.VolumeSerialNumber, index);
     }
 
-    /// <summary>
-    /// Kernel-maintained metadata change timestamp (NTFS <c>ChangeTime</c>) from an open handle on
-    /// Windows, or 0 where unavailable. Advances on writes and timestamp updates even when a caller
-    /// preserves <c>LastWriteTimeUtc</c>.
-    /// </summary>
+    // NTFS ChangeTime advances on writes/metadata updates even when LastWriteTimeUtc is preserved.
     internal static long ChangeTimeTicks(SafeFileHandle handle)
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return 0;
-        }
-
+        if (!OperatingSystem.IsWindows()) return 0;
         try
         {
             return GetFileInformationByHandleEx(handle, FileBasicInfoClass, out var info, (uint)Marshal.SizeOf<FileBasicInfo>())
                 ? info.ChangeTime
                 : 0;
         }
-        catch
-        {
-            return 0;
-        }
+        catch { return 0; }
     }
-
-    private const int FileBasicInfoClass = 0;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct FileBasicInfo
     {
-        public long CreationTime;
-        public long LastAccessTime;
-        public long LastWriteTime;
-        public long ChangeTime;
+        public long CreationTime, LastAccessTime, LastWriteTime, ChangeTime;
         public uint FileAttributes;
     }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct ByHandleFileInformation
     {
-        public uint FileAttributes;
-        public uint CreationTimeLow, CreationTimeHigh;
-        public uint LastAccessTimeLow, LastAccessTimeHigh;
-        public uint LastWriteTimeLow, LastWriteTimeHigh;
-        public uint VolumeSerialNumber;
-        public uint FileSizeHigh, FileSizeLow;
-        public uint NumberOfLinks;
-        public uint FileIndexHigh, FileIndexLow;
+        public uint FileAttributes, CreationTimeLow, CreationTimeHigh, LastAccessTimeLow, LastAccessTimeHigh;
+        public uint LastWriteTimeLow, LastWriteTimeHigh, VolumeSerialNumber, FileSizeHigh, FileSizeLow;
+        public uint NumberOfLinks, FileIndexHigh, FileIndexLow;
     }
 
 #pragma warning disable SYSLIB1054, IDE1006 // native names kept as-is, see FileLinker
-    [SupportedOSPlatform("windows")]
-    [DllImport("kernel32.dll", SetLastError = true)]
+    [SupportedOSPlatform("windows"), DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetFileInformationByHandle(SafeFileHandle file, out ByHandleFileInformation information);
 
-    [SupportedOSPlatform("windows")]
-    [DllImport("kernel32.dll", SetLastError = true)]
+    [SupportedOSPlatform("windows"), DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetFileInformationByHandleEx(SafeFileHandle file, int fileInformationClass,
         out FileBasicInfo information, uint bufferSize);

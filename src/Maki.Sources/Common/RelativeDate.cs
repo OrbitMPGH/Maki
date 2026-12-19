@@ -1,12 +1,5 @@
-using System.Globalization;
-using System.Text.RegularExpressions;
-
 namespace Maki.Sources.Common;
 
-/// <summary>
-/// English relative dates: "2 hours ago", and the bare "1 month" some sites print without the "ago".
-/// Months are 30 days and years 365, so these are never precise enough to count as release dates.
-/// </summary>
 public static partial class RelativeDate
 {
     [GeneratedRegex(@"^(\d+|an?|one)\s+(min|mins|minute|minutes|hour|hours|hr|hrs|day|days|week|weeks|month|months|year|years)(?:\s+ago)?$",
@@ -15,16 +8,9 @@ public static partial class RelativeDate
 
     public static DateTime? Parse(string? text, DateTime? now = null)
     {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return null;
-        }
-
+        if (string.IsNullOrWhiteSpace(text)) return null;
         var match = Pattern().Match(text.Trim());
-        if (!match.Success)
-        {
-            return null;
-        }
+        if (!match.Success) return null;
 
         var count = match.Groups[1].Value.ToLowerInvariant() switch
         {

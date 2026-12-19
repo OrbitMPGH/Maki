@@ -1,129 +1,84 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor, within } from 'storybook/test'
-import { http, HttpResponse } from 'msw'
-import { api } from '../../.storybook/mocks/api'
+import { expect, fn, waitFor } from 'storybook/test'
+import { getJson, postJson } from '../../.storybook/mocks/api'
 import { singleFailureGroup } from '../../.storybook/mocks/operations/queue'
+import { bodyOf, clickBtn, clickRole, dialogOf, isChecked, noRole, openDialog, seeRole, seeText, type ClickUser, type Scope } from '../../.storybook/storyHelpers'
 import { QueueActions } from './QueueActions'
 
-const meta = {
-  component: QueueActions,
-  tags: ['ai-generated'],
-  parameters: { layout: 'padded' },
-} satisfies Meta<typeof QueueActions>
-
+const meta = { component: QueueActions, tags: ['ai-generated'], parameters: { layout: 'padded' } } satisfies Meta<typeof QueueActions>
 export default meta
 type Story = StoryObj<typeof meta>
 
-const openMenu = async (
-  canvas: { findByRole: (role: string, options: { name: string }) => Promise<HTMLElement> },
-  userEvent: { click: (element: Element) => Promise<void> },
-) => userEvent.click(await canvas.findByRole('button', { name: 'More queue actions' }))
+const failed = (data: Parameters<typeof getJson>[1]) => ({ msw: [getJson('/queue/failed', data)] })
+const openMenu = async (c: Scope, u: ClickUser, el: HTMLElement) => { await clickBtn(c, u, 'More queue actions'); return bodyOf(el) }
+const openRemove = async (c: Scope, u: ClickUser, el: HTMLElement) => {
+  const b = await openMenu(c, u, el)
+  await clickRole(b, u, 'menuitem', 'Remove failed')
+  return { b, d: await dialogOf('Remove 8 failed downloads?', el) }
+}
+const removeRequests = fn()
 
 export const Default: Story = {
   args: { onClearQueue: fn() },
   play: async ({ args, canvas, canvasElement, userEvent }) => {
-    await expect(await canvas.findByRole('button', { name: 'Retry failed' })).toBeVisible()
-    await openMenu(canvas, userEvent)
-    const body = within(canvasElement.ownerDocument.body)
-    await expect(await body.findByRole('menuitem', { name: 'Remove failed' })).toBeVisible()
-    await userEvent.click(await body.findByRole('menuitem', { name: 'Clear queue' }))
+    await seeRole(canvas, 'button', 'Retry failed')
+    const b = await openMenu(canvas, userEvent, canvasElement)
+    await seeRole(b, 'menuitem', 'Remove failed')
+    await clickRole(b, userEvent, 'menuitem', 'Clear queue')
     await waitFor(() => expect(args.onClearQueue).toHaveBeenCalled())
   },
 }
-
 export const RetryNarrowedByReason: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Retry failed' }))
-    const body = within(canvasElement.ownerDocument.body)
-    const dialog = await body.findByRole('dialog', { name: 'Retry failed downloads' })
-    await userEvent.click(await within(dialog).findByRole('combobox', { name: 'Reason' }))
-    await userEvent.click(await body.findByRole('option', { name: 'The source returned no pages' }))
-    await waitFor(() =>
-      expect(within(dialog).getByText('4 failed downloads match')).toBeVisible(),
-    )
+    const d = await openDialog(canvas, userEvent, 'Retry failed', 'Retry failed downloads', canvasElement)
+    await clickRole(d, userEvent, 'combobox', 'Reason')
+    await clickRole(bodyOf(canvasElement), userEvent, 'option', 'The source returned no pages')
+    await waitFor(() => expect(d.getByText('4 failed downloads match')).toBeVisible())
   },
 }
-
 export const RemoveWithTorrents: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await openMenu(canvas, userEvent)
-    const body = within(canvasElement.ownerDocument.body)
-    await userEvent.click(await body.findByRole('menuitem', { name: 'Remove failed' }))
-    const dialog = await body.findByRole('dialog', { name: 'Remove 8 failed downloads?' })
-    await waitFor(() => expect(within(dialog).getByRole('checkbox', { name: "Don't grab removed torrent releases again" })).toBeChecked())
-    await waitFor(() => expect(within(dialog).getByText('8 failed downloads match')).toBeVisible())
-    await expect(within(dialog).getByText("They leave the queue with their failure details. This can't be undone.")).toBeVisible()
+    const { d } = await openRemove(canvas, userEvent, canvasElement)
+    await isChecked(d, 'checkbox', "Don't grab removed torrent releases again")
+    await waitFor(() => expect(d.getByText('8 failed downloads match')).toBeVisible())
+    await expect(d.getByText("They leave the queue with their failure details. This can't be undone.")).toBeVisible()
   },
 }
-
-const removeRequests = fn()
-
-/** Remove asks first: Cancel sends nothing, and the counted button removes. */
 export const RemoveAsksFirst: Story = {
-  parameters: {
-    msw: [
-      http.post(api('/queue/remove-failed'), () => {
-        removeRequests()
-        return HttpResponse.json({ affected: 6 })
-      }),
-    ],
-  },
+  parameters: { msw: [postJson('/queue/remove-failed', () => { removeRequests(); return { affected: 6 } })] },
   play: async ({ canvas, canvasElement, userEvent }) => {
     removeRequests.mockClear()
-    await openMenu(canvas, userEvent)
-    const body = within(canvasElement.ownerDocument.body)
-    await userEvent.click(await body.findByRole('menuitem', { name: 'Remove failed' }))
-    const dialog = await body.findByRole('dialog', { name: 'Remove 8 failed downloads?' })
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
-    await waitFor(() => expect(body.queryByRole('dialog', { name: 'Remove 8 failed downloads?' })).toBeNull())
+    const { b, d } = await openRemove(canvas, userEvent, canvasElement)
+    await clickBtn(d, userEvent, 'Cancel')
+    await waitFor(() => expect(b.queryByRole('dialog', { name: 'Remove 8 failed downloads?' })).toBeNull())
     await expect(removeRequests).not.toHaveBeenCalled()
-    await openMenu(canvas, userEvent)
-    await userEvent.click(await body.findByRole('menuitem', { name: 'Remove failed' }))
-    const again = await body.findByRole('dialog', { name: 'Remove 8 failed downloads?' })
-    await userEvent.click(within(again).getByRole('button', { name: 'Remove 8 downloads' }))
-    await expect(await body.findByText('Removed 6 failed downloads')).toBeVisible()
+    await clickBtn((await openRemove(canvas, userEvent, canvasElement)).d, userEvent, 'Remove 8 downloads')
+    await seeText(b, 'Removed 6 failed downloads')
     await expect(removeRequests).toHaveBeenCalledOnce()
   },
 }
-
 export const SingleReasonRetriesAtOnce: Story = {
-  parameters: { msw: [http.get(api('/queue/failed'), () => HttpResponse.json(singleFailureGroup))] },
+  parameters: failed(singleFailureGroup),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Retry failed' }))
-    const body = within(canvasElement.ownerDocument.body)
-    await waitFor(async () => expect(await body.findByText('Retrying 6 failed downloads')).toBeVisible())
+    await clickBtn(canvas, userEvent, 'Retry failed')
+    await waitFor(async () => expect(await bodyOf(canvasElement).findByText('Retrying 6 failed downloads')).toBeVisible())
   },
 }
-
 export const OnlyTorrentsFailed: Story = {
-  parameters: {
-    msw: [
-      http.get(api('/queue/failed'), () =>
-        HttpResponse.json([{ reasonKey: 'error.torrentImport.notInClient', sourceName: 'torrent', count: 2 }]),
-      ),
-    ],
-  },
+  parameters: failed([{ reasonKey: 'error.torrentImport.notInClient', sourceName: 'torrent', count: 2 }]),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await openMenu(canvas, userEvent)
-    await expect(await within(canvasElement.ownerDocument.body).findByRole('menuitem', { name: 'Remove failed' })).toBeVisible()
-    await expect(canvas.queryByRole('button', { name: 'Retry failed' })).not.toBeInTheDocument()
+    await seeRole(await openMenu(canvas, userEvent, canvasElement), 'menuitem', 'Remove failed')
+    await noRole(canvas, 'button', 'Retry failed')
   },
 }
-
 export const NothingFailed: Story = {
-  parameters: { msw: [http.get(api('/queue/failed'), () => HttpResponse.json([]))] },
-  play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.queryByRole('button', { name: 'More queue actions' })).toBeNull())
-  },
+  parameters: failed([]),
+  play: async ({ canvas }) => { await waitFor(() => expect(canvas.queryByRole('button', { name: 'More queue actions' })).toBeNull()) },
 }
-
 export const NothingFailedCanStillClear: Story = {
-  args: { onClearQueue: fn() },
-  parameters: { msw: [http.get(api('/queue/failed'), () => HttpResponse.json([]))] },
+  args: { onClearQueue: fn() }, parameters: failed([]),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await openMenu(canvas, userEvent)
-    const body = within(canvasElement.ownerDocument.body)
-    await expect(await body.findByRole('menuitem', { name: 'Clear queue' })).toBeVisible()
-    await expect(body.queryByRole('menuitem', { name: 'Remove failed' })).toBeNull()
+    const b = await openMenu(canvas, userEvent, canvasElement)
+    await seeRole(b, 'menuitem', 'Clear queue'); await noRole(b, 'menuitem', 'Remove failed')
   },
 }

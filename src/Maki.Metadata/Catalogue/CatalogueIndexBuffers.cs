@@ -3,11 +3,6 @@ using System.Runtime.InteropServices;
 
 namespace Maki.Metadata.Catalogue;
 
-/// <summary>
-/// Growable native buffer of unmanaged values for cold catalogue index builds, keeping large
-/// transient sort/text scratch arrays off the managed Large Object Heap and freeing them
-/// deterministically once written to the snapshot.
-/// </summary>
 internal sealed unsafe class NativeList<T> : IDisposable where T : unmanaged
 {
     private T* _ptr;
@@ -16,10 +11,7 @@ internal sealed unsafe class NativeList<T> : IDisposable where T : unmanaged
 
     public NativeList(int initialCapacity = 0)
     {
-        if (initialCapacity > 0)
-        {
-            Allocate(initialCapacity);
-        }
+        if (initialCapacity > 0) Allocate(initialCapacity);
     }
 
     public int Count => _count;
@@ -28,32 +20,21 @@ internal sealed unsafe class NativeList<T> : IDisposable where T : unmanaged
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref T RefAt(int index) => ref _ptr[index];
-
     public Span<T> AsSpan() => _count == 0 ? [] : new Span<T>(_ptr, _count);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Add(T item)
     {
-        if (_count == _capacity)
-        {
-            Grow(_count + 1);
-        }
+        if (_count == _capacity) Grow(_count + 1);
 
         _ptr[_count++] = item;
     }
 
     public void AddRange(ReadOnlySpan<T> items)
     {
-        if (items.IsEmpty)
-        {
-            return;
-        }
-
+        if (items.IsEmpty) return;
         var needed = checked(_count + items.Length);
-        if (needed > _capacity)
-        {
-            Grow(needed);
-        }
+        if (needed > _capacity) Grow(needed);
 
         items.CopyTo(new Span<T>(_ptr + _count, items.Length));
         _count = needed;
@@ -71,18 +52,11 @@ internal sealed unsafe class NativeList<T> : IDisposable where T : unmanaged
     private void Grow(int minCapacity)
     {
         var next = _capacity == 0 ? 1024 : _capacity * 2;
-        if ((uint)next > (uint)Array.MaxLength)
-        {
-            next = Array.MaxLength;
-        }
+        if ((uint)next > (uint)Array.MaxLength) next = Array.MaxLength;
 
         if (next < minCapacity)
         {
-            if (minCapacity > Array.MaxLength)
-            {
-                throw new OutOfMemoryException("NativeList capacity overflow");
-            }
-
+            if (minCapacity > Array.MaxLength) throw new OutOfMemoryException("NativeList capacity overflow");
             next = minCapacity;
         }
 
@@ -105,9 +79,6 @@ internal sealed unsafe class NativeList<T> : IDisposable where T : unmanaged
     }
 }
 
-/// <summary>
-/// Fixed-size native buffer of unmanaged values freed deterministically via <see cref="Dispose"/>.
-/// </summary>
 internal sealed unsafe class NativeBuffer : IDisposable
 {
     private void* _ptr;
@@ -126,22 +97,10 @@ internal sealed unsafe class NativeBuffer : IDisposable
 
     public Span<T> AsSpan<T>(int count) where T : unmanaged
     {
-        if (count < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(count));
-        }
-
-        if (count == 0)
-        {
-            return [];
-        }
-
+        if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
+        if (count == 0) return [];
         var required = checked((long)count * Unsafe.SizeOf<T>());
-        if (_ptr is null || required > _byteLength)
-        {
-            throw new ArgumentOutOfRangeException(nameof(count));
-        }
-
+        if (_ptr is null || required > _byteLength) throw new ArgumentOutOfRangeException(nameof(count));
         return new Span<T>(_ptr, count);
     }
 
@@ -156,17 +115,12 @@ internal sealed unsafe class NativeBuffer : IDisposable
     }
 }
 
-/// <summary>
-/// Append-only buffer of unmanaged values stored in 64 KB small-object-heap chunks, avoiding
-/// LOH allocations and doubling copies while streaming snapshot sections.
-/// </summary>
 internal sealed class PagedBuffer<T> where T : unmanaged
 {
     private static readonly int ChunkLength = Math.Max(1, (64 * 1024) / Unsafe.SizeOf<T>());
     private readonly List<T[]> _chunks = [];
     private T[]? _current;
     private int _offset;
-
     public int Count { get; private set; }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -242,19 +196,13 @@ internal sealed class PagedBuffer<T> where T : unmanaged
     }
 }
 
-/// <summary>
-/// Chunked list of references stored in 32 KB SOH arrays (4,096 entries per chunk) so large
-/// transient string lists stay off the Large Object Heap and drop cleanly on <see cref="Clear"/>.
-/// </summary>
 internal sealed class PagedList<T> : IReadOnlyList<T>
 {
     private const int Shift = 12;
     private const int ChunkSize = 1 << Shift;
     private const int Mask = ChunkSize - 1;
-
     private readonly List<T[]> _chunks = [];
     private int _count;
-
     public int Count => _count;
 
     public T this[int index]
@@ -262,21 +210,13 @@ internal sealed class PagedList<T> : IReadOnlyList<T>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get
         {
-            if ((uint)index >= (uint)_count)
-            {
-                throw new ArgumentOutOfRangeException(nameof(index));
-            }
-
+            if ((uint)index >= (uint)_count) throw new ArgumentOutOfRangeException(nameof(index));
             return _chunks[index >> Shift][index & Mask];
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         set
         {
-            if ((uint)index >= (uint)_count)
-            {
-                throw new ArgumentOutOfRangeException(nameof(index));
-            }
-
+            if ((uint)index >= (uint)_count) throw new ArgumentOutOfRangeException(nameof(index));
             _chunks[index >> Shift][index & Mask] = value;
         }
     }
@@ -284,11 +224,7 @@ internal sealed class PagedList<T> : IReadOnlyList<T>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref T RefAt(int index)
     {
-        if ((uint)index >= (uint)_count)
-        {
-            throw new ArgumentOutOfRangeException(nameof(index));
-        }
-
+        if ((uint)index >= (uint)_count) throw new ArgumentOutOfRangeException(nameof(index));
         return ref _chunks[index >> Shift][index & Mask];
     }
 
@@ -296,10 +232,7 @@ internal sealed class PagedList<T> : IReadOnlyList<T>
     public void Add(T item)
     {
         var chunkIndex = _count >> Shift;
-        if (chunkIndex == _chunks.Count)
-        {
-            _chunks.Add(new T[ChunkSize]);
-        }
+        if (chunkIndex == _chunks.Count) _chunks.Add(new T[ChunkSize]);
 
         _chunks[chunkIndex][_count & Mask] = item;
         _count++;
@@ -313,24 +246,16 @@ internal sealed class PagedList<T> : IReadOnlyList<T>
 
     public IEnumerator<T> GetEnumerator()
     {
-        for (var i = 0; i < _count; i++)
-        {
-            yield return _chunks[i >> Shift][i & Mask];
-        }
+        for (var i = 0; i < _count; i++) yield return _chunks[i >> Shift][i & Mask];
     }
 
     System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
 }
 
-/// <summary>
-/// String dictionary split across 256 small shards so its hash buckets and entry arrays
-/// stay well under the 85 KB LOH threshold even at ~200k distinct keys.
-/// </summary>
 internal sealed class ShardedStringMap<TValue>(int initialShardCapacity = 0, bool ignoreCase = false)
 {
     private const int ShardCount = 256;
     private const int ShardMask = ShardCount - 1;
-
     private readonly StringComparison _comparison = ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
     private readonly StringComparer _comparer = ignoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     private readonly Dictionary<string, TValue>?[] _shards = new Dictionary<string, TValue>?[ShardCount];
@@ -381,22 +306,15 @@ internal sealed class ShardedStringMap<TValue>(int initialShardCapacity = 0, boo
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Set(string key, TValue value) => GetOrCreateShard(key)[key] = value;
-
     public void Clear() => Array.Clear(_shards);
 }
 
-/// <summary>
-/// <see cref="long"/>-keyed dictionary split across 256 small shards so its hash buckets and entry
-/// arrays stay under the 85 KB LOH threshold during cold graph/table/franchise builds.
-/// </summary>
 internal sealed class ShardedLongMap<TValue>(int initialShardCapacity = 0)
 {
     private const int ShardCount = 256;
     private const int ShardMask = ShardCount - 1;
-
     private readonly Dictionary<long, TValue>?[] _shards = new Dictionary<long, TValue>?[ShardCount];
     private int _count;
-
     public int Count => _count;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -432,10 +350,7 @@ internal sealed class ShardedLongMap<TValue>(int initialShardCapacity = 0)
         var shard = GetOrCreateShard(key);
         ref var slot = ref CollectionsMarshal.GetValueRefOrAddDefault(shard, key, out var exists);
         slot = value;
-        if (!exists)
-        {
-            _count++;
-        }
+        if (!exists) _count++;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -456,10 +371,7 @@ internal sealed class ShardedLongMap<TValue>(int initialShardCapacity = 0)
     {
         var shard = GetOrCreateShard(key);
         ref var slot = ref CollectionsMarshal.GetValueRefOrAddDefault(shard, key, out exists);
-        if (!exists)
-        {
-            _count++;
-        }
+        if (!exists) _count++;
 
         return ref slot;
     }
@@ -471,10 +383,7 @@ internal sealed class ShardedLongMap<TValue>(int initialShardCapacity = 0)
         {
             if (_shards[i] is { } shard)
             {
-                foreach (var key in shard.Keys)
-                {
-                    dest[offset++] = key;
-                }
+                foreach (var key in shard.Keys) dest[offset++] = key;
             }
         }
     }
@@ -486,11 +395,6 @@ internal sealed class ShardedLongMap<TValue>(int initialShardCapacity = 0)
     }
 }
 
-/// <summary>
-/// Open-addressing <see cref="long"/> to dense non-negative <see cref="int"/> map in native
-/// memory for cold graph/table snapshot builds. Keeps large transient lookup tables off the
-/// managed heap and avoids per-key shard/dictionary overhead across millions of rows.
-/// </summary>
 internal sealed unsafe class NativeLongIntMap : IDisposable
 {
     private struct Entry
@@ -518,14 +422,8 @@ internal sealed unsafe class NativeLongIntMap : IDisposable
     }
 
     public int Count => _count;
-
     internal int Capacity => _capacity;
 
-    /// <summary>
-    /// Bounds an untrusted artifact metadata row/node hint against the artifact file size and a
-    /// hard initial ceiling so stale or corrupt metadata cannot trigger multi-gigabyte upfront
-    /// native allocations before the first row is read. Buffers still grow dynamically if needed.
-    /// </summary>
     internal static int ClampInitialHint(int hint, int defaultCapacity, int maxCapacity, long fileLength, int minBytesPerEntry = 8)
     {
         var maxFromFile = fileLength <= 0
@@ -560,10 +458,7 @@ internal sealed unsafe class NativeLongIntMap : IDisposable
                 var id = _count++;
                 e.Key = key;
                 e.Value = id;
-                if (_count >= _threshold)
-                {
-                    Grow();
-                }
+                if (_count >= _threshold) Grow();
 
                 added = true;
                 return id;
@@ -600,16 +495,9 @@ internal sealed unsafe class NativeLongIntMap : IDisposable
         for (var i = 0; i < oldCapacity; i++)
         {
             var e = oldEntries[i];
-            if (e.Value < 0)
-            {
-                continue;
-            }
-
+            if (e.Value < 0) continue;
             var idx = Hash(e.Key, mask);
-            while (entries[idx].Value >= 0)
-            {
-                idx = (idx + 1) & mask;
-            }
+            while (entries[idx].Value >= 0) idx = (idx + 1) & mask;
 
             entries[idx] = e;
         }

@@ -1,13 +1,9 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
     public partial class ChapterFileNamedByMaki : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<bool>(
@@ -24,7 +20,6 @@ namespace Maki.Data.Migrations
                 "UPDATE ChapterFiles SET NamedByMaki = 1 WHERE SourceChapterId IS NOT NULL OR ReleaseName IS NOT NULL;");
         }
 
-        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropColumn(

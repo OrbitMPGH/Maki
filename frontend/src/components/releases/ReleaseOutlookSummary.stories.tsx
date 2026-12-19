@@ -1,147 +1,63 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within } from 'storybook/test'
-import { http } from 'msw'
-import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
-import { Panel } from '../ui/Panel'
+import { expect, userEvent } from 'storybook/test'
+import { getFail, getHang } from '../../../.storybook/mocks/api'
 import {
-  announcedOutlook,
-  expectedOutlook,
-  finishedOutlook,
-  irregularOutlook,
-  lateOutlook,
-  mediumOutlook,
-  unknownOutlook,
+  announcedOutlook, expectedOutlook, finishedOutlook, irregularOutlook, lateOutlook, mediumOutlook, unknownOutlook,
 } from '../../../.storybook/mocks/operations/upcoming'
+import { bodyOf, noText, seeRole, seeText, textPlay, type TextMatch } from '../../../.storybook/storyHelpers'
+import { Panel } from '../ui/Panel'
 import { ReleaseOutlookSummary, ReleaseOutlookView } from './ReleaseOutlookSummary'
 
 const meta = {
-  component: ReleaseOutlookView,
-  tags: ['ai-generated'],
-  decorators: [
-    (Story) => (
-      <Panel maw={420}>
-        <Story />
-      </Panel>
-    ),
-  ],
-  args: { outlook: expectedOutlook },
+  component: ReleaseOutlookView, tags: ['ai-generated'],
+  decorators: [(Story) => <Panel maw={420}><Story /></Panel>], args: { outlook: expectedOutlook },
 } satisfies Meta<typeof ReleaseOutlookView>
-
 export default meta
 type Story = StoryObj<typeof meta>
+type SummaryStory = StoryObj<typeof ReleaseOutlookSummary>
 
-export const Expected: Story = {
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/^Likely /)).toBeVisible()
-    await expect(await canvas.findByText('High confidence')).toBeVisible()
-    await expect(await canvas.findByText(/Usually every 7 days/)).toBeVisible()
-    await expect(await canvas.findByText(/Checked every 2 hours/)).toBeVisible()
-  },
-}
+const outlookStory = (args: Meta<typeof ReleaseOutlookView>['args'], ...texts: TextMatch[]): Story => ({ args, play: textPlay(...texts) })
+const fetchedStory = (msw: NonNullable<SummaryStory['parameters']>['msw'], play: SummaryStory['play']): SummaryStory => ({
+  ...(msw ? { parameters: { msw } } : {}), render: () => <ReleaseOutlookSummary seriesId={1} />, play,
+})
+const REASON = '9 of the last 10 chapters came out inside the window drawn for them.'
 
+export const Expected: Story = { play: textPlay(/^Likely /, 'High confidence', /Usually every 7 days/, /Checked every 2 hours/) }
 export const ConfidenceExplained: Story = {
   play: async ({ canvas }) => {
     await userEvent.hover(await canvas.findByText('High confidence'))
-    await expect(await within(document.body).findByRole('tooltip')).toHaveTextContent(
-      '9 of the last 10 chapters came out inside the window drawn for them.',
-    )
+    await expect(await bodyOf().findByRole('tooltip')).toHaveTextContent(REASON)
   },
 }
-
-/** The confidence pill takes keyboard focus, so the reason reaches keyboard and screen reader users too. */
 export const ConfidenceFromKeyboard: Story = {
   play: async ({ canvas }) => {
-    const pill = await canvas.findByText('High confidence')
-    const badge = pill.closest<HTMLElement>('.mantine-Badge-root')!
-    await expect(badge).toHaveAccessibleDescription('9 of the last 10 chapters came out inside the window drawn for them.')
+    const badge = (await canvas.findByText('High confidence')).closest<HTMLElement>('.mantine-Badge-root')!
+    await expect(badge).toHaveAccessibleDescription(REASON)
     await userEvent.tab()
     await expect(badge).toHaveFocus()
-    await expect(await within(document.body).findByRole('tooltip')).toHaveTextContent('9 of the last 10 chapters')
+    await expect(await bodyOf().findByRole('tooltip')).toHaveTextContent('9 of the last 10 chapters')
   },
 }
-
-export const AnnouncedByTheSource: Story = {
-  args: { outlook: announcedOutlook },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/MANGA Plus has it scheduled for/)).toBeVisible()
-    await expect(await canvas.findByText(/^Likely /)).toBeVisible()
-  },
-}
-
-export const MediumConfidence: Story = {
-  args: { outlook: mediumOutlook },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Medium confidence')).toBeVisible()
-    await expect(await canvas.findByText(/Checked every 6 hours/)).toBeVisible()
-  },
-}
-
-export const RunningLate: Story = {
-  args: { outlook: lateOutlook },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/^Later than expected\. Maki guessed /)).toBeVisible()
-  },
-}
-
+export const AnnouncedByTheSource = outlookStory({ outlook: announcedOutlook }, /MANGA Plus has it scheduled for/, /^Likely /)
+export const MediumConfidence = outlookStory({ outlook: mediumOutlook }, 'Medium confidence', /Checked every 6 hours/)
+export const RunningLate = outlookStory({ outlook: lateOutlook }, /^Later than expected\. Maki guessed /)
 export const Irregular: Story = {
   args: { outlook: irregularOutlook },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Releases too irregularly to estimate.')).toBeVisible()
-    await expect(canvas.queryByText(/confidence/)).toBeNull()
-  },
+  play: async ({ canvas }) => { await seeText(canvas, 'Releases too irregularly to estimate.'); await noText(canvas, /confidence/) },
 }
-
-export const NoHistoryYet: Story = {
-  args: { outlook: unknownOutlook },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Not enough release history for an estimate yet.')).toBeVisible()
-  },
-}
-
-export const NotChecked: Story = {
-  args: { outlook: finishedOutlook },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/Not checked for new chapters/)).toBeVisible()
-  },
-}
-
-export const NotCheckedFinished: Story = {
-  args: { outlook: finishedOutlook, idleReason: 'finished' },
-  play: async ({ canvas }) => {
-    await expect(
-      await canvas.findByText('Not checked for new chapters: the series is finished and every chapter is listed.'),
-    ).toBeVisible()
-  },
-}
-
-export const NotCheckedNoSource: Story = {
-  args: { outlook: finishedOutlook, idleReason: 'noSource' },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Not checked for new chapters: no source is switched on.')).toBeVisible()
-  },
-}
-
-/** The series page's wrapper, fetching from `/series/:id/outlook`. */
-export const Fetched: StoryObj<typeof ReleaseOutlookSummary> = {
-  render: () => <ReleaseOutlookSummary seriesId={1} />,
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/MANGA Plus has it scheduled for/)).toBeVisible()
-  },
-}
-
-export const FetchLoading: StoryObj<typeof ReleaseOutlookSummary> = {
-  parameters: { msw: [http.get(api('/series/:id/outlook'), () => neverResolve())] },
-  render: () => <ReleaseOutlookSummary seriesId={1} />,
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Next chapter')).toBeVisible()
-  },
-}
-
-export const FetchFailed: StoryObj<typeof ReleaseOutlookSummary> = {
-  parameters: { msw: [http.get(api('/series/:id/outlook'), () => failWith(500))] },
-  render: () => <ReleaseOutlookSummary seriesId={1} />,
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText("Couldn't load the release outlook")).toBeVisible()
-    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
-  },
-}
+export const NoHistoryYet = outlookStory({ outlook: unknownOutlook }, 'Not enough release history for an estimate yet.')
+export const NotChecked = outlookStory({ outlook: finishedOutlook }, /Not checked for new chapters/)
+export const NotCheckedFinished = outlookStory(
+  { outlook: finishedOutlook, idleReason: 'finished' },
+  'Not checked for new chapters: the series is finished and every chapter is listed.',
+)
+export const NotCheckedNoSource = outlookStory(
+  { outlook: finishedOutlook, idleReason: 'noSource' },
+  'Not checked for new chapters: no source is switched on.',
+)
+export const Fetched = fetchedStory(undefined, textPlay(/MANGA Plus has it scheduled for/))
+export const FetchLoading = fetchedStory([getHang('/series/:id/outlook')], textPlay('Next chapter'))
+export const FetchFailed = fetchedStory([getFail('/series/:id/outlook')], async ({ canvas }) => {
+  await seeText(canvas, "Couldn't load the release outlook")
+  await seeRole(canvas, 'button', 'Retry')
+})

@@ -1,10 +1,6 @@
 namespace Maki.Core.Notifications;
 
-/// <summary>
-/// A provider's endpoint answered with a failure. <paramref name="detail"/> is the service's own
-/// error text when it gave one. The message never carries the request URL, because several
-/// providers keep their token in it.
-/// </summary>
+// Never include request URLs in exception messages: some providers place tokens/keys in the URL.
 public sealed class NotificationDeliveryException(string provider, int? statusCode, string? detail)
     : Exception(Format(provider, statusCode, detail))
 {
@@ -15,9 +11,7 @@ public sealed class NotificationDeliveryException(string provider, int? statusCo
     public static void ThrowIfFailed(string provider, HttpResponseMessage response)
     {
         if (!response.IsSuccessStatusCode)
-        {
             throw new NotificationDeliveryException(provider, (int)response.StatusCode, null);
-        }
     }
 
     private static string Format(string provider, int? statusCode, string? detail)
@@ -25,4 +19,22 @@ public sealed class NotificationDeliveryException(string provider, int? statusCo
         var head = statusCode is { } status ? $"{provider} returned {status}" : $"{provider} failed";
         return string.IsNullOrWhiteSpace(detail) ? head : $"{head}: {detail}";
     }
+}
+
+public static class NotificationDeliveryHealth
+{
+    public const int FailingThreshold = 5;
+    public const string Timeout = "timeout";
+    public const string Network = "network";
+    public const string Other = "error";
+    public const string StatusPrefix = "status:";
+
+    public static string Classify(Exception ex) => ex switch
+    {
+        NotificationDeliveryException { StatusCode: { } status } => StatusPrefix + status.ToString(CultureInfo.InvariantCulture),
+        TaskCanceledException or TimeoutException => Timeout,
+        HttpRequestException { StatusCode: { } status } => StatusPrefix + ((int)status).ToString(CultureInfo.InvariantCulture),
+        HttpRequestException => Network,
+        _ => Other,
+    };
 }

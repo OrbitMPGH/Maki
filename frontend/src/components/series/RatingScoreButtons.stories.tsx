@@ -1,13 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor } from 'storybook/test'
+import { calledWith } from '../../../.storybook/storyHelpers'
 import { RatingScoreButtons } from './RatingScoreButtons'
 
-const meta = {
-  component: RatingScoreButtons,
-  tags: ['ai-generated'],
-  args: { label: 'Rate this series', onPick: fn() },
-} satisfies Meta<typeof RatingScoreButtons>
-
+const meta = { component: RatingScoreButtons, tags: ['ai-generated'], args: { label: 'Rate this series', onPick: fn() } } satisfies Meta<typeof RatingScoreButtons>
 export default meta
 type Story = StoryObj<typeof meta>
 
@@ -16,22 +12,18 @@ export const Unrated: Story = {
     const nine = await canvas.findByRole('button', { name: 'Excellent 9' })
     await userEvent.hover(nine)
     await expect(await canvas.findByText('Excellent 9', { selector: '.rating-scores-caption' })).toBeVisible()
-    await userEvent.click(nine)
-    await waitFor(() => expect(args.onPick).toHaveBeenCalledWith(9))
+    await userEvent.click(nine); await calledWith(args.onPick, 9)
   },
 }
-
-/** A "so far" 6.5 fills 1 to 6 in grey and half of 7. */
 export const SoFarDecimal: Story = {
   args: { soFar: 6.5 },
   play: async ({ canvas }) => {
-    const seven = await canvas.findByRole('button', { name: 'Good 7' })
-    await waitFor(() => expect(seven.style.getPropertyValue('--fill')).toBe('50%'))
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Decent 6' }).style.getPropertyValue('--fill')).toBe('100%'))
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Very good 8' }).style.getPropertyValue('--fill')).toBe('0%'))
+    for (const [name, fill] of [['Good 7', '50%'], ['Decent 6', '100%'], ['Very good 8', '0%']]) {
+      const btn = await canvas.findByRole('button', { name })
+      await waitFor(() => expect(btn.style.getPropertyValue('--fill')).toBe(fill))
+    }
   },
 }
-
 export const Rated: Story = {
   args: { value: 8 },
   play: async ({ canvas }) => {

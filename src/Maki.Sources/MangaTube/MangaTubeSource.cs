@@ -1,10 +1,3 @@
-using System.Globalization;
-using System.Net;
-using System.Text.Json;
-using Maki.Core.Http.Proxy;
-using Maki.Core.Parsing;
-using Maki.Core.Sources;
-
 namespace Maki.Sources.MangaTube;
 
 /// <summary>

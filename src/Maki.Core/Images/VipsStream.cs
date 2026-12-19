@@ -1,26 +1,15 @@
-using System.Globalization;
-using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
-using System.Runtime.InteropServices;
 using NetVips;
 
 namespace Maki.Core.Images;
 
-/// <summary>
-/// Supplies pixels to <see cref="VipsStream"/> as libvips pulls strips for encoding, so the whole upscaled
-/// frame does not have to sit in one buffer first. Called from libvips worker threads (up to
-/// <see cref="ImageCodec.EncoderThreads"/>). Throwing aborts the encode and propagates to the caller.
-/// </summary>
+// Supplies pixels to VipsStream on libvips worker threads as strips are pulled for encoding.
 public interface IVipsRows
 {
     void CopyRows(int left, int top, int width, int height, IntPtr dest, int destStride);
 }
 
-/// <summary>
-/// Streams rows directly into libvips's JPEG and WebP savers through <c>vips_image_generate</c>, using the
-/// same bundled <c>libvips</c> binary NetVips loads and non-variadic GObject/VipsOperation calls so the ABI
-/// stays portable across x64 and ARM64. Output bytes match <c>JpegsaveBuffer</c> and <c>WebpsaveBuffer</c>.
-/// </summary>
+// Streams rows into libvips JPEG/WebP savers via vips_image_generate using non-variadic GObject/VipsOperation calls.
 public static unsafe class VipsStream
 {
     private const int FormatUchar = 0;
@@ -30,38 +19,19 @@ public static unsafe class VipsStream
     private const int DemandFatStrip = 1;
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct VipsRect
-    {
-        public int Left;
-        public int Top;
-        public int Width;
-        public int Height;
-    }
+    private struct VipsRect { public int Left, Top, Width, Height; }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct GTypeQuery
-    {
-        public nuint Type;
-        public IntPtr TypeName;
-        public uint ClassSize;
-        public uint InstanceSize;
-    }
+    private struct GTypeQuery { public nuint Type; public IntPtr TypeName; public uint ClassSize, InstanceSize; }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct GValueRaw
-    {
-        public nuint Type;
-        public ulong Data0;
-        public ulong Data1;
-        public ulong Pad;
-    }
+    private struct GValueRaw { public nuint Type; public ulong Data0, Data1, Pad; }
 
     private sealed class Api
     {
         public int ValidOffset { get; init; }
         public int DataOffset { get; init; }
         public int BplOffset { get; init; }
-
         public delegate* unmanaged[Cdecl]<IntPtr> VipsImageNew { get; init; }
         public delegate* unmanaged[Cdecl]<IntPtr, int, int, int, int, int, int, double, double, void> VipsImageInitFields { get; init; }
         public delegate* unmanaged[Cdecl]<IntPtr, int, IntPtr, int> VipsImagePipelineArray { get; init; }
@@ -86,30 +56,20 @@ public static unsafe class VipsStream
 
     private static readonly Lazy<Api?> Loaded = new(Probe);
 
-    /// <summary>True when libvips's generate API loaded and passed the self-check on this platform.</summary>
     public static bool IsAvailable => Loaded.Value is not null;
 
-    /// <summary>Encodes interleaved 8-bit pixels as JPEG with chroma subsampling on and metadata stripped.</summary>
     public static byte[] EncodeJpeg(IVipsRows rows, int width, int height, int bands, int quality) =>
         Encode(rows, width, height, bands, "jpegsave_buffer\0"u8,
             string.Create(CultureInfo.InvariantCulture, $"Q={quality},subsample_mode=on,keep=none\0"));
 
-    /// <summary>Encodes interleaved 8-bit pixels as WebP with sharp YUV off and metadata stripped.</summary>
     public static byte[] EncodeWebp(IVipsRows rows, int width, int height, int bands, int quality, int effort) =>
         Encode(rows, width, height, bands, "webpsave_buffer\0"u8,
             string.Create(CultureInfo.InvariantCulture, $"Q={quality},effort={effort},smart_subsample=false,keep=none\0"));
 
     private static byte[] Encode(IVipsRows rows, int width, int height, int bands, ReadOnlySpan<byte> operationName, string options)
     {
-        if (bands is not (1 or 3))
-        {
-            throw new ArgumentOutOfRangeException(nameof(bands), bands, "1 or 3");
-        }
-
-        if (width <= 0 || height <= 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(width), "Width and height must be positive.");
-        }
+        if (bands is not (1 or 3)) throw new ArgumentOutOfRangeException(nameof(bands), bands, "1 or 3");
+        if (width <= 0 || height <= 0) throw new ArgumentOutOfRangeException(nameof(width), "Width and height must be positive.");
 
         var api = Loaded.Value ?? throw new VipsException("libvips streaming API is not available.");
         var state = new StreamState(rows, api);
@@ -120,60 +80,35 @@ public static unsafe class VipsStream
         try
         {
             image = api.VipsImageNew();
-            if (image == IntPtr.Zero)
-            {
-                throw TakeVipsError(api, "vips_image_new failed");
-            }
+            if (image == IntPtr.Zero) throw TakeVipsError(api, "vips_image_new failed");
 
             api.VipsImageInitFields(image, width, height, bands, FormatUchar, CodingNone,
                 bands == 1 ? InterpretationBw : InterpretationSrgb, 1.0, 1.0);
 
-            // Empty null-terminated input array (this image is a source with no upstream VipsImages).
             IntPtr noInputs = IntPtr.Zero;
             if (api.VipsImagePipelineArray(image, DemandFatStrip, (IntPtr)(&noInputs)) != 0)
-            {
                 throw TakeVipsError(api, "vips_image_pipeline_array failed");
-            }
 
             delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, IntPtr, int*, int> gen = &GenerateCallback;
             if (api.VipsImageGenerate(image, IntPtr.Zero, (IntPtr)gen, IntPtr.Zero, GCHandle.ToIntPtr(handle), IntPtr.Zero) != 0)
-            {
                 throw TakeVipsError(api, "vips_image_generate failed");
-            }
 
-            fixed (byte* opName = operationName)
-            {
-                op = api.VipsOperationNew(opName);
-            }
-
-            if (op == IntPtr.Zero)
-            {
-                throw TakeVipsError(api, "vips_operation_new failed");
-            }
+            fixed (byte* opName = operationName) op = api.VipsOperationNew(opName);
+            if (op == IntPtr.Zero) throw TakeVipsError(api, "vips_operation_new failed");
 
             var inVal = default(GValueRaw);
             api.GValueInit(&inVal, api.VipsImageGetType());
             try
             {
                 api.GValueSetObject(&inVal, image);
-                fixed (byte* inProp = "in\0"u8)
-                {
-                    api.GObjectSetProperty(op, inProp, &inVal);
-                }
+                fixed (byte* inProp = "in\0"u8) api.GObjectSetProperty(op, inProp, &inVal);
             }
-            finally
-            {
-                api.GValueUnset(&inVal);
-            }
+            finally { api.GValueUnset(&inVal); }
 
-            var optUtf8 = System.Text.Encoding.UTF8.GetBytes(options);
+            var optUtf8 = Encoding.UTF8.GetBytes(options);
             fixed (byte* optPtr = optUtf8)
-            {
                 if (api.VipsObjectSetFromString(op, optPtr) != 0)
-                {
                     throw TakeVipsError(api, "vips_object_set_from_string failed");
-                }
-            }
 
             built = api.VipsCacheOperationBuild(op);
             if (built == IntPtr.Zero)
@@ -190,36 +125,21 @@ public static unsafe class VipsStream
             api.GValueInit(&outVal, api.VipsBlobGetType());
             try
             {
-                fixed (byte* bufProp = "buffer\0"u8)
-                {
-                    api.GObjectGetProperty(built, bufProp, &outVal);
-                }
+                fixed (byte* bufProp = "buffer\0"u8) api.GObjectGetProperty(built, bufProp, &outVal);
 
                 var blob = api.GValueGetBoxed(&outVal);
-                if (blob == IntPtr.Zero)
-                {
-                    throw new VipsException("libvips returned an empty output buffer.");
-                }
+                if (blob == IntPtr.Zero) throw new VipsException("libvips returned an empty output buffer.");
 
                 nuint length = 0;
                 var data = api.VipsBlobGet(blob, &length);
                 if (data == IntPtr.Zero || length > (nuint)Array.MaxLength)
-                {
                     throw new VipsException("libvips returned an invalid output buffer.");
-                }
 
                 var result = GC.AllocateUninitializedArray<byte>((int)length);
-                if (length > 0)
-                {
-                    Marshal.Copy(data, result, 0, (int)length);
-                }
-
+                if (length > 0) Marshal.Copy(data, result, 0, (int)length);
                 return result;
             }
-            finally
-            {
-                api.GValueUnset(&outVal);
-            }
+            finally { api.GValueUnset(&outVal); }
         }
         finally
         {
@@ -228,40 +148,22 @@ public static unsafe class VipsStream
                 api.VipsObjectUnrefOutputs(built);
                 api.GObjectUnref(built);
             }
-
-            if (op != IntPtr.Zero)
-            {
-                api.GObjectUnref(op);
-            }
-
-            if (image != IntPtr.Zero)
-            {
-                api.GObjectUnref(image);
-            }
-
-            if (handle.IsAllocated)
-            {
-                handle.Free();
-            }
+            if (op != IntPtr.Zero) api.GObjectUnref(op);
+            if (image != IntPtr.Zero) api.GObjectUnref(image);
+            if (handle.IsAllocated) handle.Free();
         }
     }
 
     private sealed class StreamState(IVipsRows rows, Api api)
     {
         private Exception? _failure;
-
         public IVipsRows Rows => rows;
         public Api Api => api;
         public bool HasFailed => Volatile.Read(ref _failure) is not null;
-
         public void RecordFailure(Exception ex) => Interlocked.CompareExchange(ref _failure, ex, null);
-
         public void ThrowIfFailed()
         {
-            if (Volatile.Read(ref _failure) is { } ex)
-            {
-                ExceptionDispatchInfo.Throw(ex);
-            }
+            if (Volatile.Read(ref _failure) is { } ex) ExceptionDispatchInfo.Throw(ex);
         }
     }
 
@@ -313,9 +215,7 @@ public static unsafe class VipsStream
                 : RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? "libvips.42.dylib"
                 : "libvips.so.42";
             if (!NativeLibrary.TryLoad(name, typeof(global::NetVips.NetVips).Assembly, null, out var lib))
-            {
                 return null;
-            }
 
             if (!TryExport(lib, "vips_image_new", out var pImageNew)
                 || !TryExport(lib, "vips_image_init_fields", out var pInitFields)
@@ -344,24 +244,16 @@ public static unsafe class VipsStream
                 || !TryExport(lib, "vips_region_paint", out var pRegPaint)
                 || !TryExport(lib, "vips_region_width", out var pRegWidth)
                 || !TryExport(lib, "vips_region_height", out var pRegHeight))
-            {
                 return null;
-            }
 
-            var vipsObjType = (delegate* unmanaged[Cdecl]<nuint>)pObjType;
-            var gTypeQuery = (delegate* unmanaged[Cdecl]<nuint, GTypeQuery*, void>)pTypeQuery;
             GTypeQuery query = default;
-            gTypeQuery(vipsObjType(), &query);
-            if (query.InstanceSize == 0)
-            {
-                return null;
-            }
+            ((delegate* unmanaged[Cdecl]<nuint, GTypeQuery*, void>)pTypeQuery)(((delegate* unmanaged[Cdecl]<nuint>)pObjType)(), &query);
+            if (query.InstanceSize == 0) return null;
 
             var ptrSize = IntPtr.Size;
             var imOffset = ((int)query.InstanceSize + ptrSize - 1) & ~(ptrSize - 1);
             var validOffset = imOffset + ptrSize;
-            var typeOffset = validOffset + sizeof(VipsRect);
-            var dataOffset = (typeOffset + sizeof(int) + ptrSize - 1) & ~(ptrSize - 1);
+            var dataOffset = (validOffset + sizeof(VipsRect) + sizeof(int) + ptrSize - 1) & ~(ptrSize - 1);
             var bplOffset = dataOffset + ptrSize;
 
             var imageNew = (delegate* unmanaged[Cdecl]<IntPtr>)pImageNew;
@@ -373,7 +265,7 @@ public static unsafe class VipsStream
             var regHeight = (delegate* unmanaged[Cdecl]<IntPtr, int>)pRegHeight;
             var unref = (delegate* unmanaged[Cdecl]<IntPtr, void>)pGObjUnref;
 
-            // Self-verify the VipsRegion field offsets on a small synthetic region before trusting them.
+            // Self-verify VipsRegion field offsets on a small synthetic region before trusting them.
             var im = imageNew();
             if (im == IntPtr.Zero) return null;
             try
@@ -392,27 +284,14 @@ public static unsafe class VipsStream
                     var dataRead = *(IntPtr*)((byte*)reg + dataOffset);
                     var bplRead = *(int*)((byte*)reg + bplOffset);
 
-                    if (imRead != im
-                        || validRead.Left != 1
-                        || validRead.Top != 2
-                        || validRead.Width != regWidth(reg)
-                        || validRead.Height != regHeight(reg)
-                        || bplRead != 9
-                        || dataRead == IntPtr.Zero
-                        || *(byte*)dataRead != 0xA5)
-                    {
+                    if (imRead != im || validRead.Left != 1 || validRead.Top != 2
+                        || validRead.Width != regWidth(reg) || validRead.Height != regHeight(reg)
+                        || bplRead != 9 || dataRead == IntPtr.Zero || *(byte*)dataRead != 0xA5)
                         return null;
-                    }
                 }
-                finally
-                {
-                    unref(reg);
-                }
+                finally { unref(reg); }
             }
-            finally
-            {
-                unref(im);
-            }
+            finally { unref(im); }
 
             return new Api
             {
@@ -441,10 +320,7 @@ public static unsafe class VipsStream
                 GObjectUnref = unref,
             };
         }
-        catch
-        {
-            return null;
-        }
+        catch { return null; }
     }
 
     private static bool TryExport(IntPtr library, string symbol, out IntPtr address) =>

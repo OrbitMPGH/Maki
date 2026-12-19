@@ -1,26 +1,8 @@
-using System.Globalization;
-using System.Text.Json;
-using System.Text.RegularExpressions;
-using AngleSharp.Html.Parser;
-using Maki.Core.Parsing;
-using Maki.Core.Sources;
-using Maki.Sources.Common;
-
 namespace Maki.Sources.Dynasty;
 
-/// <summary>
-/// Dynasty Scans (yuri manga and doujinshi aggregator). Every permalink page has a JSON
-/// twin at the same path plus ".json"; we use those instead of scraping markup, except
-/// for search, which has no JSON endpoint ("/search.json" 500s). Series id and chapter id
-/// are both the site's own permalink (e.g. "citrus", "citrus_ch01"). Only entries of
-/// type "Series" are supported: doujins, anthologies and issues are collections of
-/// unrelated one-shots that don't map to one MangaBaka entry.
-/// </summary>
 public partial class DynastySource(IHttpClientFactory httpClientFactory) : ISource
 {
     public const string HttpClientName = "source-dynasty";
-
-    private static readonly HtmlParser Parser = new();
 
     public string Name => "dynasty";
     public string DisplayName => "Dynasty Scans";
@@ -35,38 +17,22 @@ public partial class DynastySource(IHttpClientFactory httpClientFactory) : ISour
     [GeneratedRegex(@"^Volume\s+(\d+)(?!\d|\.\d)", RegexOptions.IgnoreCase)]
     private static partial Regex VolumeHeaderPattern();
 
-    public string? ResolveSeriesIdFromUrl(Uri url)
-    {
-        var tail = SourceUrl.PathTail(url, BaseUrl, "/series/", firstSegmentOnly: true);
-        if (tail is null)
-        {
-            return null;
-        }
-
-        return tail.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? tail[..^".json".Length] : tail;
-    }
+    public string? ResolveSeriesIdFromUrl(Uri url) =>
+        SourceUrl.PathTail(url, BaseUrl, "/series/", firstSegmentOnly: true) is not { } tail ? null
+        : tail.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? tail[..^".json".Length]
+        : tail;
 
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default)
     {
-        var html = await Client.GetStringAsync($"search?q={Uri.EscapeDataString(title)}&classes%5B%5D=Series", ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await SourceHelp.ParseHtmlAsync(
+            await Client.GetStringAsync($"search?q={Uri.EscapeDataString(title)}&classes%5B%5D=Series", ct), ct);
 
         var results = new List<SourceSeriesResult>();
         foreach (var link in doc.QuerySelectorAll("dl.chapter-list dd a.name[href^='/series/']"))
         {
             var href = link.GetAttribute("href");
-            if (string.IsNullOrEmpty(href))
-            {
-                continue;
-            }
-
-            var name = link.TextContent.Trim();
-            if (string.IsNullOrEmpty(name))
-            {
-                continue;
-            }
-
-            // No covers in search results; SearchController's own detail lookup fills one in.
+            var name = SourceHelp.Text(link);
+            if (string.IsNullOrEmpty(href) || name is null) continue;
             results.Add(new SourceSeriesResult(href["/series/".Length..], name, $"{BaseUrl}{href}"));
         }
 
@@ -78,16 +44,13 @@ public partial class DynastySource(IHttpClientFactory httpClientFactory) : ISour
         var root = await JsonRead.GetAsync(Client, $"series/{sourceSeriesId}.json", ct);
         RequireSeries(sourceSeriesId, root);
 
-        var name = JsonRead.Property(root, "name") ?? sourceSeriesId;
         var cover = JsonRead.Property(root, "cover");
-        var description = BodyText.Plain(JsonRead.Property(root, "description"));
-
         return new SourceSeriesDetail(
             sourceSeriesId,
-            name,
+            JsonRead.Property(root, "name") ?? sourceSeriesId,
             $"{BaseUrl}/series/{sourceSeriesId}",
             string.IsNullOrEmpty(cover) ? null : $"{BaseUrl}{cover}",
-            description,
+            BodyText.Plain(JsonRead.Property(root, "description")),
             StatusTag(root));
     }
 
@@ -97,26 +60,16 @@ public partial class DynastySource(IHttpClientFactory httpClientFactory) : ISour
         var root = await JsonRead.GetAsync(Client, $"series/{sourceSeriesId}.json", ct);
         RequireSeries(sourceSeriesId, root);
 
-        if (!root.TryGetProperty("taggings", out var initial) || initial.ValueKind != JsonValueKind.Array)
-        {
-            throw new InvalidOperationException(
-                $"Dynasty Scans entry '{sourceSeriesId}' has a missing or non-array 'taggings'");
-        }
+        if (JsonRead.Arr(root, "taggings") is not { } initial)
+            throw new InvalidOperationException($"Dynasty Scans entry '{sourceSeriesId}' has a missing or non-array 'taggings'");
 
         var taggings = new List<JsonElement>(initial.EnumerateArray());
-
-        // Only large doujin/anthology tags paginate; a plain series rarely does, but honour
-        // total_pages when it shows up rather than silently truncating the chapter list.
-        if (root.TryGetProperty("total_pages", out var totalPagesEl) && totalPagesEl.ValueKind == JsonValueKind.Number)
+        if (root.TryGetProperty("total_pages", out var tp) && tp.ValueKind == JsonValueKind.Number)
         {
-            var totalPages = totalPagesEl.GetInt32();
-            for (var page = 2; page <= totalPages; page++)
+            for (var page = 2; page <= tp.GetInt32(); page++)
             {
                 var pageRoot = await JsonRead.GetAsync(Client, $"series/{sourceSeriesId}.json?page={page}", ct);
-                if (pageRoot.TryGetProperty("taggings", out var more) && more.ValueKind == JsonValueKind.Array)
-                {
-                    taggings.AddRange(more.EnumerateArray());
-                }
+                if (JsonRead.Arr(pageRoot, "taggings") is { } more) taggings.AddRange(more.EnumerateArray());
             }
         }
 
@@ -124,45 +77,25 @@ public partial class DynastySource(IHttpClientFactory httpClientFactory) : ISour
         int? volume = null;
         foreach (var tagging in taggings)
         {
-            if (tagging.TryGetProperty("header", out var headerEl) && headerEl.ValueKind == JsonValueKind.String)
+            if (JsonRead.Str(tagging, "header") is { } header)
             {
-                // A header applies to every chapter after it until the next one; "Extra", "Volume 10.5"
-                // or any other header that isn't a whole "Volume N" resets the running volume to null.
-                var match = VolumeHeaderPattern().Match(headerEl.GetString() ?? string.Empty);
+                var match = VolumeHeaderPattern().Match(header);
                 volume = match.Success ? int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture) : null;
                 continue;
             }
 
             var permalink = JsonRead.Property(tagging, "permalink");
-            if (string.IsNullOrEmpty(permalink))
-            {
-                continue;
-            }
+            if (string.IsNullOrEmpty(permalink)) continue;
 
             var rawTitle = JsonRead.Property(tagging, "title");
             var parsed = ChapterNumberParser.Parse(rawTitle, volume?.ToString(CultureInfo.InvariantCulture));
-
-            // ChapterIdentity.Matches identifies a null-number chapter by (IsOneShot, Language,
-            // Title) alone, ignoring Volume entirely. A null Title here would make every
-            // colon-less special ("Vol. 1 Special", "Vol. 7 Extra", ...) match on sync no matter
-            // which volume it came from, collapsing them all into one chapter row after the
-            // first. Numbered chapters aren't looked up by Title, so they keep the null fallback.
-            var colonIndex = rawTitle?.IndexOf(": ", StringComparison.Ordinal) ?? -1;
-            var chapterTitle = colonIndex >= 0 ? rawTitle![(colonIndex + 2)..]
-                : parsed.Number is null ? rawTitle
-                : null;
+            // Keep Title non-null for colon-less specials so ChapterIdentity doesn't collapse distinct ones.
+            var colon = rawTitle?.IndexOf(": ", StringComparison.Ordinal) ?? -1;
+            var chapterTitle = colon >= 0 ? rawTitle![(colon + 2)..] : parsed.Number is null ? rawTitle : null;
 
             chapters.Add(new SourceChapter(
-                Name,
-                sourceSeriesId,
-                permalink,
-                rawTitle,
-                parsed.Number,
-                parsed.Volume,
-                chapterTitle,
-                Language: "en",
-                ReleaseDate: ReleasedOn(tagging),
-                Url: $"{BaseUrl}/chapters/{permalink}"));
+                Name, sourceSeriesId, permalink, rawTitle, parsed.Number, parsed.Volume, chapterTitle,
+                Language: "en", ReleaseDate: ReleasedOn(tagging), Url: $"{BaseUrl}/chapters/{permalink}"));
         }
 
         return SourceChapterList.Normalize(chapters);
@@ -171,63 +104,32 @@ public partial class DynastySource(IHttpClientFactory httpClientFactory) : ISour
     public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default)
     {
         var root = await JsonRead.GetAsync(Client, $"chapters/{chapter.SourceChapterId}.json", ct);
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
+        if (JsonRead.Arr(root, "pages") is not { } pageArray)
+            throw new InvalidOperationException($"No page list in the response for chapters/{chapter.SourceChapterId}.json");
 
-        if (!root.TryGetProperty("pages", out var pageArray) || pageArray.ValueKind != JsonValueKind.Array)
-        {
-            throw new InvalidOperationException(
-                $"No page list in the response for chapters/{chapter.SourceChapterId}.json");
-        }
-
-        var pages = new List<PageRequest>();
-        foreach (var page in pageArray.EnumerateArray())
-        {
-            var url = JsonRead.Property(page, "url");
-            if (!string.IsNullOrEmpty(url))
-            {
-                pages.Add(new PageRequest($"{BaseUrl}{url}", headers));
-            }
-        }
-
-        return new ChapterPages(pages);
+        return SourceHelp.RefererPages(
+            pageArray.EnumerateArray().Select(p => JsonRead.Property(p, "url")).Where(u => !string.IsNullOrEmpty(u)).Select(u => $"{BaseUrl}{u}"),
+            BaseUrl);
     }
 
     private static void RequireSeries(string sourceSeriesId, JsonElement root)
     {
         var type = JsonRead.Property(root, "type");
         if (!string.Equals(type, "Series", StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException(
-                $"Dynasty Scans entry '{sourceSeriesId}' is a {type ?? "unknown type"}, not a Series");
-        }
+            throw new InvalidOperationException($"Dynasty Scans entry '{sourceSeriesId}' is a {type ?? "unknown type"}, not a Series");
     }
 
-    private static DateTime? ReleasedOn(JsonElement tagging)
-    {
-        var text = JsonRead.Property(tagging, "released_on");
-        return text is not null &&
-            DateTime.TryParseExact(
-                text, "yyyy-MM-dd", CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var date)
+    private static DateTime? ReleasedOn(JsonElement tagging) =>
+        JsonRead.Property(tagging, "released_on") is { } text &&
+        DateTime.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var date)
             ? date
             : null;
-    }
 
-    private static string? StatusTag(JsonElement root)
-    {
-        if (!root.TryGetProperty("tags", out var tags) || tags.ValueKind != JsonValueKind.Array)
-        {
-            return null;
-        }
-
-        foreach (var tag in tags.EnumerateArray())
-        {
-            if (string.Equals(JsonRead.Property(tag, "type"), "Status", StringComparison.Ordinal))
-            {
-                return JsonRead.Property(tag, "name");
-            }
-        }
-
-        return null;
-    }
+    private static string? StatusTag(JsonElement root) =>
+        JsonRead.Arr(root, "tags") is { } tags
+            ? tags.EnumerateArray()
+                .Where(t => string.Equals(JsonRead.Property(t, "type"), "Status", StringComparison.Ordinal))
+                .Select(t => JsonRead.Property(t, "name"))
+                .FirstOrDefault()
+            : null;
 }

@@ -1,255 +1,100 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
-import { http, HttpResponse } from 'msw'
-import { api, neverResolve } from '../../.storybook/mocks/api'
+import { http } from 'msw'
+import { api, neverResolve, postJson } from '../../.storybook/mocks/api'
 import { discoverPage, resetTabState } from '../../.storybook/mocks/discover'
+import { clickBtn, clickRole, clickText, isChecked, noRole, seeRole, seeText, textPlay, type Scope, type TextMatch } from '../../.storybook/storyHelpers'
 import type { CatalogueTerm, RecommendationFilters } from '../api/hooks'
 import { FilterMatchCount, TermFilters, TermPicker, useTermFilters } from './CatalogueRules'
 
-function Harness({ initial }: { initial?: RecommendationFilters }) {
-  const terms = useTermFilters(null, initial)
-  return <TermFilters controls={terms} />
-}
-
+function Harness({ initial }: { initial?: RecommendationFilters }) { return <TermFilters controls={useTermFilters(null, initial)} /> }
 const meta = {
-  component: TermFilters,
-  tags: ['ai-generated'],
-  beforeEach: resetTabState,
-  args: { controls: undefined as never },
+  component: TermFilters, tags: ['ai-generated'], beforeEach: resetTabState, args: { controls: undefined as never },
   render: (_args, { parameters }) => <Harness initial={parameters.initial as RecommendationFilters | undefined} />,
   parameters: { layout: 'padded', msw: discoverPage() },
 } satisfies Meta<typeof TermFilters>
-
 export default meta
 type Story = StoryObj<typeof meta>
+type Rules = NonNullable<RecommendationFilters['rules']>
 
-export const SimpleView: Story = {
-  play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByRole('radio', { name: 'Simple' })).toBeChecked())
-  },
-}
+const tag = (name: string, extra?: Partial<CatalogueTerm>): CatalogueTerm => ({ kind: 'tag', name, ...extra })
+const genre = (name: string): CatalogueTerm => ({ kind: 'genre', name })
+const rulesStory = (play: Story['play'], ...rules: Rules): Story => ({ ...(rules.length ? { parameters: { initial: { rules } satisfies RecommendationFilters } } : {}), play })
+const levelIs = async (c: Scope, name: string, level: string) => isChecked(within(await c.findByRole('radiogroup', { name: `How strongly ${name} must apply` })), 'radio', level)
+const waitVisible = async (c: Scope, ...texts: TextMatch[]) => { for (const t of texts) await waitFor(() => expect(c.getByText(t)).toBeVisible()) }
 
-export const SimpleWithSelections: Story = {
-  parameters: {
-    initial: {
-      rules: [
-        { mode: 'all', terms: [{ kind: 'genre', name: 'Fantasy' }] },
-        { mode: 'all', terms: [{ kind: 'tag', name: 'Found Family' }, { kind: 'tag', name: 'Travel' }] },
-        { mode: 'none', terms: [{ kind: 'genre', name: 'Horror' }, { kind: 'tag', name: 'Gore' }] },
-      ],
-    } satisfies RecommendationFilters,
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Found Family')).toBeVisible()
-  },
-}
-
-export const RulesView: Story = {
-  parameters: {
-    initial: {
-      rules: [
-        { mode: 'any', terms: [{ kind: 'genre', name: 'Fantasy' }, { kind: 'genre', name: 'Sci-Fi' }] },
-        { mode: 'all', terms: [{ kind: 'tag', name: 'School', subtags: true }] },
-        { mode: 'none', terms: [{ kind: 'tag', name: 'Gore', level: 'defining' }] },
-      ],
-    } satisfies RecommendationFilters,
-  },
-  play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByRole('radio', { name: 'Rules' })).toBeChecked())
-  },
-}
-
-export const RulesTagPage: Story = {
-  parameters: {
-    initial: {
-      rules: [
-        { mode: 'any', terms: [{ kind: 'genre', name: 'Fantasy' }, { kind: 'genre', name: 'Sci-Fi' }] },
-        { mode: 'all', terms: [{ kind: 'tag', name: 'School', subtags: true }] },
-      ],
-    } satisfies RecommendationFilters,
-  },
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'More options for School' }))
-    await userEvent.click(await canvas.findByRole('radio', { name: /^Core/ }))
-    await waitFor(() => expect(canvas.getByRole('radio', { name: /^Core/ })).toBeChecked())
-    // A rule has no other list to move to.
-    await expect(canvas.queryByRole('button', { name: 'Exclude instead' })).toBeNull()
-    await userEvent.click(canvas.getByRole('button', { name: /Back/ }))
-    await waitFor(() => expect(canvas.getByRole('radio', { name: 'Rules' })).toBeChecked())
-  },
-}
-
-export const SwitchToRules: Story = {
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByText('Rules'))
-    await waitFor(() => expect(canvas.getByRole('radio', { name: 'Rules' })).toBeChecked())
-  },
-}
-
-export const TagLevels: Story = {
-  parameters: {
-    initial: {
-      rules: [
-        {
-          mode: 'all',
-          terms: [
-            { kind: 'tag', name: 'Romance', level: 'defining' },
-            { kind: 'tag', name: 'Revenge', level: 'core' },
-            { kind: 'tag', name: 'Magic', subtags: true },
-          ],
-        },
-        { mode: 'none', terms: [{ kind: 'tag', name: 'Gore', central: true }] },
-      ],
-    } satisfies RecommendationFilters,
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('+2')).toBeVisible()
-    await expect(await canvas.findByText('Genre')).toBeVisible()
-    const revenge = await canvas.findByRole('radiogroup', { name: 'How strongly Revenge must apply' })
-    await waitFor(() => expect(within(revenge).getByRole('radio', { name: 'Core' })).toBeChecked())
-    const gore = await canvas.findByRole('radiogroup', { name: 'How strongly Gore must apply' })
-    await waitFor(() => expect(within(gore).getByRole('radio', { name: 'Defining' })).toBeChecked())
-  },
-}
-
-export const GenreChipPicksTheTag: Story = {
-  play: async ({ canvas, userEvent }) => {
-    // The chip links to the tag once the tag list is in; a search result shows it has arrived.
-    const search = await canvas.findByRole('textbox', { name: 'Search tags' })
-    await userEvent.type(search, 'roma')
-    await canvas.findByRole('button', { name: 'Include Romance' })
-    await userEvent.clear(search)
-    await userEvent.click(await canvas.findByRole('button', { name: 'Romance' }))
-    await expect(await canvas.findByText('Genre')).toBeVisible()
-    const romance = await canvas.findByRole('radiogroup', { name: 'How strongly Romance must apply' })
-    await waitFor(() => expect(within(romance).getByRole('radio', { name: 'Defining' })).toBeChecked())
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Romance: required' })).toBeInTheDocument())
-  },
-}
-
-export const TagPage: Story = {
-  parameters: {
-    initial: {
-      rules: [{ mode: 'all', terms: [{ kind: 'tag', name: 'Romance', level: 'defining' }] }],
-    } satisfies RecommendationFilters,
-  },
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'More options for Romance' }))
-    // The page slides in, so its text fades up from transparent.
-    await waitFor(() => expect(canvas.getByText('Match series where this tag is')).toBeVisible())
-    await waitFor(() => expect(canvas.getByText('13,657')).toBeVisible())
-    await userEvent.click(await canvas.findByRole('radio', { name: /^Core/ }))
-    await userEvent.click(await canvas.findByRole('button', { name: /Back/ }))
-    const romance = await canvas.findByRole('radiogroup', { name: 'How strongly Romance must apply' })
-    await waitFor(() => expect(within(romance).getByRole('radio', { name: 'Core' })).toBeChecked())
-  },
-}
-
-export const TagPageExplainsLoanword: Story = {
-  parameters: {
-    initial: {
-      rules: [{ mode: 'all', terms: [{ kind: 'tag', name: 'Isekai' }] }],
-    } satisfies RecommendationFilters,
-  },
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'More options for Isekai' }))
-    await waitFor(() => expect(canvas.getByText('Match series where this tag is')).toBeVisible())
-    await waitFor(() => expect(canvas.getByText('異世界')).toBeVisible())
-    await waitFor(() => expect(canvas.getByText(/transported to, or reborn in, another world/)).toBeVisible())
-  },
-}
-
-export const SearchIncludesAndExcludes: Story = {
-  play: async ({ canvas, userEvent }) => {
-    const search = await canvas.findByRole('textbox', { name: 'Search tags' })
-    await userEvent.type(search, 'rev')
-    await userEvent.click(await canvas.findByRole('button', { name: 'Include Revenge' }))
-    await expect(await canvas.findByRole('radiogroup', { name: 'How strongly Revenge must apply' })).toBeVisible()
-    await userEvent.type(search, 'gore{Shift>}{Enter}{/Shift}')
-    await expect(await canvas.findByRole('radiogroup', { name: 'How strongly Gore must apply' })).toBeVisible()
-  },
-}
+export const SimpleView = rulesStory(async ({ canvas }) => { await isChecked(canvas, 'radio', 'Simple') })
+export const SimpleWithSelections = rulesStory(textPlay('Found Family'), { mode: 'all', terms: [genre('Fantasy')] }, { mode: 'all', terms: [tag('Found Family'), tag('Travel')] }, { mode: 'none', terms: [genre('Horror'), tag('Gore')] })
+export const RulesView = rulesStory(async ({ canvas }) => { await isChecked(canvas, 'radio', 'Rules') }, { mode: 'any', terms: [genre('Fantasy'), genre('Sci-Fi')] }, { mode: 'all', terms: [tag('School', { subtags: true })] }, { mode: 'none', terms: [tag('Gore', { level: 'defining' })] })
+export const RulesTagPage = rulesStory(async ({ canvas, userEvent }) => {
+  await clickBtn(canvas, userEvent, 'More options for School')
+  await clickRole(canvas, userEvent, 'radio', /^Core/)
+  await isChecked(canvas, 'radio', /^Core/)
+  await noRole(canvas, 'button', 'Exclude instead')
+  await clickBtn(canvas, userEvent, /Back/)
+  await isChecked(canvas, 'radio', 'Rules')
+}, { mode: 'any', terms: [genre('Fantasy'), genre('Sci-Fi')] }, { mode: 'all', terms: [tag('School', { subtags: true })] })
+export const SwitchToRules = rulesStory(async ({ canvas, userEvent }) => { await clickText(canvas, userEvent, 'Rules'); await isChecked(canvas, 'radio', 'Rules') })
+export const TagLevels = rulesStory(async ({ canvas }) => {
+  await seeText(canvas, '+2', 'Genre')
+  await levelIs(canvas, 'Revenge', 'Core')
+  await levelIs(canvas, 'Gore', 'Defining')
+}, { mode: 'all', terms: [tag('Romance', { level: 'defining' }), tag('Revenge', { level: 'core' }), tag('Magic', { subtags: true })] }, { mode: 'none', terms: [tag('Gore', { central: true })] })
+export const GenreChipPicksTheTag = rulesStory(async ({ canvas, userEvent }) => {
+  const search = await canvas.findByRole('textbox', { name: 'Search tags' })
+  await userEvent.type(search, 'roma')
+  await canvas.findByRole('button', { name: 'Include Romance' })
+  await userEvent.clear(search)
+  await clickBtn(canvas, userEvent, 'Romance')
+  await seeText(canvas, 'Genre')
+  await levelIs(canvas, 'Romance', 'Defining')
+  await waitFor(() => expect(canvas.getByRole('button', { name: 'Romance: required' })).toBeInTheDocument())
+})
+export const TagPage = rulesStory(async ({ canvas, userEvent }) => {
+  await clickBtn(canvas, userEvent, 'More options for Romance')
+  await waitVisible(canvas, 'Match series where this tag is', '13,657')
+  await clickRole(canvas, userEvent, 'radio', /^Core/)
+  await clickBtn(canvas, userEvent, /Back/)
+  await levelIs(canvas, 'Romance', 'Core')
+}, { mode: 'all', terms: [tag('Romance', { level: 'defining' })] })
+export const TagPageExplainsLoanword = rulesStory(async ({ canvas, userEvent }) => {
+  await clickBtn(canvas, userEvent, 'More options for Isekai')
+  await waitVisible(canvas, 'Match series where this tag is', '異世界', /transported to, or reborn in, another world/)
+}, { mode: 'all', terms: [tag('Isekai')] })
+export const SearchIncludesAndExcludes = rulesStory(async ({ canvas, userEvent }) => {
+  const search = await canvas.findByRole('textbox', { name: 'Search tags' })
+  await userEvent.type(search, 'rev')
+  await clickBtn(canvas, userEvent, 'Include Revenge')
+  await seeRole(canvas, 'radiogroup', 'How strongly Revenge must apply')
+  await userEvent.type(search, 'gore{Shift>}{Enter}{/Shift}')
+  await seeRole(canvas, 'radiogroup', 'How strongly Gore must apply')
+})
 
 function PickerHarness({ tone, initial }: { tone: 'include' | 'exclude'; initial?: CatalogueTerm[] }) {
   const [value, setValue] = useState<CatalogueTerm[]>(initial ?? [])
-  return (
-    <div style={{ maxWidth: 480 }}>
-      <TermPicker label="Tags" kinds={['genre', 'tag']} tone={tone} value={value} onChange={setValue} />
-    </div>
-  )
+  return <div style={{ maxWidth: 480 }}><TermPicker label="Tags" kinds={['genre', 'tag']} tone={tone} value={value} onChange={setValue} /></div>
 }
+const pickerPick = (tone: 'include' | 'exclude', btn: string): StoryObj => ({
+  render: () => <PickerHarness tone={tone} />,
+  play: async ({ canvas, userEvent }) => { await userEvent.type(await canvas.findByRole('textbox'), 'cook'); await clickBtn(canvas, userEvent, btn); await seeText(canvas, 'Cooking') },
+})
+export const PickerInclude = pickerPick('include', 'Include Cooking')
+export const PickerExclude: StoryObj = { render: () => <PickerHarness tone="exclude" initial={[genre('Horror'), tag('Gore')]} /> }
+export const PickerSearchExcludes = pickerPick('exclude', 'Exclude Cooking')
+export const MoveReplacesTheOtherLevel = rulesStory(async ({ canvas, userEvent }) => {
+  await userEvent.click((await canvas.findAllByRole('button', { name: 'More options for School' }))[0])
+  await clickBtn(canvas, userEvent, 'Exclude instead')
+  await expect(await canvas.findByRole('button', { name: 'Include instead' })).toBeInTheDocument()
+  await clickBtn(canvas, userEvent, /Back/)
+  await waitFor(() => expect(canvas.getAllByRole('radiogroup', { name: 'How strongly School must apply' })).toHaveLength(1))
+  await levelIs(canvas, 'School', 'Defining')
+}, { mode: 'all', terms: [tag('School', { level: 'defining' })] }, { mode: 'none', terms: [tag('School')] })
 
-export const PickerInclude: StoryObj = {
-  render: () => <PickerHarness tone="include" />,
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.type(await canvas.findByRole('textbox'), 'cook')
-    await userEvent.click(await canvas.findByRole('button', { name: 'Include Cooking' }))
-    await expect(await canvas.findByText('Cooking')).toBeVisible()
-  },
-}
-
-export const PickerExclude: StoryObj = {
-  render: () => (
-    <PickerHarness
-      tone="exclude"
-      initial={[
-        { kind: 'genre', name: 'Horror' },
-        { kind: 'tag', name: 'Gore' },
-      ]}
-    />
-  ),
-}
-
-export const PickerSearchExcludes: StoryObj = {
-  render: () => <PickerHarness tone="exclude" />,
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.type(await canvas.findByRole('textbox'), 'cook')
-    await userEvent.click(await canvas.findByRole('button', { name: 'Exclude Cooking' }))
-    await expect(await canvas.findByText('Cooking')).toBeVisible()
-  },
-}
-
-export const MoveReplacesTheOtherLevel: Story = {
-  parameters: {
-    initial: {
-      rules: [
-        { mode: 'all', terms: [{ kind: 'tag', name: 'School', level: 'defining' }] },
-        { mode: 'none', terms: [{ kind: 'tag', name: 'School' }] },
-      ],
-    } satisfies RecommendationFilters,
-  },
-  play: async ({ canvas, userEvent }) => {
-    const opens = await canvas.findAllByRole('button', { name: 'More options for School' })
-    await userEvent.click(opens[0])
-    await userEvent.click(await canvas.findByRole('button', { name: 'Exclude instead' }))
-    // The page follows the tag to its new list; going back shows one School row.
-    await expect(await canvas.findByRole('button', { name: 'Include instead' })).toBeInTheDocument()
-    await userEvent.click(await canvas.findByRole('button', { name: /Back/ }))
-    await waitFor(() => expect(canvas.getAllByRole('radiogroup', { name: 'How strongly School must apply' })).toHaveLength(1))
-    const school = canvas.getByRole('radiogroup', { name: 'How strongly School must apply' })
-    await expect(within(school).getByRole('radio', { name: 'Defining' })).toBeChecked()
-  },
-}
-
-export const MatchCount: StoryObj = {
-  render: () => <FilterMatchCount filters={{ types: ['manhwa'] }} />,
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('128 series match', {}, { timeout: 3000 })).toBeVisible()
-  },
-}
-
-export const MatchCountSingular: StoryObj = {
-  render: () => <FilterMatchCount filters={{ credits: [{ name: 'Studio Lark', role: 'studio' }] }} />,
-  parameters: {
-    msw: discoverPage(http.post(api('/recommendations/discover/count'), () => HttpResponse.json({ count: 1 }))),
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('1 series matches', {}, { timeout: 3000 })).toBeVisible()
-  },
-}
-
-export const MatchCountPending: StoryObj = {
-  render: () => <FilterMatchCount filters={{ types: ['manhwa'] }} />,
-  parameters: { msw: discoverPage(http.post(api('/recommendations/discover/count'), () => neverResolve())) },
-}
+const countStory = (filters: RecommendationFilters, text?: string, msw?: ReturnType<typeof discoverPage>): StoryObj => ({
+  render: () => <FilterMatchCount filters={filters} />, ...(msw ? { parameters: { msw } } : {}),
+  ...(text ? { play: async ({ canvas }) => { await expect(await canvas.findByText(text, {}, { timeout: 3000 })).toBeVisible() } } : {}),
+})
+export const MatchCount = countStory({ types: ['manhwa'] }, '128 series match')
+export const MatchCountSingular = countStory({ credits: [{ name: 'Studio Lark', role: 'studio' }] }, '1 series matches', discoverPage(postJson('/recommendations/discover/count', { count: 1 })))
+export const MatchCountPending = countStory({ types: ['manhwa'] }, undefined, discoverPage(http.post(api('/recommendations/discover/count'), neverResolve)))

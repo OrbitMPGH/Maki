@@ -10,60 +10,25 @@ using Maki.Core.Sources;
 
 namespace Maki.Api.Services;
 
-public record SeriesPreviewSnapshot(
-    long ProviderId,
-    string Status,
-    string? Error,
-    string? SourceName,
-    string? SourceDisplayName,
-    string? ChapterLabel,
-    int? PageCount,
-    /// <summary>Changes whenever the pages being served change, so the client can cache-bust on it.</summary>
-    string? Version,
-    /// <summary>One entry per page, true once that page is on disk and can be requested.</summary>
-    IReadOnlyList<bool> Ready);
+public record SeriesPreviewSnapshot(long ProviderId, string Status, string? Error, string? SourceName,
+    string? SourceDisplayName, string? ChapterLabel, int? PageCount, string? Version, IReadOnlyList<bool> Ready);
 
-/// <summary>
-/// Fetches the first chapter of a series that is not in the library, from the first source found to
-/// carry chapter 1, so a user can read a few pages before deciding to add it.
-/// <para>
-/// Same shape as <see cref="SourceComparePreviewService"/>: a detached job the client polls, pages
-/// fetched through <see cref="PageDownloader"/> into a throwaway folder and served by index, so
-/// headers, descrambling and the shared cooldown all apply and the client never names a URL.
-/// Nothing here touches the database; the series is a transient one built from provider metadata.
-/// </para>
-/// </summary>
-public sealed class SeriesPreviewService(
-    IServiceScopeFactory scopes,
-    SourceChapterListCache chapterLists,
-    PageDownloader pageDownloader,
-    DownloadQueueService queue,
-    AppPaths paths,
-    ILogger<SeriesPreviewService> logger)
+public sealed class SeriesPreviewService(IServiceScopeFactory scopes, SourceChapterListCache chapterLists,
+    PageDownloader pageDownloader, DownloadQueueService queue, AppPaths paths, ILogger<SeriesPreviewService> logger)
 {
-    /// <summary>Previews fetching at once instance-wide. Each one is a whole chapter off a rate-limited site.</summary>
     private const int MaxConcurrentJobs = 2;
 
-    /// <summary>Chapter listings in flight at once within a job. Different sources, so different rate limiters.</summary>
     private const int MaxParallelSources = 3;
 
-    /// <summary>Long enough for a slow source to hand over a whole chapter, short enough that a hung one gives its slot back.</summary>
     private static readonly TimeSpan JobDeadline = TimeSpan.FromMinutes(5);
 
     private static readonly TimeSpan KeepFinished = TimeSpan.FromHours(1);
 
-    /// <summary>Finished previews kept for a quick reopen. Each one holds a whole chapter on disk.</summary>
     internal const int MaxFinishedJobs = 6;
 
     private readonly ConcurrentDictionary<long, Job> _jobs = new();
     private readonly object _sync = new();
 
-    /// <summary>
-    /// Starts a preview for <paramref name="providerId"/>, or joins the one already running or
-    /// finished for it. A user starting a new preview gives up any other one they were the only
-    /// viewer of, so closing one overlay and opening another never trips the instance cap.
-    /// </summary>
-    /// <exception cref="InvalidOperationException">Too many previews already fetching.</exception>
     public SeriesPreviewSnapshot Start(long providerId, Series series, int userId, ILocalizer localizer)
     {
         Job job;
@@ -73,10 +38,7 @@ public sealed class SeriesPreviewService(
 
             foreach (var (id, other) in _jobs.Where(pair => pair.Key != providerId).ToList())
             {
-                if (other.Viewers.Remove(userId) && other.Viewers.Count == 0 && !other.Finished)
-                {
-                    Remove(id, other);
-                }
+                if (other.Viewers.Remove(userId) && other.Viewers.Count == 0 && !other.Finished) Remove(id, other);
             }
 
             if (_jobs.TryGetValue(providerId, out var existing) && existing.Status != PreviewStatus.Failed)
@@ -85,15 +47,10 @@ public sealed class SeriesPreviewService(
                 return Snapshot(existing, localizer);
             }
 
-            if (existing is not null)
-            {
-                Remove(providerId, existing);
-            }
+            if (existing is not null) Remove(providerId, existing);
 
             if (_jobs.Values.Count(j => !j.Finished) >= MaxConcurrentJobs)
-            {
                 throw new InvalidOperationException("Too many previews running");
-            }
 
             job = new Job(providerId);
             job.Viewers.Add(userId);
@@ -104,47 +61,30 @@ public sealed class SeriesPreviewService(
         return Snapshot(job, localizer);
     }
 
-    /// <summary>
-    /// The preview's state, for a user who started or joined it. Everyone else gets null: joining
-    /// goes through <see cref="Start"/>, which is where the controller checks the content rating.
-    /// </summary>
     public SeriesPreviewSnapshot? Snapshot(long providerId, int userId, ILocalizer localizer) =>
         Viewed(providerId, userId) is { } job ? Snapshot(job, localizer) : null;
 
-    /// <summary>
-    /// The viewer closed the preview. A fetch nobody else is watching is cancelled and dropped; a
-    /// finished one is kept, since reopening the same series within the hour should cost nothing.
-    /// </summary>
     public void Release(long providerId, int userId)
     {
         lock (_sync)
         {
             if (_jobs.TryGetValue(providerId, out var job) &&
                 job.Viewers.Remove(userId) && job.Viewers.Count == 0 && !job.Finished)
-            {
                 Remove(providerId, job);
-            }
         }
     }
 
-    /// <summary>The file holding one page of the current attempt, or null when it has not landed yet.</summary>
     public string? PageFile(long providerId, int userId, int index)
     {
         string? dir;
-        if (Viewed(providerId, userId) is not { } job)
-        {
-            return null;
-        }
+        if (Viewed(providerId, userId) is not { } job) return null;
 
         lock (job.Sync)
         {
             dir = job.Dir;
         }
 
-        if (dir is null || !Directory.Exists(dir))
-        {
-            return null;
-        }
+        if (dir is null || !Directory.Exists(dir)) return null;
 
         return Directory.GetFiles(dir, $"{index:000}.*")
             .FirstOrDefault(f => !f.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase));
@@ -158,24 +98,12 @@ public sealed class SeriesPreviewService(
         }
     }
 
-    /// <summary>
-    /// The chapter a preview opens: chapter 1 when the source lists it, otherwise the lowest
-    /// numbered one. A prologue or a chapter 0 is a fine first taste; unnumbered extras are not.
-    /// </summary>
     public static SourceChapter? PickFirstChapter(IReadOnlyList<SourceChapter> chapters) =>
         chapters.FirstOrDefault(c => c.Number == 1m)
         ?? chapters.Where(c => c.Number is not null).MinBy(c => c.Number);
 
-    /// <summary>What one candidate's chapter listing offered, or why it offered nothing.</summary>
     internal sealed record ListedCandidate(SourceCandidate Candidate, SourceChapter? First, string? ErrorKey);
 
-    /// <summary>
-    /// Searches, lists and fetches as one pipeline: each source's listing starts as soon as its search
-    /// matches, and the first listing that carries chapter 1 is fetched straight away, so the preview
-    /// waits on the fastest source rather than the slowest. A source that starts later is only used
-    /// once every source has answered and none had chapter 1: official sites tend to list only the
-    /// latest free chapters, and a preview of chapter 3 is not what anyone opened it for.
-    /// </summary>
     private async Task RunAsync(Job job, Series series)
     {
         var ct = job.Cts.Token;
@@ -212,20 +140,14 @@ public sealed class SeriesPreviewService(
                 }
 
                 lastError = await FetchAsync(job, entry.Candidate.Source, entry.First, ct);
-                if (lastError is null)
-                {
-                    return;
-                }
+                if (lastError is null) return;
             }
 
             foreach (var entry in startsLater.OrderBy(e => e.Candidate.Priority))
             {
                 ct.ThrowIfCancellationRequested();
                 lastError = await FetchAsync(job, entry.Candidate.Source, entry.First!, ct);
-                if (lastError is null)
-                {
-                    return;
-                }
+                if (lastError is null) return;
             }
 
             job.Fail(anyCandidate ? lastError ?? "error.preview.noChapter" : "error.preview.noSource");
@@ -245,10 +167,7 @@ public sealed class SeriesPreviewService(
             await listing;
             job.MarkFinished();
 
-            if (!_jobs.TryGetValue(job.ProviderId, out var current) || current != job)
-            {
-                TryDelete(JobRoot(job));
-            }
+            if (!_jobs.TryGetValue(job.ProviderId, out var current) || current != job) TryDelete(JobRoot(job));
 
             lock (_sync)
             {
@@ -257,21 +176,14 @@ public sealed class SeriesPreviewService(
         }
     }
 
-    /// <summary>
-    /// Drops expired previews, then the oldest finished ones past <see cref="MaxFinishedJobs"/>,
-    /// unwatched ones first. Caller holds <see cref="_sync"/>.
-    /// </summary>
     private void SweepFinished()
     {
         foreach (var (id, stale) in _jobs.Where(pair => pair.Value.Expired).ToList())
-        {
             Remove(id, stale);
-        }
 
         var finished = _jobs.Where(pair => pair.Value.Finished).ToList();
         foreach (var (id, old) in finished
-                     .OrderBy(pair => pair.Value.Viewers.Count > 0)
-                     .ThenBy(pair => pair.Value.FinishedAtTicks)
+                     .OrderBy(pair => pair.Value.Viewers.Count > 0).ThenBy(pair => pair.Value.FinishedAtTicks)
                      .Take(finished.Count - MaxFinishedJobs))
         {
             Remove(id, old);
@@ -291,11 +203,6 @@ public sealed class SeriesPreviewService(
         }
     }
 
-    /// <summary>
-    /// Lists each candidate's chapters as it arrives, a few sources at a time, and completes
-    /// <paramref name="listed"/> once the search is over and every listing has answered. Listings go
-    /// through the shared cache, so adding the series straight after the preview costs no second request.
-    /// </summary>
     private async Task ListAllAsync(
         Job job, ChannelReader<SourceCandidate> found, ChannelWriter<ListedCandidate> listed, CancellationToken ct)
     {
@@ -314,10 +221,7 @@ public sealed class SeriesPreviewService(
             error = ex;
         }
 
-        try
-        {
-            await Task.WhenAll(listings);
-        }
+        try { await Task.WhenAll(listings); }
         catch (Exception ex)
         {
             error ??= ex;
@@ -328,10 +232,7 @@ public sealed class SeriesPreviewService(
         async Task ListIntoAsync(SourceCandidate candidate)
         {
             await gate.WaitAsync(ct);
-            try
-            {
-                listed.TryWrite(await ListAsync(job, candidate, ct));
-            }
+            try { listed.TryWrite(await ListAsync(job, candidate, ct)); }
             finally
             {
                 gate.Release();
@@ -343,9 +244,7 @@ public sealed class SeriesPreviewService(
     {
         var source = candidate.Source;
         if (queue.CooldownRemaining(source.Name) > TimeSpan.Zero)
-        {
             return new ListedCandidate(candidate, null, "error.preview.rateLimited");
-        }
 
         try
         {
@@ -360,7 +259,6 @@ public sealed class SeriesPreviewService(
         }
     }
 
-    /// <returns>Null when this source served the chapter, otherwise the catalogue key saying why not.</returns>
     private async Task<string?> FetchAsync(Job job, ISource source, SourceChapter chapter, CancellationToken ct)
     {
         var dir = Path.Combine(JobRoot(job), source.Name);
@@ -368,10 +266,7 @@ public sealed class SeriesPreviewService(
         {
             // Resolved now rather than at listing time: several sources hand back short-lived URLs.
             using var pages = await source.GetPagesAsync(chapter, ct);
-            if (pages.Pages.Count == 0)
-            {
-                return "error.preview.noChapter";
-            }
+            if (pages.Pages.Count == 0) return "error.preview.noChapter";
 
             job.Serve(source.Name, source.DisplayName,
                 chapter.Number?.ToString(CultureInfo.InvariantCulture) ?? chapter.NumberRaw,
@@ -436,17 +331,11 @@ public sealed class SeriesPreviewService(
     private static bool[] ReadyPages(string? dir, int count)
     {
         var ready = new bool[count];
-        if (dir is null || !Directory.Exists(dir))
-        {
-            return ready;
-        }
+        if (dir is null || !Directory.Exists(dir)) return ready;
 
         foreach (var file in Directory.EnumerateFiles(dir))
         {
-            if (file.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
+            if (file.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) continue;
 
             if (int.TryParse(Path.GetFileNameWithoutExtension(file), NumberStyles.None, CultureInfo.InvariantCulture, out var index)
                 && index < count)
@@ -462,10 +351,7 @@ public sealed class SeriesPreviewService(
     {
         try
         {
-            if (Directory.Exists(dir))
-            {
-                Directory.Delete(dir, recursive: true);
-            }
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
         }
         catch (Exception ex)
         {
@@ -483,7 +369,6 @@ public sealed class SeriesPreviewService(
 
     private sealed class Job(long providerId)
     {
-        /// <summary>Guards the fields below: the run writes them while pollers read them.</summary>
         public readonly object Sync = new();
 
         public readonly CancellationTokenSource Cts = new(JobDeadline);
@@ -491,10 +376,7 @@ public sealed class SeriesPreviewService(
         public readonly string Token = Guid.NewGuid().ToString("N")[..8];
 
         public long ProviderId { get; } = providerId;
-
-        /// <summary>Users with this preview open. Guarded by the service's lock, not <see cref="Sync"/>.</summary>
         public HashSet<int> Viewers { get; } = [];
-
         public string Status { get; private set; } = PreviewStatus.Searching;
         public string? ErrorKey { get; private set; }
         public string? SourceName { get; private set; }
@@ -502,7 +384,6 @@ public sealed class SeriesPreviewService(
         public string? ChapterLabel { get; private set; }
         public int? PageCount { get; private set; }
         public string? Dir { get; private set; }
-
         private long _finishedAtTicks;
 
         public bool Finished => Interlocked.Read(ref _finishedAtTicks) != 0;
@@ -531,7 +412,6 @@ public sealed class SeriesPreviewService(
             }
         }
 
-        /// <summary>Back to searching after a source failed partway, so the client drops its pages.</summary>
         public void Unserve()
         {
             lock (Sync)
@@ -566,10 +446,7 @@ public sealed class SeriesPreviewService(
 
         public void Cancel()
         {
-            try
-            {
-                Cts.Cancel();
-            }
+            try { Cts.Cancel(); }
             catch (ObjectDisposedException)
             {
                 // Already finished.

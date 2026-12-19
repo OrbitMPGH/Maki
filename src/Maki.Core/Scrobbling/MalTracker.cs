@@ -1,30 +1,25 @@
-using System.Collections.Concurrent;
-using System.Globalization;
-using System.Net;
-using System.Net.Http.Json;
-using System.Text.Json;
 using Maki.Core.Configuration;
-using Maki.Core.Entities;
-using Microsoft.Extensions.Logging;
+using static Maki.Core.Scrobbling.TrackerJson;
 
 namespace Maki.Core.Scrobbling;
 
-/// <summary>
-/// MyAnimeList tracker (API v2, OAuth2 with PKCE-plain). Access tokens last ~31 days
-/// and are refreshed automatically with the stored refresh token.
-/// </summary>
+// MyAnimeList API v2 tracker (OAuth2 PKCE-plain; auto-refreshes ~31-day tokens).
 public class MalTracker(
     IHttpClientFactory httpClientFactory,
     IAppSettings settings,
     IScrobbleTokenStore tokens,
     ScrobbleTrackerOptions options,
-    ILogger<MalTracker> logger) : IScrobbleTracker, IAnimeListSource
+    ILogger<MalTracker> logger) : TrackerHttpBase(httpClientFactory, tokens, logger), IAnimeListSource
 {
-    public const string HttpClientName = "scrobble";
+    public override string Name => "mal";
+    public override string Label => "MyAnimeList";
+    public override bool UsesOAuth => true;
+    protected override string ErrorLabel => "MAL";
 
-    public string Name => "mal";
-    public string Label => "MyAnimeList";
-    public bool UsesOAuth => true;
+    private readonly TrackerCircuit _circuit = new("MAL");
+
+    // MAL refresh tokens are single use; serialize per (user, service) and re-read under lock.
+    private static readonly ConcurrentDictionary<(int UserId, string Service), SemaphoreSlim> RefreshLocks = new();
 
     private static readonly Dictionary<string, ScrobbleStatus> StatusToInternal = new()
     {
@@ -44,43 +39,37 @@ public class MalTracker(
         [ScrobbleStatus.Dropped] = "dropped",
     };
 
-    /// <summary>Every wait the tracker makes goes through here, so tests can skip the sleeping.</summary>
-    internal Func<TimeSpan, CancellationToken, Task> Delay { get; init; } = Task.Delay;
+    private static readonly Dictionary<string, AnimeWatchStatus> AnimeStatusToInternal = new()
+    {
+        ["watching"] = AnimeWatchStatus.Watching,
+        ["completed"] = AnimeWatchStatus.Completed,
+        ["on_hold"] = AnimeWatchStatus.OnHold,
+        ["dropped"] = AnimeWatchStatus.Dropped,
+        ["plan_to_watch"] = AnimeWatchStatus.Planning,
+    };
 
-    public async Task<bool> ConfiguredAsync(CancellationToken ct = default) =>
+    private Task<string> ClientIdAsync(CancellationToken ct) =>
+        TrimmedSettingAsync(settings, SettingKeys.ScrobbleMalClientId, ct);
+
+    private Task<string> ClientSecretAsync(CancellationToken ct) =>
+        TrimmedSettingAsync(settings, SettingKeys.ScrobbleMalClientSecret, ct);
+
+    public override async Task<bool> ConfiguredAsync(CancellationToken ct = default) =>
         (await ClientIdAsync(ct)).Length > 0 && (await ClientSecretAsync(ct)).Length > 0;
 
-    // Trim on read so a stray space/newline pasted into the credential can't silently
-    // break auth — MAL then rejects the client with a Basic-auth popup + invalid_client.
-    private async Task<string> ClientIdAsync(CancellationToken ct) =>
-        (await settings.GetAsync(SettingKeys.ScrobbleMalClientId, ct))?.Trim() ?? "";
-
-    private async Task<string> ClientSecretAsync(CancellationToken ct) =>
-        (await settings.GetAsync(SettingKeys.ScrobbleMalClientSecret, ct))?.Trim() ?? "";
-
-    public async Task<bool> AuthenticatedAsync(int userId, CancellationToken ct = default) =>
-        await tokens.GetAsync(userId, Name, ct) is not null;
-
-    public async Task<string?> UsernameAsync(int userId, CancellationToken ct = default) =>
-        (await tokens.GetAsync(userId, Name, ct))?.Username;
-
-    // ---- OAuth (PKCE, 'plain' method: verifier == challenge) ----
+    public override async Task<bool> AuthenticatedAsync(int userId, CancellationToken ct = default) =>
+        await Tokens.GetAsync(userId, Name, ct) is not null;
 
     public async Task<string> AuthorizeUrlAsync(
-        string redirectUri, string state, string codeVerifier, CancellationToken ct = default)
-    {
-        var clientId = await ClientIdAsync(ct);
-        return $"{options.MalOAuthUrl}/authorize?response_type=code" +
-               $"&client_id={Uri.EscapeDataString(clientId)}" +
-               $"&code_challenge={Uri.EscapeDataString(codeVerifier)}&code_challenge_method=plain" +
-               $"&state={Uri.EscapeDataString(state)}" +
-               $"&redirect_uri={Uri.EscapeDataString(redirectUri)}";
-    }
+        string redirectUri, string state, string codeVerifier, CancellationToken ct = default) =>
+        $"{options.MalOAuthUrl}/authorize?response_type=code&client_id={Uri.EscapeDataString(await ClientIdAsync(ct))}" +
+        $"&code_challenge={Uri.EscapeDataString(codeVerifier)}&code_challenge_method=plain" +
+        $"&state={Uri.EscapeDataString(state)}&redirect_uri={Uri.EscapeDataString(redirectUri)}";
 
     public async Task ExchangeCodeAsync(
         int userId, string code, string codeVerifier, string redirectUri, CancellationToken ct = default)
     {
-        var body = await PostTokenAsync(new Dictionary<string, string>
+        using var body = await PostOAuthFormAsync($"{options.MalOAuthUrl}/token", new()
         {
             ["client_id"] = await ClientIdAsync(ct),
             ["client_secret"] = await ClientSecretAsync(ct),
@@ -88,126 +77,58 @@ public class MalTracker(
             ["code"] = code,
             ["code_verifier"] = codeVerifier,
             ["redirect_uri"] = redirectUri,
-        }, "token exchange", ct);
-        await StoreTokenAsync(userId, body, ct);
+        }, "token exchange", checkCloudflare: false, ct);
+        await StoreOAuthTokenAsync(userId, body, 2678400, ct);
 
         var me = await RequestAsync(userId, HttpMethod.Get, "/users/@me", null, ct);
-        var token = await tokens.GetAsync(userId, Name, ct);
-        if (token is not null)
+        if (await Tokens.GetAsync(userId, Name, ct) is { } token)
         {
-            token.Username = me.TryGetProperty("name", out var name) ? name.GetString() : null;
-            await tokens.SaveAsync(token, ct);
+            token.Username = GetString(me, "name");
+            await Tokens.SaveAsync(token, ct);
         }
     }
 
-    private async Task<JsonDocument> PostTokenAsync(
-        Dictionary<string, string> form, string what, CancellationToken ct)
-    {
-        var client = httpClientFactory.CreateClient(HttpClientName);
-        HttpResponseMessage response;
-        try
-        {
-            response = await client.PostAsync($"{options.MalOAuthUrl}/token", new FormUrlEncodedContent(form), ct);
-        }
-        catch (HttpRequestException e)
-        {
-            throw new TrackerException($"MAL {what} request failed: {e.Message}", e);
-        }
-
-        using var _ = response;
-        var body = await response.Content.ReadAsStringAsync(ct);
-        if (!response.IsSuccessStatusCode)
-        {
-            throw new TrackerException($"MAL {what} failed ({(int)response.StatusCode}): {Truncate(body)}");
-        }
-
-        return JsonDocument.Parse(body);
-    }
-
-    private async Task StoreTokenAsync(int userId, JsonDocument body, CancellationToken ct)
-    {
-        var existing = await tokens.GetAsync(userId, Name, ct);
-        var expiresIn = body.RootElement.TryGetProperty("expires_in", out var exp) ? exp.GetDouble() : 2678400;
-        await tokens.SaveAsync(new ScrobbleToken
-        {
-            UserId = userId,
-            Service = Name,
-            AccessToken = body.RootElement.GetProperty("access_token").GetString()
-                          ?? throw new TrackerException("MAL returned no access token"),
-            RefreshToken = body.RootElement.TryGetProperty("refresh_token", out var rt) ? rt.GetString() : null,
-            ExpiresAt = DateTime.UtcNow.AddSeconds(expiresIn),
-            Username = existing?.Username,
-        }, ct);
-    }
-
-    // MAL refresh tokens are single use, so two refreshes racing with the same one leave the loser
-    // with a rejection for a token the winner has already replaced. Serialised per user and service,
-    // with the stored token re-read once the lock is held.
-    private static readonly ConcurrentDictionary<(int UserId, string Service), SemaphoreSlim> RefreshLocks = new();
-
-    /// <param name="seenAccessToken">
-    /// The access token the caller found stale. When the stored one differs by the time the lock is
-    /// held, another caller already refreshed and there is nothing left to do.
-    /// </param>
     private async Task RefreshAsync(int userId, string seenAccessToken, CancellationToken ct)
     {
         var gate = RefreshLocks.GetOrAdd((userId, Name), _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(ct);
         try
         {
-            var token = await tokens.GetAsync(userId, Name, ct);
-            if (token?.RefreshToken is null)
-            {
-                throw new TrackerException("MAL is not connected");
-            }
-
-            if (token.AccessToken != seenAccessToken)
-            {
-                return;
-            }
+            var token = await Tokens.GetAsync(userId, Name, ct);
+            if (token?.RefreshToken is null) throw new TrackerException("MAL is not connected");
+            if (token.AccessToken != seenAccessToken) return;
 
             var sent = token.RefreshToken;
-            var client = httpClientFactory.CreateClient(HttpClientName);
             HttpResponseMessage response;
             try
             {
-                response = await client.PostAsync($"{options.MalOAuthUrl}/token", new FormUrlEncodedContent(
-                    new Dictionary<string, string>
-                    {
-                        ["client_id"] = await ClientIdAsync(ct),
-                        ["client_secret"] = await ClientSecretAsync(ct),
-                        ["grant_type"] = "refresh_token",
-                        ["refresh_token"] = sent,
-                    }), ct);
+                response = await CreateClient().PostAsync($"{options.MalOAuthUrl}/token", new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["client_id"] = await ClientIdAsync(ct),
+                    ["client_secret"] = await ClientSecretAsync(ct),
+                    ["grant_type"] = "refresh_token",
+                    ["refresh_token"] = sent,
+                }), ct);
             }
             catch (HttpRequestException e)
             {
-                // network hiccup: keep the stored token, just fail this attempt
                 throw new TrackerException($"MAL token refresh request failed: {e.Message}", e);
             }
 
             using var _ = response;
             if (!response.IsSuccessStatusCode)
             {
-                // A 429 or 5xx says nothing about the refresh token, so only a refusal drops it.
                 if (response.StatusCode is not (HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized))
-                {
                     throw new TrackerException($"MAL token refresh failed ({(int)response.StatusCode})");
-                }
 
-                // Only the token that was actually rejected is dropped; one stored since (an OAuth
-                // reconnect mid-refresh) is still good.
-                if ((await tokens.GetAsync(userId, Name, ct))?.RefreshToken == sent)
-                {
-                    await tokens.DeleteAsync(userId, Name, ct);
-                }
-
-                throw new TrackerException(
-                    $"MAL token refresh failed ({(int)response.StatusCode}), reconnect the account");
+                // Drop only the rejected token so a concurrent reconnect is preserved.
+                if ((await Tokens.GetAsync(userId, Name, ct))?.RefreshToken == sent)
+                    await Tokens.DeleteAsync(userId, Name, ct);
+                throw new TrackerException($"MAL token refresh failed ({(int)response.StatusCode}), reconnect the account");
             }
 
             using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
-            await StoreTokenAsync(userId, body, ct);
+            await StoreOAuthTokenAsync(userId, body, 2678400, ct);
         }
         finally
         {
@@ -215,26 +136,20 @@ public class MalTracker(
         }
     }
 
-    // ---- API ----
-
-    private readonly TrackerCircuit _circuit = new("MAL");
-
-    private Task<JsonElement> RequestAsync(
-        int userId, HttpMethod method, string path, HttpContent? content, CancellationToken ct) =>
+    private Task<JsonElement> RequestAsync(int userId, HttpMethod method, string path, HttpContent? content, CancellationToken ct) =>
         _circuit.RunAsync(() => RequestCoreAsync(userId, method, path, content, ct));
 
     private async Task<JsonElement> RequestCoreAsync(
         int userId, HttpMethod method, string path, HttpContent? content, CancellationToken ct)
     {
-        var token = await tokens.GetAsync(userId, Name, ct)
-                    ?? throw new TrackerException("MAL is not connected");
+        var token = await Tokens.GetAsync(userId, Name, ct) ?? throw new TrackerException("MAL is not connected");
         if (token.ExpiresAt is { } expires && expires < DateTime.UtcNow.AddHours(1))
         {
             await RefreshAsync(userId, token.AccessToken, ct);
-            token = await tokens.GetAsync(userId, Name, ct) ?? throw new TrackerException("MAL is not connected");
+            token = await Tokens.GetAsync(userId, Name, ct) ?? throw new TrackerException("MAL is not connected");
         }
 
-        var client = httpClientFactory.CreateClient(HttpClientName);
+        var client = CreateClient();
         for (var attempt = 0; attempt < 2; attempt++)
         {
             HttpResponseMessage response;
@@ -246,12 +161,7 @@ public class MalTracker(
             }
             catch (HttpRequestException e)
             {
-                if (attempt == 0)
-                {
-                    await Delay(TimeSpan.FromSeconds(2), ct);
-                    continue;
-                }
-
+                if (attempt == 0) { await Delay(TimeSpan.FromSeconds(2), ct); continue; }
                 throw new TrackerUnreachableException($"MAL request failed: {e.Message}", e);
             }
             catch (TaskCanceledException e) when (!ct.IsCancellationRequested)
@@ -259,82 +169,64 @@ public class MalTracker(
                 throw new TrackerUnreachableException("MAL request timed out", e);
             }
 
-            try
+            using (response)
             {
-                if ((int)response.StatusCode == 401 && attempt == 0)
+                var status = (int)response.StatusCode;
+                if (status == 401 && attempt == 0)
                 {
                     await RefreshAsync(userId, token.AccessToken, ct);
-                    token = await tokens.GetAsync(userId, Name, ct) ?? throw new TrackerException("MAL is not connected");
+                    token = await Tokens.GetAsync(userId, Name, ct) ?? throw new TrackerException("MAL is not connected");
                     continue;
                 }
 
-                if ((int)response.StatusCode == 429)
+                if (status == 429)
                 {
-                    var retryAfter = RetryAfterOf(response) ?? TimeSpan.FromSeconds(5);
+                    var retryAfter = RetryAfterOf(response, positiveOnly: false) ?? TimeSpan.FromSeconds(5);
                     if (retryAfter > TimeSpan.FromSeconds(30))
-                    {
-                        throw new TrackerUnreachableException(
-                            $"MAL API {method} {path} rate limited: Retry-After {retryAfter.TotalSeconds:F0}s exceeds the 30s cap");
-                    }
-
+                        throw new TrackerUnreachableException($"MAL API {method} {path} rate limited: Retry-After {retryAfter.TotalSeconds:F0}s exceeds the 30s cap");
                     await Delay(retryAfter < TimeSpan.Zero ? TimeSpan.Zero : retryAfter, ct);
                     continue;
                 }
 
                 var body = await response.Content.ReadAsStringAsync(ct);
-                if ((int)response.StatusCode == 404)
-                {
-                    throw new TrackerEntryNotFoundException($"MAL {method} {path} not found (404)");
-                }
-
+                if (status == 404) throw new TrackerEntryNotFoundException($"MAL {method} {path} not found (404)");
                 if (!response.IsSuccessStatusCode)
                 {
-                    var failed = $"MAL API {method} {path} failed ({(int)response.StatusCode}): {Truncate(body)}";
-                    throw (int)response.StatusCode >= 500
-                        ? new TrackerUnreachableException(failed)
-                        : new TrackerException(failed);
+                    var failed = $"MAL API {method} {path} failed ({status}): {Truncate(body)}";
+                    throw status >= 500 ? new TrackerUnreachableException(failed) : new TrackerException(failed);
                 }
 
                 using var doc = JsonDocument.Parse(body);
                 return doc.RootElement.Clone();
-            }
-            finally
-            {
-                response.Dispose();
             }
         }
 
         throw new TrackerUnreachableException($"MAL API {method} {path} failed after retry");
     }
 
-    public async Task<RemoteEntry> GetEntryAsync(
-        int userId, string remoteId, CancellationToken ct = default)
+    public override async Task<RemoteEntry> GetEntryAsync(int userId, string remoteId, CancellationToken ct = default)
     {
         var data = await RequestAsync(userId, HttpMethod.Get,
-            $"/manga/{remoteId}?fields=title,status,num_chapters,num_volumes," +
-            "my_list_status{status,num_chapters_read,num_volumes_read,score}", null, ct);
-        var hasStatus = data.TryGetProperty("my_list_status", out var ls) && ls.ValueKind == JsonValueKind.Object;
+            $"/manga/{remoteId}?fields=title,status,num_chapters,num_volumes,my_list_status{{status,num_chapters_read,num_volumes_read,score}}", null, ct);
+        var ls = GetObject(data, "my_list_status");
+        var hasStatus = ls.ValueKind == JsonValueKind.Object;
         return new RemoteEntry(
             ProgressChapter: hasStatus ? GetInt(ls, "num_chapters_read") ?? 0 : 0,
             ProgressVolume: hasStatus ? GetInt(ls, "num_volumes_read") ?? 0 : 0,
-            Status: hasStatus
-                ? StatusToInternal.GetValueOrDefault(GetString(ls, "status") ?? "", ScrobbleStatus.Other)
-                : null,
-            // MAL reports 0 for unknown totals — treat as "unknown" like the original.
+            Status: hasStatus ? StatusToInternal.GetValueOrDefault(GetString(ls, "status") ?? "", ScrobbleStatus.Other) : null,
             TotalChapters: PositiveOrNull(GetInt(data, "num_chapters")),
             TotalVolumes: PositiveOrNull(GetInt(data, "num_volumes")),
             Title: GetString(data, "title") ?? "",
-            // MAL's score is already 0–10; 0 means unrated.
             Score: hasStatus ? PositiveOrNull(GetInt(ls, "score")) : null,
             Releasing: GetString(data, "status") switch
             {
                 "currently_publishing" or "on_hiatus" or "not_yet_published" => true,
                 "finished" or "discontinued" => false,
-                _ => null
+                _ => null,
             });
     }
 
-    public async Task UpdateAsync(
+    public override Task UpdateAsync(
         int userId, string remoteId, int chapter, int volume, ScrobbleStatus status,
         CancellationToken ct = default, bool keepStatus = false)
     {
@@ -343,63 +235,45 @@ public class MalTracker(
             ["status"] = InternalToStatus[status],
             ["num_chapters_read"] = chapter.ToString(),
         };
-        if (volume > 0)
-        {
-            form["num_volumes_read"] = volume.ToString();
-        }
-
-        await RequestAsync(userId, HttpMethod.Put, $"/manga/{remoteId}/my_list_status",
-            new FormUrlEncodedContent(form), ct);
+        if (volume > 0) form["num_volumes_read"] = volume.ToString();
+        return RequestAsync(userId, HttpMethod.Put, $"/manga/{remoteId}/my_list_status", new FormUrlEncodedContent(form), ct);
     }
 
-    public async Task UpdateRatingAsync(
-        int userId, string remoteId, double score, CancellationToken ct = default)
-    {
-        // MAL's score is a whole 0–10; a score-only update leaves the rest of the list entry
-        // untouched and adds the series to the list if it isn't there. 0 clears it.
-        var clamped = TrackerScore.Whole(score);
-        await RequestAsync(userId, HttpMethod.Put, $"/manga/{remoteId}/my_list_status",
-            new FormUrlEncodedContent(new Dictionary<string, string> { ["score"] = clamped.ToString() }), ct);
-    }
+    public override Task UpdateRatingAsync(int userId, string remoteId, double score, CancellationToken ct = default) =>
+        RequestAsync(userId, HttpMethod.Put, $"/manga/{remoteId}/my_list_status",
+            new FormUrlEncodedContent(new Dictionary<string, string> { ["score"] = TrackerScore.Whole(score).ToString() }), ct);
 
-    public async Task<IReadOnlyList<ScrobbleCandidate>> SearchAsync(
+    public override async Task<IReadOnlyList<ScrobbleCandidate>> SearchAsync(
         int userId, string title, CancellationToken ct = default)
     {
         var q = title.Length > 64 ? title[..64].Trim() : title.Trim();
-        if (q.Length < 3)
-        {
-            return [];
-        }
+        if (q.Length < 3) return [];
 
         var data = await RequestAsync(userId, HttpMethod.Get,
             $"/manga?q={Uri.EscapeDataString(q)}&limit=6&fields=alternative_titles,media_type", null, ct);
         var results = new List<ScrobbleCandidate>();
-        if (data.TryGetProperty("data", out var items) && items.ValueKind == JsonValueKind.Array)
+        if (!TryArray(data, "data", out var items)) return results;
+
+        foreach (var item in items.EnumerateArray())
         {
-            foreach (var item in items.EnumerateArray())
+            var node = GetObject(item, "node");
+            if (node.ValueKind != JsonValueKind.Object) continue;
+
+            var names = new List<string?>();
+            var alt = GetObject(node, "alternative_titles");
+            if (alt.ValueKind == JsonValueKind.Object)
             {
-                if (!item.TryGetProperty("node", out var node) || node.ValueKind != JsonValueKind.Object)
-                {
-                    continue;
-                }
-
-                var names = new List<string?>();
-                if (node.TryGetProperty("alternative_titles", out var alt) && alt.ValueKind == JsonValueKind.Object)
-                {
-                    names.AddRange([GetString(alt, "en"), GetString(alt, "ja")]);
-                    if (alt.TryGetProperty("synonyms", out var synonyms) && synonyms.ValueKind == JsonValueKind.Array)
-                    {
-                        names.AddRange(synonyms.EnumerateArray().Select(s => s.GetString()));
-                    }
-                }
-
-                var id = node.GetProperty("id").GetInt32().ToString(CultureInfo.InvariantCulture);
-                results.Add(new ScrobbleCandidate(
-                    id, GetString(node, "title") ?? "",
-                    names.Where(n => !string.IsNullOrEmpty(n)).Cast<string>().ToList(),
-                    $"https://myanimelist.net/manga/{id}",
-                    Novel: GetString(node, "media_type") is "novel" or "light_novel"));
+                names.AddRange([GetString(alt, "en"), GetString(alt, "ja")]);
+                if (TryArray(alt, "synonyms", out var synonyms))
+                    names.AddRange(synonyms.EnumerateArray().Select(s => s.GetString()));
             }
+
+            var id = node.GetProperty("id").GetInt32().ToString(CultureInfo.InvariantCulture);
+            results.Add(new ScrobbleCandidate(
+                id, GetString(node, "title") ?? "",
+                names.Where(n => !string.IsNullOrEmpty(n)).Cast<string>().ToList(),
+                EntryUrl(id),
+                Novel: GetString(node, "media_type") is "novel" or "light_novel"));
         }
 
         return results;
@@ -415,132 +289,76 @@ public class MalTracker(
         _ => [],
     };
 
-    /// <summary>
-    /// One pass per MAL status, since the list endpoint filters on a single status. Paged by offset
-    /// for the same reason as <see cref="ListAnimeAsync"/>: <c>paging.next</c> is an absolute URL.
-    /// </summary>
-    public async Task<IReadOnlyList<RemoteListEntry>> ListAsync(
+    public override async Task<IReadOnlyList<RemoteListEntry>> ListAsync(
         int userId, IReadOnlyCollection<ScrobbleStatus> statuses, CancellationToken ct = default)
     {
-        const int pageSize = 1000;
+        const int pageSize = 1000, maxOffset = 50_000;
         var entries = new List<RemoteListEntry>();
         var seen = new HashSet<long>();
-        const int maxOffset = 50_000;
         foreach (var remoteStatus in statuses.SelectMany(RemoteStatusesFor).Distinct())
         {
             var truncated = false;
             for (var offset = 0; offset < maxOffset; offset += pageSize)
             {
                 var data = await RequestAsync(userId, HttpMethod.Get,
-                    $"/users/@me/mangalist?status={remoteStatus}&fields=list_status&nsfw=true" +
-                    $"&limit={pageSize}&offset={offset}", null, ct);
-                if (data.TryGetProperty("data", out var rows) && rows.ValueKind == JsonValueKind.Array)
+                    $"/users/@me/mangalist?status={remoteStatus}&fields=list_status&nsfw=true&limit={pageSize}&offset={offset}", null, ct);
+                if (TryArray(data, "data", out var rows))
                 {
                     foreach (var row in rows.EnumerateArray())
                     {
-                        if (!row.TryGetProperty("node", out var node) || node.ValueKind != JsonValueKind.Object ||
-                            GetInt(node, "id") is not { } mangaId || !seen.Add(mangaId))
-                        {
-                            continue;
-                        }
+                        var node = GetObject(row, "node");
+                        if (GetInt(node, "id") is not { } mangaId || !seen.Add(mangaId)) continue;
 
-                        var listStatus = row.TryGetProperty("list_status", out var ls) && ls.ValueKind == JsonValueKind.Object
-                            ? GetString(ls, "status")
-                            : null;
+                        var listStatus = GetString(GetObject(row, "list_status"), "status");
                         var status = StatusToInternal.GetValueOrDefault(listStatus ?? remoteStatus, ScrobbleStatus.Other);
-                        if (!statuses.Contains(status))
-                        {
-                            continue;
-                        }
+                        if (!statuses.Contains(status)) continue;
 
                         entries.Add(new RemoteListEntry(
                             mangaId.ToString(CultureInfo.InvariantCulture), status, GetString(node, "title") ?? "", MalId: mangaId));
                     }
                 }
 
-                var hasNext = data.TryGetProperty("paging", out var paging) && paging.ValueKind == JsonValueKind.Object &&
-                              GetString(paging, "next") is not null;
+                var hasNext = GetString(GetObject(data, "paging"), "next") is not null;
                 truncated = hasNext && offset + pageSize >= maxOffset;
-                if (!hasNext)
-                {
-                    break;
-                }
+                if (!hasNext) break;
             }
 
             if (truncated)
-            {
-                logger.LogWarning(
-                    "MAL {Status} list for user {UserId} stopped at the {Max}-entry cap ({Count} entries); " +
-                    "the rest of the list was not read",
-                    remoteStatus, userId, maxOffset, entries.Count);
-            }
+                Logger.LogWarning("MAL {Status} list for user {UserId} stopped at the {Max}-entry cap ({Count} entries); the rest of the list was not read", remoteStatus, userId, maxOffset, entries.Count);
         }
 
         return entries;
     }
 
-    public string EntryUrl(string remoteId) => $"https://myanimelist.net/manga/{remoteId}";
+    public override string EntryUrl(string remoteId) => $"https://myanimelist.net/manga/{remoteId}";
 
-    private static int? GetInt(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.Number ? p.GetInt32() : null;
-
-    private static int? PositiveOrNull(int? value) => value is > 0 ? value : null;
-
-    private static string? GetString(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
-
-    // ---- anime list ----
-
-    private static readonly Dictionary<string, AnimeWatchStatus> AnimeStatusToInternal = new()
-    {
-        ["watching"] = AnimeWatchStatus.Watching,
-        ["completed"] = AnimeWatchStatus.Completed,
-        ["on_hold"] = AnimeWatchStatus.OnHold,
-        ["dropped"] = AnimeWatchStatus.Dropped,
-        ["plan_to_watch"] = AnimeWatchStatus.Planning,
-    };
-
-    /// <summary>
-    /// The whole anime list, paged by offset rather than by following <c>paging.next</c>: that field
-    /// is an absolute URL and everything else here goes through <see cref="RequestAsync"/>, which
-    /// takes a path. Carries no relation data, so every entry comes back unresolved and the sync
-    /// asks <see cref="RelatedMangaAsync"/> once per anime it has not asked about before.
-    /// </summary>
     public async Task<AnimeListResult> ListAnimeAsync(int userId, CancellationToken ct = default)
     {
-        const int pageSize = 1000;
+        const int pageSize = 1000, maxOffset = 20_000;
         var entries = new List<AnimeListEntry>();
         var seen = new HashSet<long>();
-        const int maxOffset = 20_000;
         var truncated = false;
         for (var offset = 0; offset < maxOffset; offset += pageSize)
         {
             var data = await RequestAsync(userId, HttpMethod.Get,
                 $"/users/@me/animelist?fields=list_status,media_type,num_episodes,start_date,end_date&nsfw=true&limit={pageSize}&offset={offset}", null, ct);
-            if (!data.TryGetProperty("data", out var rows) || rows.ValueKind != JsonValueKind.Array)
-            {
-                break;
-            }
+            if (!TryArray(data, "data", out var rows)) break;
 
             var count = 0;
             foreach (var row in rows.EnumerateArray())
             {
                 count++;
-                if (!row.TryGetProperty("node", out var node) || node.ValueKind != JsonValueKind.Object ||
-                    GetInt(node, "id") is not { } animeId || !seen.Add(animeId))
-                {
-                    continue;
-                }
+                var node = GetObject(row, "node");
+                if (GetInt(node, "id") is not { } animeId || !seen.Add(animeId)) continue;
 
-                var hasStatus = row.TryGetProperty("list_status", out var ls) &&
-                                ls.ValueKind == JsonValueKind.Object;
+                var ls = GetObject(row, "list_status");
+                var hasStatus = ls.ValueKind == JsonValueKind.Object;
                 entries.Add(new AnimeListEntry(
                     animeId,
-                    GetString(node, "title") ?? string.Empty,
+                    GetString(node, "title") ?? "",
                     hasStatus ? PositiveOrNull(GetInt(ls, "score")) : null,
                     hasStatus
-                        ? AnimeStatusToInternal.GetValueOrDefault(
-                            GetString(ls, "status") ?? string.Empty, AnimeWatchStatus.Planning)
+                        ? AnimeStatusToInternal.GetValueOrDefault(GetString(ls, "status") ?? "", AnimeWatchStatus.Planning)
                         : AnimeWatchStatus.Planning,
                     MalAnimeId: animeId,
                     Format: AnimeListFields.NormalizeFormat(GetString(node, "media_type")),
@@ -552,64 +370,29 @@ public class MalTracker(
             }
 
             truncated = count >= pageSize && offset + pageSize >= maxOffset;
-            if (count < pageSize)
-            {
-                break;
-            }
+            if (count < pageSize) break;
         }
 
         if (truncated)
-        {
-            logger.LogWarning(
-                "MAL anime list for user {UserId} stopped at the {Max}-entry cap ({Count} entries); " +
-                "the rest of the list was not read",
-                userId, maxOffset, entries.Count);
-        }
+            Logger.LogWarning("MAL anime list for user {UserId} stopped at the {Max}-entry cap ({Count} entries); the rest of the list was not read", userId, maxOffset, entries.Count);
 
         return new AnimeListResult(entries, truncated);
     }
 
-    /// <summary>
-    /// MyAnimeList's v2 API has no anime-to-manga relation field at all: <c>fields=related_manga</c>
-    /// on the anime endpoint always comes back an empty array, so this used to match nothing. Resolved
-    /// through AniList's public GraphQL instead, unauthenticated, by this anime's MAL id
-    /// (<c>Media(idMal: ...)</c>). AniList carries the adaptation relations MAL does not expose, and
-    /// no AniList entry for that MAL id (a 404 with a GraphQL <c>errors</c> array, or a 2xx with a
-    /// null <c>Media</c>) is a real "no match" and returns null rather than throwing.
-    /// </summary>
-    public async Task<AnimeRelatedManga?> RelatedMangaAsync(
-        int userId, long animeId, CancellationToken ct = default)
+    // MAL v2 exposes no anime-to-manga relations; resolve via AniList's public GraphQL using idMal.
+    public async Task<AnimeRelatedManga?> RelatedMangaAsync(int userId, long animeId, CancellationToken ct = default)
     {
-        const string query = """
-            query($idMal:Int){ Media(idMal:$idMal, type:ANIME){
-              relations { edges { relationType node { id idMal type format } } } } }
-            """;
-
+        const string query = "query($idMal:Int){ Media(idMal:$idMal, type:ANIME){ relations { edges { relationType node { id idMal type format } } } } }";
         var data = await QueryAniListAsync(query, new { idMal = (int)animeId }, ct);
-        if (data is not { } d || !d.TryGetProperty("Media", out var media) || media.ValueKind != JsonValueKind.Object)
-        {
-            return null;
-        }
-
-        var pick = AnimeRelationPicker.Pick(AnimeRelationPicker.ReadRelations(media));
-        return pick is { } p ? new AnimeRelatedManga(p.Id, p.IdMal) : null;
+        return data is { } d && GetObject(d, "Media") is { ValueKind: JsonValueKind.Object } media &&
+               AnimeRelationPicker.Pick(AnimeRelationPicker.ReadRelations(media)) is { } p
+            ? new AnimeRelatedManga(p.Id, p.IdMal)
+            : null;
     }
 
-    /// <summary>
-    /// One unauthenticated GraphQL call to AniList's public endpoint. Unauthenticated is limited to
-    /// 90 requests/min and answers with 429 + <c>Retry-After</c> when exceeded; waited out once (capped
-    /// at 60s) and then given up on, so one slow row cannot stall the rest of the pass.
-    /// <para>
-    /// A connection failure, a second 429, and every non-2xx other than "404 with a not-found
-    /// <c>errors</c> array" are transport failures and throw <see cref="HttpRequestException"/>, which
-    /// <c>AnimeSignalSyncService.IsTransportFailure</c> catches and leaves the row unstamped so the
-    /// next pass retries it. A 2xx with an <c>errors</c> array that is not that not-found shape is
-    /// ambiguous and is also treated as transport rather than as a real "no match".
-    /// </para>
-    /// </summary>
     private async Task<JsonElement?> QueryAniListAsync(string query, object variables, CancellationToken ct)
     {
-        var client = httpClientFactory.CreateClient(HttpClientName);
+        var client = CreateClient();
         var waited429 = false;
         while (true)
         {
@@ -633,33 +416,17 @@ public class MalTracker(
                     await Delay(wait > TimeSpan.FromSeconds(60) ? TimeSpan.FromSeconds(60) : wait, ct);
                     continue;
                 }
-
-                throw new HttpRequestException(
-                    $"AniList relation lookup failed ({(int)response.StatusCode}): rate limited again");
+                throw new HttpRequestException($"AniList relation lookup failed ({(int)response.StatusCode}): rate limited again");
             }
 
             var body = await response.Content.ReadAsStringAsync(ct);
             var hasErrors = HasErrors(body);
-
-            if (response.StatusCode == HttpStatusCode.NotFound && hasErrors)
-            {
-                // AniList answers a 404 with a GraphQL errors array when no Media has this idMal.
-                // That is a real "no match", not a transport problem.
-                return null;
-            }
-
+            // 404 + GraphQL errors means no Media has this idMal (a confirmed miss, not a transport error).
+            if (response.StatusCode == HttpStatusCode.NotFound && hasErrors) return null;
             if (!response.IsSuccessStatusCode)
-            {
-                throw new HttpRequestException(
-                    $"AniList relation lookup failed ({(int)response.StatusCode}): {Truncate(body)}");
-            }
-
+                throw new HttpRequestException($"AniList relation lookup failed ({(int)response.StatusCode}): {Truncate(body)}");
             if (hasErrors)
-            {
-                // A 2xx with errors is ambiguous, not a confirmed not-found: treat as transport so it
-                // retries instead of being stamped as "no manga relation".
                 throw new HttpRequestException($"AniList relation lookup returned errors: {Truncate(body)}");
-            }
 
             using var json = JsonDocument.Parse(body);
             return json.RootElement.TryGetProperty("data", out var payload) ? payload.Clone() : null;
@@ -675,27 +442,7 @@ public class MalTracker(
         }
         catch (JsonException)
         {
-            // A non-JSON body (a plain-text 500 page, say) carries no errors array to read.
             return false;
         }
-    }
-
-    private static string Truncate(string s) => s.Length > 300 ? s[..300] : s;
-
-    /// <summary>The wait a 429's <c>Retry-After</c> asks for, as either a delta or an absolute date. Null when absent.</summary>
-    private static TimeSpan? RetryAfterOf(HttpResponseMessage response)
-    {
-        var header = response.Headers.RetryAfter;
-        if (header is null)
-        {
-            return null;
-        }
-
-        if (header.Delta is { } delta)
-        {
-            return delta;
-        }
-
-        return header.Date is { } date ? date - DateTimeOffset.UtcNow : null;
     }
 }

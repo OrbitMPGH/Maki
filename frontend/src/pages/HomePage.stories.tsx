@@ -1,73 +1,67 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
-import { http, HttpResponse } from 'msw'
-import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
+import { getFail, getHang, getJson } from '../../.storybook/mocks/api'
 import { homePage, homeUi, progressSummary } from '../../.storybook/mocks/home'
 import { metadataSettings } from '../../.storybook/mocks/shared'
+import { bodyOf, clickBtn, noRole, noText, rolePlay, route, seeRole, seeText, textPlay, type Scope, type TextMatch } from '../../.storybook/storyHelpers'
 import HomePage from './HomePage'
 
 const meta = {
   component: HomePage,
   tags: ['ai-generated'],
-  parameters: { layout: 'fullscreen', router: { initialEntries: ['/'] }, msw: homePage() },
+  parameters: { layout: 'fullscreen', ...route('/'), msw: homePage() },
 } satisfies Meta<typeof HomePage>
 
 export default meta
 type Story = StoryObj<typeof meta>
 
-const layout = (options: Parameters<typeof homeUi>[0]) => http.get(api('/settings/ui'), () => HttpResponse.json(homeUi(options)))
+const msw = (...h: Parameters<typeof homePage>) => ({ msw: homePage(...h) })
+const layout = (options: Parameters<typeof homeUi>[0]) => getJson('/settings/ui', homeUi(options))
+const h2 = (canvas: Scope, name: TextMatch) => canvas.findByRole('heading', { level: 2, name })
+const seeH2 = async (canvas: Scope, ...names: TextMatch[]) => { for (const n of names) await expect(await h2(canvas, n)).toBeVisible() }
+const noGlanceAfter = (heading: TextMatch, handlers: Parameters<typeof homePage>): Story => ({
+  parameters: msw(...handlers),
+  play: async ({ canvas }) => { await seeH2(canvas, heading); await noRole(canvas, 'region', 'Last 5 weeks') },
+})
 
 export const Default: Story = {
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Continue reading')).toBeVisible()
-    await expect(await canvas.findByRole('heading', { level: 2, name: /recently added/i })).toBeVisible()
-    await expect(await canvas.findByRole('heading', { level: 2, name: /you might like/i })).toBeVisible()
-    await expect(await canvas.findByRole('heading', { level: 2, name: /currently popular/i })).toBeVisible()
+    await seeText(canvas, 'Continue reading')
+    await seeH2(canvas, /recently added/i, /you might like/i, /currently popular/i)
   },
 }
 
-/**
- * Draft: telling what you can read now from what you would have to add. The catalogue sections
- * (Continue from the anime, Following, You might like, Currently popular, catalogue custom rails)
- * move after the library ones under a heading on a full-width rule.
- */
 export const SeparationBreak: Story = {
   args: { separation: 'break' },
   play: async ({ canvas }) => {
     const zone = await canvas.findByRole('region', { name: 'Not in your library yet' })
-    const picks = await canvas.findByRole('heading', { level: 2, name: /you might like/i })
+    const picks = await h2(canvas, /you might like/i)
     await waitFor(() => expect(zone).toContainElement(picks))
-    await expect(zone).not.toContainElement(await canvas.findByRole('heading', { level: 2, name: /recently added/i }))
+    await expect(zone).not.toContainElement(await h2(canvas, /recently added/i))
   },
 }
 
-/** Draft: the same grouping, with the catalogue zone in an outlined, faintly tinted well. */
 export const SeparationWell: Story = {
   args: { separation: 'well' },
   play: async ({ canvas }) => {
     const zone = await canvas.findByRole('region', { name: 'Not in your library yet' })
-    const popular = await canvas.findByRole('heading', { level: 2, name: /currently popular/i })
+    const popular = await h2(canvas, /currently popular/i)
     await waitFor(() => expect(zone).toContainElement(popular))
   },
 }
 
-/** Draft: no regrouping, the user's order stands; each catalogue section's header carries a label. */
 export const SeparationTagged: Story = {
   args: { separation: 'tagged' },
   play: async ({ canvas }) => {
-    await canvas.findByRole('heading', { level: 2, name: /currently popular/i })
+    await h2(canvas, /currently popular/i)
     await waitFor(() => expect(canvas.getAllByText('Not in your library').length).toBeGreaterThanOrEqual(3))
-    await expect(canvas.queryByRole('region', { name: 'Not in your library yet' })).toBeNull()
+    await noRole(canvas, 'region', 'Not in your library yet')
   },
 }
 
 export const CustomRails: Story = {
-  parameters: { msw: homePage(layout({ rails: [1, 2, 3] })) },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('heading', { level: 2, name: 'Unread favourites' })).toBeVisible()
-    await expect(await canvas.findByRole('heading', { level: 2, name: 'Cozy picks' })).toBeVisible()
-    await expect(await canvas.findByRole('heading', { level: 2, name: 'Top rated romance' })).toBeVisible()
-  },
+  parameters: msw(layout({ rails: [1, 2, 3] })),
+  play: async ({ canvas }) => { await seeH2(canvas, 'Unread favourites', 'Cozy picks', 'Top rated romance') },
 }
 
 export const GlanceRidesTheHero: Story = {
@@ -78,236 +72,135 @@ export const GlanceRidesTheHero: Story = {
   },
 }
 
-/** The "Next up beside the hero" switch: the list in a card beside the hero, no tray; the glance sits in or under the hero by width. */
 export const NextUpBesideTheHero: Story = {
-  parameters: { msw: homePage(layout({ options: { continue: { nextUpBeside: true } } })) },
+  parameters: msw(layout({ options: { continue: { nextUpBeside: true } } })),
   play: async ({ canvas, canvasElement }) => {
-    const list = await canvas.findByRole('region', { name: 'Next up' })
-    const glance = await canvas.findByRole('region', { name: 'Last 5 weeks' })
-    await expect(canvasElement.querySelector('.continue-lead')).toContainElement(list)
-    await expect(canvasElement.querySelector('.continue-section')).toContainElement(glance)
+    await expect(canvasElement.querySelector('.continue-lead')).toContainElement(await canvas.findByRole('region', { name: 'Next up' }))
+    await expect(canvasElement.querySelector('.continue-section')).toContainElement(await canvas.findByRole('region', { name: 'Last 5 weeks' }))
     await expect(canvasElement.querySelector('.continue-tray')).toBeNull()
   },
 }
 
-/** The glance belongs to Continue reading, so switching that section off takes it along. */
-export const GlanceGoneWithContinueOff: Story = {
-  parameters: { msw: homePage(layout({ off: ['continue'], options: { continue: { glance: true } } })) },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('heading', { level: 2, name: /recently added/i })).toBeVisible()
-    await expect(canvas.queryByRole('region', { name: 'Last 5 weeks' })).toBeNull()
-  },
-}
+export const GlanceGoneWithContinueOff: Story = noGlanceAfter(/recently added/i, [layout({ off: ['continue'], options: { continue: { glance: true } } })])
+export const GlanceHiddenUntilFirstDayRead: Story = noGlanceAfter('Lanterns Over Kasumi', [getJson('/progress/heatmap', [])])
+export const GlanceSwitchedOff: Story = noGlanceAfter('Lanterns Over Kasumi', [layout({ options: { continue: { glance: false } } })])
+export const ProgressionSwitchedOff: Story = noGlanceAfter('Lanterns Over Kasumi', [getJson('/progress/summary', { ...progressSummary, enabled: false })])
 
-/** Nothing read in the last five weeks: no card of zeros above the hero. */
-export const GlanceHiddenUntilFirstDayRead: Story = {
-  parameters: { msw: homePage(http.get(api('/progress/heatmap'), () => HttpResponse.json([]))) },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('heading', { level: 2, name: 'Lanterns Over Kasumi' })).toBeVisible()
-    await expect(canvas.queryByRole('region', { name: 'Last 5 weeks' })).toBeNull()
-  },
-}
-
-/** The glance is a switch on Continue reading; off, it is gone and nothing fetches for it. */
-export const GlanceSwitchedOff: Story = {
-  parameters: { msw: homePage(layout({ options: { continue: { glance: false } } })) },
-  play: async ({ canvas }) => {
-    await canvas.findByRole('heading', { level: 2, name: 'Lanterns Over Kasumi' })
-    await expect(canvas.queryByRole('region', { name: 'Last 5 weeks' })).toBeNull()
-  },
-}
-
-/** Continue reading as a plain rail: the glance is a strip above it, at the section's slot. */
 export const GlanceWithoutAHero: Story = {
-  parameters: { msw: homePage(layout({ hero: { continue: false } })) },
+  parameters: msw(layout({ hero: { continue: false } })),
   play: async ({ canvas }) => {
-    const glance = await canvas.findByRole('region', { name: 'Last 5 weeks' })
-    await expect(glance).not.toHaveAttribute('data-hosted')
-    await expect(await canvas.findByRole('heading', { level: 2, name: /continue reading/i })).toBeVisible()
+    await expect(await canvas.findByRole('region', { name: 'Last 5 weeks' })).not.toHaveAttribute('data-hosted')
+    await seeH2(canvas, /continue reading/i)
   },
 }
 
 export const GlanceWithStreaksOff: Story = {
-  parameters: {
-    msw: homePage(http.get(api('/progress/summary'), () => HttpResponse.json({ ...progressSummary, showStreaks: false }))),
-  },
+  parameters: msw(getJson('/progress/summary', { ...progressSummary, showStreaks: false })),
   play: async ({ canvas }) => {
-    const glance = await canvas.findByRole('region', { name: 'Last 5 weeks' })
-    await expect(within(glance).getByText('Days read')).toBeVisible()
-    await expect(within(glance).queryByLabelText(/Current streak/)).toBeNull()
-  },
-}
-
-export const ProgressionSwitchedOff: Story = {
-  parameters: {
-    msw: homePage(http.get(api('/progress/summary'), () => HttpResponse.json({ ...progressSummary, enabled: false }))),
-  },
-  play: async ({ canvas }) => {
-    await canvas.findByRole('heading', { level: 2, name: 'Lanterns Over Kasumi' })
-    await expect(canvas.queryByRole('region', { name: 'Last 5 weeks' })).toBeNull()
+    const glance = within(await canvas.findByRole('region', { name: 'Last 5 weeks' }))
+    await expect(glance.getByText('Days read')).toBeVisible()
+    await expect(glance.queryByLabelText(/Current streak/)).toBeNull()
   },
 }
 
 export const NoReadTracking: Story = {
-  parameters: {
-    msw: homePage(
-      http.get(api('/reader/used'), () => HttpResponse.json({ used: false })),
-      http.get(api('/home/reading'), () => HttpResponse.json({ continueReading: [] })),
-    ),
-  },
+  parameters: msw(getJson('/reader/used', { used: false }), getJson('/home/reading', { continueReading: [] })),
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/connect kavita/i)).toBeVisible()
-    await expect(canvas.queryByRole('region', { name: 'Last 5 weeks' })).toBeNull()
+    await seeText(canvas, /connect kavita/i)
+    await noRole(canvas, 'region', 'Last 5 weeks')
   },
 }
 
 export const NothingToPickUp: Story = {
-  parameters: {
-    msw: homePage(http.get(api('/home/reading'), () => HttpResponse.json({ continueReading: [] }))),
-  },
+  parameters: msw(getJson('/home/reading', { continueReading: [] })),
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Nothing to pick up yet')).toBeVisible()
+    await seeText(canvas, 'Nothing to pick up yet')
     await waitFor(() => expect(canvas.getByRole('link', { name: /browse library/i })).toHaveAttribute('href', '/library'))
   },
 }
 
 export const ReadingFailed: Story = {
-  parameters: { msw: homePage(http.get(api('/home/reading'), () => failWith(500))) },
+  parameters: msw(getFail('/home/reading')),
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/couldn't load your reading progress/i)).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Retry' })).toBeVisible()
+    await seeText(canvas, /couldn't load your reading progress/i)
+    await seeRole(canvas, 'button', 'Retry')
   },
 }
 
-export const SectionsLoading: Story = {
-  parameters: {
-    msw: homePage(
-      http.get(api('/home/reading'), () => neverResolve()),
-      http.get(api('/home/recently-added'), () => neverResolve()),
-      http.get(api('/home/from-anime'), () => neverResolve()),
-    ),
-  },
+export const SectionsLoading: Story = { parameters: msw(getHang('/home/reading'), getHang('/home/recently-added'), getHang('/home/from-anime')) }
+export const SettingsLoading: Story = { parameters: msw(getHang('/settings/ui')) }
+export const LibraryFailed: Story = { parameters: msw(getFail('/series')), play: textPlay(/couldn't load your library/i) }
+export const LibraryFailedHasRetry: Story = { parameters: msw(getFail('/series')), play: rolePlay('button', 'Retry') }
+export const EverySectionOff: Story = {
+  parameters: msw(layout({ off: ['continue', 'recent', 'weekly', 'recommended', 'fromanime', 'following', 'popular'] })),
+  play: textPlay('Every section is switched off'),
 }
-
-export const SettingsLoading: Story = {
-  parameters: { msw: homePage(http.get(api('/settings/ui'), () => neverResolve())) },
-}
+export const AsReader: Story = { parameters: { auth: 'reader' }, play: textPlay('Continue reading') }
+export const EditLayoutLoadFailed: Story = { parameters: { ...route('/?edit=1'), ...msw(getFail('/rails')) }, play: textPlay('The layout could not be loaded.') }
 
 export const EmptyLibrary: Story = {
-  parameters: { msw: homePage(http.get(api('/series'), () => HttpResponse.json([]))) },
+  parameters: msw(getJson('/series', [])),
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Nothing in your library yet')).toBeVisible()
+    await seeText(canvas, 'Nothing in your library yet')
     await waitFor(() => expect(canvas.getByRole('link', { name: 'Add series' })).toHaveAttribute('href', '/add'))
     await waitFor(() => expect(canvas.getByRole('link', { name: /import a folder/i })).toHaveAttribute('href', '/import'))
   },
 }
 
 export const EmptyLibraryAsReader: Story = {
-  parameters: { auth: 'reader', msw: homePage(http.get(api('/series'), () => HttpResponse.json([]))) },
+  parameters: { auth: 'reader', ...msw(getJson('/series', [])) },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('link', { name: 'Request series' })).toBeVisible()
-    await expect(canvas.queryByRole('link', { name: /import a folder/i })).toBeNull()
+    await seeRole(canvas, 'link', 'Request series')
+    await noRole(canvas, 'link', /import a folder/i)
   },
 }
 
-/** The server is out of reach and the library list never made it onto this device. */
 export const OfflineWithoutLibrary: Story = {
-  parameters: {
-    msw: homePage(http.get(api('/series'), () => failWith(503, 'Not available offline', 'offline.unavailable'))),
-  },
+  parameters: msw(getFail('/series', 503, 'Not available offline', 'offline.unavailable')),
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('heading', { level: 2, name: "You're offline" })).toBeVisible()
-    await expect(canvas.queryByText(/couldn't load your library/i)).toBeNull()
-  },
-}
-
-export const LibraryFailed: Story = {
-  parameters: { msw: homePage(http.get(api('/series'), () => failWith(500))) },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/couldn't load your library/i)).toBeVisible()
-  },
-}
-
-export const LibraryFailedHasRetry: Story = {
-  parameters: { msw: homePage(http.get(api('/series'), () => failWith(500))) },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('button', { name: 'Retry' })).toBeVisible()
+    await seeH2(canvas, "You're offline")
+    await noText(canvas, /couldn't load your library/i)
   },
 }
 
 export const LayoutFailed: Story = {
-  parameters: { msw: homePage(http.get(api('/settings/ui'), () => failWith(500))) },
+  parameters: msw(getFail('/settings/ui')),
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/Couldn't load your Home layout/)).toBeVisible()
+    await seeText(canvas, /Couldn't load your Home layout/)
     await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
-    await expect(canvas.queryByText('Nothing to pick up yet')).toBeNull()
-  },
-}
-
-export const EverySectionOff: Story = {
-  parameters: {
-    msw: homePage(
-      layout({ off: ['continue', 'recent', 'weekly', 'recommended', 'fromanime', 'following', 'popular'] }),
-    ),
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Every section is switched off')).toBeVisible()
+    await noText(canvas, 'Nothing to pick up yet')
   },
 }
 
 export const WithoutLocalDatabase: Story = {
-  parameters: {
-    msw: homePage(
-      layout({ rails: [1, 2, 3] }),
-      http.get(api('/settings/metadata'), () => HttpResponse.json({ ...metadataSettings, dumpPresent: false })),
-    ),
-  },
+  parameters: msw(layout({ rails: [1, 2, 3] }), getJson('/settings/metadata', { ...metadataSettings, dumpPresent: false })),
   play: async ({ canvas }) => {
-    // Only the library rail survives: the other sources need the MangaBaka dump.
-    await expect(await canvas.findByRole('heading', { level: 2, name: 'Unread favourites' })).toBeVisible()
+    await seeH2(canvas, 'Unread favourites')
     await expect(canvas.queryByRole('heading', { level: 2, name: /currently popular/i })).toBeNull()
     await expect(canvas.queryByRole('heading', { level: 2, name: 'Cozy picks' })).toBeNull()
   },
 }
 
-export const AsReader: Story = {
-  parameters: { auth: 'reader' },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Continue reading')).toBeVisible()
-  },
-}
-
 export const EditLayout: Story = {
-  parameters: { router: { initialEntries: ['/?edit=1'] }, msw: homePage(layout({ rails: [1, 2] })) },
+  parameters: { ...route('/?edit=1'), ...msw(layout({ rails: [1, 2] })) },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Editing layout')).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Done' })).toBeVisible()
-  },
-}
-
-export const EditLayoutLoadFailed: Story = {
-  parameters: {
-    router: { initialEntries: ['/?edit=1'] },
-    msw: homePage(http.get(api('/rails'), () => failWith(500))),
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('The layout could not be loaded.')).toBeVisible()
+    await seeText(canvas, 'Editing layout')
+    await seeRole(canvas, 'button', 'Done')
   },
 }
 
 export const OpenLayoutEditor: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Edit layout' }))
-    await expect(await canvas.findByText('Editing layout')).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: 'Cancel' }))
-    await expect(await canvas.findByText('Continue reading')).toBeVisible()
+    await clickBtn(canvas, userEvent, 'Edit layout')
+    await seeText(canvas, 'Editing layout')
+    await clickBtn(canvas, userEvent, 'Cancel')
+    await seeText(canvas, 'Continue reading')
   },
 }
 
 export const AddRailFromHome: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click((await canvas.findAllByRole('button', { name: 'Add a rail' }))[0])
-    const body = within(canvasElement.ownerDocument.body)
-    await waitFor(async () => expect(await body.findByRole('dialog', { name: 'New rail' })).toBeVisible())
+    await waitFor(async () => expect(await bodyOf(canvasElement).findByRole('dialog', { name: 'New rail' })).toBeVisible())
   },
 }

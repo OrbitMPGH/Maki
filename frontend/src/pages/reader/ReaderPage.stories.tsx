@@ -1,670 +1,335 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
-import { http, HttpResponse } from 'msw'
+import { http, HttpResponse, type HttpHandler } from 'msw'
 import { useLocation } from 'react-router-dom'
-import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
+import { api, emptyApi, failWith, getHang, getJson, neverResolve } from '../../../.storybook/mocks/api'
 import { chapters } from '../../../.storybook/mocks/entry/fixtures'
+import { bodyOf, clickBtn, clickText, noRole, phoneViewport, route, seeRole, seeText, type Scope } from '../../../.storybook/storyHelpers'
 import type { ReaderManifest } from '../../api/reader'
 import ReaderPage from './ReaderPage'
 import { setProgressDebounceForTest } from './useReaderProgress'
 
+const open = (id: number | string) => route('/read/:chapterId', [`/read/${id}`])
+
 const meta = {
   component: ReaderPage,
   tags: ['ai-generated'],
-  parameters: {
-    layout: 'fullscreen',
-    router: { path: '/read/:chapterId', initialEntries: ['/read/1132'] },
-  },
+  parameters: { layout: 'fullscreen', ...open(1132) },
 } satisfies Meta<typeof ReaderPage>
 
 export default meta
 type Story = StoryObj<typeof meta>
+type User = Parameters<NonNullable<Story['play']>>[0]['userEvent']
 
-const open = (chapterId: number) => ({ router: { path: '/read/:chapterId', initialEntries: [`/read/${chapterId}`] } })
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const pageImg = (c: Scope, n: number, ch = 'Chapter 132') => c.findByRole('img', { name: `${ch} - page ${n}` })
+const seePage = (c: Scope, n: number, ch = 'Chapter 132') => seeRole(c, 'img', `${ch} - page ${n}`)
+const hasText = async (c: Scope, t: string) => expect(await c.findByText(t)).toBeInTheDocument()
+const expectLeft = async (c: Scope, n: number, left: string) => expect((await pageImg(c, n)).style.left).toBe(left)
 
-const withManifest = (manifest: ReaderManifest) => http.get(api('/reader/chapter/:id'), () => HttpResponse.json(manifest))
+const withManifest = (id: number, over: Partial<ReaderManifest> = {}, prefs?: Partial<ReaderManifest['prefs']>) =>
+  getJson('/reader/chapter/:id', { ...chapters[id], ...over, ...(prefs ? { prefs: { ...chapters[id].prefs, ...prefs } } : {}) })
 
-/** The chapter request fails once, then hangs, so Try again stays in its loading state. Reset per story. */
-let chapterRequests = 0
-const failOnceThenHang = (fail: () => Response) =>
-  http.get(api('/reader/chapter/:id'), () => (chapterRequests++ === 0 ? fail() : neverResolve()))
-const resetChapterRequests = () => {
-  chapterRequests = 0
-}
+const redirectPages = (kind: 'strip' | 'spread', id: number) =>
+  http.get(api(`/reader/chapter/${id}/page/:n`), ({ params }) => HttpResponse.redirect(`/mock/${kind}/${id}/${Number(params.n) + 1}.svg`))
 
-type PlayArgs = Parameters<NonNullable<Story['play']>>[0]
-
-/** A tap in the middle of the page is what summons the toolbars. */
-async function summonChrome({ canvasElement, userEvent }: Pick<PlayArgs, 'canvasElement' | 'userEvent'>) {
-  const surface = canvasElement.querySelector<HTMLElement>('.reader-surface')
-  if (!surface) throw new Error('The reader surface did not render')
-  const box = surface.getBoundingClientRect()
-  await userEvent.pointer({
-    keys: '[MouseLeft]',
-    target: surface,
-    coords: { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 },
+const watchProgress = <T,>(arr: T[], filter?: (id: string) => boolean) =>
+  http.put(api('/reader/chapter/:id/progress'), async ({ params, request }) => {
+    if (!filter || filter(String(params.id))) arr.push((await request.json()) as T)
+    return new HttpResponse(null, { status: 204 })
   })
+
+const fastDebounce = (arr: unknown[], ms = 100, max = 5000) => () => {
+  arr.length = 0
+  setProgressDebounceForTest(ms, max)
+  return () => setProgressDebounceForTest(null, null)
 }
 
-/** Resumes on page 6 of 18 and shows it: the page has to be in before anything else is true. */
-export const PagedManga: Story = {
-  parameters: open(1132),
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('img', { name: 'Chapter 132 - page 6' })).toBeVisible()
-    await expect(await canvas.findByText('Page 6 of 18')).toBeInTheDocument()
-  },
+const chapter = (id: number | string, play?: Story['play'], msw?: HttpHandler[], extra?: Partial<Story>): Story => ({
+  parameters: { ...open(id), ...(msw ? { msw } : {}) }, ...(play ? { play } : {}), ...extra,
+})
+
+const splitStory = (id: number, play: Story['play'], over: Partial<ReaderManifest> = {}, extraMsw: HttpHandler[] = [], extra?: Partial<Story>) =>
+  chapter(id, play, [withManifest(1132, { chapterId: id, ...over }, { splitWide: 'split' }), redirectPages('spread', id), ...extraMsw], extra)
+
+const endStory = (id: number, page: number, ch: string, after: (c: Scope, el: HTMLElement, u: User) => Promise<void>) =>
+  chapter(id, async ({ canvas: c, canvasElement: el, userEvent: u }) => { await pageImg(c, page, ch); await u.keyboard('{ArrowLeft}'); await after(c, el, u) })
+
+let chapterRequests = 0
+const failStory = (status: number, msg: string, code: string | undefined, check: (c: Scope) => Promise<void>) =>
+  chapter(1132, async ({ canvas: c, canvasElement: el, userEvent: u }) => {
+    await check(c)
+    const retry = await clickBtn(c, u, 'Try again')
+    await waitFor(() => expect(retry).not.toBeInTheDocument())
+    await expect(el.querySelector('.reader-page-skeleton')).not.toBeNull()
+  }, [http.get(api('/reader/chapter/:id'), () => (chapterRequests++ === 0 ? failWith(status, msg, code) : neverResolve()))], {
+    beforeEach: () => { chapterRequests = 0 },
+  })
+
+async function tapSurface(el: HTMLElement, u: User, ry = 0.5) {
+  const s = el.querySelector<HTMLElement>('.reader-surface')
+  if (!s) throw new Error('The reader surface did not render')
+  const b = s.getBoundingClientRect()
+  await u.pointer({ keys: '[MouseLeft]', target: s, coords: { clientX: b.left + b.width / 2, clientY: b.top + b.height * ry } })
+  return s
 }
 
-export const ToolbarOpen: Story = {
-  parameters: open(1132),
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await canvas.findByRole('img', { name: 'Chapter 132 - page 6' })
-    await summonChrome({ canvasElement, userEvent })
-    await expect(await canvas.findByRole('link', { name: 'Back to series' })).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Toggle bookmark' })).toBeVisible()
-    await expect(await canvas.findByText('6 / 18')).toBeVisible()
-  },
+async function openChromeBtn(c: Scope, el: HTMLElement, u: User, name: string) {
+  await pageImg(c, 6); await tapSurface(el, u); await clickBtn(c, u, name); return bodyOf(el)
 }
 
-export const SettingsOpen: Story = {
-  parameters: open(1132),
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await canvas.findByRole('img', { name: 'Chapter 132 - page 6' })
-    await summonChrome({ canvasElement, userEvent })
-    await userEvent.click(await canvas.findByRole('button', { name: 'Reader settings' }))
-    const body = within(canvasElement.ownerDocument.body)
-    await expect(await body.findByRole('button', { name: /^Reading profile: / })).toBeVisible()
-    await waitFor(() =>
-      expect(canvasElement.ownerDocument.querySelector('.reader-settings-scope')).toHaveTextContent(/profile and every series using it/),
-    )
-  },
+async function tallSurface(c: Scope, el: HTMLElement) {
+  await pageImg(c, 1, 'Chapter 40')
+  const s = el.querySelector<HTMLElement>('.reader-surface')!
+  await waitFor(() => expect(s.scrollHeight).toBeGreaterThan(s.clientHeight * 2))
+  return s
 }
 
-export const ChangingLayoutInSettings: Story = {
-  parameters: open(1132),
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await canvas.findByRole('img', { name: 'Chapter 132 - page 6' })
-    await summonChrome({ canvasElement, userEvent })
-    await userEvent.click(await canvas.findByRole('button', { name: 'Reader settings' }))
-    const body = within(canvasElement.ownerDocument.body)
-    await userEvent.click(await body.findByText('Continuous'))
-    // Continuous mode lays every page out, so a page far from the resume point is in the document.
-    await expect(await canvas.findByRole('img', { name: 'Chapter 132 - page 18' }, { timeout: 5000 })).toBeInTheDocument()
-  },
-}
+export const PagedManga: Story = chapter(1132, async ({ canvas: c }) => { await seePage(c, 6); await hasText(c, 'Page 6 of 18') })
 
-export const ThumbnailStrip: Story = {
-  parameters: open(1132),
-  play: async ({ canvas, userEvent }) => {
-    await canvas.findByRole('img', { name: 'Chapter 132 - page 6' })
-    await userEvent.keyboard('t')
-    // Bookmarks come from the server; page 4 is one of the two in the fixture.
-    await expect(await canvas.findByRole('button', { name: 'Go to page 4 (bookmarked)' })).toBeInTheDocument()
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Go to page 6' })).toHaveAttribute('aria-current', 'true'))
-  },
-}
+export const ToolbarOpen: Story = chapter(1132, async ({ canvas: c, canvasElement: el, userEvent: u }) => {
+  await pageImg(c, 6); await tapSurface(el, u)
+  await seeRole(c, 'link', 'Back to series'); await seeRole(c, 'button', 'Toggle bookmark'); await seeText(c, '6 / 18')
+})
 
-export const NoteMarkersOnThumbnails: Story = {
-  parameters: open(1132),
-  play: async ({ canvas, userEvent }) => {
-    await canvas.findByRole('img', { name: 'Chapter 132 - page 6' })
-    await userEvent.keyboard('t')
-    await expect(await canvas.findByRole('button', { name: 'Go to page 2 (has notes)' })).toHaveAttribute('data-noted', 'true')
-    await expect(await canvas.findByRole('button', { name: 'Go to page 12 (has notes)' })).toBeInTheDocument()
-  },
-}
+export const SettingsOpen: Story = chapter(1132, async ({ canvas: c, canvasElement: el, userEvent: u }) => {
+  await seeRole(await openChromeBtn(c, el, u, 'Reader settings'), 'button', /^Reading profile: /)
+  await waitFor(() => expect(el.ownerDocument.querySelector('.reader-settings-scope')).toHaveTextContent(/profile and every series using it/))
+})
 
-export const NotesPanelOpens: Story = {
-  parameters: open(1132),
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await canvas.findByRole('img', { name: 'Chapter 132 - page 6' })
-    await summonChrome({ canvasElement, userEvent })
-    await userEvent.click(await canvas.findByRole('button', { name: 'Notes (3)' }))
-    const body = within(canvasElement.ownerDocument.body)
-    await expect(await body.findByRole('dialog', { name: 'Notes, Chapter 132' })).toBeVisible()
-    await expect(await body.findByText(/tea cups/)).toBeVisible()
-    // Escape closes the panel and leaves the reader where it is.
-    await userEvent.keyboard('{Escape}')
-    await waitFor(() => expect(body.queryByRole('dialog', { name: 'Notes, Chapter 132' })).toBeNull())
-    await expect(await canvas.findByRole('img', { name: 'Chapter 132 - page 6' })).toBeVisible()
-  },
-}
+export const ChangingLayoutInSettings: Story = chapter(1132, async ({ canvas: c, canvasElement: el, userEvent: u }) => {
+  await clickText(await openChromeBtn(c, el, u, 'Reader settings'), u, 'Continuous')
+  await expect(await c.findByRole('img', { name: 'Chapter 132 - page 18' }, { timeout: 5000 })).toBeInTheDocument()
+})
 
-export const NotesPanelKeepsPageKeys: Story = {
-  parameters: open(1132),
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await canvas.findByRole('img', { name: 'Chapter 132 - page 6' })
-    await summonChrome({ canvasElement, userEvent })
-    await userEvent.click(await canvas.findByRole('button', { name: 'Notes (3)' }))
-    const body = within(canvasElement.ownerDocument.body)
-    await userEvent.type(await body.findByRole('textbox', { name: 'Write a note' }), 'Typing {ArrowLeft}b t')
-    // Keys typed into the box never reach the page behind it.
-    await expect(await canvas.findByRole('img', { name: 'Chapter 132 - page 6' })).toBeVisible()
-  },
-}
+export const ThumbnailStrip: Story = chapter(1132, async ({ canvas: c, userEvent: u }) => {
+  await pageImg(c, 6); await u.keyboard('t')
+  await expect(await c.findByRole('button', { name: 'Go to page 4 (bookmarked)' })).toBeInTheDocument()
+  await waitFor(() => expect(c.getByRole('button', { name: 'Go to page 6' })).toHaveAttribute('aria-current', 'true'))
+})
 
-export const NotesFromAnInboxLink: Story = {
-  parameters: { router: { path: '/read/:chapterId', initialEntries: ['/read/1132?notes=3'] } },
-  play: async ({ canvasElement }) => {
-    const body = within(canvasElement.ownerDocument.body)
-    await expect(await body.findByRole('dialog', { name: 'Notes, Chapter 132' })).toBeVisible()
-    await waitFor(() => expect(canvasElement.ownerDocument.getElementById('note-thread-3')).toHaveAttribute('data-highlight'))
-  },
-}
-export const KeyboardShortcuts: Story = {
-  parameters: open(1132),
-  play: async ({ canvas, userEvent }) => {
-    await canvas.findByRole('img', { name: 'Chapter 132 - page 6' })
-    await userEvent.keyboard('?')
-    const dialog = await canvas.findByRole('dialog', { name: 'Keyboard shortcuts' })
-    await waitFor(() => expect(dialog).toBeVisible())
-    await userEvent.keyboard('{Escape}')
-    await expect(canvas.queryByRole('dialog')).not.toBeInTheDocument()
-  },
-}
+export const NoteMarkersOnThumbnails: Story = chapter(1132, async ({ canvas: c, userEvent: u }) => {
+  await pageImg(c, 6); await u.keyboard('t')
+  await expect(await c.findByRole('button', { name: 'Go to page 2 (has notes)' })).toHaveAttribute('data-noted', 'true')
+  await expect(await c.findByRole('button', { name: 'Go to page 12 (has notes)' })).toBeInTheDocument()
+})
 
-export const PagingForward: Story = {
-  parameters: open(1132),
-  play: async ({ canvas, userEvent }) => {
-    await canvas.findByRole('img', { name: 'Chapter 132 - page 6' })
-    // The default direction is right to left, so the left arrow is "next".
-    await userEvent.keyboard('{ArrowLeft}')
-    await expect(await canvas.findByRole('img', { name: 'Chapter 132 - page 7' })).toBeVisible()
-  },
-}
+export const NotesPanelOpens: Story = chapter(1132, async ({ canvas: c, canvasElement: el, userEvent: u }) => {
+  const body = await openChromeBtn(c, el, u, 'Notes (3)')
+  await seeRole(body, 'dialog', 'Notes, Chapter 132'); await seeText(body, /tea cups/)
+  await u.keyboard('{Escape}')
+  await waitFor(() => noRole(body, 'dialog', 'Notes, Chapter 132'))
+  await seePage(c, 6)
+})
+
+export const NotesPanelKeepsPageKeys: Story = chapter(1132, async ({ canvas: c, canvasElement: el, userEvent: u }) => {
+  const body = await openChromeBtn(c, el, u, 'Notes (3)')
+  await u.type(await body.findByRole('textbox', { name: 'Write a note' }), 'Typing {ArrowLeft}b t')
+  await seePage(c, 6)
+})
+
+export const NotesFromAnInboxLink: Story = chapter('1132?notes=3', async ({ canvasElement: el }) => {
+  await seeRole(bodyOf(el), 'dialog', 'Notes, Chapter 132')
+  await waitFor(() => expect(el.ownerDocument.getElementById('note-thread-3')).toHaveAttribute('data-highlight'))
+})
+
+export const KeyboardShortcuts: Story = chapter(1132, async ({ canvas: c, userEvent: u }) => {
+  await pageImg(c, 6); await u.keyboard('?')
+  const dialog = await c.findByRole('dialog', { name: 'Keyboard shortcuts' })
+  await waitFor(() => expect(dialog).toBeVisible())
+  await u.keyboard('{Escape}')
+  await expect(c.queryByRole('dialog')).not.toBeInTheDocument()
+})
+
+export const PagingForward: Story = chapter(1132, async ({ canvas: c, userEvent: u }) => {
+  await pageImg(c, 6); await u.keyboard('{ArrowLeft}'); await seePage(c, 7)
+})
 
 function LocationProbe() {
-  const location = useLocation()
-  return <output data-testid="location">{location.pathname + location.search}</output>
+  const { pathname, search } = useLocation()
+  return <output data-testid="location">{pathname + search}</output>
 }
 
 const peekWrites: { pageIndex: number }[] = []
-
-/**
- * A Last pages tile opens its page, not the saved one (page 6), and drops `?page=` from the address.
- * Looking writes nothing, not even the reading time banked by the time you leave; the first page
- * turn does. The page is made to count as focused so the clock runs, as it would in the app.
- */
-export const OpensAtAnAskedPageWithoutSaving: Story = {
-  parameters: {
-    router: { path: '/read/:chapterId', initialEntries: ['/read/7801?page=3'] },
-    msw: [
-      withManifest({ ...chapters[1132], chapterId: 7801 }),
-      http.put(api('/reader/chapter/:id/progress'), async ({ params, request }) => {
-        // A story before this one can still be flushing its own chapter as it unmounts.
-        if (params.id === '7801') peekWrites.push((await request.json()) as { pageIndex: number })
-        return new HttpResponse(null, { status: 204 })
-      }),
-    ],
-  },
-  decorators: [
-    (Story) => (
-      <>
-        <Story />
-        <LocationProbe />
-      </>
-    ),
-  ],
-  beforeEach: () => {
-    peekWrites.length = 0
-    setProgressDebounceForTest(100, 100)
-    const hasFocus = document.hasFocus
-    document.hasFocus = () => true
-    return () => {
-      document.hasFocus = hasFocus
-      setProgressDebounceForTest(null, null)
-    }
-  },
-  play: async ({ canvas, userEvent }) => {
-    await expect(await canvas.findByRole('img', { name: 'Chapter 132 - page 3' })).toBeVisible()
-    await waitFor(() => expect(canvas.getByTestId('location')).toHaveTextContent(/^\/read\/7801$/))
-    // Over a second of reading time banked, which the final flush would otherwise carry.
-    await new Promise((resolve) => setTimeout(resolve, 1300))
+export const OpensAtAnAskedPageWithoutSaving: Story = chapter(
+  '7801?page=3',
+  async ({ canvas: c, userEvent: u }) => {
+    await seePage(c, 3)
+    await waitFor(() => expect(c.getByTestId('location')).toHaveTextContent(/^\/read\/7801$/))
+    await wait(1300)
     window.dispatchEvent(new PageTransitionEvent('pagehide'))
-    await new Promise((resolve) => setTimeout(resolve, 200))
+    await wait(200)
     await expect(peekWrites).toHaveLength(0)
-    await userEvent.keyboard('{ArrowLeft}')
-    await expect(await canvas.findByRole('img', { name: 'Chapter 132 - page 4' })).toBeVisible()
-    await waitFor(() => expect(peekWrites.some((write) => write.pageIndex === 3)).toBe(true))
+    await u.keyboard('{ArrowLeft}'); await seePage(c, 4)
+    await waitFor(() => expect(peekWrites.some((w) => w.pageIndex === 3)).toBe(true))
   },
-}
+  [withManifest(1132, { chapterId: 7801 }), watchProgress(peekWrites, (id) => id === '7801')],
+  {
+    decorators: [(Story) => (<><Story /><LocationProbe /></>)],
+    beforeEach: () => {
+      const reset = fastDebounce(peekWrites, 100, 100)()
+      const hasFocus = document.hasFocus
+      document.hasFocus = () => true
+      return () => { document.hasFocus = hasFocus; reset() }
+    },
+  },
+)
 
-export const ContinuousWebtoon: Story = {
-  parameters: open(3040),
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('img', { name: 'Chapter 40 - page 1' })).toBeVisible()
-  },
-}
+export const ContinuousWebtoon: Story = chapter(3040, async ({ canvas: c }) => { await seePage(c, 1, 'Chapter 40') })
 
-/** The bottom of the screen moves the strip down most of a screen, Shift + Space brings it back. */
-export const ContinuousTapMovesAScreen: Story = {
-  parameters: open(3040),
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await canvas.findByRole('img', { name: 'Chapter 40 - page 1' })
-    const surface = canvasElement.querySelector<HTMLElement>('.reader-surface')!
-    await waitFor(() => expect(surface.scrollHeight).toBeGreaterThan(surface.clientHeight * 2))
-    const start = surface.scrollTop
-    const box = surface.getBoundingClientRect()
-    await userEvent.pointer({
-      keys: '[MouseLeft]',
-      target: surface,
-      coords: { clientX: box.left + box.width / 2, clientY: box.top + box.height * 0.9 },
-    })
-    await waitFor(() => expect(surface.scrollTop).toBeGreaterThan(start + surface.clientHeight * 0.8))
-    await expect(canvasElement.querySelector('.reader-bar-bottom')).toHaveAttribute('data-visible', 'false')
-    await userEvent.keyboard('{Shift>} {/Shift}')
-    await waitFor(() => expect(Math.abs(surface.scrollTop - start)).toBeLessThan(4))
-  },
-}
+export const ContinuousTapMovesAScreen: Story = chapter(3040, async ({ canvas: c, canvasElement: el, userEvent: u }) => {
+  const s = await tallSurface(c, el); const start = s.scrollTop
+  await tapSurface(el, u, 0.9)
+  await waitFor(() => expect(s.scrollTop).toBeGreaterThan(start + s.clientHeight * 0.8))
+  await expect(el.querySelector('.reader-bar-bottom')).toHaveAttribute('data-visible', 'false')
+  await u.keyboard('{Shift>} {/Shift}')
+  await waitFor(() => expect(Math.abs(s.scrollTop - start)).toBeLessThan(4))
+})
 
-export const ContinuousAutoScroll: Story = {
-  parameters: open(3040),
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await canvas.findByRole('img', { name: 'Chapter 40 - page 1' })
-    const surface = canvasElement.querySelector<HTMLElement>('.reader-surface')!
-    await waitFor(() => expect(surface.scrollHeight).toBeGreaterThan(surface.clientHeight * 2))
-    await summonChrome({ canvasElement, userEvent })
-    await userEvent.click(await canvas.findByRole('button', { name: 'Auto-scroll' }))
-    const start = surface.scrollTop
-    await waitFor(() => expect(surface.scrollTop).toBeGreaterThan(start + 20))
-  },
-}
+export const ContinuousAutoScroll: Story = chapter(3040, async ({ canvas: c, canvasElement: el, userEvent: u }) => {
+  const s = await tallSurface(c, el)
+  await tapSurface(el, u); await clickBtn(c, u, 'Auto-scroll')
+  const start = s.scrollTop
+  await waitFor(() => expect(s.scrollTop).toBeGreaterThan(start + 20))
+})
 
-// Chapter ids of their own: with isolate off, page URLs of a chapter other stories open are already
-// in the image cache as portrait pages, and these handlers would never be asked.
-const stripPages = (chapterId: number) =>
-  http.get(api(`/reader/chapter/${chapterId}/page/:n`), ({ params }) =>
-    HttpResponse.redirect(`/mock/strip/${chapterId}/${Number(params.n) + 1}.svg`),
-  )
-const spreadPages = (chapterId: number) =>
-  http.get(api(`/reader/chapter/${chapterId}/page/:n`), ({ params }) =>
-    HttpResponse.redirect(`/mock/spread/${chapterId}/${Number(params.n) + 1}.svg`),
-  )
+export const WebtoonChapterOpensContinuous: Story = chapter(
+  7701,
+  async ({ canvas: c, canvasElement: el, userEvent: u }) => {
+    await pageImg(c, 6); await expect(el.querySelector('.reader-continuous')).not.toBeNull()
+    await seeText(await openChromeBtn(c, el, u, 'Reader settings'), "Continuous, because this chapter's pages are very tall.")
+  },
+  [withManifest(1132, { chapterId: 7701, prefsSource: 'Global' }, { autoWebtoon: true }), redirectPages('strip', 7701)],
+)
 
-/** Paged by default, but every page is a tall strip slice, so the chapter opens scrolling. */
-export const WebtoonChapterOpensContinuous: Story = {
-  parameters: {
-    ...open(7701),
-    msw: [
-      withManifest({
-        ...chapters[1132],
-        chapterId: 7701,
-        prefsSource: 'Global',
-        prefs: { ...chapters[1132].prefs, autoWebtoon: true },
-      }),
-      stripPages(7701),
-    ],
-  },
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await canvas.findByRole('img', { name: 'Chapter 132 - page 6' })
-    await expect(canvasElement.querySelector('.reader-continuous')).not.toBeNull()
-    await summonChrome({ canvasElement, userEvent })
-    await userEvent.click(await canvas.findByRole('button', { name: 'Reader settings' }))
-    const popover = within(canvasElement.ownerDocument.body)
-    await expect(await popover.findByText("Continuous, because this chapter's pages are very tall.")).toBeVisible()
-  },
-}
+export const ProfileLayoutBeatsWebtoonDetection: Story = chapter(
+  7702,
+  async ({ canvas: c, canvasElement: el }) => { await pageImg(c, 6); await expect(el.querySelector('.reader-continuous')).toBeNull() },
+  [withManifest(1132, { chapterId: 7702 }), redirectPages('strip', 7702)],
+)
 
-/** A profile's layout is a choice, so tall pages leave it alone. */
-export const ProfileLayoutBeatsWebtoonDetection: Story = {
-  parameters: { ...open(7702), msw: [withManifest({ ...chapters[1132], chapterId: 7702 }), stripPages(7702)] },
-  play: async ({ canvas, canvasElement }) => {
-    await canvas.findByRole('img', { name: 'Chapter 132 - page 6' })
-    await expect(canvasElement.querySelector('.reader-continuous')).toBeNull()
-  },
-}
-
-/** Each half of a spread is a turn of its own, but both are page 6 as far as progress goes. */
-export const SplitSpreadRightToLeft: Story = {
-  parameters: {
-    ...open(7703),
-    msw: [
-      withManifest({ ...chapters[1132], chapterId: 7703, prefs: { ...chapters[1132].prefs, splitWide: 'split' } }),
-      spreadPages(7703),
-    ],
-  },
-  play: async ({ canvas, userEvent }) => {
-    const first = await canvas.findByRole('img', { name: 'Chapter 132 - page 6' })
-    await expect(first.style.left).toBe('-100%')
-    await userEvent.keyboard('{ArrowLeft}')
-    await expect((await canvas.findByRole('img', { name: 'Chapter 132 - page 6' })).style.left).toBe('0%')
-    await expect(await canvas.findByText('Page 6 of 18')).toBeInTheDocument()
-    await userEvent.keyboard('{ArrowLeft}')
-    await expect((await canvas.findByRole('img', { name: 'Chapter 132 - page 7' })).style.left).toBe('-100%')
-    // Back again lands on the half read last.
-    await userEvent.keyboard('{ArrowRight}')
-    await expect((await canvas.findByRole('img', { name: 'Chapter 132 - page 6' })).style.left).toBe('0%')
-  },
-}
+export const SplitSpreadRightToLeft: Story = splitStory(7703, async ({ canvas: c, userEvent: u }) => {
+  await expectLeft(c, 6, '-100%')
+  await u.keyboard('{ArrowLeft}'); await expectLeft(c, 6, '0%'); await hasText(c, 'Page 6 of 18')
+  await u.keyboard('{ArrowLeft}'); await expectLeft(c, 7, '-100%')
+  await u.keyboard('{ArrowRight}'); await expectLeft(c, 6, '0%')
+})
 
 const seriesPrefsSaves: ReaderManifest['prefs'][] = []
-
-/** Picking a layout over a detected webtoon is kept for the series with detection off, so it sticks. */
-export const HandPickedLayoutStaysWithTheSeries: Story = {
-  parameters: {
-    ...open(7704),
-    msw: [
-      withManifest({
-        ...chapters[1132],
-        chapterId: 7704,
-        prefsSource: 'Global',
-        prefs: { ...chapters[1132].prefs, autoWebtoon: true },
-      }),
-      stripPages(7704),
-      http.put(api('/reader/series/:id/prefs'), async ({ request }) => {
-        const { prefs } = (await request.json()) as { prefs: ReaderManifest['prefs'] }
-        seriesPrefsSaves.push(prefs)
-        return HttpResponse.json({ prefs, source: 'Series', profileId: null, pinnedProfileId: null, autoProfileId: 1 })
-      }),
-    ],
-  },
-  beforeEach: () => {
-    seriesPrefsSaves.length = 0
-  },
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await canvas.findByRole('img', { name: 'Chapter 132 - page 6' })
-    await waitFor(() => expect(canvasElement.querySelector('.reader-continuous')).not.toBeNull())
-    await userEvent.keyboard('1')
+export const HandPickedLayoutStaysWithTheSeries: Story = chapter(
+  7704,
+  async ({ canvas: c, canvasElement: el, userEvent: u }) => {
+    await pageImg(c, 6)
+    await waitFor(() => expect(el.querySelector('.reader-continuous')).not.toBeNull())
+    await u.keyboard('1')
     await waitFor(() => expect(seriesPrefsSaves.at(-1)).toMatchObject({ mode: 'paged', autoWebtoon: false }))
-    await waitFor(() => expect(canvasElement.querySelector('.reader-continuous')).toBeNull())
+    await waitFor(() => expect(el.querySelector('.reader-continuous')).toBeNull())
   },
-}
+  [
+    withManifest(1132, { chapterId: 7704, prefsSource: 'Global' }, { autoWebtoon: true }),
+    redirectPages('strip', 7704),
+    http.put(api('/reader/series/:id/prefs'), async ({ request }) => {
+      const { prefs } = (await request.json()) as { prefs: ReaderManifest['prefs'] }
+      seriesPrefsSaves.push(prefs)
+      return HttpResponse.json({ prefs, source: 'Series', profileId: null, pinnedProfileId: null, autoProfileId: 1 })
+    }),
+  ],
+  { beforeEach: () => { seriesPrefsSaves.length = 0 } },
+)
 
 const offsetWrites: { pageIndex: number; pageOffset?: number }[] = []
-
-/** Pauses while scrolling down one tall page are not writes of their own; reaching the next page is. */
-export const ScrollingWithinATallPageWaitsToSave: Story = {
-  parameters: {
-    ...open(7790),
-    msw: [
-      withManifest({
-        ...chapters[3040],
-        chapterId: 7790,
-        prefs: { ...chapters[3040].prefs, fit: 'width', maxWidth: 900, pageGap: 0, adaptiveScroll: false },
-      }),
-      http.put(api('/reader/chapter/:id/progress'), async ({ request }) => {
-        offsetWrites.push((await request.json()) as { pageIndex: number; pageOffset?: number })
-        return new HttpResponse(null, { status: 204 })
-      }),
-    ],
-  },
-  beforeEach: () => {
-    offsetWrites.length = 0
-    setProgressDebounceForTest(100, 5000)
-    return () => setProgressDebounceForTest(null, null)
-  },
-  play: async ({ canvas, canvasElement }) => {
-    const image = await canvas.findByRole('img', { name: 'Chapter 40 - page 1' })
-    await waitFor(() => expect(image).toHaveAttribute('data-loaded', 'true'))
-    const surface = canvasElement.querySelector<HTMLElement>('.reader-surface')!
-    await waitFor(() => expect(image.getBoundingClientRect().height).toBeGreaterThan(surface.clientHeight * 1.3))
-    const pause = () => new Promise((resolve) => setTimeout(resolve, 250))
-    surface.scrollTop = 150
-    await pause()
-    surface.scrollTop = 300
-    await pause()
+export const ScrollingWithinATallPageWaitsToSave: Story = chapter(
+  7790,
+  async ({ canvas: c, canvasElement: el }) => {
+    const img = await pageImg(c, 1, 'Chapter 40')
+    await waitFor(() => expect(img).toHaveAttribute('data-loaded', 'true'))
+    const s = el.querySelector<HTMLElement>('.reader-surface')!
+    await waitFor(() => expect(img.getBoundingClientRect().height).toBeGreaterThan(s.clientHeight * 1.3))
+    s.scrollTop = 150; await wait(250); s.scrollTop = 300; await wait(250)
     await expect(offsetWrites).toHaveLength(0)
-    surface.scrollTop += image.getBoundingClientRect().height
-    await waitFor(() => expect(offsetWrites.some((write) => write.pageIndex === 1)).toBe(true), { timeout: 3000 })
+    s.scrollTop += img.getBoundingClientRect().height
+    await waitFor(() => expect(offsetWrites.some((w) => w.pageIndex === 1)).toBe(true), { timeout: 3000 })
   },
-}
+  [withManifest(3040, { chapterId: 7790 }, { fit: 'width', maxWidth: 900, pageGap: 0, adaptiveScroll: false }), watchProgress(offsetWrites)],
+  { beforeEach: fastDebounce(offsetWrites) },
+)
 
 const progressWrites: { pageIndex: number; completed?: boolean }[] = []
+export const SplitLastPageCompletesOnItsSecondHalf: Story = splitStory(
+  7705,
+  async ({ canvas: c, userEvent: u }) => {
+    await pageImg(c, 16)
+    for (let i = 0; i < 4; i++) await u.keyboard('{ArrowLeft}')
+    await expectLeft(c, 18, '-100%')
+    await waitFor(() => expect(progressWrites.some((w) => w.pageIndex === 16)).toBe(true))
+    await expect(progressWrites.every((w) => w.pageIndex < 17 && !w.completed)).toBe(true)
+    await u.keyboard('{ArrowLeft}'); await expectLeft(c, 18, '0%')
+    await waitFor(() => expect(progressWrites.some((w) => w.pageIndex === 17)).toBe(true))
+  },
+  { resumePage: 15 }, [watchProgress(progressWrites)], { beforeEach: fastDebounce(progressWrites) },
+)
 
-/** The first half of a wide last page is not the end: the chapter completes on the second half. */
-export const SplitLastPageCompletesOnItsSecondHalf: Story = {
-  parameters: {
-    ...open(7705),
-    msw: [
-      withManifest({
-        ...chapters[1132],
-        chapterId: 7705,
-        resumePage: 15,
-        prefs: { ...chapters[1132].prefs, splitWide: 'split' },
-      }),
-      spreadPages(7705),
-      http.put(api('/reader/chapter/:id/progress'), async ({ request }) => {
-        progressWrites.push((await request.json()) as { pageIndex: number; completed?: boolean })
-        return new HttpResponse(null, { status: 204 })
-      }),
-    ],
-  },
-  beforeEach: () => {
-    progressWrites.length = 0
-    setProgressDebounceForTest(100, 5000)
-    return () => setProgressDebounceForTest(null, null)
-  },
-  play: async ({ canvas, userEvent }) => {
-    await canvas.findByRole('img', { name: 'Chapter 132 - page 16' })
-    for (let turn = 0; turn < 4; turn++) await userEvent.keyboard('{ArrowLeft}')
-    await expect((await canvas.findByRole('img', { name: 'Chapter 132 - page 18' })).style.left).toBe('-100%')
-    await waitFor(() => expect(progressWrites.some((write) => write.pageIndex === 16)).toBe(true))
-    await expect(progressWrites.every((write) => write.pageIndex < 17 && !write.completed)).toBe(true)
-    await userEvent.keyboard('{ArrowLeft}')
-    await expect((await canvas.findByRole('img', { name: 'Chapter 132 - page 18' })).style.left).toBe('0%')
-    await waitFor(() => expect(progressWrites.some((write) => write.pageIndex === 17)).toBe(true))
-  },
-}
+export const PageFromTheStripStartsOnTheFirstHalf: Story = splitStory(7706, async ({ canvas: c, userEvent: u }) => {
+  await pageImg(c, 6); await u.keyboard('{ArrowLeft}'); await expectLeft(c, 6, '0%')
+  await u.keyboard('31'); await expectLeft(c, 6, '-100%')
+})
 
-/** A page reached while scrolling starts on its first half once the layout is paged again. */
-export const PageFromTheStripStartsOnTheFirstHalf: Story = {
-  parameters: {
-    ...open(7706),
-    msw: [
-      withManifest({ ...chapters[1132], chapterId: 7706, prefs: { ...chapters[1132].prefs, splitWide: 'split' } }),
-      spreadPages(7706),
-    ],
-  },
-  play: async ({ canvas, userEvent }) => {
-    await canvas.findByRole('img', { name: 'Chapter 132 - page 6' })
-    await userEvent.keyboard('{ArrowLeft}')
-    await expect((await canvas.findByRole('img', { name: 'Chapter 132 - page 6' })).style.left).toBe('0%')
-    await userEvent.keyboard('3')
-    await userEvent.keyboard('1')
-    await expect((await canvas.findByRole('img', { name: 'Chapter 132 - page 6' })).style.left).toBe('-100%')
-  },
-}
+export const DoublePage: Story = chapter(1201, async ({ canvas: c, userEvent: u }) => {
+  await pageImg(c, 1, 'Chapter 1: The first letter'); await u.keyboard('{ArrowLeft}')
+  await seePage(c, 2, 'Chapter 1: The first letter'); await seePage(c, 3, 'Chapter 1: The first letter')
+})
 
-export const DoublePage: Story = {
-  parameters: open(1201),
-  play: async ({ canvas, userEvent }) => {
-    await canvas.findByRole('img', { name: 'Chapter 1: The first letter - page 1' })
-    // The cover stands alone; the next turn shows pages 2 and 3 side by side.
-    await userEvent.keyboard('{ArrowLeft}')
-    await expect(await canvas.findByRole('img', { name: 'Chapter 1: The first letter - page 2' })).toBeVisible()
-    await expect(await canvas.findByRole('img', { name: 'Chapter 1: The first letter - page 3' })).toBeVisible()
-  },
-}
+export const EndOfChapter: Story = endStory(6019, 14, 'Chapter 19', async (c) => {
+  await seeRole(c, 'heading', 'Chapter 19')
+  await expect(await c.findByText("Chapters 20 to 21 aren't downloaded, so this skips them.", { exact: false })).toBeInTheDocument()
+  await seeRole(c, 'button', /Read Chapter 22/)
+})
 
-/** Auto-advance is off for this series, so running off the last page lands on the end screen. */
-export const EndOfChapter: Story = {
-  parameters: open(6019),
-  play: async ({ canvas, userEvent }) => {
-    await canvas.findByRole('img', { name: 'Chapter 19 - page 14' })
-    await userEvent.keyboard('{ArrowLeft}')
-    await expect(await canvas.findByRole('heading', { name: 'Chapter 19' })).toBeVisible()
-    await expect(await canvas.findByText("Chapters 20 to 21 aren't downloaded, so this skips them.", { exact: false })).toBeInTheDocument()
-    await expect(await canvas.findByRole('button', { name: /Read Chapter 22/ })).toBeVisible()
-  },
-}
+export const DoublePressStopsAtTheEnd: Story = chapter(6019, async ({ canvas: c, userEvent: u }) => {
+  await pageImg(c, 14, 'Chapter 19'); await u.keyboard('{ArrowLeft}{ArrowLeft}'); await wait(500)
+  await seeRole(c, 'heading', 'Chapter 19'); await seeRole(c, 'button', /Read Chapter 22/)
+})
 
-/** A quick second press on the last page stops at the end screen instead of carrying on into Chapter 22. */
-export const DoublePressStopsAtTheEnd: Story = {
-  parameters: open(6019),
-  play: async ({ canvas, userEvent }) => {
-    await canvas.findByRole('img', { name: 'Chapter 19 - page 14' })
-    await userEvent.keyboard('{ArrowLeft}{ArrowLeft}')
-    await new Promise((resolve) => setTimeout(resolve, 500))
-    await expect(await canvas.findByRole('heading', { name: 'Chapter 19' })).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: /Read Chapter 22/ })).toBeVisible()
-  },
-}
+export const StayHereAfterTheEnd: Story = endStory(6019, 14, 'Chapter 19', async (c, _el, u) => {
+  await clickBtn(c, u, 'Stay here'); await seePage(c, 14, 'Chapter 19')
+})
 
-export const StayHereAfterTheEnd: Story = {
-  parameters: open(6019),
-  play: async ({ canvas, userEvent }) => {
-    await canvas.findByRole('img', { name: 'Chapter 19 - page 14' })
-    await userEvent.keyboard('{ArrowLeft}')
-    await userEvent.click(await canvas.findByRole('button', { name: 'Stay here' }))
-    await expect(await canvas.findByRole('img', { name: 'Chapter 19 - page 14' })).toBeVisible()
-  },
-}
+export const EndOfFinishedSeries: Story = endStory(2096, 24, 'Chapter 96: The ninth bowl', async (c, el) => {
+  await seeText(c, "You're caught up"); await seeRole(within(el.querySelector<HTMLElement>('.reader-end')!), 'link', 'Back to series')
+})
 
-export const EndOfFinishedSeries: Story = {
-  parameters: open(2096),
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await canvas.findByRole('img', { name: 'Chapter 96: The ninth bowl - page 24' })
-    await userEvent.keyboard('{ArrowLeft}')
-    await expect(await canvas.findByText("You're caught up")).toBeVisible()
-    const end = within(canvasElement.querySelector<HTMLElement>('.reader-end')!)
-    await expect(await end.findByRole('link', { name: 'Back to series' })).toBeVisible()
-  },
-}
+export const EndWithMoreChaptersWanted: Story = endStory(1142, 12, 'Chapter 142', async (c) => {
+  await seeText(c, '8 more chapters are wanted. They show up here once they download.')
+})
 
-export const EndWithMoreChaptersWanted: Story = {
-  parameters: open(1142),
-  play: async ({ canvas, userEvent }) => {
-    await canvas.findByRole('img', { name: 'Chapter 142 - page 12' })
-    await userEvent.keyboard('{ArrowLeft}')
-    await expect(await canvas.findByText('8 more chapters are wanted. They show up here once they download.')).toBeVisible()
-  },
-}
+export const OneShot: Story = chapter(9001, async ({ canvas: c }) => { await seePage(c, 1, 'Special: Midnight edition') })
+export const NightReading: Story = chapter(1132, undefined, [withManifest(1132, {}, { dim: 35, filter: 'sepia', background: '#000000', showPageNumber: true })])
 
-export const OneShot: Story = {
-  parameters: open(9001),
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('img', { name: 'Special: Midnight edition - page 1' })).toBeVisible()
-  },
-}
+export const NotesBesideOnAWhiteGround: Story = chapter(1132, async ({ canvasElement: el }) => {
+  const head = await waitFor(() => { const f = el.querySelector<HTMLElement>('.notes-margin-head'); if (!f) throw new Error('No notes margin yet'); return f })
+  await expect(getComputedStyle(head).textTransform).toBe('none')
+  await expect(Math.max(...getComputedStyle(head).color.match(/[\d.]+/g)!.map(Number))).toBeLessThan(80)
+}, [withManifest(1132, { resumePage: 1 }, { background: '#ffffff' })])
 
-export const NightReading: Story = {
-  parameters: {
-    ...open(1132),
-    msw: [
-      withManifest({
-        ...chapters[1132],
-        prefs: { ...chapters[1132].prefs, dim: 35, filter: 'sepia', background: '#000000', showPageNumber: true },
-      }),
-    ],
-  },
-}
+export const LeftToRightWithPageBadge: Story = chapter(1132, async ({ canvas: c, canvasElement: el }) => {
+  await pageImg(c, 1)
+  await waitFor(() => expect(el.querySelector('.reader-page-badge')).toHaveTextContent('1 / 18'))
+}, [withManifest(1132, { previousChapterId: null, resumePage: 0 }, { direction: 'ltr', fit: 'width' })])
 
-/** Notes beside the page on a white ground: the margin's own text turns dark, in sentence case. */
-export const NotesBesideOnAWhiteGround: Story = {
-  parameters: {
-    ...open(1132),
-    msw: [withManifest({ ...chapters[1132], prefs: { ...chapters[1132].prefs, background: '#ffffff' }, resumePage: 1 })],
-  },
-  play: async ({ canvasElement }) => {
-    const head = await waitFor(() => {
-      const found = canvasElement.querySelector<HTMLElement>('.notes-margin-head')
-      if (!found) throw new Error('No notes margin yet')
-      return found
-    })
-    await expect(getComputedStyle(head).textTransform).toBe('none')
-    // Dark ink on the white ground, from the reader inks the margin flips.
-    const [r, g, b] = getComputedStyle(head).color.match(/[\d.]+/g)!.map(Number)
-    await expect(Math.max(r, g, b)).toBeLessThan(80)
-  },
-}
+export const Mobile: Story = { ...phoneViewport, parameters: { ...phoneViewport.parameters, ...open(1132) }, play: async ({ canvas: c }) => { await seePage(c, 6) } }
+export const MobileWebtoon: Story = { ...phoneViewport, parameters: { ...phoneViewport.parameters, ...open(3040) } }
+export const Loading: Story = chapter(1132, undefined, [getHang('/reader/chapter/:id')])
+export const NoReadableFile: Story = chapter(9999, async ({ canvas: c }) => { await seeText(c, 'This chapter has no readable file'); await seeRole(c, 'link', 'Back to library') })
+export const LoadFailed: Story = failStory(500, 'The archive could not be opened', undefined, async (c) => { await seeText(c, 'Could not load this chapter') })
+export const NotAvailableOffline: Story = failStory(503, 'Not available offline', 'offline.unavailable', async (c) => {
+  await expect(await c.findByRole('heading', { level: 1, name: 'Not available offline' })).toBeVisible()
+  await expect(c.getByRole('link', { name: 'Back to library' })).toBeVisible()
+})
+export const PageFailsToLoad: Story = chapter(4404, async ({ canvas: c }) => { await seeText(c, 'This page failed to load.'); await seeRole(c, 'button', 'Try again') }, [emptyApi('get', '/reader/chapter/4404/page/:n', 500)])
 
-export const LeftToRightWithPageBadge: Story = {
-  parameters: {
-    ...open(1132),
-    msw: [
-      withManifest({
-        ...chapters[1132],
-        prefs: { ...chapters[1132].prefs, direction: 'ltr', fit: 'width' },
-        previousChapterId: null,
-        resumePage: 0,
-      }),
-    ],
-  },
-  play: async ({ canvas, canvasElement }) => {
-    await canvas.findByRole('img', { name: 'Chapter 132 - page 1' })
-    await waitFor(() => expect(canvasElement.querySelector('.reader-page-badge')).toHaveTextContent('1 / 18'))
-  },
-}
-
-export const Mobile: Story = {
-  parameters: { ...open(1132), viewport: { defaultViewport: 'mobile1' } },
-  globals: { viewport: { value: 'mobile1', isRotated: false } },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('img', { name: 'Chapter 132 - page 6' })).toBeVisible()
-  },
-}
-
-export const MobileWebtoon: Story = {
-  parameters: { ...open(3040), viewport: { defaultViewport: 'mobile1' } },
-  globals: { viewport: { value: 'mobile1', isRotated: false } },
-}
-
-export const Loading: Story = {
-  parameters: { ...open(1132), msw: [http.get(api('/reader/chapter/:id'), () => neverResolve())] },
-}
-
-export const NoReadableFile: Story = {
-  parameters: open(9999),
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('This chapter has no readable file')).toBeVisible()
-    await expect(await canvas.findByRole('link', { name: 'Back to library' })).toBeVisible()
-  },
-}
-
-/** Try again hands over to the loading page while the chapter reloads, so it can't be pressed twice. */
-export const LoadFailed: Story = {
-  parameters: {
-    ...open(1132),
-    msw: [failOnceThenHang(() => failWith(500, 'The archive could not be opened'))],
-  },
-  beforeEach: resetChapterRequests,
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await expect(await canvas.findByText('Could not load this chapter')).toBeVisible()
-    const retry = await canvas.findByRole('button', { name: 'Try again' })
-    await userEvent.click(retry)
-    await waitFor(() => expect(retry).not.toBeInTheDocument())
-    await expect(canvasElement.querySelector('.reader-page-skeleton')).not.toBeNull()
-  },
-}
-
-/** A chapter that isn't saved on this device can still be tried again once the connection is back. */
-export const NotAvailableOffline: Story = {
-  parameters: {
-    ...open(1132),
-    msw: [failOnceThenHang(() => failWith(503, 'Not available offline', 'offline.unavailable'))],
-  },
-  beforeEach: resetChapterRequests,
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await expect(await canvas.findByRole('heading', { level: 1, name: 'Not available offline' })).toBeVisible()
-    await expect(canvas.getByRole('link', { name: 'Back to library' })).toBeVisible()
-    const retry = await canvas.findByRole('button', { name: 'Try again' })
-    await userEvent.click(retry)
-    await waitFor(() => expect(retry).not.toBeInTheDocument())
-    await expect(canvasElement.querySelector('.reader-page-skeleton')).not.toBeNull()
-  },
-}
-
-export const PageFailsToLoad: Story = {
-  parameters: {
-    ...open(4404),
-    msw: [http.get(api('/reader/chapter/4404/page/:n'), () => new HttpResponse(null, { status: 500 }))],
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('This page failed to load.')).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Try again' })).toBeVisible()
-  },
-}
-
-export const BookmarkKeysStepBetweenBookmarks: Story = {
-  parameters: open(1132),
-  play: async ({ canvas, userEvent }) => {
-    await canvas.findByRole('img', { name: 'Chapter 132 - page 6' })
-    // The fixture bookmarks pages 4 and 10; the reader resumes on 6.
-    await userEvent.keyboard('.')
-    await expect(await canvas.findByText('Page 10 of 18')).toBeInTheDocument()
-    await userEvent.keyboard('.')
-    await expect(canvas.getByText('Page 10 of 18')).toBeInTheDocument()
-    await userEvent.keyboard(',')
-    await expect(await canvas.findByText('Page 4 of 18')).toBeInTheDocument()
-  },
-}
+export const BookmarkKeysStepBetweenBookmarks: Story = chapter(1132, async ({ canvas: c, userEvent: u }) => {
+  await pageImg(c, 6)
+  await u.keyboard('.'); await hasText(c, 'Page 10 of 18')
+  await u.keyboard('.'); await expect(c.getByText('Page 10 of 18')).toBeInTheDocument()
+  await u.keyboard(','); await hasText(c, 'Page 4 of 18')
+})

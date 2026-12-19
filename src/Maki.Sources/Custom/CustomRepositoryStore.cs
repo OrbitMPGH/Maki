@@ -1,8 +1,3 @@
-using System.Text.Json;
-using Maki.Core.Configuration;
-using Maki.Core.Http;
-using Maki.Core.Sources.Custom;
-
 namespace Maki.Sources.Custom;
 
 /// <summary>The only reader and writer of <see cref="SettingKeys.CustomRepositories"/>: one lock around read-modify-write.</summary>

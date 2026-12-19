@@ -1,11 +1,3 @@
-using System.Globalization;
-using System.Net;
-using System.Text.RegularExpressions;
-using AngleSharp.Html.Parser;
-using Maki.Core.Parsing;
-using Maki.Core.Sources;
-using Maki.Sources.Common;
-
 namespace Maki.Sources.MangaKatana;
 
 /// <summary>

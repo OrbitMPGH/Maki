@@ -1,19 +1,5 @@
-using System.Globalization;
-using Microsoft.Data.Sqlite;
-
 namespace Maki.Metadata.Embedding;
 
-/// <summary>
-/// How often each series lands on a reader's Recommended page: the share of a reader population
-/// whose top picks held it. A title on a third of all pages is the same card for everybody, which
-/// is what <see cref="RecommenderTuning.CommonWeight"/> pays against.
-/// <para>
-/// The app reads the published <c>page-share.db</c> (<see cref="PageShare.PageShareCache"/>), built by
-/// <c>distribution/build-page-share.py</c> from the pages <c>eval-reco-labels.cs library
-/// --dump-picks</c> writes. The eval harness also reads the <c>id&lt;TAB&gt;share</c> text files
-/// <c>distribution/eval-overlap.py table</c> writes.
-/// </para>
-/// </summary>
 public sealed class PageFrequency
 {
     private readonly Dictionary<long, double> _share;
@@ -26,16 +12,9 @@ public sealed class PageFrequency
     }
 
     public int Count => _share.Count;
-
     public DateTime? GeneratedAt { get; }
-
-    /// <summary>Share of pages in [0, 1], 0 for a series the table never saw on one.</summary>
     public double ShareOf(long id) => _share.GetValueOrDefault(id);
-
-    /// <summary>The largest share in the table, 0 when it is empty.</summary>
     public double MaxShare { get; }
-
-    /// <summary>Reads either format, telling them apart by the SQLite header.</summary>
     public static PageFrequency Load(string path) => IsSqlite(path) ? LoadDatabase(path) : LoadText(path);
 
     public static PageFrequency From(IReadOnlyDictionary<long, double> share) =>
@@ -82,15 +61,10 @@ public sealed class PageFrequency
             cmd.CommandText = "SELECT value FROM meta WHERE key = 'generatedAt'";
             try
             {
-                if (DateTime.TryParse(cmd.ExecuteScalar()?.ToString(), CultureInfo.InvariantCulture,
-                        DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var at))
-                {
+                if (DateTime.TryParse(cmd.ExecuteScalar()?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var at))
                     generatedAt = at;
-                }
             }
-            catch (SqliteException)
-            {
-            }
+            catch (SqliteException) { }
         }
 
         return new PageFrequency(share, generatedAt);

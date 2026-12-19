@@ -2,13 +2,7 @@ using System.Runtime.ExceptionServices;
 
 namespace Maki.Core.Sources;
 
-/// <summary>
-/// One cache key's fetch gate, shared by <see cref="SourceChapterListCache"/> and
-/// <see cref="SourceExternalIdCache"/>: one fetch at a time, and the callers that were already
-/// queued behind a failed fetch get its failure for up to <see cref="FailureTtl"/> instead of each
-/// re-running a request that just timed out or was told 429. Only failures are remembered here;
-/// a success lives in the owning cache.
-/// </summary>
+// Single-flight fetch gate shared by caches; replays a recent failure to waiters already queued behind it.
 internal sealed class SingleFlightGate(TimeProvider time)
 {
     public static readonly TimeSpan FailureTtl = TimeSpan.FromSeconds(20);
@@ -18,10 +12,8 @@ internal sealed class SingleFlightGate(TimeProvider time)
     private ExceptionDispatchInfo? _failure;
     private DateTime _failedAt;
 
-    /// <summary>A fetch is in flight or queued on this key.</summary>
     public bool Busy => _gate.CurrentCount == 0;
 
-    /// <param name="cached">Re-checked once the gate is held: another caller may have filled it meanwhile.</param>
     public async Task<T> RunAsync<T>(
         Func<(bool Hit, T Value)> cached, Func<CancellationToken, Task<T>> fetch, CancellationToken ct)
     {
@@ -29,15 +21,15 @@ internal sealed class SingleFlightGate(TimeProvider time)
         await _gate.WaitAsync(ct);
         try
         {
-            if (cached() is (true, var value))
-            {
-                return value;
-            }
+            if (cached() is (true, var value)) return value;
 
             if (_failure is { } failure && Interlocked.Read(ref _failures) > failuresSeen &&
                 time.GetUtcNow().UtcDateTime - _failedAt < FailureTtl)
             {
-                Replay(failure);
+                // Translate source timeout (TaskCanceledException) to TimeoutException so waiters don't mistake it for own cancellation.
+                if (failure.SourceException is OperationCanceledException cancelled)
+                    throw new TimeoutException(cancelled.Message, cancelled);
+                failure.Throw();
             }
 
             try
@@ -60,18 +52,21 @@ internal sealed class SingleFlightGate(TimeProvider time)
         }
     }
 
-    /// <summary>
-    /// A source's own timeout surfaces as a cancellation (HttpClient throws TaskCanceledException).
-    /// A waiter whose token was never cancelled gets it as a <see cref="TimeoutException"/> instead,
-    /// so nothing upstream mistakes it for its own cancellation.
-    /// </summary>
-    private static void Replay(ExceptionDispatchInfo failure)
+    public static int DropExpired<TEntry>(
+        ConcurrentDictionary<string, TEntry> entries, Func<TEntry, bool> isFresh, Func<TEntry, SingleFlightGate> flight)
     {
-        if (failure.SourceException is OperationCanceledException cancelled)
-        {
-            throw new TimeoutException(cancelled.Message, cancelled);
-        }
+        var dropped = 0;
+        // Skip busy entries so an in-flight fetch isn't duplicated by the next caller.
+        foreach (var (key, entry) in entries)
+            if (!isFresh(entry) && !flight(entry).Busy && entries.TryRemove(key, out _)) dropped++;
+        return dropped;
+    }
 
-        failure.Throw();
+    public static void TrimColdest<TEntry>(
+        ConcurrentDictionary<string, TEntry> entries, int maxEntries, Func<TEntry, long> lastUsedTicks)
+    {
+        if (entries.Count <= maxEntries) return;
+        foreach (var (key, _) in entries.OrderBy(p => lastUsedTicks(p.Value)).Take(entries.Count - maxEntries).ToList())
+            entries.TryRemove(key, out _);
     }
 }

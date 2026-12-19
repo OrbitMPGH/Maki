@@ -1,5 +1,5 @@
-using System.Buffers;
 using Maki.Core.Images;
+using System.Buffers;
 
 namespace Maki.Sources.GigaViewer;
 

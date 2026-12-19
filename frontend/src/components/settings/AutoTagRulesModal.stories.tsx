@@ -1,8 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor, within } from 'storybook/test'
-import { http, HttpResponse } from 'msw'
-import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
+import { fn } from 'storybook/test'
+import type { HttpHandler } from 'msw'
+import { getFail, getHang, getJson, spyJson } from '../../../.storybook/mocks/api'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
+import {
+  calledWith, clickBtn, clickRole, dialogOf, isDisabled, isEnabled, noText, openDialog, seeRole, seeText,
+  type Scope,
+} from '../../../.storybook/storyHelpers'
 import { AutoTagRulesModal } from './AutoTagRulesModal'
 
 const meta = {
@@ -14,79 +18,36 @@ const meta = {
 
 export default meta
 type Story = StoryObj<typeof meta>
+type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
 
-const dialogIn = (canvasElement: HTMLElement) =>
-  within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Auto-tag rules' })
+const story = (run: (d: Scope, ctx: PlayCtx) => Promise<void>, ...h: HttpHandler[]): Story => ({
+  ...(h.length ? { parameters: { msw: settingsMsw(...h) } } : {}),
+  play: async (ctx) => run(await dialogOf('Auto-tag rules', ctx.canvasElement), ctx),
+})
 
-export const Default: Story = {
-  play: async ({ canvasElement }) => {
-    const dialog = await dialogIn(canvasElement)
-    await expect(await within(dialog).findByText('Weekend read')).toBeVisible()
-    await expect(await within(dialog).findByText('Type: Manhwa · How it was added: Import list')).toBeVisible()
-  },
-}
-
-export const Empty: Story = {
-  parameters: { msw: settingsMsw(http.get(api('/tags/rules'), () => HttpResponse.json([]))) },
-  play: async ({ canvasElement }) => {
-    const dialog = await dialogIn(canvasElement)
-    await expect(await within(dialog).findByText('No rules yet')).toBeVisible()
-  },
-}
-
-export const Loading: Story = {
-  parameters: { msw: settingsMsw(http.get(api('/tags/rules'), () => neverResolve())) },
-  play: async ({ canvasElement }) => {
-    const dialog = await dialogIn(canvasElement)
-    await expect(await within(dialog).findByRole('button', { name: 'Add rule' })).toBeVisible()
-    await expect(within(dialog).queryByText('No rules yet')).toBeNull()
-  },
-}
-
-export const LoadFailed: Story = {
-  parameters: { msw: settingsMsw(http.get(api('/tags/rules'), () => failWith(500))) },
-  play: async ({ canvasElement }) => {
-    const dialog = await dialogIn(canvasElement)
-    await expect(await within(dialog).findByText("Couldn't load your rules")).toBeVisible()
-    await expect(within(dialog).getByRole('button', { name: 'Retry' })).toBeVisible()
-    await expect(within(dialog).queryByText('No rules yet')).toBeNull()
-  },
-}
+export const Default = story(async (d) => {
+  await seeText(d, 'Weekend read', 'Type: Manhwa · How it was added: Import list')
+})
+export const Empty = story(async (d) => { await seeText(d, 'No rules yet') }, getJson('/tags/rules', []))
+export const Loading = story(async (d) => {
+  await seeRole(d, 'button', 'Add rule')
+  await noText(d, 'No rules yet')
+}, getHang('/tags/rules'))
+export const LoadFailed = story(async (d) => {
+  await seeText(d, "Couldn't load your rules")
+  await seeRole(d, 'button', 'Retry')
+  await noText(d, 'No rules yet')
+}, getFail('/tags/rules'))
 
 const onSave = fn()
-
-export const AddRule: Story = {
-  parameters: {
-    msw: settingsMsw(
-      http.post(api('/tags/rules'), async ({ request }) => {
-        const body = (await request.json()) as object
-        onSave(body)
-        return HttpResponse.json({ id: 9, ...body })
-      }),
-    ),
-  },
-  play: async ({ canvasElement, userEvent }) => {
-    const body = within(canvasElement.ownerDocument.body)
-    const dialog = await dialogIn(canvasElement)
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Add rule' }))
-
-    const editor = await body.findByRole('dialog', { name: 'New rule' })
-    const save = await within(editor).findByRole('button', { name: 'Save rule' })
-    await waitFor(() => expect(save).toBeDisabled())
-
-    await userEvent.click(await within(editor).findByRole('button', { name: /Tag to add/ }))
-    await userEvent.click(await within(editor).findByRole('radio', { name: 'Favourites' }))
-    await userEvent.click(await within(editor).findByRole('button', { name: /^Type/ }))
-    await userEvent.click(await within(editor).findByRole('radio', { name: 'Manhua' }))
-
-    await waitFor(() => expect(save).toBeEnabled())
-    await userEvent.click(save)
-    await waitFor(() =>
-      expect(onSave).toHaveBeenCalledWith({
-        tagId: 1,
-        enabled: true,
-        groups: [[{ field: 'type', value: 'manhua' }]],
-      }),
-    )
-  },
-}
+export const AddRule = story(async (d, { canvasElement, userEvent }) => {
+  const editor = await openDialog(d, userEvent, 'Add rule', 'New rule', canvasElement)
+  await isDisabled(editor, 'button', 'Save rule')
+  await clickBtn(editor, userEvent, /Tag to add/)
+  await clickRole(editor, userEvent, 'radio', 'Favourites')
+  await clickBtn(editor, userEvent, /^Type/)
+  await clickRole(editor, userEvent, 'radio', 'Manhua')
+  await isEnabled(editor, 'button', 'Save rule')
+  await clickBtn(editor, userEvent, 'Save rule')
+  await calledWith(onSave, { tagId: 1, enabled: true, groups: [[{ field: 'type', value: 'manhua' }]] })
+}, spyJson<Record<string, unknown>>('post', '/tags/rules', (b) => onSave(b), (b) => ({ id: 9, ...b })))

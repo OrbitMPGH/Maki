@@ -1,32 +1,15 @@
-using Maki.Core.Io;
-using Maki.Core;
 using System.Buffers.Text;
-using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Text;
-using System.Text.Json;
 using System.Text.Unicode;
 using Maki.Metadata.Catalogue;
 using Maki.Metadata.Feel;
 using Maki.Metadata.MangaBaka;
 using Maki.Metadata.Taste;
-using Microsoft.Data.Sqlite;
-using Microsoft.Extensions.Logging;
 using SQLitePCL;
 
 namespace Maki.Metadata.Embedding;
 
-/// <summary>
-/// Owns the process-wide <see cref="VectorIndex"/>: builds it on first use from the vector DB
-/// joined to the dump, then hands the same instance to every search. Vectors are stored int8
-/// already, so the build copies payloads verbatim and only reads the dump columns the filters need. The build is a full scan of
-/// both DBs (seconds), so it happens once. It is dropped when the embedding index is rebuilt (call
-/// <see cref="Invalidate"/> after an indexing pass) and when the dump file changes, which the next
-/// read notices by itself.
-///
-/// The index is immutable once built, so readers need no lock; only the build is serialized.
-/// </summary>
 public sealed class VectorIndexCache(
     EmbeddingOptions options,
     MangaBakaDumpOptions dumpOptions,
@@ -34,33 +17,13 @@ public sealed class VectorIndexCache(
     TasteVectorOptions? tasteOptions = null,
     FeelVectorOptions? feelOptions = null)
 {
-    /// <summary>
-    /// Candidate predicate — must stay in sync with <see cref="SeriesEmbeddingIndexer"/>'s, since
-    /// those are the rows that actually have vectors. No content-rating floor here either: rows of
-    /// every rating load into the index, and <see cref="VectorIndex.Matches"/> is what bounds a
-    /// given search to whatever ceiling the caller resolved into its <see cref="FilterPlan"/>.
-    /// </summary>
     private const string CandidateWhere =
         "d.state = 'active' AND d.rating IS NOT NULL AND d.type != 'novel'";
 
     private readonly SemaphoreSlim _lock = new(1, 1);
-
-    /// <summary>
-    /// The index with the dump's write time and length at build time. The index snapshots rating,
-    /// popularity, genres and content rating from the dump, so a nightly swap has to rebuild it,
-    /// the same way <see cref="Catalogue.CatalogueIndexCache"/> is stamped.
-    /// </summary>
     private sealed record Loaded(VectorIndex Index, long DumpTicks, long DumpLength, long Generation);
-
     private volatile Loaded? _loaded;
-
-    /// <summary>
-    /// A build that found nothing usable, with what it read. Without it every search and every
-    /// recommendation request after a model change re-runs a full scan that is still empty: the
-    /// stored vectors all have the old width until the prebuilt index or a local pass replaces them.
-    /// </summary>
     private sealed record EmptyBuild(long DumpTicks, long DumpLength, long Generation, string Vectors);
-
     private volatile EmptyBuild? _empty;
     private readonly IdleStamp _idle = new();
 
@@ -68,61 +31,23 @@ public sealed class VectorIndexCache(
     // publish what it read.
     private readonly object _publish = new();
     private long _generation;
-
-    /// <summary>Test hook: the latest background snapshot write.</summary>
     internal Task SnapshotSavedForTest { get; private set; } = Task.CompletedTask;
 
-    /// <summary>Test hook: runs after a build finishes reading and before it is published.</summary>
     internal Action? AfterBuildForTest { get; set; }
-
-    /// <summary>Test hook: runs while a build holds a layer file ("behavioural" or "feel") open.</summary>
     internal Action<string>? DuringLayerReadForTest { get; set; }
     private readonly SharedBuild<Loaded> _builds = new();
     private int _warming;
     private volatile bool _scanning;
-
-    /// <summary>Whether the search vectors are in memory, for the memory diagnostics.</summary>
     public bool IsLoaded => _loaded is not null;
-
-    /// <summary>
-    /// Identifies the loaded index: it changes when the dump it was built from is replaced or the
-    /// index is invalidated. Null while nothing is loaded.
-    /// </summary>
     public string? Stamp => _loaded is { } loaded ? $"{loaded.DumpTicks}:{loaded.DumpLength}:{loaded.Generation}" : null;
-
-    /// <summary>
-    /// Whether a snapshot is on disk, so a reload is likely to take a fraction of a second rather
-    /// than a full build. Only likely: one written by another build or for another dump is rebuilt.
-    /// </summary>
     public bool HasSnapshot => File.Exists(SnapshotPath);
-
-    /// <summary>
-    /// True while a build is reading every vector because no snapshot matched: seconds, where a
-    /// reload from the snapshot is a fraction of one.
-    /// </summary>
     public bool IsBuildingFromScratch => _scanning;
-
-    /// <summary>Whether an index is loaded and was built from the dump on disk now.</summary>
     public bool IsCurrent => _loaded is { } loaded && MatchesDump(loaded);
-
-    /// <summary>
-    /// The loaded index when it is current, without building one or counting as a read. For a
-    /// caller that only needs to know which index is live.
-    /// </summary>
     public VectorIndex? TryGetLoaded() => _loaded is { } loaded && MatchesDump(loaded) ? loaded.Index : null;
 
-    /// <summary>
-    /// Starts building the index on the thread pool unless it is current or a build is already
-    /// running. For a request that would rather answer without the index this time than wait
-    /// seconds for it.
-    /// </summary>
     public void WarmInBackground()
     {
-        if (IsCurrent || _builds.IsRunning || KnownEmpty() || Interlocked.CompareExchange(ref _warming, 1, 0) != 0)
-        {
-            return;
-        }
-
+        if (IsCurrent || _builds.IsRunning || KnownEmpty() || Interlocked.CompareExchange(ref _warming, 1, 0) != 0) return;
         _ = Task.Run(async () =>
         {
             try
@@ -133,10 +58,7 @@ public sealed class VectorIndexCache(
             {
                 logger.LogWarning(ex, "Background build of the search vectors failed");
             }
-            finally
-            {
-                Volatile.Write(ref _warming, 0);
-            }
+            finally { Volatile.Write(ref _warming, 0); }
         });
     }
 
@@ -145,10 +67,6 @@ public sealed class VectorIndexCache(
         && info.LastWriteTimeUtc.Ticks == empty.DumpTicks && info.Length == empty.DumpLength
         && empty.Generation == Interlocked.Read(ref _generation) && empty.Vectors == VectorFileStamp();
 
-    /// <summary>
-    /// The vector database's content version, the same one the snapshot key carries. File times
-    /// cannot stand in: a checkpoint or a reader moves them without changing anything stored.
-    /// </summary>
     private string VectorFileStamp()
     {
         try
@@ -169,22 +87,14 @@ public sealed class VectorIndexCache(
 
     private FileInfo? DumpInfo()
     {
-        if (!File.Exists(dumpOptions.DatabasePath))
-        {
-            return null;
-        }
-
+        if (!File.Exists(dumpOptions.DatabasePath)) return null;
         var info = new FileInfo(dumpOptions.DatabasePath);
         return info.Exists ? info : null;
     }
 
-    /// <summary>How long since anything read them. Meaningless while unloaded.</summary>
     public TimeSpan IdleFor => _idle.Idle;
-
-    /// <summary>Whether anything read them within <paramref name="window"/>, loaded now or not.</summary>
     public bool UsedWithin(TimeSpan window) => _idle.UsedWithin(window);
 
-    /// <summary>Drops a loaded index that no longer matches the dump on disk, without touching a current one.</summary>
     public bool ReleaseIfStale()
     {
         var loaded = _loaded;
@@ -192,34 +102,10 @@ public sealed class VectorIndexCache(
             && ReferenceEquals(Interlocked.CompareExchange(ref _loaded, null, loaded), loaded);
     }
 
-    /// <summary>
-    /// Drops the built index when nothing has read it for <paramref name="idleFor"/>, and reports
-    /// whether it did.
-    ///
-    /// <para>
-    /// This used to be excluded from the idle unload on the grounds that every recommendation and
-    /// every search needs it, so it is the likeliest artifact to be wanted again straight after
-    /// being dropped. Measurement on a real instance is what changed that: at 16 minutes the
-    /// process held 104 MB of large-object heap and the vectors were the largest single part of it,
-    /// on an instance whose owner was not searching. A NAS with 8 GB cannot carry that for a
-    /// feature nobody is using.
-    /// </para>
-    ///
-    /// <para>
-    /// Its window (<c>MAKI_VECTOR_IDLE_MINUTES</c>, default 1) was once longer than the graphs',
-    /// when a reload meant reading every vector BLOB for eight seconds. A reload from the snapshot
-    /// takes about 0.1 s. No lock, for the same reason as the other caches: the index is immutable
-    /// and a reader holds its own reference.
-    /// </para>
-    /// </summary>
     public bool ReleaseIfIdle(TimeSpan idleFor)
     {
         var idle = _idle.Idle;
-        if (_loaded is null || idle < idleFor)
-        {
-            return false;
-        }
-
+        if (_loaded is null || idle < idleFor) return false;
         _loaded = null;
         SohPools.Reset();
         logger.LogInformation(
@@ -228,10 +114,6 @@ public sealed class VectorIndexCache(
         return true;
     }
 
-    /// <summary>
-    /// Where the built index is kept between unloads (<see cref="VectorIndexSnapshot"/>), beside
-    /// the vector database it is built from.
-    /// </summary>
     internal string SnapshotPath =>
         Path.Combine(Path.GetDirectoryName(options.VectorDbPath) ?? ".", Path.GetFileNameWithoutExtension(options.VectorDbPath) + ".vecindex");
 
@@ -247,10 +129,6 @@ public sealed class VectorIndexCache(
         }
     }
 
-    /// <summary>
-    /// Serves <paramref name="index"/> in place of the loaded one, for an eval tool grading a
-    /// modified copy (<see cref="VectorIndex.Requantized"/>) through the services that read this cache.
-    /// </summary>
     internal void ReplaceLoadedForEval(VectorIndex index)
     {
         lock (_publish)
@@ -262,7 +140,6 @@ public sealed class VectorIndexCache(
         }
     }
 
-    /// <summary>Drops the cached index so the next search rebuilds it. Cheap; safe any time.</summary>
     public void Invalidate()
     {
         lock (_publish)
@@ -275,19 +152,8 @@ public sealed class VectorIndexCache(
         logger.LogDebug("Search vector index invalidated");
     }
 
-    /// <summary>
-    /// Bumped by every invalidation and swap. Readable whether or not an index is loaded, so a pool
-    /// cache can capture it before a scan and treat a later value as "built before an artifact
-    /// changed", which <see cref="Stamp"/> (null while idle-unloaded) cannot say.
-    /// </summary>
     public long Generation => Interlocked.Read(ref _generation);
 
-    /// <summary>
-    /// Moves a staged taste or feel layer file over <paramref name="livePath"/> and drops the cached
-    /// index, under the build lock and after draining any running build. A build reads the layer
-    /// file through <c>LoadLayer</c>; replacing it mid-read fails on Windows (the file is open) and
-    /// elsewhere hands that build a half-old layer.
-    /// </summary>
     public async Task ReplaceLayerAsync(string stagedPath, string livePath, CancellationToken ct = default)
     {
         await _lock.WaitAsync(ct);
@@ -296,10 +162,7 @@ public sealed class VectorIndexCache(
             await _builds.DrainAsync();
             Directory.CreateDirectory(Path.GetDirectoryName(livePath)!);
             SqliteConnection.ClearAllPools();
-            foreach (var sidecar in new[] { livePath + "-wal", livePath + "-shm" })
-            {
-                File.Delete(sidecar);
-            }
+            foreach (var sidecar in new[] { livePath + "-wal", livePath + "-shm" }) File.Delete(sidecar);
 
             File.Move(stagedPath, livePath, overwrite: true);
             lock (_publish)
@@ -309,32 +172,11 @@ public sealed class VectorIndexCache(
                 DeleteSnapshot();
             }
         }
-        finally
-        {
-            _lock.Release();
-        }
+        finally { _lock.Release(); }
 
         logger.LogDebug("Replaced {Path} and invalidated the search vector index", livePath);
     }
 
-    /// <summary>
-    /// Replaces the vector database with <paramref name="stagedPath"/> and drops the cached index.
-    /// Waits out any running build under the build lock, so a swap can never race a build that is
-    /// midway through reading the old file.
-    /// <para>
-    /// An existing database gets the new content copied into it with SQLite's backup API rather than
-    /// a file moved over it, so the file and its <c>-shm</c> stay the ones every connection and the
-    /// keeper share (see <see cref="SqliteKeeper"/>). Unlike the instant move it replaced, the copy
-    /// holds the build lock and the database's write lock for its whole length, seconds on a NAS.
-    /// A move is the fallback only when the copy cannot work (a page size the live file cannot take,
-    /// or a corrupt live file), and then the WAL sidecars go with the old file: leaving them would
-    /// let SQLite reconstruct pages of the *previous* database over the new one.
-    /// </para>
-    /// </summary>
-    /// <returns>
-    /// False when a writer held the database through the wait. Nothing changed and the staged file
-    /// is left where it was; the caller tries again on its next run.
-    /// </returns>
     public async Task<bool> SwapDatabaseAsync(string stagedPath, CancellationToken ct = default)
     {
         await _lock.WaitAsync(ct);
@@ -361,10 +203,7 @@ public sealed class VectorIndexCache(
                 using var keeperClosed = SqliteKeeper.For(options.VectorDbPath).Suspend();
                 foreach (var sidecar in new[] { options.VectorDbPath + "-wal", options.VectorDbPath + "-shm" })
                 {
-                    if (File.Exists(sidecar))
-                    {
-                        File.Delete(sidecar);
-                    }
+                    if (File.Exists(sidecar)) File.Delete(sidecar);
                 }
 
                 File.Move(stagedPath, options.VectorDbPath, overwrite: true);
@@ -373,10 +212,7 @@ public sealed class VectorIndexCache(
             logger.LogInformation("Swapped in a new vector database at {Path}", options.VectorDbPath);
             return true;
         }
-        finally
-        {
-            _lock.Release();
-        }
+        finally { _lock.Release(); }
     }
 
     internal int SwapBusyTimeoutMs { get; set; } = 5000;
@@ -405,9 +241,7 @@ public sealed class VectorIndexCache(
             truncate.CommandText = "PRAGMA wal_checkpoint(TRUNCATE)";
             using var result = truncate.ExecuteReader();
             if (result.Read() && result.GetInt32(0) != 0)
-            {
                 logger.LogInformation("The new vector database is in place, but a reader kept its WAL from being truncated");
-            }
 
             return CopyResult.Copied;
         }
@@ -423,12 +257,6 @@ public sealed class VectorIndexCache(
         }
     }
 
-    /// <summary>
-    /// The index, building it if needed. Null when there's nothing to search — no vector DB, no
-    /// dump, or an index that hasn't been built yet. Embeddings being switched off does not stop it:
-    /// the vectors stay on disk, and the never-show list, tag filters and franchise lookups all read
-    /// the index whether or not the query model is loaded.
-    /// </summary>
     public async Task<VectorIndex?> GetAsync(CancellationToken ct = default)
     {
         if (_loaded is { } cached && MatchesDump(cached))
@@ -450,11 +278,7 @@ public sealed class VectorIndexCache(
                     return raced.Index;
                 }
 
-                if (!File.Exists(options.VectorDbPath) || DumpInfo() is null || KnownEmpty())
-                {
-                    return null;
-                }
-
+                if (!File.Exists(options.VectorDbPath) || DumpInfo() is null || KnownEmpty()) return null;
                 if (_loaded is not null && !_builds.IsRunning)
                 {
                     logger.LogInformation("Rebuilding the search vectors because the dump file changed");
@@ -463,45 +287,30 @@ public sealed class VectorIndexCache(
 
                 build = _builds.Join(BuildAndPublish, out started);
             }
-            finally
-            {
-                _lock.Release();
-            }
+            finally { _lock.Release(); }
 
             var loaded = await build.WaitAsync(ct);
             // A build this caller joined part way through may have read an older dump than the one
             // on disk now, or started before an invalidation; go round again rather than hand that out.
-            if (loaded is null || started || DumpInfo() is null
-                || MatchesDump(loaded) && loaded.Generation == Interlocked.Read(ref _generation))
-            {
+            if (loaded is null || started || DumpInfo() is null || MatchesDump(loaded) && loaded.Generation == Interlocked.Read(ref _generation))
                 return loaded?.Index;
-            }
         }
     }
 
     private Loaded? BuildAndPublish()
     {
-        if (DumpInfo() is not { } dump)
-        {
-            return null;
-        }
+        if (DumpInfo() is not { } dump) return null;
 
         // Stamped before the build, so a dump swapped in while it runs reads as stale next time.
         var ticks = dump.LastWriteTimeUtc.Ticks;
         var length = dump.Length;
         long generation;
-        lock (_publish)
-        {
-            generation = _generation;
-        }
+        lock (_publish) generation = _generation;
 
         try
         {
             var (built, fresh, key, vectors) = Build(ticks, length, generation, CancellationToken.None);
-            if (built is not null)
-            {
-                built.DumpStamp = (ticks, length);
-            }
+            if (built is not null) built.DumpStamp = (ticks, length);
 
             AfterBuildForTest?.Invoke();
             var loaded = built is null ? null : new Loaded(built, ticks, length, generation);
@@ -517,10 +326,7 @@ public sealed class VectorIndexCache(
             }
 
             _idle.Touch();
-            if (current && fresh is not null && built is not null)
-            {
-                SaveSnapshot(built, fresh, key, generation);
-            }
+            if (current && fresh is not null && built is not null) SaveSnapshot(built, fresh, key, generation);
 
             return loaded;
         }
@@ -559,23 +365,12 @@ public sealed class VectorIndexCache(
             {
                 var k = reader.GetString(0);
                 var v = reader.GetString(1);
-                if (k == EmbeddingStore.ContentVersionKey)
-                {
-                    contentVersion = v;
-                }
-                else if (k == EmbeddingStore.VectorCountKey)
-                {
-                    storedCountRaw = v;
-                }
-                else if (k == "model_version")
-                {
-                    modelVersion = v;
-                }
+                if (k == EmbeddingStore.ContentVersionKey) contentVersion = v;
+                else if (k == EmbeddingStore.VectorCountKey) storedCountRaw = v;
+                else if (k == "model_version") modelVersion = v;
             }
         }
-        catch (SqliteException)
-        {
-        }
+        catch (SqliteException) { }
 
         int? storedCount = null;
         var at = storedCountRaw?.IndexOf(':') ?? -1;
@@ -645,10 +440,7 @@ public sealed class VectorIndexCache(
         // dump just to count candidates can walk its multi-GB rows through a title index, costing
         // more than the entire build. The vector count is an upper bound on eligible candidates.
         int total;
-        if (meta.StoredCount is { } storedCount)
-        {
-            total = storedCount;
-        }
+        if (meta.StoredCount is { } storedCount) total = storedCount;
         else
         {
             using var count = conn.CreateCommand();
@@ -681,10 +473,7 @@ public sealed class VectorIndexCache(
             try
             {
                 var streamed = BuildStreamed(conn, total, dimensions, stride, key, generation, started, ct);
-                if (streamed.Handled)
-                {
-                    return (streamed.Index, null, key, meta.ContentStamp);
-                }
+                if (streamed.Handled) return (streamed.Index, null, key, meta.ContentStamp);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
             {
@@ -753,7 +542,6 @@ public sealed class VectorIndexCache(
         public int Rows { get; } = rows;
         public int Mismatched { get; } = mismatched;
 
-        /// <summary>Releases everything except <see cref="NativeIds"/>, which layer projection still needs.</summary>
         public void ReleaseColumnsExceptIds()
         {
             Scales.Clear();
@@ -791,10 +579,7 @@ public sealed class VectorIndexCache(
         byte[]? managedData = null;
         try
         {
-            if (streamed)
-            {
-                nativeIds = NativeBuffer.Alloc((long)total * sizeof(long));
-            }
+            if (streamed) nativeIds = NativeBuffer.Alloc((long)total * sizeof(long));
             else
             {
                 managedIds = new long[total];
@@ -867,16 +652,10 @@ public sealed class VectorIndexCache(
                 var tick = 0;
                 while (query.Step())
                 {
-                    if ((++tick & 1023) == 0)
-                    {
-                        ct.ThrowIfCancellationRequested();
-                    }
+                    if ((++tick & 1023) == 0) ct.ThrowIfCancellationRequested();
 
-                    if (rows >= total || raw.sqlite3_column_type(stmt, 1) == raw.SQLITE_NULL
-                        || raw.sqlite3_column_type(stmt, 2) != raw.SQLITE_BLOB)
-                    {
+                    if (rows >= total || raw.sqlite3_column_type(stmt, 1) == raw.SQLITE_NULL || raw.sqlite3_column_type(stmt, 2) != raw.SQLITE_BLOB)
                         continue;
-                    }
 
                     var blob = raw.sqlite3_column_blob(stmt, 2);
                     if (blob.Length != dimensions)
@@ -916,10 +695,7 @@ public sealed class VectorIndexCache(
                     if (raw.sqlite3_column_type(stmt, 9) == raw.SQLITE_BLOB)
                     {
                         var tags = raw.sqlite3_column_blob(stmt, 9);
-                        if (!tags.IsEmpty)
-                        {
-                            tagBytes.AddRange(tags);
-                        }
+                        if (!tags.IsEmpty) tagBytes.AddRange(tags);
                     }
 
                     tagOffsets.Add(tagBytes.Count);
@@ -961,11 +737,6 @@ public sealed class VectorIndexCache(
         }
     }
 
-    /// <summary>
-    /// Streams a cold build directly to the snapshot file section by section, streaming packed 4-bit
-    /// vectors straight to disk during the base scan and freeing each layer's buffers before reading
-    /// the next, then maps the finished file.
-    /// </summary>
     private (bool Handled, VectorIndex? Index) BuildStreamed(
         SqliteConnection conn, int total, int dimensions, int stride, string key, long generation,
         DateTime started, CancellationToken ct)
@@ -1021,14 +792,8 @@ public sealed class VectorIndexCache(
             SnapshotFile.WriteArray(writer, scanned.NativeIds!.AsSpan<long>(rows));
             SnapshotFile.WriteArrayHeader(writer, checked((int)dataBytes));
             var newDataPayloadPos = stream.Position;
-            if (newDataPayloadPos < dataPayloadPos)
-            {
-                ShiftStreamLeft(stream, dataPayloadPos, newDataPayloadPos, dataBytes);
-            }
-            else
-            {
-                stream.Position = newDataPayloadPos + dataBytes;
-            }
+            if (newDataPayloadPos < dataPayloadPos) ShiftStreamLeft(stream, dataPayloadPos, newDataPayloadPos, dataBytes);
+            else stream.Position = newDataPayloadPos + dataBytes;
 
             stream.SetLength(stream.Position);
         }
@@ -1074,18 +839,12 @@ public sealed class VectorIndexCache(
 
         var tagVocabulary = ReadTagVocabulary(conn);
         if (tagVocabulary.Tags.Count > 0 || tagVocabulary.Subtrees.Count > 0)
-        {
             VectorIndexSnapshot.WriteTagVocab(writer, tagVocabulary.Tags, tagVocabulary.Subtrees);
-        }
 
         var loaded = SnapshotFile.PublishAndLoad(
             temp, SnapshotPath, _publish, () => generation == _generation, path => TryReadSnapshot(path, key),
             logger, "search vector");
-        if (loaded is null)
-        {
-            return (false, null);
-        }
-
+        if (loaded is null) return (false, null);
         logger.LogInformation(
             "Built the search vector index: {Rows} series × {Dim} dims ({Mb:F0} MB) in {Elapsed:F1}s" +
             "{Stale}",
@@ -1152,27 +911,15 @@ public sealed class VectorIndexCache(
     }
 
     private const string FeelLabel = "feel";
-
-    /// <summary>Below this share of index rows with a feel vector, the build says so as a warning.</summary>
     private const double FeelCoverageWarning = 0.98;
 
     private string? FeelDatabasePath()
     {
-        if (!string.IsNullOrWhiteSpace(feelOptions?.DatabasePath))
-        {
-            return feelOptions.DatabasePath;
-        }
-
+        if (!string.IsNullOrWhiteSpace(feelOptions?.DatabasePath)) return feelOptions.DatabasePath;
         var dir = Path.GetDirectoryName(options.VectorDbPath);
         return string.IsNullOrWhiteSpace(dir) ? null : Path.Combine(dir, "feel-vectors.db");
     }
 
-    /// <summary>
-    /// The index over <paramref name="parts"/>, with the pieces that are read live whichever way
-    /// the parts arrived: the tag vocabulary (a few thousand rows) and the franchise components
-    /// (deferred to first use). The behavioural layer travels in the parts, so it is mapped from the
-    /// snapshot too; the snapshot key carries the taste file's stamp for that reason.
-    /// </summary>
     private VectorIndex Assemble(VectorIndexParts parts, SqliteConnection conn)
     {
         var tagVocabulary = parts.TagVocab is not null && parts.TagSubtrees is not null
@@ -1194,12 +941,6 @@ public sealed class VectorIndexCache(
             feel: parts.Feel);
     }
 
-    /// <summary>
-    /// What a snapshot has to have been written under to stand in for a build: this assembly, the
-    /// dump file, the vector database's content (<see cref="EmbeddingStore.ContentVersionKey"/>,
-    /// or the file itself when nothing has written one yet, which is a downloaded artifact nothing
-    /// has modified), and the model.
-    /// </summary>
     private string SnapshotKey(VectorMeta meta, long dumpTicks, long dumpLength)
     {
         var tastePath = tasteOptions?.DatabasePath;
@@ -1227,9 +968,7 @@ public sealed class VectorIndexCache(
             {
                 content = cmd.ExecuteScalar() as string;
             }
-            catch (SqliteException)
-            {
-            }
+            catch (SqliteException) { }
         }
 
         if (content is null)
@@ -1255,12 +994,6 @@ public sealed class VectorIndexCache(
         }
     }
 
-    /// <summary>
-    /// Writes the snapshot off the request path, then swaps the published index for one reading the
-    /// snapshot in place, so the built copy on the heap can be collected. A build that an
-    /// invalidation outdated while it was being written deletes its own file, so the next load
-    /// cannot read what the invalidation meant to throw away.
-    /// </summary>
     private void SaveSnapshot(VectorIndex built, VectorIndexParts parts, string key, long generation)
     {
         SnapshotSavedForTest = Task.Run(() =>
@@ -1274,12 +1007,7 @@ public sealed class VectorIndexCache(
                 VectorIndexParts? mapped = null;
                 lock (_publish)
                 {
-                    if (generation != _generation || _loaded is not { } current
-                        || !ReferenceEquals(current.Index, built))
-                    {
-                        return;
-                    }
-
+                    if (generation != _generation || _loaded is not { } current || !ReferenceEquals(current.Index, built)) return;
                     temp.Commit(SnapshotPath);
                     // A heap reread (mapping off or unavailable) would only be a second copy.
                     if (SnapshotFile.IsMappingEnabled
@@ -1300,10 +1028,6 @@ public sealed class VectorIndexCache(
         });
     }
 
-    /// <summary>
-    /// <paramref name="built"/> over the mapped copy of its own parts, keeping everything that was
-    /// read live: vocabularies, the behavioural layer, and the franchise components, loaded or not.
-    /// </summary>
     private VectorIndex Rehome(VectorIndex built, VectorIndexParts mapped)
     {
         return new VectorIndex(
@@ -1315,12 +1039,6 @@ public sealed class VectorIndexCache(
         };
     }
 
-    /// <summary>
-    /// Streams prebuilt <c>maki_franchise</c> components directly into the snapshot using a native
-    /// buffer when the table exists, so reloads map franchises with zero heap allocation and zero
-    /// SQLite reads. Dumps without <c>maki_franchise</c> keep the lazy <see cref="LoadFranchises"/>
-    /// fallback so a cold build never triggers a full <c>series</c> scan.
-    /// </summary>
     private void StreamFranchisesToSnapshot(BinaryWriter writer, SqliteConnection conn, ReadOnlySpan<long> ids)
     {
         try
@@ -1358,10 +1076,7 @@ public sealed class VectorIndexCache(
         if (!VectorIndex.IsSorted(ids))
         {
             rowById = new Dictionary<long, int>(ids.Length);
-            for (var i = 0; i < ids.Length; i++)
-            {
-                rowById[ids[i]] = i;
-            }
+            for (var i = 0; i < ids.Length; i++) rowById[ids[i]] = i;
         }
 
         raw.sqlite3_busy_timeout(conn.Handle, RawSql.LayerScanBusyTimeoutMs);
@@ -1380,10 +1095,7 @@ public sealed class VectorIndexCache(
                 {
                     if (ordered && id > lastId)
                     {
-                        while (idCursor < ids.Length && ids[idCursor] < id)
-                        {
-                            idCursor++;
-                        }
+                        while (idCursor < ids.Length && ids[idCursor] < id) idCursor++;
 
                         row = idCursor < ids.Length && ids[idCursor] == id ? idCursor++ : -1;
                         lastId = id;
@@ -1394,15 +1106,9 @@ public sealed class VectorIndexCache(
                         row = ids.BinarySearch(id);
                     }
 
-                    if (row < 0)
-                    {
-                        continue;
-                    }
+                    if (row < 0) continue;
                 }
-                else if (!rowById.TryGetValue(id, out row))
-                {
-                    continue;
-                }
+                else if (!rowById.TryGetValue(id, out row)) continue;
 
                 franchise[row] = raw.sqlite3_column_int(stmt, 1);
                 covered++;
@@ -1412,14 +1118,6 @@ public sealed class VectorIndexCache(
         }
     }
 
-    /// <summary>
-    /// Same-work components, projected onto this index's rows on first FranchiseAt access. Warmup
-    /// still skips this scan; it is paid by whichever request first asks for a component, which in
-    /// practice is the first recommendation pool built after an index load. Only rows carrying a
-    /// relation edge are read, so it is a fraction of the dump rather than another full pass, and
-    /// the Lazy behind it means the request after that pays nothing. Unions still cover every id
-    /// the dump mentions, including unembedded connecting volumes.
-    /// </summary>
     private Column<int> LoadFranchises(Column<long> ids)
     {
         var franchise = new int[ids.Length];
@@ -1444,10 +1142,7 @@ public sealed class VectorIndexCache(
             using var check = conn.CreateCommand();
             check.CommandText = $"SELECT 1 FROM main.sqlite_master WHERE type = 'table' AND name = '{FranchiseGraph.TableName}'";
             int covered;
-            if (check.ExecuteScalar() is not null)
-            {
-                covered = FillFranchisesFromTable(conn, "main", ids.Span, franchise);
-            }
+            if (check.ExecuteScalar() is not null) covered = FillFranchisesFromTable(conn, "main", ids.Span, franchise);
             else
             {
                 scannedSeries = true;
@@ -1478,19 +1173,12 @@ public sealed class VectorIndexCache(
             // Only the fallback series-table pass pulls a large share of the dump into the page
             // cache. Dropping the file after reading the small prebuilt maki_franchise table
             // evicts hot FTS5 and browse pages that searches need.
-            if (scannedSeries)
-            {
-                PageCache.DropAfterScan(dumpOptions.DatabasePath);
-            }
+            if (scannedSeries) PageCache.DropAfterScan(dumpOptions.DatabasePath);
         }
 
         return franchise;
     }
 
-    /// <summary>
-    /// Streams a taste or feel layer straight from SQLite into the snapshot writer without
-    /// materializing the full int8 vector matrix (up to ~32 MB) on the managed heap.
-    /// </summary>
     private void StreamLayerToSnapshot(BinaryWriter writer, ReadOnlySpan<long> ids, string? path, string label)
     {
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
@@ -1527,10 +1215,7 @@ public sealed class VectorIndexCache(
             if (!VectorIndex.IsSorted(ids))
             {
                 rowById = new Dictionary<long, int>(ids.Length);
-                for (var i = 0; i < ids.Length; i++)
-                {
-                    rowById[ids[i]] = i;
-                }
+                for (var i = 0; i < ids.Length; i++) rowById[ids[i]] = i;
             }
 
             using var slotsBuffer = NativeBuffer.Alloc((long)ids.Length * sizeof(int));
@@ -1565,10 +1250,7 @@ public sealed class VectorIndexCache(
                     {
                         if (ordered && id > lastId)
                         {
-                            while (idCursor < ids.Length && ids[idCursor] < id)
-                            {
-                                idCursor++;
-                            }
+                            while (idCursor < ids.Length && ids[idCursor] < id) idCursor++;
 
                             row = idCursor < ids.Length && ids[idCursor] == id ? idCursor++ : -1;
                             lastId = id;
@@ -1579,33 +1261,15 @@ public sealed class VectorIndexCache(
                             row = ids.BinarySearch(id);
                         }
 
-                        if (row < 0)
-                        {
-                            continue;
-                        }
+                        if (row < 0) continue;
                     }
-                    else if (!rowById.TryGetValue(id, out row))
-                    {
-                        continue;
-                    }
+                    else if (!rowById.TryGetValue(id, out row)) continue;
 
-                    if (raw.sqlite3_column_type(stmt, 2) != raw.SQLITE_BLOB)
-                    {
-                        continue;
-                    }
-
+                    if (raw.sqlite3_column_type(stmt, 2) != raw.SQLITE_BLOB) continue;
                     var blob = raw.sqlite3_column_blob(stmt, 2);
-                    if (blob.Length != dimensions)
-                    {
-                        continue;
-                    }
-
+                    if (blob.Length != dimensions) continue;
                     var scale = (float)raw.sqlite3_column_double(stmt, 1);
-                    if (!float.IsFinite(scale) || scale <= 0 || slots[row] >= 0)
-                    {
-                        continue;
-                    }
-
+                    if (!float.IsFinite(scale) || scale <= 0 || slots[row] >= 0) continue;
                     if ((long)(covered + 1) * dimensions > int.MaxValue)
                     {
                         throw new InvalidOperationException($"{label} layer too large");
@@ -1623,10 +1287,7 @@ public sealed class VectorIndexCache(
                     slots[row] = covered++;
                 }
 
-                if (writePos > 0)
-                {
-                    stream.Write(writeBuf, 0, writePos);
-                }
+                if (writePos > 0) stream.Write(writeBuf, 0, writePos);
             }
 
             var share = ids.Length == 0 ? 0 : (double)covered / ids.Length;
@@ -1666,30 +1327,12 @@ public sealed class VectorIndexCache(
             stream.SetLength(layerStart);
             writer.Write(false);
         }
-        finally
-        {
-            PageCache.DropAfterScan(path);
-        }
+        finally { PageCache.DropAfterScan(path); }
     }
 
-    /// <summary>
-    /// Projects the behavioural artifact onto this index's rows, or returns null when it is absent,
-    /// which is the normal state of an install that has never downloaded one.
-    ///
-    /// <para>
-    /// Loaded here, at index-build time, rather than kept in a cache of its own: the scan needs a
-    /// vector per ROW and a dictionary lookup per candidate per query would cost more than the dot
-    /// product it feeds. The price is that installing the artifact has to invalidate the index, the
-    /// same way an indexing pass does.
-    /// </para>
-    /// </summary>
     private TasteLayer? LoadLayer(Column<long> ids, string? path, string label)
     {
-        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
-        {
-            return null;
-        }
-
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return null;
         try
         {
             using var conn = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
@@ -1714,10 +1357,7 @@ public sealed class VectorIndexCache(
             if (!VectorIndex.IsSorted(ids))
             {
                 rowById = new Dictionary<long, int>(ids.Length);
-                for (var i = 0; i < ids.Length; i++)
-                {
-                    rowById[ids[i]] = i;
-                }
+                for (var i = 0; i < ids.Length; i++) rowById[ids[i]] = i;
             }
 
             long artifactRows;
@@ -1746,27 +1386,13 @@ public sealed class VectorIndexCache(
                 if (rowById is null)
                 {
                     row = ids.Span.BinarySearch(id);
-                    if (row < 0)
-                    {
-                        continue;
-                    }
+                    if (row < 0) continue;
                 }
-                else if (!rowById.TryGetValue(id, out row))
-                {
-                    continue;
-                }
+                else if (!rowById.TryGetValue(id, out row)) continue;
 
-                if (reader.GetValue(2) is not byte[] blob || blob.Length != dimensions)
-                {
-                    continue;
-                }
-
+                if (reader.GetValue(2) is not byte[] blob || blob.Length != dimensions) continue;
                 var scale = (float)reader.GetDouble(1);
-                if (!float.IsFinite(scale) || scale <= 0 || slots[row] >= 0 || covered >= artifactRows)
-                {
-                    continue;
-                }
-
+                if (!float.IsFinite(scale) || scale <= 0 || slots[row] >= 0 || covered >= artifactRows) continue;
                 Buffer.BlockCopy(blob, 0, data, covered * dimensions, dimensions);
                 scales[covered] = scale;
                 slots[row] = covered++;
@@ -1798,21 +1424,9 @@ public sealed class VectorIndexCache(
             logger.LogWarning(ex, "Could not read {Label} vectors at {Path}; the layer stays off", label, path);
             return null;
         }
-        finally
-        {
-            PageCache.DropAfterScan(path);
-        }
+        finally { PageCache.DropAfterScan(path); }
     }
 
-    /// <summary>
-    /// Tag name → the vocabulary ids carrying it, so a tag filter is an integer test against the
-    /// packed blobs rather than a name lookup per row. Several ids per name is normal: the
-    /// vocabulary interns casing variants separately.
-    ///
-    /// Empty on an index written before tag_vocab existed, which reads as "no tag matches anything"
-    /// — the honest answer for a filter whose vocabulary isn't there, and the next indexing pass
-    /// writes it.
-    /// </summary>
     private static (IReadOnlyDictionary<string, int[]> Tags, IReadOnlyDictionary<string, int[]> Subtrees)
         ReadTagVocabulary(SqliteConnection conn)
     {
@@ -1850,18 +1464,10 @@ public sealed class VectorIndexCache(
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static ReadOnlySpan<byte> ColumnUtf8(sqlite3_stmt stmt, int col)
     {
-        if (raw.sqlite3_column_type(stmt, col) == raw.SQLITE_NULL)
-        {
-            return default;
-        }
-
+        if (raw.sqlite3_column_type(stmt, col) == raw.SQLITE_NULL) return default;
         var text = raw.sqlite3_column_text(stmt, col);
         var len = raw.sqlite3_column_bytes(stmt, col);
-        if (len <= 0)
-        {
-            return default;
-        }
-
+        if (len <= 0) return default;
         ref readonly var first = ref text.GetPinnableReference();
         return Unsafe.IsNullRef(in first)
             ? default
@@ -1875,32 +1481,18 @@ public sealed class VectorIndexCache(
         ref char[] charScratch)
     {
         ReadOnlySpan<char> keySpan;
-        if (utf8.IsEmpty)
-        {
-            keySpan = [];
-        }
+        if (utf8.IsEmpty) keySpan = [];
         else
         {
             var maxChars = Encoding.UTF8.GetMaxCharCount(utf8.Length);
-            if (maxChars > charScratch.Length)
-            {
-                charScratch = new char[Math.Max(maxChars, charScratch.Length * 2)];
-            }
+            if (maxChars > charScratch.Length) charScratch = new char[Math.Max(maxChars, charScratch.Length * 2)];
 
             var len = Encoding.UTF8.GetChars(utf8, charScratch);
             keySpan = charScratch.AsSpan(0, len);
         }
 
-        if (lookup.TryGetValue(keySpan, out var id))
-        {
-            return id;
-        }
-
-        if (vocab.Count >= byte.MaxValue)
-        {
-            return byte.MaxValue;
-        }
-
+        if (lookup.TryGetValue(keySpan, out var id)) return id;
+        if (vocab.Count >= byte.MaxValue) return byte.MaxValue;
         id = (byte)vocab.Count;
         vocab[keySpan.IsEmpty ? string.Empty : new string(keySpan)] = id;
         return id;
@@ -1911,16 +1503,10 @@ public sealed class VectorIndexCache(
     private static ReadOnlySpan<byte> TrimJsonWhiteSpaceUtf8(ReadOnlySpan<byte> span)
     {
         var start = 0;
-        while (start < span.Length && IsJsonWhiteSpaceByte(span[start]))
-        {
-            start++;
-        }
+        while (start < span.Length && IsJsonWhiteSpaceByte(span[start])) start++;
 
         var end = span.Length;
-        while (end > start && IsJsonWhiteSpaceByte(span[end - 1]))
-        {
-            end--;
-        }
+        while (end > start && IsJsonWhiteSpaceByte(span[end - 1])) end--;
 
         return span[start..end];
     }
@@ -1935,50 +1521,28 @@ public sealed class VectorIndexCache(
         List<string> escapedNames,
         bool ignoreSentinels = false)
     {
-        if (utf8.Length <= 2)
-        {
-            return;
-        }
-
+        if (utf8.Length <= 2) return;
         var span = TrimJsonWhiteSpaceUtf8(utf8);
-        if (span.Length < 2 || span[0] != (byte)'[' || span[^1] != (byte)']')
-        {
-            return;
-        }
-
+        if (span.Length < 2 || span[0] != (byte)'[' || span[^1] != (byte)']') return;
         if (span.IndexOf((byte)'\\') < 0)
         {
             plainSlices.Clear();
-            if (!TryParsePlainStringArrayUtf8(span, plainSlices, ignoreSentinels))
-            {
-                return;
-            }
-
+            if (!TryParsePlainStringArrayUtf8(span, plainSlices, ignoreSentinels)) return;
             foreach (var (start, length) in plainSlices)
             {
                 var slice = span.Slice(start, length);
                 ReadOnlySpan<char> nameSpan;
-                if (slice.IsEmpty)
-                {
-                    nameSpan = [];
-                }
+                if (slice.IsEmpty) nameSpan = [];
                 else
                 {
                     var maxChars = Encoding.UTF8.GetMaxCharCount(slice.Length);
-                    if (maxChars > charScratch.Length)
-                    {
-                        charScratch = new char[Math.Max(maxChars, charScratch.Length * 2)];
-                    }
+                    if (maxChars > charScratch.Length) charScratch = new char[Math.Max(maxChars, charScratch.Length * 2)];
 
                     var charLen = Encoding.UTF8.GetChars(slice, charScratch);
                     nameSpan = charScratch.AsSpan(0, charLen);
                 }
 
-                if (ignoreSentinels && !CreditNames.IsPerson(nameSpan))
-                {
-                    continue;
-                }
-
+                if (ignoreSentinels && !CreditNames.IsPerson(nameSpan)) continue;
                 if (!lookup.TryGetValue(nameSpan, out var id))
                 {
                     id = vocab.Count;
@@ -1992,11 +1556,7 @@ public sealed class VectorIndexCache(
         }
 
         escapedNames.Clear();
-        if (!TryParseEscapedStringArrayUtf8(span, ref charScratch, escapedNames, ignoreSentinels))
-        {
-            return;
-        }
-
+        if (!TryParseEscapedStringArrayUtf8(span, ref charScratch, escapedNames, ignoreSentinels)) return;
         foreach (var name in escapedNames)
         {
             if (!vocab.TryGetValue(name, out var id))
@@ -2035,50 +1595,28 @@ public sealed class VectorIndexCache(
         List<(int Start, int Length)> plainSlices,
         List<string> escapedNames)
     {
-        if (utf8.Length <= 2)
-        {
-            return;
-        }
-
+        if (utf8.Length <= 2) return;
         var span = TrimJsonWhiteSpaceUtf8(utf8);
-        if (span.Length < 2 || span[0] != (byte)'[' || span[^1] != (byte)']')
-        {
-            return;
-        }
-
+        if (span.Length < 2 || span[0] != (byte)'[' || span[^1] != (byte)']') return;
         if (span.IndexOf((byte)'\\') < 0)
         {
             plainSlices.Clear();
-            if (!TryParsePlainStringArrayUtf8(span, plainSlices, ignoreSentinels: true))
-            {
-                return;
-            }
-
+            if (!TryParsePlainStringArrayUtf8(span, plainSlices, ignoreSentinels: true)) return;
             foreach (var (start, length) in plainSlices)
             {
                 var slice = span.Slice(start, length);
                 ReadOnlySpan<char> nameSpan;
-                if (slice.IsEmpty)
-                {
-                    nameSpan = [];
-                }
+                if (slice.IsEmpty) nameSpan = [];
                 else
                 {
                     var maxChars = Encoding.UTF8.GetMaxCharCount(slice.Length);
-                    if (maxChars > charScratch.Length)
-                    {
-                        charScratch = new char[Math.Max(maxChars, charScratch.Length * 2)];
-                    }
+                    if (maxChars > charScratch.Length) charScratch = new char[Math.Max(maxChars, charScratch.Length * 2)];
 
                     var charLen = Encoding.UTF8.GetChars(slice, charScratch);
                     nameSpan = charScratch.AsSpan(0, charLen);
                 }
 
-                if (!CreditNames.IsPerson(nameSpan))
-                {
-                    continue;
-                }
-
+                if (!CreditNames.IsPerson(nameSpan)) continue;
                 var shard = vocab.GetOrCreateShard(nameSpan);
                 var lookup = shard.GetAlternateLookup<ReadOnlySpan<char>>();
                 if (!lookup.TryGetValue(nameSpan, out var id))
@@ -2096,11 +1634,7 @@ public sealed class VectorIndexCache(
         }
 
         escapedNames.Clear();
-        if (!TryParseEscapedStringArrayUtf8(span, ref charScratch, escapedNames, ignoreSentinels: true))
-        {
-            return;
-        }
-
+        if (!TryParseEscapedStringArrayUtf8(span, ref charScratch, escapedNames, ignoreSentinels: true)) return;
         foreach (var name in escapedNames)
         {
             if (!vocab.TryGetValue(name, out var id))
@@ -2121,39 +1655,21 @@ public sealed class VectorIndexCache(
     {
         var i = 1;
         var end = span.Length - 1;
-        while (i < end && IsJsonWhiteSpaceByte(span[i]))
-        {
-            i++;
-        }
+        while (i < end && IsJsonWhiteSpaceByte(span[i])) i++;
 
-        if (i == end)
-        {
-            return true;
-        }
-
+        if (i == end) return true;
         while (true)
         {
-            if (i >= end)
-            {
-                return false;
-            }
-
+            if (i >= end) return false;
             if (span[i] == (byte)'"')
             {
                 var start = ++i;
                 var relEnd = span[start..end].IndexOf((byte)'"');
-                if (relEnd < 0)
-                {
-                    return false;
-                }
-
+                if (relEnd < 0) return false;
                 var slice = span.Slice(start, relEnd);
                 for (var c = 0; c < slice.Length; c++)
                 {
-                    if (slice[c] < 0x20)
-                    {
-                        return false;
-                    }
+                    if (slice[c] < 0x20) return false;
                 }
 
                 i = start + relEnd + 1;
@@ -2161,38 +1677,17 @@ public sealed class VectorIndexCache(
             }
             else if (i + 4 <= end && span.Slice(i, 4).SequenceEqual("null"u8))
             {
-                if (!ignoreSentinels)
-                {
-                    return false;
-                }
-
+                if (!ignoreSentinels) return false;
                 i += 4;
             }
-            else
-            {
-                return false;
-            }
+            else return false;
 
-            while (i < end && IsJsonWhiteSpaceByte(span[i]))
-            {
-                i++;
-            }
+            while (i < end && IsJsonWhiteSpaceByte(span[i])) i++;
 
-            if (i == end)
-            {
-                return true;
-            }
-
-            if (span[i] != (byte)',')
-            {
-                return false;
-            }
-
+            if (i == end) return true;
+            if (span[i] != (byte)',') return false;
             i++;
-            while (i < end && IsJsonWhiteSpaceByte(span[i]))
-            {
-                i++;
-            }
+            while (i < end && IsJsonWhiteSpaceByte(span[i])) i++;
         }
     }
 
@@ -2205,46 +1700,23 @@ public sealed class VectorIndexCache(
         try
         {
             var reader = new Utf8JsonReader(utf8);
-            if (!reader.Read() || reader.TokenType != JsonTokenType.StartArray)
-            {
-                return false;
-            }
-
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartArray) return false;
             while (reader.Read())
             {
-                if (reader.TokenType == JsonTokenType.EndArray)
-                {
-                    return !reader.Read();
-                }
-
+                if (reader.TokenType == JsonTokenType.EndArray) return !reader.Read();
                 if (reader.TokenType == JsonTokenType.Null)
                 {
-                    if (ignoreSentinels)
-                    {
-                        continue;
-                    }
-
+                    if (ignoreSentinels) continue;
                     return false;
                 }
 
-                if (reader.TokenType != JsonTokenType.String)
-                {
-                    return false;
-                }
-
+                if (reader.TokenType != JsonTokenType.String) return false;
                 var valueLen = reader.ValueSpan.Length;
-                if (valueLen > charScratch.Length)
-                {
-                    charScratch = new char[Math.Max(valueLen, charScratch.Length * 2)];
-                }
+                if (valueLen > charScratch.Length) charScratch = new char[Math.Max(valueLen, charScratch.Length * 2)];
 
                 var charLen = reader.CopyString(charScratch);
                 var nameSpan = charScratch.AsSpan(0, charLen);
-                if (ignoreSentinels && !CreditNames.IsPerson(nameSpan))
-                {
-                    continue;
-                }
-
+                if (ignoreSentinels && !CreditNames.IsPerson(nameSpan)) continue;
                 names.Add(new string(nameSpan));
             }
 
@@ -2252,11 +1724,7 @@ public sealed class VectorIndexCache(
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
-            if (Utf8.IsValid(utf8))
-            {
-                return false;
-            }
-
+            if (Utf8.IsValid(utf8)) return false;
             names.Clear();
             return TryParseStringArrayFallback(Encoding.UTF8.GetString(utf8), names, ignoreSentinels);
         }
@@ -2267,33 +1735,17 @@ public sealed class VectorIndexCache(
         try
         {
             using var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind != JsonValueKind.Array)
-            {
-                return false;
-            }
-
+            if (doc.RootElement.ValueKind != JsonValueKind.Array) return false;
             foreach (var item in doc.RootElement.EnumerateArray())
             {
                 if (item.ValueKind == JsonValueKind.Null)
                 {
-                    if (ignoreSentinels)
-                    {
-                        continue;
-                    }
-
+                    if (ignoreSentinels) continue;
                     return false;
                 }
 
-                if (item.ValueKind != JsonValueKind.String || item.GetString() is not { } name)
-                {
-                    return false;
-                }
-
-                if (ignoreSentinels && !CreditNames.IsPerson(name))
-                {
-                    continue;
-                }
-
+                if (item.ValueKind != JsonValueKind.String || item.GetString() is not { } name) return false;
+                if (ignoreSentinels && !CreditNames.IsPerson(name)) continue;
                 names.Add(name);
             }
 
@@ -2305,57 +1757,26 @@ public sealed class VectorIndexCache(
         }
     }
 
-    /// <summary>
-    /// <c>published_start_date</c> as a day number. The dump writes <c>yyyy-MM-dd</c>, but a partial
-    /// <c>yyyy-MM</c> or <c>yyyy</c> reads as the start of that month or year rather than as unknown.
-    /// </summary>
     internal static int? ParseStartDayUtf8(ReadOnlySpan<byte> value)
     {
         var span = TrimJsonWhiteSpaceUtf8(value);
-        if (span.Length < 4)
-        {
-            return null;
-        }
+        if (span.Length < 4) return null;
+        if (span.Length > 10) span = span[..10];
 
-        if (span.Length > 10)
-        {
-            span = span[..10];
-        }
-
-        if (!TryParseDigits(span, 0, 4, out var year) || year < 1 || year > 9999)
-        {
-            return null;
-        }
-
+        if (!TryParseDigits(span, 0, 4, out var year) || year < 1 || year > 9999) return null;
         var month = 1;
         var day = 1;
-        if (span.Length == 4)
-        {
-            return new DateOnly(year, month, day).DayNumber;
-        }
-
+        if (span.Length == 4) return new DateOnly(year, month, day).DayNumber;
         if (span.Length == 7 && span[4] == (byte)'-')
         {
-            if (!TryParseDigits(span, 5, 2, out month) || month < 1 || month > 12)
-            {
-                return null;
-            }
-
+            if (!TryParseDigits(span, 5, 2, out month) || month < 1 || month > 12) return null;
             return new DateOnly(year, month, day).DayNumber;
         }
 
         if (span.Length == 10 && span[4] == (byte)'-' && span[7] == (byte)'-')
         {
-            if (!TryParseDigits(span, 5, 2, out month) || month < 1 || month > 12)
-            {
-                return null;
-            }
-
-            if (!TryParseDigits(span, 8, 2, out day) || day < 1 || day > DateTime.DaysInMonth(year, month))
-            {
-                return null;
-            }
-
+            if (!TryParseDigits(span, 5, 2, out month) || month < 1 || month > 12) return null;
+            if (!TryParseDigits(span, 8, 2, out day) || day < 1 || day > DateTime.DaysInMonth(year, month)) return null;
             return new DateOnly(year, month, day).DayNumber;
         }
 
@@ -2369,11 +1790,7 @@ public sealed class VectorIndexCache(
         for (var i = 0; i < count; i++)
         {
             var d = span[offset + i] - (byte)'0';
-            if ((uint)d > 9)
-            {
-                return false;
-            }
-
+            if ((uint)d > 9) return false;
             value = (value * 10) + d;
         }
 
@@ -2383,28 +1800,15 @@ public sealed class VectorIndexCache(
     internal static int? ParseCountUtf8(ReadOnlySpan<byte> value)
     {
         var span = TrimJsonWhiteSpaceUtf8(value);
-        if (span.IsEmpty)
-        {
-            return null;
-        }
-
-        if (Utf8Parser.TryParse(span, out int whole, out var consumed) && consumed == span.Length)
-        {
-            return whole;
-        }
-
-        if (Utf8Parser.TryParse(span, out double frac, out consumed) && consumed == span.Length)
-        {
-            return (int)frac;
-        }
-
+        if (span.IsEmpty) return null;
+        if (Utf8Parser.TryParse(span, out int whole, out var consumed) && consumed == span.Length) return whole;
+        if (Utf8Parser.TryParse(span, out double frac, out consumed) && consumed == span.Length) return (int)frac;
         return null;
     }
 
     private static string? GetString(SqliteDataReader reader, int ordinal) =>
         reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
 
-    /// <summary>total_chapters is TEXT and may be fractional (see the dump notes).</summary>
     private static bool HasDumpColumn(SqliteConnection conn, string table, string column)
     {
         using var cmd = conn.CreateCommand();
@@ -2412,10 +1816,7 @@ public sealed class VectorIndexCache(
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
         {
-            if (string.Equals(reader.GetString(1), column, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
+            if (string.Equals(reader.GetString(1), column, StringComparison.OrdinalIgnoreCase)) return true;
         }
 
         return false;

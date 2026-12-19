@@ -1,10 +1,3 @@
-using System.Net;
-using System.Text.RegularExpressions;
-using AngleSharp.Dom;
-using AngleSharp.Html.Parser;
-using Maki.Core.Sources;
-using Maki.Core.Sources.Custom;
-
 namespace Maki.Sources.Custom;
 
 /// <summary>One thing wrong with a definition, as a catalogue key the API words for the reader.</summary>

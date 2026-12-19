@@ -1,13 +1,10 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20260927214918_DownloadQueueActiveChapter")]
     public partial class DownloadQueueActiveChapter : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             // The column fills itself from Status, but duplicate active rows from before the index
@@ -38,16 +35,5 @@ namespace Maki.Data.Migrations
                 unique: true);
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropIndex(
-                name: "IX_DownloadQueue_ActiveChapterId",
-                table: "DownloadQueue");
-
-            migrationBuilder.DropColumn(
-                name: "ActiveChapterId",
-                table: "DownloadQueue");
-        }
     }
 }

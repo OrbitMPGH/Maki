@@ -1,6 +1,5 @@
-﻿using System.Globalization;
-using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json;
 using Maki.Core.Configuration;
 using Maki.Core.Download;
 using Maki.Core.Entities;
@@ -15,94 +14,33 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Services;
 
-/// <summary>What an import is allowed to do to files the library already has.</summary>
-/// <summary>How an import puts a file in the series folder.</summary>
-public enum ImportPlacement
-{
-    /// <summary>Hardlink when <c>download.usehardlinks</c> allows it, else copy. The original stays.</summary>
-    LinkOrCopy,
+public enum ImportPlacement { LinkOrCopy, Move }
 
-    /// <summary>
-    /// Rename into the series folder, or copy and then delete across volumes. Only a ready CBZ, zip
-    /// or PDF moves; anything that has to be built is built beside its original, which stays.
-    /// </summary>
-    Move,
-}
+public enum TorrentImportMode { Replace, SkipExisting }
 
-public enum TorrentImportMode
-{
-    /// <summary>
-    /// Import everything and delete the files this download supersedes. A file is only deleted
-    /// once every chapter that pointed at it points at an imported file instead.
-    /// </summary>
-    Replace,
-
-    /// <summary>
-    /// Import only what the library is missing: a downloaded file that brings no new chapter is
-    /// left in the download folder, and no chapter is moved off the file backing it today.
-    /// </summary>
-    SkipExisting
-}
-
-/// <param name="RelativePath">The existing file's path, relative to the root folder.</param>
-/// <param name="Chapters">Chapter numbers it backs today.</param>
 public record ImportPlanExisting(int ChapterFileId, string RelativePath, long Size, IReadOnlyList<string> Chapters);
 
-/// <param name="Label">"Vol.1", "Ch.24", or null when the name parses to neither.</param>
-/// <param name="Chapters">Chapter numbers this file would cover.</param>
-/// <param name="NewChapters">Of those, the ones no file backs today.</param>
-/// <param name="Replaces">Files the library would stop using if this one is imported.</param>
-/// <param name="UpgradeCount">For an upgrade download, covered chapters whose file this improves on.</param>
-/// <param name="AlreadyMetCount">For an upgrade download, covered chapters whose file is already as good or protected.</param>
-public record ImportPlanFile(
-    string FileName,
-    long Size,
-    string? Label,
-    IReadOnlyList<string> Chapters,
-    IReadOnlyList<string> NewChapters,
-    IReadOnlyList<ImportPlanExisting> Replaces,
-    int UpgradeCount = 0,
+public record ImportPlanFile(string FileName, long Size, string? Label, IReadOnlyList<string> Chapters,
+    IReadOnlyList<string> NewChapters, IReadOnlyList<ImportPlanExisting> Replaces, int UpgradeCount = 0,
     int AlreadyMetCount = 0);
 
-/// <param name="HasFile">Every row with this label is backed by a file today.</param>
 public record ImportPlanChapter(string Label, decimal? Number, bool HasFile);
-
-/// <param name="Reason"><c>unmeasurable</c> or <c>fewer_pages</c>.</param>
 public record VolumeGuardFailure(string File, string Reason);
-
-/// <param name="Park">Leave it for the user: it would displace files, or the guard held it back.</param>
-/// <param name="Guard">Set when the upgrade guard is why it parked; the item is already parked.</param>
-/// <param name="SkipFiles">For an unattended upgrade import, the files to leave out.</param>
 public record UnattendedDecision(bool Park, VolumeGuardFailure? Guard, IReadOnlySet<string>? SkipFiles);
-
 public sealed record TakenChapter(int ChapterId, int? PreviousFileId);
 
-/// <summary>
-/// What a grouped <c>UpgradeHistory</c> row needs to rebuild the superseded file's row on revert.
-/// Stored as <c>UpgradeHistory.DetailJson</c>.
-/// </summary>
 public sealed class VolumeReplacementDetail
 {
     public string RelativePath { get; set; } = "";
     public List<int> ChapterIds { get; set; } = [];
     public int ReplacementFileId { get; set; }
-
-    /// <summary>The file each of <see cref="ChapterIds"/> moved to, in the same order; a file split across two volumes names both.</summary>
     public List<int> ReplacementFileIds { get; set; } = [];
-
     public DateTime DateAdded { get; set; }
-
-    /// <summary>
-    /// Every chapter the group's imported files took, with the file it read from before (null when it
-    /// had none). The same list sits on each row of a group, so losing one row loses nothing.
-    /// </summary>
     public List<TakenChapter> TakenChapters { get; set; } = [];
 
     public int ReplacementFor(int index) =>
         index < ReplacementFileIds.Count && ReplacementFileIds[index] != 0 ? ReplacementFileIds[index] : ReplacementFileId;
     public bool Trusted { get; set; }
-
-    /// <summary>The file's KOReader document ids, which go with its row, for the row a revert gives it back.</summary>
     public List<KoreaderDocumentIndexer.Carried> KoreaderDocuments { get; set; } = [];
 
     public string Serialize() => JsonSerializer.Serialize(this, Maki.Core.Quality.QualitySnapshot.Json);
@@ -121,93 +59,35 @@ public sealed class VolumeReplacementDetail
     }
 }
 
-/// <param name="ErrorKey">
-/// Catalogue key, set when the plan could not be built at all (download path gone, say). Never
-/// English prose: this reaches the queue's stored, render-at-read-time error columns as well as a
-/// request that wants it worded immediately, so the caller decides how and when to render it.
-/// </param>
-/// <param name="ErrorArgs">Placeholders for <paramref name="ErrorKey"/>, or null when it has none.</param>
-public record TorrentImportPlan(
-    int QueueItemId,
-    int SeriesId,
-    string SeriesTitle,
-    string ReleaseName,
-    IReadOnlyList<ImportPlanFile> Files,
-    string? ErrorKey = null,
-    object? ErrorArgs = null)
+public record TorrentImportPlan(int QueueItemId, int SeriesId, string SeriesTitle, string ReleaseName,
+    IReadOnlyList<ImportPlanFile> Files, string? ErrorKey = null, object? ErrorArgs = null)
 {
-    /// <summary>Whether importing this download would take chapters off files the library has.</summary>
     public bool HasConflicts => Files.Any(f => f.Replaces.Count > 0);
 
     public int NewChapterCount => Files.SelectMany(f => f.NewChapters).Distinct().Count();
 
     public int ReplacedFileCount => Files.SelectMany(f => f.Replaces).Select(r => r.ChapterFileId).Distinct().Count();
 
-    /// <summary>The item carries a <c>TorrentUpgradeInfo</c>.</summary>
     public bool IsUpgrade { get; init; }
-
-    /// <summary>For an upgrade, the files whose chapters are all already at cutoff or protected.</summary>
     public IReadOnlyList<string> SuggestedSkips { get; init; } = [];
 
-    /// <summary>
-    /// The existing files this import may take chapters off, or null when any file may lose one but an
-    /// older volume. For a proposal Maki approved itself, the files the download is at least as good as.
-    /// </summary>
     [JsonIgnore]
     public IReadOnlySet<int>? DisplaceableFileIds { get; init; }
-
-    /// <summary>Every chapter of the series in reading order, for the review's chapter map.</summary>
     public IReadOnlyList<ImportPlanChapter> Chapters { get; init; } = [];
 
-    /// <summary>
-    /// The scan <see cref="Files"/> was built from, kept so the guard and the import reuse it rather
-    /// than opening every archive in the download again. Empty for a plan that could not be built.
-    /// </summary>
     [JsonIgnore]
     public IReadOnlyList<ComicSource> Sources { get; init; } = [];
 }
 
-/// <param name="Deleted">Superseded files moved to the trash, under <see cref="TorrentImportMode.Replace"/>.</param>
-/// <param name="Skipped">Downloaded files left alone because they brought nothing new.</param>
-/// <param name="Error">
-/// Raw text Maki did not word: an exception message from reading somebody else's archive. Alone it is
-/// the whole reason; beside an <see cref="ErrorKey"/> it is the detail shown after it, same split as
-/// <c>DownloadQueueItem.ErrorKey</c>/<c>ErrorMessage</c>.
-/// </param>
-/// <param name="ErrorKey">Catalogue key for a failure Maki worded, or null. See <see cref="Error"/>.</param>
-/// <param name="ErrorArgs">Placeholders for <paramref name="ErrorKey"/>, or null when it has none.</param>
-/// <param name="PlacedFresh">
-/// Every imported file was hardlinked or copied into the library by this import, none adopted from a
-/// file already at its name. Only then is deleting the download known to leave the library whole.
-/// </param>
 public record TorrentImportOutcome(
     bool Applied, string? Error, int Imported, int Linked, int Unrecognized, int Deleted, int Skipped,
     IReadOnlyList<string> ImportedPaths, string? ErrorKey = null, object? ErrorArgs = null, Guid? HistoryGroupId = null,
     bool PlacedFresh = false);
 
-/// <summary>
-/// Imports the CBZ files of a finished torrent into a series folder, and works out first whether
-/// doing so would displace files the library already has.
-/// <para>
-/// Split out of <c>CompletedDownloadJob</c> because the same import has to run from two places
-/// that know very different amounts: the job, which imports on its own when nothing is at stake,
-/// and the queue endpoint, where someone has looked at the plan and said what should happen to the
-/// existing files. Keeping one implementation is what stops the unattended path and the reviewed
-/// path drifting into two sets of rules about deleting a user's library.
-/// </para>
-/// </summary>
-public class TorrentImportService(
-    MakiDbContext db,
-    ReleaseService releaseService,
-    TorrentClientRegistry torrentClients,
-    CbzLinkService cbzLinkService,
-    SeriesRenameService seriesRenameService,
-    ReaderArchiveCache archives,
-    IAppSettings settings,
-    UpgradeEvaluationService evaluation,
-    InboxService inbox,
-    ILogger<TorrentImportService> logger,
-    TorrentPollState? pollState = null)
+public class TorrentImportService(MakiDbContext db, ReleaseService releaseService,
+    TorrentClientRegistry torrentClients, CbzLinkService cbzLinkService, SeriesRenameService seriesRenameService,
+    ReaderArchiveCache archives, IAppSettings settings, UpgradeEvaluationService evaluation, InboxService inbox,
+    ILogger<TorrentImportService> logger, TorrentPollState? pollState = null)
 {
     public const int GuardSamplePages = 6;
 
@@ -238,49 +118,29 @@ public class TorrentImportService(
     // could otherwise end, a new one register and claim the row again, and lose it to the write.
     private static readonly SemaphoreSlim ImportGate = new(1, 1);
 
-    /// <summary>Runs <paramref name="action"/> under the gate shared by import claims and orphan checks.</summary>
     public static async Task<T> UnderImportGateAsync<T>(Func<Task<T>> action, CancellationToken ct)
     {
         await ImportGate.WaitAsync(ct);
-        try
-        {
-            return await action();
-        }
+        try { return await action(); }
         finally
         {
             ImportGate.Release();
         }
     }
 
-    /// <summary>Whether a request or the poll job is importing this queue row right now.</summary>
     public static bool IsImportRunning(int queueItemId) =>
         IsManualImportRunning(queueItemId) || IsAutomaticImportRunning(queueItemId);
 
-    /// <summary>The series was deleted or moved between planning and taking its lock.</summary>
     public const string SeriesChangedKey = "error.torrentImport.seriesChanged";
 
-    /// <summary>The series was archived between planning and taking its lock; the row fails with this.</summary>
     public const string SeriesArchivedKey = "error.series.archived";
 
-    /// <summary>
-    /// The queue row was cancelled, completed or deleted before the lock was taken, so whoever did that
-    /// settled it and the caller writes nothing over it.
-    /// </summary>
     public const string NoLongerImportingKey = "error.queue.notAwaitingImport";
 
-    /// <summary>
-    /// Where the download client put this item's data, as Maki sees it. The client's answer wins while
-    /// it lists the torrent; once it doesn't (removed there, or the client is down), the path recorded
-    /// when the download finished, even if that is gone too, so the plan can name it. Null when the
-    /// torrent was never seen finished and the client no longer has it.
-    /// </summary>
     public async Task<string?> ResolveContentPathAsync(DownloadQueueItem item, CancellationToken ct)
     {
         var info = ReleaseInfoOf(item);
-        if (info?.TorrentHash is not { } hash)
-        {
-            return null;
-        }
+        if (info?.TorrentHash is not { } hash) return null;
 
         var pathMap = await releaseService.GetClientPathMapAsync(ct);
         var reported = await ListedContentPathAsync(hash, ct) ?? info.ContentPath;
@@ -303,18 +163,11 @@ public class TorrentImportService(
         }
     }
 
-    /// <summary>
-    /// What importing this download would do: which chapters each file covers, which of those the
-    /// library is missing, and which existing files would be left backing nothing.
-    /// </summary>
     public async Task<TorrentImportPlan> PlanAsync(
         DownloadQueueItem item, Series series, string? contentPath, CancellationToken ct)
     {
         var releaseName = ReleaseInfoOf(item)?.Title ?? item.Title ?? "Release";
-        if (contentPath is null)
-        {
-            return Empty("error.torrentImport.notInClient");
-        }
+        if (contentPath is null) return Empty("error.torrentImport.notInClient");
 
         if (!Directory.Exists(contentPath) && !File.Exists(contentPath))
         {
@@ -339,9 +192,7 @@ public class TorrentImportService(
             .ToListAsync(ct))
             .Where(c => upgradeInfo?.Language is not { } language || ChapterFileLanguage.Of(c) == language)
             .ToList();
-        var existingFiles = await db.ChapterFiles
-            .Where(f => f.SeriesId == series.Id)
-            .ToListAsync(ct);
+        var existingFiles = await db.ChapterFiles.Where(f => f.SeriesId == series.Id).ToListAsync(ct);
 
         var isUpgrade = upgradeInfo is not null;
         var evaluator = isUpgrade ? await evaluation.ForSeriesAsync(series.Id, ct) : null;
@@ -361,16 +212,13 @@ public class TorrentImportService(
         // everyone has read since under upgrades.unreadOnly; a release somebody grabbed on purpose still is.
         var automaticGrab = upgradeInfo is { AutoApproved: true } ||
                             (upgradeInfo is { ProposalId: null } && item.QueuedByUserId is null);
-        var heldBack = automaticGrab
-            ? await UpgradeReadChapters.HeldBackAsync(db, settings, series.Id, ct)
-            : [];
+        var heldBack = automaticGrab ? await UpgradeReadChapters.HeldBackAsync(db, settings, series.Id, ct) : [];
         IReadOnlySet<int>? displaceable = upgradeInfo is { AutoApproved: true }
             ? AtLeastAsGoodFiles()
             : upgradeInfo is { ReplacedFileIds.Count: > 0 } ? StillReplaceable(upgradeInfo.ReplacedFileIds) : null;
         var volumeFileIds = existingFiles
             .Where(f => displaceable?.Contains(f.Id) != true && ReleaseNameParser.ParseFileName(f.RelativePath).IsVolume)
-            .Select(f => f.Id)
-            .ToHashSet();
+            .Select(f => f.Id).ToHashSet();
 
         var files = new List<ImportPlanFile>();
         foreach (var source in sources.OrderBy(s => s.Name, StringComparer.Ordinal))
@@ -391,18 +239,14 @@ public class TorrentImportService(
                 alreadyMetCount = states.Count(s => s == ChapterSpanState.AlreadyMet);
                 if (upgradeInfo is not { AutoApproved: true } &&
                     states.Count > 0 && states.All(s => s == ChapterSpanState.AlreadyMet))
-                {
                     suggestedSkips.Add(source.Name);
-                }
             }
 
             // Maki's own approval leaves out only a file that brings nothing: every chapter it covers
             // keeps a file this download is no match for.
             if (upgradeInfo is { AutoApproved: true } && covered.Count > 0 &&
                 covered.All(c => c.ChapterFileId is { } fileId && displaceable?.Contains(fileId) != true))
-            {
                 suggestedSkips.Add(source.Name);
-            }
 
             // With a displaceable set the linker leaves every other file its chapters, so only those count.
             var replaces = covered
@@ -440,8 +284,7 @@ public class TorrentImportService(
             Chapters = chapters
                 .GroupBy(Label)
                 .Select(g => new ImportPlanChapter(g.Key, g.First().Number, g.All(c => c.ChapterFileId != null)))
-                .OrderBy(c => c.Number ?? decimal.MaxValue)
-                .ToList(),
+                .OrderBy(c => c.Number ?? decimal.MaxValue).ToList(),
             Sources = sources
         };
 
@@ -461,10 +304,7 @@ public class TorrentImportService(
 
         HashSet<int> AtLeastAsGoodFiles()
         {
-            if (evaluator is null)
-            {
-                return [];
-            }
+            if (evaluator is null) return [];
 
             var byId = existingFiles.ToDictionary(f => f.Id);
             var verdicts = new Dictionary<int, bool>();
@@ -486,19 +326,6 @@ public class TorrentImportService(
         }
     }
 
-    /// <summary>
-    /// Places the download's files in the series folder, links them, names them, and under
-    /// <see cref="TorrentImportMode.Replace"/> deletes the files left backing nothing.
-    /// </summary>
-    /// <param name="plan">
-    /// A plan the caller already built for this same item and content path, reused rather than
-    /// rebuilt. <see cref="PlanAsync"/> opens and scans the page names of every volume archive in
-    /// the download, so a caller that planned in order to decide whether to call this at all would
-    /// otherwise pay for that walk twice. Null plans here.
-    /// </param>
-    /// <param name="skipFiles">Downloaded file names to leave out entirely, whatever the mode.</param>
-    /// <param name="placement">Move only for a manual or drop-folder import; a torrent keeps seeding.</param>
-    /// <param name="sourceName">The imported rows' <c>ChapterFile.SourceName</c>; null names the indexer.</param>
     public async Task<TorrentImportOutcome> ImportAsync(
         DownloadQueueItem item, Series series, string? contentPath, TorrentImportMode mode,
         CancellationToken ct, TorrentImportPlan? plan = null, IReadOnlySet<string>? skipFiles = null,
@@ -506,23 +333,18 @@ public class TorrentImportService(
     {
         plan ??= await PlanAsync(item, series, contentPath, ct);
         if (plan.ErrorKey is not null)
-        {
             return new TorrentImportOutcome(false, null, 0, 0, 0, 0, 0, [], plan.ErrorKey, plan.ErrorArgs);
-        }
 
         var rootFolder = series.RootFolder
             ?? await db.RootFolders.FirstOrDefaultAsync(r => r.Id == series.RootFolderId, ct);
         if (rootFolder is null)
-        {
             return new TorrentImportOutcome(false, null, 0, 0, 0, 0, 0, [], "error.torrentImport.noRootFolder");
-        }
 
         var wanted = (mode == TorrentImportMode.Replace
                 ? plan.Files
                 // Nothing new and something to lose: the file is exactly what the library already has.
                 : plan.Files.Where(f => f.Replaces.Count == 0 || f.NewChapters.Count > 0))
-            .Where(f => skipFiles is null || !skipFiles.Contains(f.FileName))
-            .ToList();
+            .Where(f => skipFiles is null || !skipFiles.Contains(f.FileName)).ToList();
         var skipped = plan.Files.Count - wanted.Count;
         if (wanted.Count == 0)
         {
@@ -540,10 +362,7 @@ public class TorrentImportService(
         // set PlanAsync named its rows after.
         var byName = SourcesOf(plan, contentPath!).ToDictionary(s => s.Name, s => s, StringComparer.Ordinal);
         var sourceFiles = wanted
-            .Select(f => byName.GetValueOrDefault(f.FileName))
-            .Where(s => s is not null)
-            .Select(s => s!)
-            .ToList();
+            .Select(f => byName.GetValueOrDefault(f.FileName)).Where(s => s is not null).Select(s => s!).ToList();
 
         // Never a move: the client keeps seeding from where it downloaded. A hardlink gives the
         // library its own name for the same bytes; the copy is the fallback when the two folders
@@ -573,8 +392,7 @@ public class TorrentImportService(
         // catches what got past them. A manual import's row is unsaved (Id 0). Asked before the archive,
         // which cancels the series' rows in the transaction that archives it: that Cancelled stands.
         if (item.Id > 0 && await db.DownloadQueue.IgnoreQueryFilters()
-                .Where(q => q.Id == item.Id)
-                .Select(q => (QueueStatus?)q.Status)
+                .Where(q => q.Id == item.Id).Select(q => (QueueStatus?)q.Status)
                 .FirstOrDefaultAsync(ct) is null or QueueStatus.Cancelled or QueueStatus.Completed)
         {
             logger.LogWarning("Not importing '{Title}': queue item {Id} was settled while it was planned", item.Title, item.Id);
@@ -617,10 +435,7 @@ public class TorrentImportService(
                     {
                         hardlinked++;
                     }
-                    else
-                    {
-                        freshCopies++;
-                    }
+                    else freshCopies++;
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -641,8 +456,7 @@ public class TorrentImportService(
         // actually supersedes can be told apart from ones that were already spare.
         var backedBefore = await db.Chapters
             .Where(c => c.SeriesId == series.Id && c.ChapterFileId != null)
-            .Select(c => new BackedChapter(c.Id, c.Number, c.Language, c.ChapterFileId!.Value))
-            .ToListAsync(ct);
+            .Select(c => new BackedChapter(c.Id, c.Number, c.Language, c.ChapterFileId!.Value)).ToListAsync(ct);
         var upgrade = TorrentUpgradeInfo.Parse(item.UpgradeInfoJson);
 
         // Honor the global "don't modify my files" setting for adopted torrent files. Chapters Maki
@@ -672,10 +486,7 @@ public class TorrentImportService(
         var hash = ReleaseInfoOf(item)?.TorrentHash;
         foreach (var row in importedRows)
         {
-            if (hash is not null)
-            {
-                row.ReleaseHash = hash;
-            }
+            if (hash is not null) row.ReleaseHash = hash;
 
             archives.Invalidate(row.Id);
         }
@@ -739,19 +550,10 @@ public class TorrentImportService(
             PlacedFresh: hardlinked + freshCopies == imported.Count);
     }
 
-    /// <summary>
-    /// A rename when both paths share a volume, else a copy through a partial name and then the
-    /// delete. Never <see cref="File.Move(string, string)"/>, which copies silently across volumes and
-    /// can leave a half-written file under the real name.
-    /// </summary>
-    /// <param name="allowLinkFallback">Whether hardlinks hold up in the target's root; see <see cref="SameVolumeMove.Move"/>.</param>
     internal static void MoveInto(string source, string target, bool allowLinkFallback = true)
     {
         var outcome = SameVolumeMove.Move(source, target, allowLinkFallback);
-        if (SameVolumeMove.Done(outcome, source, target))
-        {
-            return;
-        }
+        if (SameVolumeMove.Done(outcome, source, target)) return;
 
         if (outcome.Result != MoveResult.CrossVolume)
         {
@@ -762,17 +564,6 @@ public class TorrentImportService(
         File.Delete(source);
     }
 
-    /// <summary>
-    /// Queues the torrent behind a just-imported item for removal from the client, when
-    /// <see cref="SettingKeys.DownloadClientRemoveCompleted"/> asks for it. What the removal will do is
-    /// decided here and kept on the row; the caller saves it with the item's Completed status.
-    /// <para>
-    /// An unattended import that brought nothing in leaves the torrent alone, since nobody looked at it, and
-    /// so does one the client already had before the grab (or that the poll never saw, so nobody can say).
-    /// The files are deleted with it only when the setting allows and this import placed every one itself.
-    /// </para>
-    /// </summary>
-    /// <returns>False when the settings could not be read; the row is then left unmarked and the torrent stays.</returns>
     public async Task<bool> TryMarkForClientRemovalAsync(
         DownloadQueueItem item, TorrentImportOutcome outcome, bool settledByUser)
     {
@@ -796,9 +587,7 @@ public class TorrentImportService(
         var mode = TorrentRemovalModes.Parse(await settings.GetAsync(SettingKeys.DownloadClientRemoveCompleted, ct));
         if (!TorrentRemovalModes.Removes(mode) || ReleaseInfoOf(item) is not { TorrentHash: not null, AddedBeforeGrab: false } ||
             (!settledByUser && outcome.Imported == 0))
-        {
             return;
-        }
 
         // Every read first, so one that throws leaves the row unmarked rather than half marked.
         var client = await DownloadClientSettingsStore.LoadAsync(settings, ct);
@@ -811,47 +600,27 @@ public class TorrentImportService(
         pollState?.RemovalMarked();
     }
 
-    /// <summary>
-    /// Names the files an import just added, and only those.
-    /// <para>
-    /// Deliberately not a whole-series rename. That would move the series folder too, off the back
-    /// of one grabbed release and with nobody watching: the default folder format carries a release
-    /// year that folders created before it do not, so the first torrent for a series would rewrite
-    /// every path in it — and it would do so whatever <see cref="SettingKeys.LibraryFolderNamingMode"/>
-    /// says, including for a user who asked Maki to leave their folder names alone. Renaming a
-    /// series is what <c>POST /series/{id}/rename</c> is for, where the plan is shown first.
-    /// </para>
-    /// </summary>
-    /// <param name="importedPaths">Absolute paths <see cref="ImportAsync"/> placed in the folder.</param>
     public async Task ApplyNamingAsync(Series series, IReadOnlyList<string> importedPaths, CancellationToken ct)
     {
-        if (importedPaths.Count == 0)
-        {
-            return;
-        }
+        if (importedPaths.Count == 0) return;
 
         // Gated here rather than at the two call sites so the unattended job and the reviewed
         // queue import can't disagree about it. A scene release's own name usually carries more
         // than the chapter format can express (edition, group, year), so "keep it" is a real
         // answer, and it's the one importing a series from disk has always given.
-        if (await settings.GetAsync(SettingKeys.LibraryRenameImportedFiles, ct) == "false")
-        {
-            return;
-        }
+        if (await settings.GetAsync(SettingKeys.LibraryRenameImportedFiles, ct) == "false") return;
 
         // Resolved by path rather than returned by the linker: LinkFilesAsync answers with counts,
         // and these files sit directly in the series folder, which is exactly how it stored them.
         var relativePaths = importedPaths
-            .Select(path => Path.Combine(series.FolderName, Path.GetFileName(path)))
-            .ToList();
+            .Select(path => Path.Combine(series.FolderName, Path.GetFileName(path))).ToList();
 
         // RenameFilesAsync takes no lock of its own: the public RenameAsync holds it around the same code.
         SeriesRenameResult result;
         using (await SeriesLocks.SeriesAsync(series.Id, ct))
         {
             var fileIds = await db.ChapterFiles
-                .Where(f => f.SeriesId == series.Id && relativePaths.Contains(f.RelativePath))
-                .Select(f => f.Id)
+                .Where(f => f.SeriesId == series.Id && relativePaths.Contains(f.RelativePath)).Select(f => f.Id)
                 .ToListAsync(ct);
             result = await seriesRenameService.RenameFilesAsync(series.Id, fileIds, ct);
         }
@@ -878,22 +647,11 @@ public class TorrentImportService(
     private async Task<List<ChapterFile>> ImportedRowsAsync(Series series, IReadOnlyList<string> importedPaths, CancellationToken ct)
     {
         var relativePaths = importedPaths
-            .Select(path => Path.Combine(series.FolderName, Path.GetFileName(path)))
-            .ToList();
+            .Select(path => Path.Combine(series.FolderName, Path.GetFileName(path))).ToList();
         return await db.ChapterFiles
-            .Where(f => f.SeriesId == series.Id && relativePaths.Contains(f.RelativePath))
-            .ToListAsync(ct);
+            .Where(f => f.SeriesId == series.Id && relativePaths.Contains(f.RelativePath)).ToListAsync(ct);
     }
 
-    /// <summary>
-    /// Moves the files this import left backing nothing into the trash: every chapter that read from
-    /// them now reads from an imported file instead. A file that was already spare before the import
-    /// (an adopted archive nothing matched, an extra) is untouched; it wasn't superseded, it was just
-    /// never used. Each moved file gets an <c>UpgradeHistory</c> row, all sharing one group id, so the
-    /// whole import can be reverted. This is the one code path that trashes a user's file without
-    /// them naming it, hence <c>LibraryPaths.Resolve</c> and the per-file failure handling. A move is
-    /// a rename, so a hardlinked file keeps its bytes and the torrent keeps seeding.
-    /// </summary>
     private async Task<(int Trashed, Guid? GroupId)> TrashSupersededAsync(
         Series series, string rootPath, IReadOnlyList<BackedChapter> backedBefore, DownloadQueueItem item,
         IReadOnlySet<int> importedFileIds, CancellationToken ct)
@@ -905,14 +663,10 @@ public class TorrentImportService(
 
         var nowFiles = backedNow.Values.ToHashSet();
         var superseded = backedBefore.Select(b => b.FileId).Distinct().Where(id => !nowFiles.Contains(id)).ToList();
-        if (superseded.Count == 0)
-        {
-            return (0, null);
-        }
+        if (superseded.Count == 0) return (0, null);
 
         var rows = await db.ChapterFiles
-            .Where(f => f.SeriesId == series.Id && superseded.Contains(f.Id))
-            .ToListAsync(ct);
+            .Where(f => f.SeriesId == series.Id && superseded.Contains(f.Id)).ToListAsync(ct);
         var evaluator = await evaluation.ForSeriesAsync(series.Id, ct);
         var releaseInfo = ReleaseInfoOf(item);
         var groupId = Guid.NewGuid();
@@ -933,8 +687,7 @@ public class TorrentImportService(
         foreach (var row in rows)
         {
             var backed = backedBefore.Where(b => b.FileId == row.Id)
-                .OrderBy(b => b.Number is null).ThenBy(b => b.Number).ThenBy(b => b.ChapterId)
-                .ToList();
+                .OrderBy(b => b.Number is null).ThenBy(b => b.Number).ThenBy(b => b.ChapterId).ToList();
             var replacements = backed.Select(b => backedNow.GetValueOrDefault(b.ChapterId)).ToList();
             var replacementId = replacements.FirstOrDefault(id => id != 0);
 
@@ -1046,19 +799,10 @@ public class TorrentImportService(
         return snapshot;
     }
 
-    /// <summary>
-    /// The check an upgrade download passes before it may replace anything on its own: every volume
-    /// file it would import must be measurable and carry at least as many pages as the single-chapter
-    /// files it replaces, less the profile's page tolerance. Null when it passes or the item is not an
-    /// upgrade. A failure parks the item for the user rather than importing it.
-    /// </summary>
     public async Task<VolumeGuardFailure?> CheckVolumeGuardAsync(
         DownloadQueueItem item, Series series, string contentPath, TorrentImportPlan plan, CancellationToken ct)
     {
-        if (TorrentUpgradeInfo.Parse(item.UpgradeInfoJson) is not { } upgrade)
-        {
-            return null;
-        }
+        if (TorrentUpgradeInfo.Parse(item.UpgradeInfoJson) is not { } upgrade) return null;
 
         var byName = SourcesOf(plan, contentPath).ToDictionary(s => s.Name, s => s, StringComparer.Ordinal);
         var files = await db.ChapterFiles.AsNoTracking().Where(f => f.SeriesId == series.Id).ToDictionaryAsync(f => f.Id, ct);
@@ -1071,46 +815,29 @@ public class TorrentImportService(
         {
             if (!planned.Replaces.Any(r => replaced.Contains(r.ChapterFileId)) ||
                 !byName.TryGetValue(planned.FileName, out var source))
-            {
                 continue;
-            }
 
             var measured = Measure(source, ct);
             if (measured?.MedianWidth is null)
-            {
                 return new VolumeGuardFailure(planned.FileName, UpgradeReasons.Unmeasurable);
-            }
 
             var expected = planned.Replaces
-                .Select(r => r.ChapterFileId)
-                .Where(replaced.Contains)
-                .Distinct()
+                .Select(r => r.ChapterFileId).Where(replaced.Contains).Distinct()
                 .Select(id => files.GetValueOrDefault(id))
                 .Where(f => f is not null && !ReleaseNameParser.ParseFileName(f.RelativePath).IsVolume)
                 .Sum(f => f!.PageCount ?? 0);
             if (measured.PageCount < expected * (1 - tolerance / 100.0))
-            {
                 return new VolumeGuardFailure(planned.FileName, UpgradeReasons.FewerPages);
-            }
         }
 
         return null;
     }
 
-    /// <summary>
-    /// What the unattended job does with a finished download. An auto-grabbed upgrade whose verdict named
-    /// files to replace imports on its own once the guard passes, skipping the suggested files. So does a
-    /// proposal Maki approved itself, replacing only the files the download is at least as good as; the
-    /// rest keep their chapters. Anything else, a grabbed proposal or an upgrade that names no file
-    /// included, parks when it would displace one.
-    /// </summary>
     public async Task<UnattendedDecision> DecideUnattendedAsync(
         DownloadQueueItem item, Series series, string contentPath, TorrentImportPlan plan, CancellationToken ct)
     {
         if (TorrentUpgradeInfo.Parse(item.UpgradeInfoJson) is not { Outcome: TorrentUpgradeOutcomes.Pending } upgrade)
-        {
             return new UnattendedDecision(plan.HasConflicts, null, null);
-        }
 
         upgrade.SkipFileNames = [.. plan.SuggestedSkips];
         var named = upgrade.ReplacedFileIds.Count;
@@ -1129,18 +856,13 @@ public class TorrentImportService(
 
         item.UpgradeInfoJson = upgrade.Serialize();
 
-        if (noneLeft)
-        {
-            return new UnattendedDecision(true, null, null);
-        }
+        if (noneLeft) return new UnattendedDecision(true, null, null);
 
         // A proposal the user grabbed waits for them with the plan filled in; only the search's own
         // auto-grabs, and proposals Maki approved itself under the automatic approval rule, replace
         // files unattended. Both pass the volume guard below first.
         if (!upgrade.AutoApproved && (upgrade.ProposalId is not null || upgrade.ReplacedFileIds.Count == 0))
-        {
             return new UnattendedDecision(plan.HasConflicts, null, null);
-        }
 
         if (await CheckVolumeGuardAsync(item, series, contentPath, plan, ct) is { } failure)
         {
@@ -1154,12 +876,6 @@ public class TorrentImportService(
     private static IReadOnlyList<ComicSource> SourcesOf(TorrentImportPlan plan, string contentPath) =>
         plan.Sources.Count > 0 ? plan.Sources : ScanSplittingPacks(contentPath);
 
-    /// <summary>
-    /// A multi-volume pack becomes one comic per volume here and not in the scanner, because the
-    /// library import registers a CBZ where it lies and would register the pack once per volume.
-    /// A pack whose volume names clash with another comic in the download stays whole, since the
-    /// import keys comics by name.
-    /// </summary>
     internal static List<ComicSource> ScanSplittingPacks(string contentPath)
     {
         var scanned = ComicSourceScanner.Scan(contentPath);
@@ -1167,9 +883,7 @@ public class TorrentImportService(
         var clashing = split
             .SelectMany(parts => parts)
             .GroupBy(s => Path.GetFileNameWithoutExtension(s.Name), StringComparer.OrdinalIgnoreCase)
-            .Where(g => g.Count() > 1)
-            .Select(g => g.Key)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            .Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return
         [
             .. scanned.Zip(split, (whole, parts) =>
@@ -1179,7 +893,6 @@ public class TorrentImportService(
         ];
     }
 
-    /// <summary>Parks an upgrade download that failed <see cref="CheckVolumeGuardAsync"/> for the user to settle.</summary>
     public static void ParkForGuard(DownloadQueueItem item, VolumeGuardFailure failure)
     {
         item.Status = QueueStatus.AwaitingImport;
@@ -1197,9 +910,7 @@ public class TorrentImportService(
         try
         {
             if (source.Entry is null && source.Slice is null && source.Kind is ComicSourceKind.Cbz or ComicSourceKind.Zip)
-            {
                 return ChapterFileMeasurer.MeasureArchive(source.Path, GuardSamplePages, ct);
-            }
 
             if (source.Kind == ComicSourceKind.LooseImages && source.Pages.Count > 0)
             {
@@ -1208,10 +919,7 @@ public class TorrentImportService(
                 for (var i = 0; i < source.Pages.Count && sample.Count < GuardSamplePages; i += step)
                 {
                     var page = Path.Combine(source.Path, source.Pages[i]);
-                    if (File.Exists(page))
-                    {
-                        sample.Add((source.Pages[i], File.ReadAllBytes(page)));
-                    }
+                    if (File.Exists(page)) sample.Add((source.Pages[i], File.ReadAllBytes(page)));
                 }
 
                 var measured = ChapterFileMeasurer.Measure(sample);
@@ -1226,17 +934,6 @@ public class TorrentImportService(
         return null;
     }
 
-    /// <summary>
-    /// The chapters a downloaded file would end up backing: its own number for a chapter file, and
-    /// for a compilation both the volume range the provider assigns and the chapter markers in its
-    /// page names, which is the pair <c>CbzLinkService</c> links on. When the markers list the
-    /// volume's contents (<see cref="VolumeChapterScanner.ListsContents"/>) the range adds nothing,
-    /// so a source's 2.1 split is not counted; otherwise markers keep the range off chapters that
-    /// already have a file, the same limits the linker has.
-    /// A chapter already on one of <paramref name="volumeFileIds"/> is never counted: the linker does
-    /// not take chapters off a volume it was not told to displace, so the import would neither gain
-    /// nor replace it.
-    /// </summary>
     public static List<Chapter> ChaptersCoveredBy(
         List<Chapter> chapters, ParsedReleaseFile parsed, IReadOnlyList<string> pages,
         IReadOnlySet<int>? volumeFileIds = null, string? fileName = null)
@@ -1246,29 +943,17 @@ public class TorrentImportService(
         var languages = fileName is null
             ? null
             : ChapterFileLanguage.FromName(fileName, ChapterFileLanguage.SeriesLanguages(chapters));
-        if (parsed.IsVolume)
-        {
-            languages = ChapterFileLanguage.ForVolume(languages);
-        }
+        if (parsed.IsVolume) languages = ChapterFileLanguage.ForVolume(languages);
 
-        if (languages is not null)
-        {
-            chapters = chapters.Where(c => ChapterFileLanguage.Allows(languages, c)).ToList();
-        }
+        if (languages is not null) chapters = chapters.Where(c => ChapterFileLanguage.Allows(languages, c)).ToList();
 
         if (volumeFileIds is { Count: > 0 })
         {
             chapters = chapters.Where(c => c.ChapterFileId is not { } fileId || !volumeFileIds.Contains(fileId)).ToList();
         }
-        if (parsed.IsChapter)
-        {
-            return chapters.Where(c => c.Number == parsed.Number).ToList();
-        }
+        if (parsed.IsChapter) return chapters.Where(c => c.Number == parsed.Number).ToList();
 
-        if (!parsed.IsVolume)
-        {
-            return [];
-        }
+        if (!parsed.IsVolume) return [];
 
         var end = parsed.VolumeEnd ?? parsed.Volume;
         var contained = VolumeChapterScanner.ChaptersInNames(pages).ToHashSet();
@@ -1290,10 +975,7 @@ public class TorrentImportService(
             return $"Ch.{parsed.Number!.Value.ToString("0.###", CultureInfo.InvariantCulture)}";
         }
 
-        if (!parsed.IsVolume)
-        {
-            return null;
-        }
+        if (!parsed.IsVolume) return null;
 
         return parsed.VolumeEnd is { } end && end != parsed.Volume
             ? $"Vol.{parsed.Volume}-{end}"
@@ -1302,4 +984,46 @@ public class TorrentImportService(
 
     public static ReleaseInfo? ReleaseInfoOf(DownloadQueueItem item) =>
         item.ReleaseInfoJson is null ? null : JsonSerializer.Deserialize<ReleaseInfo>(item.ReleaseInfoJson);
+}
+
+public sealed class TorrentPollState(TimeProvider time)
+{
+    public static readonly TimeSpan RecheckWhileIdle = TimeSpan.FromMinutes(5);
+    public static readonly TimeSpan RecheckRemovalsWhileIdle = TimeSpan.FromMinutes(30);
+
+    private long _generation;
+    private long _idleGeneration = -1;
+    private long _idleSinceTicks;
+
+    public long Generation => Interlocked.Read(ref _generation);
+
+    public bool CanSkip =>
+        Interlocked.Read(ref _idleGeneration) == Interlocked.Read(ref _generation) &&
+        time.GetUtcNow().UtcTicks - Interlocked.Read(ref _idleSinceTicks) < RecheckWhileIdle.Ticks;
+
+    public void MarkIdle(long generation)
+    {
+        Interlocked.Exchange(ref _idleSinceTicks, time.GetUtcNow().UtcTicks);
+        Interlocked.Exchange(ref _idleGeneration, generation);
+    }
+
+    public void TorrentAdded() => Interlocked.Increment(ref _generation);
+
+    private long _removalGeneration;
+    private long _removalIdleGeneration = -1;
+    private long _removalIdleSinceTicks;
+
+    public long RemovalGeneration => Interlocked.Read(ref _removalGeneration);
+
+    public bool CanSkipRemovals =>
+        Interlocked.Read(ref _removalIdleGeneration) == Interlocked.Read(ref _removalGeneration) &&
+        time.GetUtcNow().UtcTicks - Interlocked.Read(ref _removalIdleSinceTicks) < RecheckRemovalsWhileIdle.Ticks;
+
+    public void MarkRemovalsIdle(long generation)
+    {
+        Interlocked.Exchange(ref _removalIdleSinceTicks, time.GetUtcNow().UtcTicks);
+        Interlocked.Exchange(ref _removalIdleGeneration, generation);
+    }
+
+    public void RemovalMarked() => Interlocked.Increment(ref _removalGeneration);
 }

@@ -2,32 +2,18 @@ using Maki.Core.Entities;
 using Maki.Core.Security;
 using Maki.Data.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Maki.Data;
 
 /// <summary>
-/// Derives from <see cref="IdentityUserContext{TUser,TKey}"/> rather than the role-aware
-/// <c>IdentityDbContext</c>: permissions are flag bits on <see cref="MakiUser.Permissions"/>, so
-/// the Roles/UserRoles/RoleClaims tables would only ever be empty. This still gives the users,
-/// claims, logins (the OIDC subject link) and tokens (TOTP recovery codes) tables, and
-/// <c>AddEntityFrameworkStores</c> resolves the user-only store against it.
+/// Derives from <see cref="IdentityUserContext{TUser,TKey}"/> (no Roles tables; permissions are flags on <see cref="MakiUser.Permissions"/>).
 /// </summary>
 public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? scope = null)
     : IdentityUserContext<MakiUser, int>(options)
 {
-    /// <summary>
-    /// Drives the global query filters. Null means nothing registered one — design-time tooling and
-    /// tests, which construct the context directly and get an unrestricted scope.
-    /// </summary>
     private readonly DataScope _scope = scope ?? new DataScope();
-
-    /// <summary>
-    /// The scope this context is filtering by. Exposed so a background job can widen its own scope
-    /// after resolving the context, and so tests can narrow one.
-    /// </summary>
     public DataScope Scope => _scope;
 
     public DbSet<UserApiKey> UserApiKeys => Set<UserApiKey>();
@@ -366,58 +352,15 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
         configurationBuilder.Properties<DateTime?>().HaveConversion<NullableUtcDateTimeConverter>();
     }
 
-    // Here rather than at the AddDbContext call so the design-time factory and every test that
-    // builds its own SQLite options get the same connection pragmas and query cache as the app.
-    // Non-SQLite providers or contexts with a custom InternalServiceProvider keep their own cache
-    // because EF's default ModelCacheKey keys only on context type and design-time flag.
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
         optionsBuilder.AddInterceptors(SqlitePragmaInterceptor.Instance);
         var core = optionsBuilder.Options.FindExtension<CoreOptionsExtension>();
-        if (core?.InternalServiceProvider is null)
-        {
-            if (!HasReplacedModelCacheKeyFactory(core))
-            {
-                optionsBuilder.ReplaceService<IModelCacheKeyFactory, MakiModelCacheKeyFactory>();
-            }
-
-            if (core?.MemoryCache is null && HasSqliteProvider(optionsBuilder.Options))
-            {
-                optionsBuilder.UseMemoryCache(EfQueryCache.Shared);
-            }
-        }
-    }
-
-    private static bool HasReplacedModelCacheKeyFactory(CoreOptionsExtension? core)
-    {
-        if (core?.ReplacedServices is null)
-        {
-            return false;
-        }
-
-        foreach (var (serviceType, _) in core.ReplacedServices.Keys)
-        {
-            if (serviceType == typeof(IModelCacheKeyFactory))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static bool HasSqliteProvider(IDbContextOptions options)
-    {
-        foreach (var extension in options.Extensions)
-        {
-            if (extension.Info.IsDatabaseProvider
-                && extension.GetType().Name.Contains("Sqlite", StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        if (core?.InternalServiceProvider is not null) return;
+        if (core?.ReplacedServices?.Keys.Any(k => k.Item1 == typeof(IModelCacheKeyFactory)) != true)
+            optionsBuilder.ReplaceService<IModelCacheKeyFactory, MakiModelCacheKeyFactory>();
+        if (core?.MemoryCache is null && optionsBuilder.Options.Extensions.Any(e => e.Info.IsDatabaseProvider && e.GetType().Name.Contains("Sqlite", StringComparison.Ordinal)))
+            optionsBuilder.UseMemoryCache(EfQueryCache.Shared);
     }
 
     private sealed class UtcDateTimeConverter() : ValueConverter<DateTime, DateTime>(
@@ -427,6 +370,14 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
     private sealed class NullableUtcDateTimeConverter() : ValueConverter<DateTime?, DateTime?>(
         v => v.HasValue && v.Value.Kind == DateTimeKind.Local ? v.Value.ToUniversalTime() : v,
         v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : v);
+
+    private void UserOwned<T>(ModelBuilder mb, Action<EntityTypeBuilder<T>>? cfg = null) where T : class, IUserOwned
+    {
+        var e = mb.Entity<T>();
+        e.HasOne<MakiUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        e.HasQueryFilter(x => _scope.Unrestricted || x.UserId == _scope.UserId);
+        cfg?.Invoke(e);
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -480,113 +431,73 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
             e.HasOne<RootFolder>().WithMany().HasForeignKey(g => g.RootFolderId).OnDelete(DeleteBehavior.Cascade);
         });
 
-        modelBuilder.Entity<UserSetting>(e =>
-        {
-            e.HasKey(s => new { s.UserId, s.Key });
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
-            e.HasQueryFilter(s => _scope.Unrestricted || s.UserId == _scope.UserId);
-        });
+        UserOwned<UserSetting>(modelBuilder, e => e.HasKey(s => new { s.UserId, s.Key }));
 
-        modelBuilder.Entity<UserSeriesState>(e =>
+        UserOwned<UserSeriesState>(modelBuilder, e =>
         {
             e.HasIndex(s => new { s.UserId, s.SeriesId }).IsUnique();
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(s => s.Series).WithMany().HasForeignKey(s => s.SeriesId).OnDelete(DeleteBehavior.Cascade);
-
-            // SetNull, not Cascade: deleting a reading profile must un-pin the series that used it,
-            // never delete the rating and per-series override that share the row.
-            e.HasOne<ReadingProfile>().WithMany()
-                .HasForeignKey(s => s.ReadingProfileId).OnDelete(DeleteBehavior.SetNull);
-            e.HasQueryFilter(s => _scope.Unrestricted || s.UserId == _scope.UserId);
+            // SetNull: deleting a reading profile un-pins the series without losing its rating/override row.
+            e.HasOne<ReadingProfile>().WithMany().HasForeignKey(s => s.ReadingProfileId).OnDelete(DeleteBehavior.SetNull);
         });
 
-        modelBuilder.Entity<RatingSnapshot>(e =>
+        UserOwned<RatingSnapshot>(modelBuilder, e =>
         {
             e.HasIndex(s => new { s.UserId, s.SeriesId, s.CreatedAt });
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Series>().WithMany().HasForeignKey(s => s.SeriesId).OnDelete(DeleteBehavior.Cascade);
-            e.HasQueryFilter(s => _scope.Unrestricted || s.UserId == _scope.UserId);
         });
 
-        modelBuilder.Entity<RecommendationFeedback>(e =>
+        UserOwned<RecommendationFeedback>(modelBuilder, e =>
         {
             e.Property(x => x.Revision).IsConcurrencyToken();
             e.HasIndex(x => new { x.UserId, x.Provider, x.ProviderId }).IsUnique();
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
-            e.HasQueryFilter(x => _scope.Unrestricted || x.UserId == _scope.UserId);
         });
-        modelBuilder.Entity<ShortlistEntry>(e =>
+        UserOwned<ShortlistEntry>(modelBuilder, e =>
         {
             e.HasIndex(x => new { x.UserId, x.MangaBakaId }).IsUnique();
             e.Property(x => x.Title).HasMaxLength(ShortlistEntry.TitleMaxLength);
             e.Property(x => x.Note).HasMaxLength(ShortlistEntry.NoteMaxLength);
             e.Property(x => x.SavedFromDetail).HasMaxLength(ShortlistEntry.SavedFromDetailMaxLength);
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
-            e.HasQueryFilter(x => _scope.Unrestricted || x.UserId == _scope.UserId);
         });
-        modelBuilder.Entity<WeeklyIssue>(e =>
+        UserOwned<WeeklyIssue>(modelBuilder, e =>
         {
             e.HasIndex(x => new { x.UserId, x.WeekStart }).IsUnique();
             e.Property(x => x.Focus).HasMaxLength(200);
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasMany(x => x.Picks).WithOne().HasForeignKey(x => x.IssueId).OnDelete(DeleteBehavior.Cascade);
-            e.HasQueryFilter(x => _scope.Unrestricted || x.UserId == _scope.UserId);
         });
-        modelBuilder.Entity<WeeklyPick>(e =>
+        UserOwned<WeeklyPick>(modelBuilder, e =>
         {
             e.HasIndex(x => new { x.UserId, x.WorkId }).IsUnique();
             e.HasIndex(x => new { x.IssueId, x.Position }).IsUnique();
             e.Property(x => x.ReasonKey).HasMaxLength(32);
             e.Property(x => x.ReasonTerm).HasMaxLength(200);
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
-            e.HasQueryFilter(x => _scope.Unrestricted || x.UserId == _scope.UserId);
         });
-        modelBuilder.Entity<DiscoverySighting>(e =>
+        UserOwned<DiscoverySighting>(modelBuilder, e =>
         {
             e.HasKey(x => new { x.UserId, x.MangaBakaId });
             e.HasIndex(x => x.LastSeenUtc);
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
-            e.HasQueryFilter(x => _scope.Unrestricted || x.UserId == _scope.UserId);
         });
-        modelBuilder.Entity<RecommendationFeedbackEvent>(e =>
+        UserOwned<RecommendationFeedbackEvent>(modelBuilder, e =>
         {
             e.HasIndex(x => new { x.UserId, x.OccurredAtUtc, x.Id });
             e.HasIndex(x => new { x.UserId, x.ClientMutationId }).IsUnique();
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
-            e.HasQueryFilter(x => _scope.Unrestricted || x.UserId == _scope.UserId);
         });
-        modelBuilder.Entity<RecommendationSignalOverride>(e =>
+        UserOwned<RecommendationSignalOverride>(modelBuilder, e =>
         {
             e.Property(x => x.Revision).IsConcurrencyToken();
             e.HasIndex(x => new { x.UserId, x.Provider, x.ProviderId }).IsUnique();
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
-            e.HasQueryFilter(x => _scope.Unrestricted || x.UserId == _scope.UserId);
         });
-        modelBuilder.Entity<RecommendationProfileState>(e =>
-        {
-            e.HasKey(x => x.UserId);
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
-            e.HasQueryFilter(x => _scope.Unrestricted || x.UserId == _scope.UserId);
-        });
-        modelBuilder.Entity<AnimeSignal>(e =>
+        UserOwned<RecommendationProfileState>(modelBuilder, e => e.HasKey(x => x.UserId));
+        UserOwned<AnimeSignal>(modelBuilder, e =>
         {
             e.HasIndex(x => new { x.UserId, x.Service, x.AnimeId }).IsUnique();
             e.HasIndex(x => new { x.UserId, x.MangaBakaId });
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
-            e.HasQueryFilter(x => _scope.Unrestricted || x.UserId == _scope.UserId);
         });
-        modelBuilder.Entity<AnimeResumeRailDismissal>(e =>
-        {
-            e.HasIndex(x => new { x.UserId, x.MangaBakaId }).IsUnique();
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
-            e.HasQueryFilter(x => _scope.Unrestricted || x.UserId == _scope.UserId);
-        });
-        modelBuilder.Entity<RecommendationMutationReceipt>(e =>
+        UserOwned<AnimeResumeRailDismissal>(modelBuilder, e => e.HasIndex(x => new { x.UserId, x.MangaBakaId }).IsUnique());
+        UserOwned<RecommendationMutationReceipt>(modelBuilder, e =>
         {
             e.HasIndex(x => new { x.UserId, x.ClientMutationId }).IsUnique();
             e.HasIndex(x => x.ExpiresAtUtc);
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
-            e.HasQueryFilter(x => _scope.Unrestricted || x.UserId == _scope.UserId);
         });
 
         modelBuilder.Entity<UpgradeProfile>(e =>
@@ -604,59 +515,32 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
             e.Property(f => f.Conditions).HasConversion(JsonListConverter<FormatCondition>.Instance, JsonListConverter<FormatCondition>.Comparer);
         });
 
-        modelBuilder.Entity<ReadingProfile>(e =>
+        UserOwned<ReadingProfile>(modelBuilder, e =>
         {
-            // NOCASE for the same reason Tag.Label is: the name is free text and the picker shows
-            // it, so "Webtoon" and "webtoon" existing side by side is a bug, not a feature.
             e.Property(p => p.Name).UseCollation("NOCASE");
             e.HasIndex(p => new { p.UserId, p.Name }).IsUnique();
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
-            e.HasQueryFilter(p => _scope.Unrestricted || p.UserId == _scope.UserId);
         });
 
-        modelBuilder.Entity<UserAchievement>(e =>
+        UserOwned<UserAchievement>(modelBuilder, e =>
         {
-            // One row per tier, so the unique key carries it. This is also the idempotency guard the
-            // evaluator leans on: it runs on every chapter completion and on every page load, and a
-            // lost race between the two must be a rejected insert rather than a duplicate badge.
             e.HasIndex(a => new { a.UserId, a.Key, a.Tier }).IsUnique();
             e.HasIndex(a => new { a.UserId, a.UnlockedAt });
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.Cascade);
-            e.HasQueryFilter(a => _scope.Unrestricted || a.UserId == _scope.UserId);
         });
 
-        modelBuilder.Entity<UserNotification>(e =>
+        UserOwned<UserNotification>(modelBuilder, e =>
         {
-            // The feed's only ordering, and what the retention sweep scans.
             e.HasIndex(n => new { n.UserId, n.CreatedAt });
-
-            // The badge count runs on every page load, so it gets its own index rather than filtering
-            // the one above.
             e.HasIndex(n => new { n.UserId, n.ReadAt });
-
             e.Property(n => n.RepeatCount).HasDefaultValue(1);
-
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(n => n.UserId).OnDelete(DeleteBehavior.Cascade);
-            e.HasQueryFilter(n => _scope.Unrestricted || n.UserId == _scope.UserId);
         });
 
-        modelBuilder.Entity<PushSubscription>(e =>
+        UserOwned<PushSubscription>(modelBuilder, e =>
         {
             e.HasIndex(p => p.Endpoint).IsUnique();
             e.HasIndex(p => p.UserId);
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
-            e.HasQueryFilter(p => _scope.Unrestricted || p.UserId == _scope.UserId);
         });
 
-        modelBuilder.Entity<ReadingGoal>(e =>
-        {
-            // At most one goal per period and metric. "5 chapters a day" and "10 chapters a day" are
-            // not two goals, they are one goal edited, and letting both exist makes "am I on track"
-            // unanswerable.
-            e.HasIndex(g => new { g.UserId, g.Period, g.Metric }).IsUnique();
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(g => g.UserId).OnDelete(DeleteBehavior.Cascade);
-            e.HasQueryFilter(g => _scope.Unrestricted || g.UserId == _scope.UserId);
-        });
+        UserOwned<ReadingGoal>(modelBuilder, e => e.HasIndex(g => new { g.UserId, g.Period, g.Metric }).IsUnique());
 
         modelBuilder.Entity<AuthEvent>(e =>
         {
@@ -730,42 +614,24 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
             e.HasOne<Tag>().WithMany().HasForeignKey(j => j.TagId).OnDelete(DeleteBehavior.Cascade);
         });
 
-        modelBuilder.Entity<SavedFilter>(e =>
+        UserOwned<SavedFilter>(modelBuilder, e =>
         {
             e.HasIndex(f => new { f.UserId, f.SortOrder });
             e.Property(f => f.Scope).HasDefaultValue(SavedFilter.LibraryScope);
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(f => f.UserId).OnDelete(DeleteBehavior.Cascade);
-            e.HasQueryFilter(f => _scope.Unrestricted || f.UserId == _scope.UserId);
         });
 
-        modelBuilder.Entity<SeriesRequest>(e =>
+        UserOwned<SeriesRequest>(modelBuilder, e =>
         {
-            // The Requests page reads pending-first, newest-first, and the requester's own list reads
-            // by owner — one index each rather than one composite, since the admin view deliberately
-            // ignores the owner.
             e.HasIndex(r => new { r.Status, r.Created });
             e.HasIndex(r => new { r.UserId, r.Created });
-            // IX_SeriesRequests_Pending_Identity (a unique partial index over COALESCE expressions) exists
-            // only in the SeriesRequestPendingUnique migration; EF cannot model it. Any migration that makes
-            // SQLite rebuild this table must re-create it.
-
-            // REAL, for the same reason Chapter.Number is: a decimal lands in SQLite as TEXT, and
-            // these two are compared against chapter numbers. Keeping both sides in one
-            // representation is what stops "chapter 10" sorting between 1 and 2.
+            // IX_SeriesRequests_Pending_Identity is a partial expression index managed in migration SQL; keep on table rebuilds.
             e.Property(r => r.ChapterStart).HasConversion<double?>();
             e.Property(r => r.ChapterEnd).HasConversion<double?>();
             e.Property(r => r.OriginalChapterStart).HasConversion<double?>();
             e.Property(r => r.OriginalChapterEnd).HasConversion<double?>();
-
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
-
-            // Deleting the admin who resolved a request must not take the request with them, and
-            // deleting the series must not either — see the entity's remarks.
             e.HasOne<MakiUser>().WithMany().HasForeignKey(r => r.ResolvedByUserId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne<MakiUser>().WithMany().HasForeignKey(r => r.EditedByUserId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne(r => r.Series).WithMany().HasForeignKey(r => r.SeriesId).OnDelete(DeleteBehavior.SetNull);
-
-            e.HasQueryFilter(r => _scope.Unrestricted || r.UserId == _scope.UserId);
         });
 
         // The filters below read "the series this row hangs off is visible to the caller", written as
@@ -1051,46 +917,20 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
             e.HasOne<Series>().WithMany().HasForeignKey(p => p.SeriesId).OnDelete(DeleteBehavior.Cascade);
         });
 
-        modelBuilder.Entity<AppConfigEntry>(e =>
-        {
-            e.HasKey(c => c.Key);
-        });
+        modelBuilder.Entity<AppConfigEntry>(e => e.HasKey(c => c.Key));
+        modelBuilder.Entity<ConnectionTestResult>(e => e.HasKey(c => c.Key));
 
-        modelBuilder.Entity<ConnectionTestResult>(e =>
-        {
-            e.HasKey(c => c.Key);
-        });
-
-        modelBuilder.Entity<ScrobbleToken>(e =>
-        {
-            // One remote account per user per service. The client id/secret the token was minted
-            // against stays in AppConfig — an app registration is per-instance, its tokens are not.
-            e.HasKey(t => new { t.UserId, t.Service });
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.Cascade);
-            e.HasQueryFilter(t => _scope.Unrestricted || t.UserId == _scope.UserId);
-        });
-
-        modelBuilder.Entity<ScrobbleMapping>(e =>
-        {
-            e.HasIndex(m => new { m.UserId, m.KavitaSeriesId, m.Service }).IsUnique();
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(m => m.UserId).OnDelete(DeleteBehavior.Cascade);
-            e.HasQueryFilter(m => _scope.Unrestricted || m.UserId == _scope.UserId);
-        });
-
-        modelBuilder.Entity<ScrobbleSyncState>(e =>
+        UserOwned<ScrobbleToken>(modelBuilder, e => e.HasKey(t => new { t.UserId, t.Service }));
+        UserOwned<ScrobbleMapping>(modelBuilder, e => e.HasIndex(m => new { m.UserId, m.KavitaSeriesId, m.Service }).IsUnique());
+        UserOwned<ScrobbleSyncState>(modelBuilder, e =>
         {
             e.HasIndex(s => new { s.UserId, s.KavitaSeriesId, s.Service }).IsUnique();
             e.HasIndex(s => s.SyncedAt);
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
-            e.HasQueryFilter(s => _scope.Unrestricted || s.UserId == _scope.UserId);
         });
-
-        modelBuilder.Entity<ImportListSkip>(e =>
+        UserOwned<ImportListSkip>(modelBuilder, e =>
         {
             e.HasIndex(x => new { x.UserId, x.Service, x.RemoteId }).IsUnique();
             e.HasIndex(x => x.MangaBakaId);
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
-            e.HasQueryFilter(x => _scope.Unrestricted || x.UserId == _scope.UserId);
         });
 
         modelBuilder.Entity<ImportIgnoredFolder>(e =>
@@ -1107,19 +947,8 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
             e.HasOne<MakiUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.SetNull);
         });
 
-        modelBuilder.Entity<ScrobbleUnmatched>(e =>
-        {
-            e.HasIndex(u => new { u.UserId, u.KavitaSeriesId, u.Service }).IsUnique();
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(u => u.UserId).OnDelete(DeleteBehavior.Cascade);
-            e.HasQueryFilter(u => _scope.Unrestricted || u.UserId == _scope.UserId);
-        });
-
-        modelBuilder.Entity<ScrobbleLogEntry>(e =>
-        {
-            e.HasIndex(l => new { l.UserId, l.Timestamp });
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(l => l.UserId).OnDelete(DeleteBehavior.Cascade);
-            e.HasQueryFilter(l => _scope.Unrestricted || l.UserId == _scope.UserId);
-        });
+        UserOwned<ScrobbleUnmatched>(modelBuilder, e => e.HasIndex(u => new { u.UserId, u.KavitaSeriesId, u.Service }).IsUnique());
+        UserOwned<ScrobbleLogEntry>(modelBuilder, e => e.HasIndex(l => new { l.UserId, l.Timestamp }));
 
         modelBuilder.Entity<StatsEvent>(e =>
         {
@@ -1144,92 +973,46 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
             e.HasQueryFilter(s => _scope.Unrestricted || s.UserId == null || s.UserId == _scope.UserId);
         });
 
-        modelBuilder.Entity<SeriesScrobbleState>(e =>
+        UserOwned<SeriesScrobbleState>(modelBuilder, e =>
         {
             e.HasIndex(s => new { s.UserId, s.SeriesId, s.Service }).IsUnique();
             e.HasOne<Series>().WithMany().HasForeignKey(s => s.SeriesId).OnDelete(DeleteBehavior.Cascade);
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
-            e.HasQueryFilter(s => _scope.Unrestricted || s.UserId == _scope.UserId);
         });
 
-        modelBuilder.Entity<ReadingState>(e =>
+        UserOwned<ReadingState>(modelBuilder, e =>
         {
-            // No HasFilter here: SQLite treats NULLs as distinct in a unique index, so this
-            // already permits any number of native (Kavita-less) rows.
             e.HasIndex(r => new { r.UserId, r.KavitaSeriesId }).IsUnique();
-
-            // Two indexes over the same column, so both MUST use the named HasIndex overload:
-            // the unnamed one keys indexes by property set, meaning a second call reconfigures
-            // the first instead of adding one (and the migration then drops the plain index
-            // without recreating it).
-
-            // SQLite does not auto-index FK columns, and every reader write plus the read-count
-            // projections in SeriesController look rows up by SeriesId. The partial index below
-            // cannot serve those — SQLite only uses a partial index when the query's WHERE
-            // provably implies the index's.
             e.HasIndex(r => new { r.UserId, r.SeriesId }, "IX_ReadingStates_UserSeries");
-
-            // "At most one native row per series." Deliberately NOT a plain unique index on
-            // SeriesId: two Kavita series can resolve to one local series (the library index is
-            // built from both title and folder name), so duplicates are legal and every reader
-            // orders by MaxChapter to pick one — see ReadingProgressService.PickAsync for why
-            // that key and not UpdatedAt. A plain unique index would fail Migrate() at startup
-            // on real databases.
+            // At most one native (KavitaSeriesId IS NULL) row per user+series; Kavita duplicates remain legal.
             e.HasIndex(r => new { r.UserId, r.SeriesId }, "IX_ReadingStates_NativeSeries").IsUnique()
                 .HasFilter("\"SeriesId\" IS NOT NULL AND \"KavitaSeriesId\" IS NULL");
-
-            // Tombstones — both keys null, the shape a hard delete leaves behind.
-            // SeriesIdentityService looks these up on *every* series create, and a folder import
-            // creates thousands in a row; without this the probe is a full table scan each time,
-            // because neither index above can serve "SeriesId IS NULL". The filter is written to
-            // match that predicate exactly: SQLite only uses a partial index when the query's WHERE
-            // provably implies the index's, so any drift here silently returns it to a scan.
-            //
-            // KavitaSeriesId leads, and the order is load-bearing rather than a preference: every
-            // indexed row holds NULL in both columns, so neither orders anything, but EF suppresses
-            // its own convention index for a foreign key as soon as some other index *starts* with
-            // that column. Leading with SeriesId therefore silently deletes IX_ReadingStates_SeriesId
-            // and hands its job to an index that is filtered and so cannot serve a plain
-            // "SeriesId = ?" lookup at all — the per-series reader writes described above.
+            // Tombstones: KavitaSeriesId MUST lead so EF keeps the convention index on SeriesId.
             e.HasIndex(r => new { r.KavitaSeriesId, r.SeriesId }, "IX_ReadingStates_Tombstones")
                 .HasFilter("\"SeriesId\" IS NULL AND \"KavitaSeriesId\" IS NULL");
-
             e.HasOne<Series>().WithMany().HasForeignKey(r => r.SeriesId).OnDelete(DeleteBehavior.SetNull);
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
-            e.HasQueryFilter(r => _scope.Unrestricted || r.UserId == _scope.UserId);
         });
 
-        modelBuilder.Entity<ChapterProgress>(e =>
+        UserOwned<ChapterProgress>(modelBuilder, e =>
         {
             e.HasIndex(p => new { p.UserId, p.ChapterId }).IsUnique();
             e.HasIndex(p => new { p.UserId, p.SeriesId });
-
-            // Both Home reading rails and OPDS's on-deck feed walk this newest-first for one user;
-            // without UserId leading, a second reader's rows dilute every bounded scan.
             e.HasIndex(p => new { p.UserId, p.UpdatedAt });
-
             e.HasOne<Series>().WithMany().HasForeignKey(p => p.SeriesId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Chapter>().WithMany().HasForeignKey(p => p.ChapterId).OnDelete(DeleteBehavior.Cascade);
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
-            e.HasQueryFilter(p => _scope.Unrestricted || p.UserId == _scope.UserId);
         });
 
-        modelBuilder.Entity<PendingReadImport>(e =>
+        UserOwned<PendingReadImport>(modelBuilder, e =>
         {
             e.HasIndex(p => new { p.SeriesId, p.UserId }).IsUnique();
             e.HasOne<Series>().WithMany().HasForeignKey(p => p.SeriesId).OnDelete(DeleteBehavior.Cascade);
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
-            e.HasQueryFilter(p => _scope.Unrestricted || p.UserId == _scope.UserId);
         });
 
-        modelBuilder.Entity<ReaderBookmark>(e =>
+        UserOwned<ReaderBookmark>(modelBuilder, e =>
         {
             e.HasIndex(b => new { b.UserId, b.ChapterId, b.PageIndex }).IsUnique();
             e.HasIndex(b => new { b.UserId, b.SeriesId });
             e.HasOne<Series>().WithMany().HasForeignKey(b => b.SeriesId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Chapter>().WithMany().HasForeignKey(b => b.ChapterId).OnDelete(DeleteBehavior.Cascade);
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(b => b.UserId).OnDelete(DeleteBehavior.Cascade);
-            e.HasQueryFilter(b => _scope.Unrestricted || b.UserId == _scope.UserId);
         });
 
         modelBuilder.Entity<ChapterNote>(e =>
@@ -1241,27 +1024,20 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
             e.Property(n => n.Body).HasMaxLength(ChapterNote.MaxBodyLength);
             e.HasOne<Series>().WithMany().HasForeignKey(n => n.SeriesId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Chapter>().WithMany().HasForeignKey(n => n.ChapterId).OnDelete(DeleteBehavior.Cascade);
-
-            // Not Cascade: a tombstoned root keeps its author, so a cascade would delete it and the
-            // self-reference would take everyone else's replies with it. Account deletion cleans up
-            // first (ChapterNoteService.ForgetAuthorAsync).
+            // SetNull so a tombstoned root outlives its author; account deletion cleans up first.
             e.HasOne<MakiUser>().WithMany().HasForeignKey(n => n.AuthorId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne<ChapterNote>().WithMany().HasForeignKey(n => n.ParentId).OnDelete(DeleteBehavior.Cascade);
-
-            // Mine, or shared on a series I can see. Admins get no bypass: private means private.
             e.HasQueryFilter(n => _scope.Unrestricted ||
                 ((_scope.AllRootFolders || Series.Any(s => s.Id == n.SeriesId)) &&
                  (n.AuthorId == _scope.UserId || n.Visibility == NoteVisibility.Shared)));
         });
 
-        modelBuilder.Entity<ReadingSession>(e =>
+        UserOwned<ReadingSession>(modelBuilder, e =>
         {
             e.HasIndex(s => new { s.UserId, s.SeriesId, s.EndedAt });
             e.HasIndex(s => new { s.UserId, s.StartedAt });
             e.HasIndex(s => s.SeriesKey);
             e.HasOne<Series>().WithMany().HasForeignKey(s => s.SeriesId).OnDelete(DeleteBehavior.SetNull);
-            e.HasOne<MakiUser>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
-            e.HasQueryFilter(s => _scope.Unrestricted || s.UserId == _scope.UserId);
         });
     }
 }

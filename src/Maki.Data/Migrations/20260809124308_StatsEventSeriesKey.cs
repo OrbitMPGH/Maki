@@ -1,13 +1,10 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20260809124308_StatsEventSeriesKey")]
     public partial class StatsEventSeriesKey : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<string>(
@@ -22,16 +19,5 @@ namespace Maki.Data.Migrations
                 column: "SeriesKey");
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropIndex(
-                name: "IX_StatsEvents_SeriesKey",
-                table: "StatsEvents");
-
-            migrationBuilder.DropColumn(
-                name: "SeriesKey",
-                table: "StatsEvents");
-        }
     }
 }

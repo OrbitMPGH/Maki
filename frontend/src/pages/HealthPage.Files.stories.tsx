@@ -1,287 +1,197 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
-import { http, HttpResponse } from 'msw'
-import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
+import { http } from 'msw'
+import { api, getFail, getHang, getJson, neverResolve } from '../../.storybook/mocks/api'
 import type { FileDetail } from '../api/health'
-import {
-  keptDuplicateDetail,
-  spareDuplicateDetail,
-} from '../../.storybook/mocks/operations/health'
-import { AfterSignIn } from '../../.storybook/AfterSignIn'
+import { keptDuplicateDetail, spareDuplicateDetail } from '../../.storybook/mocks/operations/health'
 import { monoText } from '../../.storybook/monoText'
+import { bodyOf, clickBtn, clickRole, dialogOf, isDisabled, isEnabled, noRole, openDialog, route, seeRole, seeText, textPlay, withAfterSignIn, type ClickUser, type Scope } from '../../.storybook/storyHelpers'
 import HealthPage from './HealthPage'
 
 const meta = {
   title: 'Pages/HealthPage/Files',
   component: HealthPage,
   tags: ['ai-generated'],
-  decorators: [(Story) => <AfterSignIn><Story /></AfterSignIn>],
-  parameters: { layout: 'fullscreen', router: { path: '/health', initialEntries: ['/health'] } },
+  decorators: [withAfterSignIn],
+  parameters: { layout: 'fullscreen', ...route('/health', ['/health?tab=files']) },
 } satisfies Meta<typeof HealthPage>
 
 export default meta
 type Story = StoryObj<typeof meta>
 
-const tab = (name: string) => ({ router: { path: '/health', initialEntries: [`/health?tab=${name}`] } })
-const fileDetail = (detail: FileDetail) => http.get(api('/health/files/:id'), () => HttpResponse.json(detail))
-const emptyList = { items: [], total: 0 }
+const fileDetail = (detail: FileDetail) => ({ msw: [getJson('/health/files/:id', detail)] })
+const openReview = async (canvas: Scope, user: ClickUser, el: HTMLElement, idx = 0) => {
+  await user.click((await canvas.findAllByRole('button', { name: 'Review' }))[idx])
+  return dialogOf('Review archive', el)
+}
+const filterBy = async (canvas: Scope, user: ClickUser, finding: string) =>
+  clickBtn(within(await canvas.findByRole('group', { name: 'Filter by finding' })), user, finding)
 
 export const FilesTab: Story = {
-  parameters: tab('files'),
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText(monoText('Lanterns Over Kasumi/Lanterns Over Kasumi - Ch.57.cbz'))).toBeVisible()
+    await seeText(canvas, monoText('Lanterns Over Kasumi/Lanterns Over Kasumi - Ch.57.cbz'))
     await waitFor(() => expect(canvas.getAllByText('Not linked').length).toBeGreaterThan(0))
   },
 }
 
 export const FilesSearch: Story = {
-  parameters: tab('files'),
   play: async ({ canvas, userEvent }) => {
     await userEvent.type(await canvas.findByRole('textbox', { name: 'Search file paths' }), 'Starlit')
     await waitFor(() => expect(canvas.queryByText(monoText(/Lanterns Over Kasumi\/Lanterns/))).not.toBeInTheDocument())
-    await expect(await canvas.findByText(monoText('Starlit Ferry/Starlit Ferry - Ch.4.cbz'))).toBeVisible()
+    await seeText(canvas, monoText('Starlit Ferry/Starlit Ferry - Ch.4.cbz'))
   },
 }
 
-export const FilesEmpty: Story = {
-  parameters: { ...tab('files'), msw: [http.get(api('/health/files'), () => HttpResponse.json(emptyList))] },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('No files match')).toBeVisible()
-  },
-}
-
-export const FilesLoading: Story = {
-  parameters: { ...tab('files'), msw: [http.get(api('/health/files'), () => neverResolve())] },
-}
-
-export const FilesLoadFailed: Story = {
-  parameters: { ...tab('files'), msw: [http.get(api('/health/files'), () => failWith(500, 'The inventory could not be read'))] },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('The inventory could not be read')).toBeVisible()
-  },
-}
+export const FilesEmpty: Story = { parameters: { msw: [getJson('/health/files', { items: [], total: 0 })] }, play: textPlay('No files match') }
+export const FilesLoading: Story = { parameters: { msw: [getHang('/health/files')] } }
+export const FilesLoadFailed: Story = { parameters: { msw: [getFail('/health/files', 500, 'The inventory could not be read')] }, play: textPlay('The inventory could not be read') }
 
 export const BulkSelectAndDelete: Story = {
-  parameters: tab('files'),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('checkbox', { name: 'Select every file on this page' }))
-    await expect(await canvas.findByText('5 selected')).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: 'Delete' }))
-    const body = within(canvasElement.ownerDocument.body)
-    const dialog = await body.findByRole('dialog', { name: 'Delete 5 archives?' })
-    const confirm = await within(dialog).findByRole('button', { name: 'Delete 5 archives' })
-    await waitFor(() => expect(confirm).toBeDisabled())
-    await userEvent.click(await within(dialog).findByRole('checkbox', { name: 'I confirm permanent deletion of 5 archives.' }))
-    await userEvent.click(confirm)
-    await expect(await canvas.findByText('4 deleted, 1 refused:')).toBeVisible()
+    await clickRole(canvas, userEvent, 'checkbox', 'Select every file on this page')
+    await seeText(canvas, '5 selected')
+    const dialog = await openDialog(canvas, userEvent, 'Delete', 'Delete 5 archives?', canvasElement)
+    await isDisabled(dialog, 'button', 'Delete 5 archives')
+    await clickRole(dialog, userEvent, 'checkbox', 'I confirm permanent deletion of 5 archives.')
+    await clickBtn(dialog, userEvent, 'Delete 5 archives')
+    await seeText(canvas, '4 deleted, 1 refused:')
   },
 }
 
 export const ReviewDamagedArchive: Story = {
-  parameters: tab('files'),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click((await canvas.findAllByRole('button', { name: 'Review' }))[0])
-    const body = within(canvasElement.ownerDocument.body)
-    const dialog = await body.findByRole('dialog', { name: 'Review archive' })
-    await expect(await within(dialog).findByText('Archive is damaged')).toBeVisible()
-    await waitFor(async () => expect((await within(dialog).findAllByText('Page 12 failed its CRC check'))[0]).toBeVisible())
-    const fetch = await within(dialog).findByRole('button', { name: 'Get a new copy' })
-    await waitFor(() => expect(fetch).toBeEnabled())
-    await expect(within(dialog).queryByRole('button', { name: 'Download candidate for review' })).toBeNull()
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Other actions' }))
-    await waitFor(async () => expect(await within(dialog).findByText('Request replacement', { selector: 'h3' })).toBeVisible())
-    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Download candidate for review' })).toBeEnabled())
-    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Review permanent deletion' })).toBeVisible())
+    const dialog = await openReview(canvas, userEvent, canvasElement, 0)
+    await seeText(dialog, 'Archive is damaged')
+    await waitFor(async () => expect((await dialog.findAllByText('Page 12 failed its CRC check'))[0]).toBeVisible())
+    await isEnabled(dialog, 'button', 'Get a new copy')
+    await noRole(dialog, 'button', 'Download candidate for review')
+    await clickBtn(dialog, userEvent, 'Other actions')
+    await waitFor(async () => expect(await dialog.findByText('Request replacement', { selector: 'h3' })).toBeVisible())
+    await isEnabled(dialog, 'button', 'Download candidate for review')
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'Review permanent deletion' })).toBeVisible())
   },
 }
 
 export const ReviewUnlinkedArchive: Story = {
-  parameters: tab('files'),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click((await canvas.findAllByRole('button', { name: 'Review' }))[1])
-    const body = within(canvasElement.ownerDocument.body)
-    const dialog = await body.findByRole('dialog', { name: 'Review archive' })
-    await waitFor(async () => expect(await within(dialog).findByText('Not linked to any chapter')).toBeVisible())
-    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Import this archive' })).toBeVisible())
+    const dialog = await openReview(canvas, userEvent, canvasElement, 1)
+    await waitFor(async () => expect(await dialog.findByText('Not linked to any chapter')).toBeVisible())
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'Import this archive' })).toBeVisible())
   },
 }
 
 export const ReviewDuplicateAgainstLinkedFile: Story = {
-  parameters: tab('files'),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click((await canvas.findAllByRole('button', { name: 'Review' }))[2])
-    const body = within(canvasElement.ownerDocument.body)
-    const dialog = await body.findByRole('dialog', { name: 'Review archive' })
-    await waitFor(async () => expect(await within(dialog).findByText('This archive')).toBeVisible())
-    await waitFor(() => expect(within(dialog).getByText('Linked file')).toBeVisible())
-    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Review linked file' })).toBeVisible())
+    const dialog = await openReview(canvas, userEvent, canvasElement, 2)
+    await waitFor(async () => expect(await dialog.findByText('This archive')).toBeVisible())
+    await waitFor(() => expect(dialog.getByText('Linked file')).toBeVisible())
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'Review linked file' })).toBeVisible())
   },
 }
 
-const filterBy = async (
-  canvas: { findByRole: (role: string, options: { name: string }) => Promise<HTMLElement> },
-  click: (el: HTMLElement) => Promise<void>,
-  finding: string,
-) => {
-  const group = await canvas.findByRole('group', { name: 'Filter by finding' })
-  await click(await within(group).findByRole('button', { name: finding }))
-}
-const filterDuplicates = (
-  canvas: Parameters<typeof filterBy>[0],
-  click: (el: HTMLElement) => Promise<void>,
-) => filterBy(canvas, click, 'Duplicate')
-
-/** The Missing filter: a file found at a new path relinks in one click, a vanished folder clears or downloads as a group. */
 export const FilesMissingFilter: Story = {
-  parameters: tab('files'),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    const body = within(canvasElement.ownerDocument.body)
-    await filterBy(canvas, (el) => userEvent.click(el), 'Missing')
-    await expect(await canvas.findByText('1 file found at a new path')).toBeVisible()
-    await expect(await canvas.findByText('The Ninth Kitchen (2021)/The Ninth Kitchen - Ch.61.cbz')).toBeVisible()
-    await expect(await canvas.findByText('2 files gone, nowhere else in the library')).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: 'Relink it' }))
-    await expect(await body.findByText('Relinked 1 file')).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: 'Clear records' }))
-    await expect(await body.findByRole('dialog', { name: 'Delete 2 archives?' })).toBeVisible()
+    const body = bodyOf(canvasElement)
+    await filterBy(canvas, userEvent, 'Missing')
+    await seeText(canvas, '1 file found at a new path', 'The Ninth Kitchen (2021)/The Ninth Kitchen - Ch.61.cbz', '2 files gone, nowhere else in the library')
+    await clickBtn(canvas, userEvent, 'Relink it')
+    await seeText(body, 'Relinked 1 file')
+    await clickBtn(canvas, userEvent, 'Clear records')
+    await seeRole(body, 'dialog', 'Delete 2 archives?')
   },
 }
 
-/** The Unlinked filter sorted by what each file needs; the ready ones import in one click. */
 export const FilesUnlinkedCases: Story = {
-  parameters: tab('files'),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    const body = within(canvasElement.ownerDocument.body)
-    await filterBy(canvas, (el) => userEvent.click(el), 'Not linked')
-    await expect(await canvas.findByText(/Nothing holds these chapters yet/)).toBeVisible()
-    await expect(await canvas.findByText(/No series owns the folder these sit in/)).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: 'Import it' }))
-    await expect(await body.findByText('Imported 1 archive')).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: 'Show only: Chapter already has a file' }))
+    await filterBy(canvas, userEvent, 'Not linked')
+    await seeText(canvas, /Nothing holds these chapters yet/, /No series owns the folder these sit in/)
+    await clickBtn(canvas, userEvent, 'Import it')
+    await seeText(bodyOf(canvasElement), 'Imported 1 archive')
+    await clickBtn(canvas, userEvent, 'Show only: Chapter already has a file')
     await waitFor(() => expect(canvas.queryByText(monoText('Starlit Ferry/Starlit Ferry - Ch.4.cbz'))).toBeNull())
-    await expect(await canvas.findByText(monoText('Clockwork Tea House/Clockwork Tea House - Ch.18.cbz'))).toBeVisible()
+    await seeText(canvas, monoText('Clockwork Tea House/Clockwork Tea House - Ch.18.cbz'))
   },
 }
 
-/** A selection with damaged files offers new copies for them, and only them. */
 export const BulkGetNewCopies: Story = {
-  parameters: tab('files'),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('checkbox', { name: 'Select every file on this page' }))
-    await userEvent.click(await canvas.findByRole('button', { name: 'Get a new copy' }))
-    await expect(await within(canvasElement.ownerDocument.body).findByText('Requested 1 replacement')).toBeVisible()
+    await clickRole(canvas, userEvent, 'checkbox', 'Select every file on this page')
+    await clickBtn(canvas, userEvent, 'Get a new copy')
+    await seeText(bodyOf(canvasElement), 'Requested 1 replacement')
   },
 }
 
-/** The Duplicate filter: one row per set of copies, the kept one leading, and a bar to delete every spare. */
 export const FilesDuplicateGroups: Story = {
-  parameters: { ...tab('files'), msw: [fileDetail(keptDuplicateDetail)] },
+  parameters: fileDetail(keptDuplicateDetail),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    const body = within(canvasElement.ownerDocument.body)
-    await filterDuplicates(canvas, (el) => userEvent.click(el))
-    await expect(await canvas.findByText(monoText('Ashen Crown Regression/Ashen Crown Regression v10.cbz'))).toBeVisible()
-    await expect(
-      await canvas.findByRole('button', { name: 'Review Ashen Crown Regression/Ashen Crown Regression - Volume 10 (Digital).cbz' }),
-    ).toBeVisible()
-    await expect(await canvas.findByText(/1 spare copy is identical to a file that stays/)).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: 'Delete the spare copy' }))
-    const dialog = await body.findByRole('dialog', { name: 'Delete 1 spare copy?' })
-    await expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument()
-    const confirm = await within(dialog).findByRole('button', { name: 'Delete spare copy' })
-    await waitFor(() => expect(confirm).toBeEnabled())
+    await filterBy(canvas, userEvent, 'Duplicate')
+    await seeText(canvas, monoText('Ashen Crown Regression/Ashen Crown Regression v10.cbz'), /1 spare copy is identical to a file that stays/)
+    await seeRole(canvas, 'button', 'Review Ashen Crown Regression/Ashen Crown Regression - Volume 10 (Digital).cbz')
+    const dialog = await openDialog(canvas, userEvent, 'Delete the spare copy', 'Delete 1 spare copy?', canvasElement)
+    await expect(dialog.queryByRole('checkbox')).not.toBeInTheDocument()
+    await isEnabled(dialog, 'button', 'Delete spare copy')
   },
 }
 
-/** Selecting a set selects every copy, but delete only ever offers the spares. */
 export const FilesDuplicateSelection: Story = {
-  parameters: tab('files'),
   play: async ({ canvas, userEvent }) => {
-    await filterDuplicates(canvas, (el) => userEvent.click(el))
-    await userEvent.click(
-      await canvas.findByRole('checkbox', { name: 'Select every copy of Ashen Crown Regression/Ashen Crown Regression v10.cbz' }),
-    )
-    await expect(await canvas.findByText('2 selected')).toBeVisible()
-    const remove = await canvas.findByRole('button', { name: 'Delete 1 spare copy' })
-    await waitFor(() => expect(remove).toBeEnabled())
+    await filterBy(canvas, userEvent, 'Duplicate')
+    await clickRole(canvas, userEvent, 'checkbox', 'Select every copy of Ashen Crown Regression/Ashen Crown Regression v10.cbz')
+    await seeText(canvas, '2 selected')
+    await isEnabled(canvas, 'button', 'Delete 1 spare copy')
   },
 }
 
-/** Switching filters while the next page is still loading keeps old rows for layout but disables selection and mutations. */
 export const FilesPlaceholderDisablesActions: Story = {
-  parameters: {
-    ...tab('files'),
-    msw: [
-      http.get(api('/health/files'), ({ request }) => {
-        if (new URL(request.url).searchParams.get('kind') === 'missing') return neverResolve()
-        return undefined
-      }),
-    ],
-  },
+  parameters: { msw: [http.get(api('/health/files'), ({ request }) => (new URL(request.url).searchParams.get('kind') === 'missing' ? neverResolve() : undefined))] },
   play: async ({ canvas, userEvent }) => {
     const selectAll = await canvas.findByRole('checkbox', { name: 'Select every file on this page' })
     await waitFor(() => expect(selectAll).toBeEnabled())
-    await filterBy(canvas, (el) => userEvent.click(el), 'Missing')
+    await filterBy(canvas, userEvent, 'Missing')
     await waitFor(() => expect(selectAll).toBeDisabled())
-    for (const checkbox of canvas.getAllByRole('checkbox')) {
-      await expect(checkbox).toBeDisabled()
-    }
+    for (const checkbox of canvas.getAllByRole('checkbox')) await expect(checkbox).toBeDisabled()
   },
 }
 
-/** Opened from the kept copy: the spare goes in two clicks, and the bigger actions wait behind a toggle. */
 export const ReviewKeptDuplicate: Story = {
-  parameters: { ...tab('files'), msw: [fileDetail(keptDuplicateDetail)] },
+  parameters: fileDetail(keptDuplicateDetail),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click((await canvas.findAllByRole('button', { name: 'Review' }))[0])
-    const body = within(canvasElement.ownerDocument.body)
-    const dialog = await body.findByRole('dialog', { name: 'Review archive' })
-    await expect(await within(dialog).findByText('Identical copies')).toBeVisible()
-    await expect(await within(dialog).findByText(/One other file is byte for byte the same as this one/)).toBeVisible()
-    await expect(await within(dialog).findByText('Chapters read from it: Ch. 77–85')).toBeVisible()
-    await expect(within(dialog).queryByRole('button', { name: 'Download candidate for review' })).not.toBeInTheDocument()
-
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Delete the spare copy' }))
-    const confirm = await body.findByRole('dialog', { name: 'Delete the spare copy?' })
-    await expect(within(confirm).getByText("This file stays and no chapter changes. This can't be undone.")).toBeVisible()
-    await userEvent.click(within(confirm).getByRole('button', { name: 'Delete spare copy' }))
-    await waitFor(() => expect(body.queryByRole('dialog', { name: 'Delete the spare copy?' })).toBeNull())
-
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Other actions' }))
-    await expect(await within(dialog).findByRole('button', { name: 'Download candidate for review' })).toBeVisible()
+    const dialog = await openReview(canvas, userEvent, canvasElement, 0)
+    await seeText(dialog, 'Identical copies', /One other file is byte for byte the same as this one/, 'Chapters read from it: Ch. 77–85')
+    await expect(dialog.queryByRole('button', { name: 'Download candidate for review' })).not.toBeInTheDocument()
+    const confirm = await openDialog(dialog, userEvent, 'Delete the spare copy', 'Delete the spare copy?', canvasElement)
+    await expect(confirm.getByText("This file stays and no chapter changes. This can't be undone.")).toBeVisible()
+    await clickBtn(confirm, userEvent, 'Delete spare copy')
+    await waitFor(() => expect(bodyOf(canvasElement).queryByRole('dialog', { name: 'Delete the spare copy?' })).toBeNull())
+    await clickBtn(dialog, userEvent, 'Other actions')
+    await seeRole(dialog, 'button', 'Download candidate for review')
   },
 }
 
-/** Deleting the kept copy is offered only because an identical copy in the same folder takes its chapters. Cancel keeps it; the confirm deletes it and closes the review. */
 export const ReviewKeptDuplicateDeleteInstead: Story = {
-  parameters: { ...tab('files'), msw: [fileDetail(keptDuplicateDetail)] },
+  parameters: fileDetail(keptDuplicateDetail),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click((await canvas.findAllByRole('button', { name: 'Review' }))[0])
-    const body = within(canvasElement.ownerDocument.body)
-    const dialog = await body.findByRole('dialog', { name: 'Review archive' })
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Keep the other copy and delete this one instead' }))
-    const confirm = await body.findByRole('dialog', { name: 'Delete this copy?' })
-    await expect(await within(confirm).findByText(/Ch\. 77–85 then read from Ashen Crown Regression\/Ashen Crown Regression - Volume 10/)).toBeVisible()
-    await userEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }))
+    const dialog = await openReview(canvas, userEvent, canvasElement, 0)
+    const body = bodyOf(canvasElement)
+    const trigger = 'Keep the other copy and delete this one instead'
+    const confirm = await openDialog(dialog, userEvent, trigger, 'Delete this copy?', canvasElement)
+    await seeText(confirm, /Ch\. 77–85 then read from Ashen Crown Regression\/Ashen Crown Regression - Volume 10/)
+    await clickBtn(confirm, userEvent, 'Cancel')
     await waitFor(() => expect(body.queryByRole('dialog', { name: 'Delete this copy?' })).toBeNull())
-    await expect(within(dialog).getByText('Identical copies')).toBeVisible()
-
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Keep the other copy and delete this one instead' }))
-    const again = await body.findByRole('dialog', { name: 'Delete this copy?' })
-    await userEvent.click(within(again).getByRole('button', { name: 'Delete this copy' }))
-    await expect(await body.findByText(/^Deleted this copy\. Its chapters now read from /)).toBeVisible()
+    await expect(dialog.getByText('Identical copies')).toBeVisible()
+    const again = await openDialog(dialog, userEvent, trigger, 'Delete this copy?', canvasElement)
+    await clickBtn(again, userEvent, 'Delete this copy')
+    await seeText(body, /^Deleted this copy\. Its chapters now read from /)
     await waitFor(() => expect(body.queryByRole('dialog', { name: 'Review archive' })).toBeNull())
   },
 }
 
-/** Opened from the spare: its only rival is its own twin, so the unlinked comparison is not repeated. */
 export const ReviewSpareDuplicate: Story = {
-  parameters: { ...tab('files'), msw: [fileDetail(spareDuplicateDetail)] },
+  parameters: fileDetail(spareDuplicateDetail),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click((await canvas.findAllByRole('button', { name: 'Review' }))[0])
-    const body = within(canvasElement.ownerDocument.body)
-    const dialog = await body.findByRole('dialog', { name: 'Review archive' })
-    await expect(await within(dialog).findByText(/This file is byte for byte the same as the copy marked Keep/)).toBeVisible()
-    await expect(within(dialog).queryByText('Not linked to any chapter')).not.toBeInTheDocument()
-    await expect(await within(dialog).findByRole('button', { name: 'Delete this copy' })).toBeVisible()
+    const dialog = await openReview(canvas, userEvent, canvasElement, 0)
+    await seeText(dialog, /This file is byte for byte the same as the copy marked Keep/)
+    await expect(dialog.queryByText('Not linked to any chapter')).not.toBeInTheDocument()
+    await seeRole(dialog, 'button', 'Delete this copy')
   },
 }

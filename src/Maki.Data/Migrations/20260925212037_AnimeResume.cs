@@ -1,14 +1,10 @@
-﻿using System;
-using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20260925212037_AnimeResume")]
     public partial class AnimeResume : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<double>(
@@ -48,32 +44,5 @@ namespace Maki.Data.Migrations
                 nullable: true);
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropColumn(
-                name: "AnimeResumeDismissedAt",
-                table: "UserSeriesStates");
-
-            migrationBuilder.DropColumn(
-                name: "EndDate",
-                table: "AnimeSignals");
-
-            migrationBuilder.DropColumn(
-                name: "Episodes",
-                table: "AnimeSignals");
-
-            migrationBuilder.DropColumn(
-                name: "Format",
-                table: "AnimeSignals");
-
-            migrationBuilder.DropColumn(
-                name: "Progress",
-                table: "AnimeSignals");
-
-            migrationBuilder.DropColumn(
-                name: "StartDate",
-                table: "AnimeSignals");
-        }
     }
 }

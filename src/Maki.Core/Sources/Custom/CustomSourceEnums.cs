@@ -1,8 +1,5 @@
-using System.Globalization;
-
 namespace Maki.Core.Sources.Custom;
 
-/// <summary>The wire words a definition uses for <see cref="SourceKind"/>, <see cref="SourceContent"/>, <see cref="SourceRating"/> and a series' status.</summary>
 public static class CustomSourceEnums
 {
     public static SourceKind? Kind(string? value) => value?.ToLowerInvariant() switch
@@ -21,7 +18,6 @@ public static class CustomSourceEnums
         _ => null
     };
 
-    /// <summary>Null when the list is empty or names anything unknown.</summary>
     public static SourceContent? Content(IEnumerable<string>? values)
     {
         var content = SourceContent.None;
@@ -41,7 +37,6 @@ public static class CustomSourceEnums
         return content is SourceContent.None || (int)content < 0 ? null : content;
     }
 
-    /// <summary>A series status word a site prints, in the spelling the rest of Maki stores; anything else is dropped.</summary>
     public static string? Status(string? text) => text?.Trim().ToLowerInvariant() switch
     {
         null or "" => null,
@@ -54,18 +49,8 @@ public static class CustomSourceEnums
 
     public static CultureInfo Culture(string? name)
     {
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            return CultureInfo.InvariantCulture;
-        }
-
-        try
-        {
-            return CultureInfo.GetCultureInfo(name);
-        }
-        catch (CultureNotFoundException)
-        {
-            return CultureInfo.InvariantCulture;
-        }
+        if (string.IsNullOrWhiteSpace(name)) return CultureInfo.InvariantCulture;
+        try { return CultureInfo.GetCultureInfo(name); }
+        catch (CultureNotFoundException) { return CultureInfo.InvariantCulture; }
     }
 }

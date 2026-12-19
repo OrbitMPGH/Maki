@@ -1,19 +1,11 @@
 using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Text;
-using System.Text.Json;
 using Maki.Metadata.MangaBaka;
-using Microsoft.Data.Sqlite;
-using Microsoft.Extensions.Logging;
 using SQLitePCL;
 
 namespace Maki.Metadata.Catalogue;
 
-/// <summary>
-/// Which credit a name holds on a series. "Studio" in the UI is <see cref="Publisher"/>: MangaBaka
-/// carries publishers, not studios, and they are the nearest thing manga has.
-/// </summary>
 [Flags]
 public enum CreditRole : byte
 {
@@ -25,82 +17,22 @@ public enum CreditRole : byte
     Any = Author | Artist | Publisher,
 }
 
-/// <summary>A resolved credit: which name, how far off the query was, and how much they made.</summary>
 public readonly record struct CreditMatch(int NameId, int Distance, int WorkCount);
 
-/// <summary>
-/// Every author, artist and publisher in the dump, in memory, with the series each one is credited
-/// on. This is what lets a search answer "junji ito" and what a creator page reads.
-///
-/// <para>
-/// It is held in RAM rather than indexed into the dump because the whole thing is cheap: one scan
-/// of <c>series</c> reads 275,197 rows in 2.9 s and yields 906,463 (name, series) pairs over
-/// 128,841 distinct names and 1.5 MB of name text. Building it here means the dump's prepare step
-/// is untouched and the dumps people already have on disk need no migration.
-/// </para>
-///
-/// <para>
-/// Credits are parsed with <c>System.Text.Json</c>, never in SQL. SQLite's <c>json_each</c> throws
-/// <c>malformed JSON</c> on some rows of these columns while <c>System.Text.Json</c> read all
-/// 275,197 without a single failure, so a SQL-side parse would silently drop creators.
-/// </para>
-///
-/// <para>
-/// Names are keyed by <see cref="CatalogueText.RomanizationKey"/>, not by their raw text, so word
-/// order, punctuation and romanized long vowels stop splitting one person into several. "Ito,
-/// Junji", "Junji Ito" and "Junji Itou" are one creator with one work list rather than three with a
-/// fraction each.
-/// </para>
-///
-/// <para>
-/// That merge is measured, not assumed. Against the shipped dump it collapses 1,414 names out of
-/// 111,631, and the largest merges are all one person written two ways: Gou Nagai with NAGAI Go
-/// (250 works between them), Shoutarou Ishinomori with Ishinomori Shotaro (245), Takao Saitou with
-/// SAITO Takao (107), Junji Itou with ITO Junji (84). Without it, opening Berserk and clicking
-/// "MIURA Kentaro" led to a Kentarou Miura page that did not list Berserk, because the two
-/// spellings held different halves of his bibliography. The known cost is that two genuinely
-/// different people whose names differ only by a long vowel would merge; single-token pseudonyms
-/// like "Yuuki" and "Yuki" are the realistic case, and they were already ambiguous.
-/// </para>
-///
-/// <para>
-/// Works are stored in popularity order, which is what a creator page wants by default and what
-/// makes capping a huge publisher's list principled rather than arbitrary.
-/// </para>
-///
-/// <para>
-/// The three spellings of every name live in <see cref="TextBlob"/>s and the key lookup is a binary
-/// search over the keys in sorted order, not a dictionary: three arrays of 111k short strings and a
-/// 111k-entry dictionary were most of this index's 33.5 MB.
-/// </para>
-/// </summary>
 public sealed class CreditIndex
 {
-    /// <summary>Popularity rank standing in for "the dump does not know", so it sorts last.</summary>
     private const int UnknownPopularity = int.MaxValue;
 
     public static readonly CreditIndex Empty = new(
         TextBlob.Empty, TextBlob.Empty, TextBlob.Empty, [], [], [0], [], [], 0);
 
     private readonly TextBlob _names;
-
-    /// <summary>Display names folded once at build time, so autocomplete is a scan and not 129k re-folds per keystroke.</summary>
     private readonly TextBlob _normalized;
-
     private readonly TextBlob _keys;
-
-    /// <summary>Name ids ordered by key, for <see cref="TryResolve"/>'s binary search.</summary>
     private readonly Column<int> _keyOrder;
-
     private readonly Column<CreditRole> _roles;
-
-    /// <summary>Concatenated work lists; name <c>i</c> owns <c>[_workOffsets[i], _workOffsets[i+1])</c>.</summary>
     private readonly Column<int> _workOffsets;
-
-    /// <summary>MangaBaka ids, which are six figures and fit an int.</summary>
     private readonly Column<int> _works;
-
-    /// <summary>The role held on each entry of <see cref="_works"/>, so <c>artist:</c> can exclude writing credits.</summary>
     private readonly Column<CreditRole> _workRoles;
 
     private CreditIndex(
@@ -151,76 +83,39 @@ public sealed class CreditIndex
         }
 
         var workOffsetsSpan = workOffsets.AsSpan();
-        if (workOffsetsSpan[0] != 0 || workOffsetsSpan[^1] != works.Length)
-        {
-            return null;
-        }
-
+        if (workOffsetsSpan[0] != 0 || workOffsetsSpan[^1] != works.Length) return null;
         for (var i = 1; i < workOffsetsSpan.Length; i++)
         {
-            if (workOffsetsSpan[i] < workOffsetsSpan[i - 1])
-            {
-                return null;
-            }
+            if (workOffsetsSpan[i] < workOffsetsSpan[i - 1]) return null;
         }
 
         var computedMax = 0;
         foreach (var work in works.Span)
         {
-            if (work > computedMax)
-            {
-                computedMax = work;
-            }
+            if (work > computedMax) computedMax = work;
         }
 
-        if (computedMax != maxSeriesId || (count == 0 && works.Length != 0))
-        {
-            return null;
-        }
-
+        if (computedMax != maxSeriesId || (count == 0 && works.Length != 0)) return null;
         var keyOrderSpan = keyOrder.AsSpan();
         for (var i = 0; i < count; i++)
         {
             var id = keyOrderSpan[i];
-            if ((uint)id >= (uint)count)
-            {
-                return null;
-            }
-
-            if (i > 0 && keys[keyOrderSpan[i - 1]].SequenceCompareTo(keys[id]) >= 0)
-            {
-                return null;
-            }
+            if ((uint)id >= (uint)count) return null;
+            if (i > 0 && keys[keyOrderSpan[i - 1]].SequenceCompareTo(keys[id]) >= 0) return null;
         }
 
         return new CreditIndex(names, normalized, keys, keyOrder, roles, workOffsets, works, workRoles, maxSeriesId);
     }
 
-    /// <summary>
-    /// The highest MangaBaka id credited to anybody. MangaBaka numbers series as they are added, so
-    /// this is how far into the catalogue the index reaches, and anything above a previous value is new.
-    /// </summary>
     public long MaxSeriesId { get; }
-
     public int NameCount => _names.Count;
-
-    /// <summary>True when the work lists are read from a mapped snapshot.</summary>
     internal bool IsMapped => _workOffsets.IsMapped;
-
-    /// <summary>True when the sorted key order is read from a mapped snapshot.</summary>
     internal bool IsKeyOrderMapped => _keyOrder.IsMapped;
-
     public int PairCount => _works.Length;
-
     public bool IsEmpty => _names.Count == 0;
-
     public string NameAt(int nameId) => new(_names[nameId]);
-
     public CreditRole RolesAt(int nameId) => _roles[nameId];
 
-    /// <summary>
-    /// Reads every credit out of the dump. One scan, one pass of parsing, no SQL JSON.
-    /// </summary>
     public static CreditIndex Build(SqliteConnection conn, ILogger logger, CancellationToken ct = default)
     {
         var started = DateTime.UtcNow;
@@ -252,10 +147,7 @@ public sealed class CreditIndex
         FillAndSortKeyOrder(keyOrder, keys);
 
         var normalized = new string[names.Count];
-        for (var i = 0; i < names.Count; i++)
-        {
-            normalized[i] = CatalogueText.Normalize(names[i]);
-        }
+        for (var i = 0; i < names.Count; i++) normalized[i] = CatalogueText.Normalize(names[i]);
 
         logger.LogInformation(
             "Built the credit index: {Names} names over {Pairs} credits from {Rows} series in {Elapsed:F1}s",
@@ -266,10 +158,6 @@ public sealed class CreditIndex
             roles.AsSpan().ToArray(), workOffsets, works, workRoles, maxSeriesId);
     }
 
-    /// <summary>
-    /// Builds the credit index directly into a snapshot stream section by section, keeping transient
-    /// arrays off the managed LOH and freeing each section's buffers before moving on.
-    /// </summary>
     internal static void StreamBuildTo(
         SqliteConnection conn, BinaryWriter writer, ILogger logger, CancellationToken ct = default)
     {
@@ -382,11 +270,7 @@ public sealed class CreditIndex
                     void CollectColumn(sqlite3_stmt s, int col, bool publishers, CreditRole role)
                     {
                         var utf8 = ColumnUtf8(s, col);
-                        if (utf8.IsEmpty)
-                        {
-                            return;
-                        }
-
+                        if (utf8.IsEmpty) return;
                         var scratchLen = 0;
                         parsedSpans.Clear();
                         if (TryParseUtf8Spans(utf8, publishers, ref charScratch, ref scratchLen, parsedSpans))
@@ -411,11 +295,7 @@ public sealed class CreditIndex
 
                     void CollectSpan(ReadOnlySpan<char> spellingSpan, CreditRole role)
                     {
-                        if (spellingSpan.IsEmpty)
-                        {
-                            return;
-                        }
-
+                        if (spellingSpan.IsEmpty) return;
                         if (!seenSpelling.TryGetValue(spellingSpan, out var creditIdx))
                         {
                             var spelling = new string(spellingSpan);
@@ -431,15 +311,8 @@ public sealed class CreditIndex
 
                         // A publisher is never a person, so the placeholder list only applies to the
                         // writer and artist columns.
-                        if (role != CreditRole.Publisher && !credit.IsPerson)
-                        {
-                            return;
-                        }
-
-                        if (credit.Key.Length == 0)
-                        {
-                            return;
-                        }
+                        if (role != CreditRole.Publisher && !credit.IsPerson) return;
+                        if (credit.Key.Length == 0) return;
 
                         // The name is registered on the first credit that is kept, never on one
                         // skipped above, so ids come out in the order they did.
@@ -490,19 +363,12 @@ public sealed class CreditIndex
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static ReadOnlySpan<byte> ColumnUtf8(sqlite3_stmt stmt, int col)
     {
-        if (raw.sqlite3_column_type(stmt, col) == raw.SQLITE_NULL)
-        {
-            return default;
-        }
+        if (raw.sqlite3_column_type(stmt, col) == raw.SQLITE_NULL) return default;
 
         // sqlite3_column_text converts UTF-16 SQLite databases to UTF-8 automatically.
         var text = raw.sqlite3_column_text(stmt, col);
         var len = raw.sqlite3_column_bytes(stmt, col);
-        if (len <= 0)
-        {
-            return default;
-        }
-
+        if (len <= 0) return default;
         ref readonly var first = ref text.GetPinnableReference();
         return MemoryMarshal.CreateReadOnlySpan(ref Unsafe.AsRef(in first), len);
     }
@@ -526,10 +392,7 @@ public sealed class CreditIndex
             }
 
             var entry = packed[i];
-            if (entry.SeriesId > maxSeriesId)
-            {
-                maxSeriesId = entry.SeriesId;
-            }
+            if (entry.SeriesId > maxSeriesId) maxSeriesId = entry.SeriesId;
 
             packed[merged++] = entry;
         }
@@ -545,36 +408,24 @@ public sealed class CreditIndex
         {
             var nameId = packed[cursor].NameId;
             var end = cursor;
-            while (end < packed.Length && packed[end].NameId == nameId)
-            {
-                end++;
-            }
+            while (end < packed.Length && packed[end].NameId == nameId) end++;
 
             // Popularity rank ascending, 1 being the most popular, unknown last. This is the order
             // a creator page shows and the order a cap keeps the head of.
             packed.Slice(cursor, end - cursor).Sort(default(PopularityOrder));
 
             // Names with no credits cannot happen, but the offsets still have to cover every id.
-            while (nextName <= nameId)
-            {
-                workOffsets[nextName++] = cursor;
-            }
+            while (nextName <= nameId) workOffsets[nextName++] = cursor;
 
             cursor = end;
         }
 
-        while (nextName <= nameCount)
-        {
-            workOffsets[nextName++] = packed.Length;
-        }
+        while (nextName <= nameCount) workOffsets[nextName++] = packed.Length;
     }
 
     private static void FillAndSortKeyOrder(Span<int> keyOrder, PagedList<string> keys)
     {
-        for (var i = 0; i < keyOrder.Length; i++)
-        {
-            keyOrder[i] = i;
-        }
+        for (var i = 0; i < keyOrder.Length; i++) keyOrder[i] = i;
 
         keyOrder.Sort(new KeyOrderComparer(keys));
     }
@@ -589,10 +440,7 @@ public sealed class CreditIndex
         while (offset < packed.Length)
         {
             var take = Math.Min(intBuf.Length, packed.Length - offset);
-            for (var i = 0; i < take; i++)
-            {
-                intBuf[i] = packed[offset + i].SeriesId;
-            }
+            for (var i = 0; i < take; i++) intBuf[i] = packed[offset + i].SeriesId;
 
             stream.Write(MemoryMarshal.AsBytes(intBuf.AsSpan(0, take)));
             offset += take;
@@ -604,39 +452,27 @@ public sealed class CreditIndex
         while (offset < packed.Length)
         {
             var take = Math.Min(roleBuf.Length, packed.Length - offset);
-            for (var i = 0; i < take; i++)
-            {
-                roleBuf[i] = packed[offset + i].Role;
-            }
+            for (var i = 0; i < take; i++) roleBuf[i] = packed[offset + i].Role;
 
             stream.Write(MemoryMarshal.AsBytes(roleBuf.AsSpan(0, take)));
             offset += take;
         }
     }
 
-    /// <summary>How many works this name holds in any of <paramref name="roles"/>.</summary>
     public int WorkCountOf(int nameId, CreditRole roles = CreditRole.Any)
     {
         var from = _workOffsets[nameId];
         var to = _workOffsets[nameId + 1];
-        if (roles == CreditRole.Any)
-        {
-            return to - from;
-        }
-
+        if (roles == CreditRole.Any) return to - from;
         var count = 0;
         for (var i = from; i < to; i++)
         {
-            if ((_workRoles[i] & roles) != 0)
-            {
-                count++;
-            }
+            if ((_workRoles[i] & roles) != 0) count++;
         }
 
         return count;
     }
 
-    /// <summary>This name's MangaBaka series ids, most popular first.</summary>
     public long[] WorksOf(int nameId, CreditRole roles = CreditRole.Any)
     {
         var from = _workOffsets[nameId];
@@ -655,33 +491,18 @@ public sealed class CreditIndex
         var kept = new List<long>(to - from);
         for (var i = from; i < to; i++)
         {
-            if ((_workRoles[i] & roles) != 0)
-            {
-                kept.Add(_works[i]);
-            }
+            if ((_workRoles[i] & roles) != 0) kept.Add(_works[i]);
         }
 
         return [.. kept];
     }
 
-    /// <summary>
-    /// Exact match on the merged name key, so word order, punctuation and romanized long vowels do
-    /// not matter.
-    /// </summary>
     public bool TryResolve(string? name, CreditRole roles, out int nameId)
     {
         nameId = -1;
         var key = CatalogueText.RomanizationKey(name);
-        if (key.Length == 0 || FindKey(key) is not { } candidate)
-        {
-            return false;
-        }
-
-        if ((_roles[candidate] & roles) == 0)
-        {
-            return false;
-        }
-
+        if (key.Length == 0 || FindKey(key) is not { } candidate) return false;
+        if ((_roles[candidate] & roles) == 0) return false;
         nameId = candidate;
         return true;
     }
@@ -694,65 +515,30 @@ public sealed class CreditIndex
         {
             var mid = low + ((high - low) >> 1);
             var order = _keys[_keyOrder[mid]].SequenceCompareTo(key);
-            if (order == 0)
-            {
-                return _keyOrder[mid];
-            }
-
-            if (order < 0)
-            {
-                low = mid + 1;
-            }
-            else
-            {
-                high = mid - 1;
-            }
+            if (order == 0) return _keyOrder[mid];
+            if (order < 0) low = mid + 1;
+            else high = mid - 1;
         }
 
         return null;
     }
 
-    /// <summary>
-    /// <see cref="TryResolve"/>, then the nearest name within <paramref name="maxDistance"/> edits
-    /// if that missed, so <c>author:junji itoo</c> still lands. Ties break on work count, since the
-    /// creator somebody is more likely to have meant is the one with more to find.
-    /// </summary>
     public bool TryResolveFuzzy(string? name, CreditRole roles, int maxDistance, out int nameId)
     {
-        if (TryResolve(name, roles, out nameId))
-        {
-            return true;
-        }
-
+        if (TryResolve(name, roles, out nameId)) return true;
         nameId = -1;
-        if (maxDistance <= 0 || IsEmpty)
-        {
-            return false;
-        }
-
+        if (maxDistance <= 0 || IsEmpty) return false;
         var key = CatalogueText.RomanizationKey(name);
-        if (key.Length == 0 || key.Length > CatalogueText.MaxComparableLength)
-        {
-            return false;
-        }
-
+        if (key.Length == 0 || key.Length > CatalogueText.MaxComparableLength) return false;
         var scratch = CatalogueText.RentScratch(key.Length);
         var bestDistance = maxDistance + 1;
         var bestWorks = -1;
 
         for (var i = 0; i < _keys.Count; i++)
         {
-            if ((_roles[i] & roles) == 0 || Math.Abs(_keys.LengthAt(i) - key.Length) > maxDistance)
-            {
-                continue;
-            }
-
+            if ((_roles[i] & roles) == 0 || Math.Abs(_keys.LengthAt(i) - key.Length) > maxDistance) continue;
             var distance = CatalogueText.BoundedDistance<char>(_keys[i], key, maxDistance, scratch);
-            if (distance > maxDistance)
-            {
-                continue;
-            }
-
+            if (distance > maxDistance) continue;
             var works = _workOffsets[i + 1] - _workOffsets[i];
             if (distance < bestDistance || (distance == bestDistance && works > bestWorks))
             {
@@ -765,33 +551,8 @@ public sealed class CreditIndex
         return nameId >= 0;
     }
 
-    /// <summary>The longest run of query words <see cref="TryMatchLongestRun"/> tries as one name.</summary>
     public const int MaxRunTokens = 12;
 
-    /// <summary>
-    /// The longest run of consecutive <paramref name="tokens"/> that names a credit.
-    ///
-    /// <para>
-    /// Longest wins, and that is the whole point. "uzumaki junji ito" contains the run "junji ito",
-    /// which resolves, while the full three-token run does not, so the query keeps its title word
-    /// for the dense and lexical channels and still finds the author. A rule that only matched the
-    /// whole query would miss it.
-    /// </para>
-    ///
-    /// <para>
-    /// A run shorter than <paramref name="minRunTokens"/> only counts when it is the entire query,
-    /// and that rule is not optional. The dump credits people whose whole name is one ordinary
-    /// word: there is a creator called "Akira" with 33 works and one called "Winter" with one, so
-    /// without it "akira otomo" pulls in a stranger's bibliography instead of finding the manga,
-    /// and "girls camping alone in winter near mount fuji" quietly acquires a credit channel. A
-    /// single-token query is still allowed to name somebody, since that is all the user gave us.
-    /// </para>
-    ///
-    /// <para>
-    /// Runs are at most <see cref="MaxRunTokens"/> long: trying every run of a query is cubic in its
-    /// length, and one pasted paragraph held a CPU for minutes.
-    /// </para>
-    /// </summary>
     public bool TryMatchLongestRun(
         IReadOnlyList<string> tokens, CreditRole roles, int minRunChars, int minRunTokens,
         out CreditMatch match, out int runStart, out int runLength)
@@ -802,30 +563,15 @@ public sealed class CreditIndex
 
         for (var length = Math.Min(tokens.Count, MaxRunTokens); length >= 1; length--)
         {
-            if (length < minRunTokens && length != tokens.Count)
-            {
-                break;
-            }
-
+            if (length < minRunTokens && length != tokens.Count) break;
             for (var start = 0; start + length <= tokens.Count; start++)
             {
                 var chars = 0;
-                for (var i = start; i < start + length; i++)
-                {
-                    chars += tokens[i].Length;
-                }
+                for (var i = start; i < start + length; i++) chars += tokens[i].Length;
 
-                if (chars < minRunChars)
-                {
-                    continue;
-                }
-
+                if (chars < minRunChars) continue;
                 var run = string.Join(' ', tokens.Skip(start).Take(length));
-                if (!TryResolve(run, roles, out var nameId))
-                {
-                    continue;
-                }
-
+                if (!TryResolve(run, roles, out var nameId)) continue;
                 match = new CreditMatch(nameId, 0, WorkCountOf(nameId, roles));
                 runStart = start;
                 runLength = length;
@@ -836,28 +582,15 @@ public sealed class CreditIndex
         return false;
     }
 
-    /// <summary>
-    /// Names to offer for a partly typed one, best first. A linear pass over ~129k short strings,
-    /// which is a couple of milliseconds and cheaper than carrying a prefix structure that only
-    /// this endpoint would use.
-    /// </summary>
     public IReadOnlyList<CreditMatch> Suggest(string? query, CreditRole roles, int limit)
     {
         var needle = CatalogueText.Normalize(query);
-        if (needle.Length == 0 || IsEmpty)
-        {
-            return [];
-        }
-
+        if (needle.Length == 0 || IsEmpty) return [];
         var hits = new List<(int NameId, int Rank, int Works)>();
         var wordStart = ' ' + needle;
         for (var i = 0; i < _names.Count; i++)
         {
-            if ((_roles[i] & roles) == 0)
-            {
-                continue;
-            }
-
+            if ((_roles[i] & roles) == 0) continue;
             var normalized = _normalized[i];
 
             // Two tiers only, not one per match shape. Finer tiers rank an exact but obscure name
@@ -865,19 +598,10 @@ public sealed class CreditIndex
             // creator called "Junji" and it was beating Junji Itou's 83, and "Urasawa Bunny" was
             // beating Naoki Urasawa because it happened to match at the start of the string.
             int rank;
-            if (normalized.StartsWith(needle, StringComparison.Ordinal) ||
-                normalized.Contains(wordStart, StringComparison.Ordinal))
-            {
+            if (normalized.StartsWith(needle, StringComparison.Ordinal) || normalized.Contains(wordStart, StringComparison.Ordinal))
                 rank = 0;
-            }
-            else if (normalized.Contains(needle, StringComparison.Ordinal))
-            {
-                rank = 1;
-            }
-            else
-            {
-                continue;
-            }
+            else if (normalized.Contains(needle, StringComparison.Ordinal)) rank = 1;
+            else continue;
 
             hits.Add((i, rank, _workOffsets[i + 1] - _workOffsets[i]));
         }
@@ -894,7 +618,6 @@ public sealed class CreditIndex
             .ToList();
     }
 
-    /// <summary>What one distinct trimmed credit spelling resolves to; see the build loop.</summary>
     private struct RawCredit(string spelling, bool isPerson, string key)
     {
         public string Spelling { get; } = spelling;
@@ -922,10 +645,7 @@ public sealed class CreditIndex
         }
 
         ParseCreditsInto(Encoding.UTF8.GetString(utf8), publishers, result);
-        for (var i = 0; i < result.Count; i++)
-        {
-            result[i] = result[i].Trim();
-        }
+        for (var i = 0; i < result.Count; i++) result[i] = result[i].Trim();
 
         return result;
     }
@@ -941,26 +661,15 @@ public sealed class CreditIndex
         try
         {
             var reader = new Utf8JsonReader(utf8);
-            if (!reader.Read() || reader.TokenType != JsonTokenType.StartArray)
-            {
-                return true;
-            }
-
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartArray) return true;
             while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
             {
                 int start = -1, len = 0;
                 if (reader.TokenType == JsonTokenType.String)
-                {
                     AppendJsonString(ref reader, ref scratch, ref scratchLen, out start, out len);
-                }
                 else if (reader.TokenType == JsonTokenType.StartObject && publishers)
-                {
                     ReadLastNamePropertySpan(ref reader, ref scratch, ref scratchLen, out start, out len);
-                }
-                else if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray)
-                {
-                    reader.Skip();
-                }
+                else if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray) reader.Skip();
 
                 if (start >= 0)
                 {
@@ -999,9 +708,7 @@ public sealed class CreditIndex
             if (isName)
             {
                 if (reader.TokenType == JsonTokenType.String)
-                {
                     AppendJsonString(ref reader, ref scratch, ref scratchLen, out nameStart, out nameLen);
-                }
                 else
                 {
                     nameStart = -1;
@@ -1009,10 +716,7 @@ public sealed class CreditIndex
                 }
             }
 
-            if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray)
-            {
-                reader.Skip();
-            }
+            if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray) reader.Skip();
         }
     }
 
@@ -1049,11 +753,7 @@ public sealed class CreditIndex
 
     private static void EnsureScratch(ref char[] scratch, int needed)
     {
-        if (needed <= scratch.Length)
-        {
-            return;
-        }
-
+        if (needed <= scratch.Length) return;
         var next = Math.Max(needed, scratch.Length * 2);
         Array.Resize(ref scratch, next);
     }
@@ -1061,37 +761,16 @@ public sealed class CreditIndex
     private static void TrimBounds(char[] scratch, ref int start, ref int len)
     {
         var end = start + len;
-        while (start < end && char.IsWhiteSpace(scratch[start]))
-        {
-            start++;
-        }
+        while (start < end && char.IsWhiteSpace(scratch[start])) start++;
 
-        while (end > start && char.IsWhiteSpace(scratch[end - 1]))
-        {
-            end--;
-        }
+        while (end > start && char.IsWhiteSpace(scratch[end - 1])) end--;
 
         len = end - start;
     }
 
-    /// <summary><c>authors</c> and <c>artists</c> are plain JSON string arrays.</summary>
     internal static List<string> ParseNames(string? json) => ParseCredits(json, publishers: false);
-
-    /// <summary>
-    /// <c>publishers</c> holds objects (<c>{"name","note","type"}</c>), and occasionally bare
-    /// strings. Mirrors <c>MangaBakaLocalStore.ParsePublishers</c>, which surfaces the same names on
-    /// the detail card.
-    /// </summary>
     internal static List<string> ParsePublisherNames(string? json) => ParseCredits(json, publishers: true);
 
-    /// <summary>
-    /// Streams the array with <see cref="Utf8JsonReader"/> rather than building a
-    /// <see cref="JsonDocument"/> per column: the build parses about 830k of these. It answers exactly
-    /// what the document version did: nothing for a value that is not an array or not valid JSON
-    /// (one unreadable column of one row, not a reason to lose the row's other credits), and for a
-    /// publisher object with a repeated <c>name</c>, the last one, as
-    /// <see cref="JsonElement.TryGetProperty(string, out JsonElement)"/> does.
-    /// </summary>
     private static List<string> ParseCredits(string? json, bool publishers)
     {
         var names = new List<string>();
@@ -1102,20 +781,13 @@ public sealed class CreditIndex
     private static void ParseCreditsInto(string? json, bool publishers, List<string> names)
     {
         names.Clear();
-        if (string.IsNullOrWhiteSpace(json))
-        {
-            return;
-        }
-
+        if (string.IsNullOrWhiteSpace(json)) return;
         var max = Encoding.UTF8.GetMaxByteCount(json.Length);
         var rented = max > 512 ? ArrayPool<byte>.Shared.Rent(max) : null;
         Span<byte> buffer = rented ?? stackalloc byte[512];
         try
         {
-            if (!TryParseUtf8(buffer[..Encoding.UTF8.GetBytes(json, buffer)], publishers, names))
-            {
-                names.Clear();
-            }
+            if (!TryParseUtf8(buffer[..Encoding.UTF8.GetBytes(json, buffer)], publishers, names)) names.Clear();
         }
         finally
         {
@@ -1126,18 +798,13 @@ public sealed class CreditIndex
         }
     }
 
-    /// <summary>Parses the names in <paramref name="utf8"/> into <paramref name="names"/>; false when it is not valid JSON.</summary>
     private static bool TryParseUtf8(ReadOnlySpan<byte> utf8, bool publishers, List<string> names)
     {
         names.Clear();
         try
         {
             var reader = new Utf8JsonReader(utf8);
-            if (!reader.Read() || reader.TokenType != JsonTokenType.StartArray)
-            {
-                return true;
-            }
-
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartArray) return true;
             while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
             {
                 var name = reader.TokenType switch
@@ -1147,15 +814,9 @@ public sealed class CreditIndex
                     _ => null,
                 };
 
-                if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray)
-                {
-                    reader.Skip();
-                }
+                if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray) reader.Skip();
 
-                if (!string.IsNullOrWhiteSpace(name))
-                {
-                    names.Add(name);
-                }
+                if (!string.IsNullOrWhiteSpace(name)) names.Add(name);
             }
 
             // Trailing content after the array is invalid JSON, which the document version refused.
@@ -1169,7 +830,6 @@ public sealed class CreditIndex
         }
     }
 
-    /// <summary>Reads an object through its end, returning its last <c>name</c> when that is a string.</summary>
     private static string? LastNameProperty(ref Utf8JsonReader reader)
     {
         string? name = null;
@@ -1177,15 +837,9 @@ public sealed class CreditIndex
         {
             var isName = reader.ValueTextEquals("name"u8);
             reader.Read();
-            if (isName)
-            {
-                name = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
-            }
+            if (isName) name = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
 
-            if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray)
-            {
-                reader.Skip();
-            }
+            if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray) reader.Skip();
         }
 
         return name;
@@ -1216,7 +870,6 @@ public sealed class CreditIndex
         public int Compare(int a, int b) => keys[a].AsSpan().SequenceCompareTo(keys[b].AsSpan());
     }
 
-    /// <summary>Role name as it appears on the wire, for the API and the creator page.</summary>
     public static string RoleLabel(CreditRole role) => role switch
     {
         CreditRole.Author => "author",
@@ -1225,7 +878,6 @@ public sealed class CreditIndex
         _ => role.ToString().ToLowerInvariant(),
     };
 
-    /// <summary>Parses a wire role name. Unknown or missing means every role.</summary>
     public static CreditRole ParseRole(string? role) =>
         role?.Trim().ToLowerInvariant() switch
         {
@@ -1236,7 +888,6 @@ public sealed class CreditIndex
             _ => CreditRole.Any,
         };
 
-    /// <summary>The roles a name holds, as wire labels, for a creator header.</summary>
     public IReadOnlyList<string> RoleLabelsAt(int nameId)
     {
         var held = _roles[nameId];

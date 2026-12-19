@@ -1,13 +1,10 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20261002004158_UpgradeProfileMaxTierScoreDrop")]
     public partial class UpgradeProfileMaxTierScoreDrop : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<int>(
@@ -20,12 +17,5 @@ namespace Maki.Data.Migrations
             migrationBuilder.Sql("UPDATE ChapterFiles SET Tier = 2 WHERE Tier = 1 AND lower(SourceName) = 'mangadex';");
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropColumn(
-                name: "MaxTierScoreDrop",
-                table: "UpgradeProfiles");
-        }
     }
 }

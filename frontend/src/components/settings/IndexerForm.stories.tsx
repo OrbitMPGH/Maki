@@ -1,68 +1,58 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
-import { http } from 'msw'
+import { expect, waitFor } from 'storybook/test'
+import { failApi } from '../../../.storybook/mocks/api'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { api, failWith } from '../../../.storybook/mocks/api'
+import {
+  bodyOf, clickBtn, clickRole, isDisabled, isEnabled, noText, seeText, withMaxWidth, type Scope,
+} from '../../../.storybook/storyHelpers'
 import { IndexerForm } from './IndexerForm'
 
 const meta = {
   component: IndexerForm,
   tags: ['ai-generated'],
   parameters: { layout: 'padded', msw: settingsMsw() },
-  decorators: [
-    (Story) => (
-      <div style={{ maxWidth: 900 }}>
-        <Story />
-      </div>
-    ),
-  ],
+  decorators: [withMaxWidth(900)],
 } satisfies Meta<typeof IndexerForm>
 
 export default meta
 type Story = StoryObj<typeof meta>
 
-export const Saved: Story = {
-  play: async ({ canvas }) => {
-    const url = await canvas.findByRole('textbox', { name: 'URL' })
-    await waitFor(() => expect(url).toHaveValue('http://192.168.1.20:9696'))
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Save' })).toBeDisabled())
-  },
+const urlReady = async (c: Scope) => {
+  const url = await c.findByRole('textbox', { name: 'URL' })
+  await waitFor(() => expect(url).toHaveValue('http://192.168.1.20:9696'))
+  return url
 }
 
+export const Saved: Story = { play: async ({ canvas }) => { await urlReady(canvas); await isDisabled(canvas, 'button', 'Save') } }
 export const EditEnablesSave: Story = {
   play: async ({ canvas, userEvent }) => {
-    const url = await canvas.findByRole('textbox', { name: 'URL' })
-    await waitFor(() => expect(url).toHaveValue('http://192.168.1.20:9696'))
-    await userEvent.type(url, '/prowlarr')
-    await expect(await canvas.findByText('Unsaved changes')).toBeVisible()
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Save' })).toBeEnabled())
+    await userEvent.type(await urlReady(canvas), '/prowlarr')
+    await seeText(canvas, 'Unsaved changes')
+    await isEnabled(canvas, 'button', 'Save')
   },
 }
-
 export const SwitchToJackett: Story = {
   play: async ({ canvas, userEvent }) => {
-    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'URL' })).toHaveValue('http://192.168.1.20:9696'))
+    const url = await urlReady(canvas)
     await userEvent.click(await canvas.findByLabelText('Indexer', { selector: 'input' }))
-    await userEvent.click(await within(document.body).findByRole('option', { name: 'Jackett' }))
-    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'URL' })).toHaveValue(''))
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Save' })).toBeEnabled())
+    await clickRole(bodyOf(), userEvent, 'option', 'Jackett')
+    await waitFor(() => expect(url).toHaveValue(''))
+    await isEnabled(canvas, 'button', 'Save')
   },
 }
-
 export const TestConnection: Story = {
   play: async ({ canvas, userEvent }) => {
-    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'URL' })).toHaveValue('http://192.168.1.20:9696'))
-    await userEvent.click(await canvas.findByRole('button', { name: 'Test' }))
-    await expect(await within(document.body).findByText('Prowlarr is reachable')).toBeVisible()
+    await urlReady(canvas)
+    await clickBtn(canvas, userEvent, 'Test')
+    await seeText(bodyOf(), 'Prowlarr is reachable')
   },
 }
-
 export const TestFails: Story = {
-  parameters: { msw: settingsMsw(http.post(api('/settings/indexer/test'), () => failWith(502, 'Prowlarr refused the API key.'))) },
+  parameters: { msw: settingsMsw(failApi('post', '/settings/indexer/test', 502, 'Prowlarr refused the API key.')) },
   play: async ({ canvas, userEvent }) => {
-    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'URL' })).toHaveValue('http://192.168.1.20:9696'))
-    await userEvent.click(await canvas.findByRole('button', { name: 'Test' }))
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Test' })).toBeEnabled())
-    await expect(within(document.body).queryByText('Prowlarr is reachable')).toBeNull()
+    await urlReady(canvas)
+    await clickBtn(canvas, userEvent, 'Test')
+    await isEnabled(canvas, 'button', 'Test')
+    await noText(bodyOf(), 'Prowlarr is reachable')
   },
 }

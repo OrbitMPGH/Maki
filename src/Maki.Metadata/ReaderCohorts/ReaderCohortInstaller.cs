@@ -1,77 +1,16 @@
-using System.Globalization;
-using System.Security.Cryptography;
-using System.Text.Json;
-using System.Text.Json.Serialization;
-using Maki.Core.Configuration;
-using Maki.Metadata.MangaBaka;
-using Microsoft.Data.Sqlite;
-using Microsoft.Extensions.Logging;
-using ZstdSharp;
-
 namespace Maki.Metadata.ReaderCohorts;
 
-/// <summary>
-/// What the published manifest says about a reader-cohort artifact. Field names match the JSON
-/// written by <c>distribution/graph-artifact.cs</c>.
-/// </summary>
-public record ReaderCohortManifest
+public record ReaderCohortManifest : ArtifactManifestBase
 {
-    [JsonPropertyName("schemaVersion")] public int SchemaVersion { get; init; }
-
-    [JsonPropertyName("formatVersion")] public int? FormatVersion { get; init; }
-
-    [JsonPropertyName("bundleVersion")] public string? BundleVersion { get; init; }
-
-    [JsonPropertyName("reserveSpec")] public string? ReserveSpec { get; init; }
-
     [JsonPropertyName("cohortCount")] public int CohortCount { get; init; }
-
     [JsonPropertyName("cohortItemCount")] public long CohortItemCount { get; init; }
-
     [JsonPropertyName("itemCount")] public long ItemCount { get; init; }
-
     [JsonPropertyName("trainedReaders")] public long TrainedReaders { get; init; }
-
     [JsonPropertyName("trainingFold")] public string? TrainingFold { get; init; }
-
-    [JsonPropertyName("generatedAt")] public DateTime? GeneratedAt { get; init; }
-
-    [JsonPropertyName("sizeBytes")] public long SizeBytes { get; init; }
-
-    [JsonPropertyName("sha256")] public string? Sha256 { get; init; }
-
-    [JsonPropertyName("url")] public string? Url { get; init; }
 }
 
-/// <summary>
-/// Outcome of one install attempt, for logs and the settings UI.
-/// <para>
-/// <see cref="Reason"/> is a server message catalogue key, not display text; this project has no
-/// <c>ILocalizer</c> (see <c>AGENTS.md</c>'s directory ownership), so the caller in <c>Maki.Api</c>
-/// renders it. <c>Install failed: {ex.Message}</c> is the one exception: it embeds a raw exception
-/// message and stays unconverted, same as every other site in this codebase that does that.
-/// </para>
-/// </summary>
-public record ReaderCohortResult(
-    bool Installed, string Reason, long? CohortItemCount = null, object? ReasonArgs = null);
+public record ReaderCohortResult(bool Installed, string Reason, long? CohortItemCount = null, object? ReasonArgs = null);
 
-/// <summary>
-/// Downloads and installs the reader cohorts published alongside Maki. Shaped like
-/// <see cref="CoRead.CoReadInstaller"/>, including the reasons: this artifact cannot be built
-/// locally either (it needs the whole fetched reader population, which does not ship), so
-/// downloading is the only way an install gets it, and an absent artifact has to stay a clean
-/// no-op rather than an error.
-///
-/// <para>
-/// <b>Two guards matter more here than the shape checks.</b> The cohorts are derived from
-/// <c>coread-graph.db</c>, which sits in the same folder on the machine that builds this and holds
-/// millions of per-user reading rows, so <see cref="ValidateStaged"/> refuses any file carrying a
-/// per-user table before it looks at anything else. And an evaluation build — one deliberately
-/// missing a quarter of the readers so the eval can grade honestly — installs, works, scores
-/// slightly worse and gives nobody a reason to look, so its <c>trainingFold</c> is refused from the
-/// manifest before the download and again from the file afterwards.
-/// </para>
-/// </summary>
 public class ReaderCohortInstaller(
     IHttpClientFactory httpClientFactory,
     ReaderCohortOptions options,
@@ -80,239 +19,67 @@ public class ReaderCohortInstaller(
     ILogger<ReaderCohortInstaller> logger)
 {
     public const string HttpClientName = "reader-cohorts";
-
-    private readonly SemaphoreSlim _installGate = new(1, 1);
-
-    /// <summary>
-    /// The schema this build understands. Bumped only when <c>cohort_item</c> or <c>item_global</c>
-    /// change shape in a way <see cref="ReaderCohortCache"/> could not read; a newer artifact is
-    /// refused rather than half-read.
-    /// </summary>
     public const int SupportedSchemaVersion = 1;
-
     public const int SupportedFormatVersion = 1;
-
-    /// <summary>A moving tag, so the manifest URL stays the same across republishes.</summary>
     public const string ReleaseTag = "reader-cohorts-latest";
-
-    public string DefaultManifestUrl =>
-        $"https://github.com/OrbitMPGH/Maki/releases/download/{ReleaseTag}/manifest.json";
-
-    /// <summary>
-    /// Sanity floor: an artifact this small is a mispublish, not a small build. Well under the
-    /// ~190,000 cohort rows a real one carries, so it only catches a truncated or half-written file.
-    /// </summary>
     private const long MinCohortItems = 1000;
+    private readonly SemaphoreSlim _installGate = new(1, 1);
+    public string DefaultManifestUrl => ArtifactInstallerCore.ManifestUrlFor(ReleaseTag);
 
-    /// <summary>
-    /// Tied to the feature's own kill-switch: if nothing may read the cohorts, there is nothing to
-    /// be gained by downloading them. Default on, matching how the switch reads elsewhere.
-    /// </summary>
     public async Task<bool> IsEnabledAsync(CancellationToken ct = default) =>
         await settings.GetAsync(SettingKeys.RecommendationsReaderCohorts, ct) != "false";
 
-    /// <summary>
-    /// Installs the published cohorts when they are compatible with this build and newer than what
-    /// is already here. <paramref name="force"/> skips only the freshness check (for a manual
-    /// "download now"), never the compatibility or safety ones.
-    /// </summary>
     public async Task<ReaderCohortResult> InstallAsync(bool force = false, CancellationToken ct = default)
     {
-        if (!await IsEnabledAsync(ct))
-        {
-            return new ReaderCohortResult(false, "install.readerCohorts.disabled");
-        }
-
-        var manifestUrl = await settings.GetAsync(SettingKeys.RecommendationsReaderCohortsUrl, ct);
-        manifestUrl = string.IsNullOrWhiteSpace(manifestUrl) ? DefaultManifestUrl : manifestUrl.Trim();
-
+        if (!await IsEnabledAsync(ct)) return new(false, "install.readerCohorts.disabled");
         var client = httpClientFactory.CreateClient(HttpClientName);
-        ReaderCohortManifest? manifest;
-        try
+        var (ok, manifest) = await ArtifactInstallerCore.FetchManifestAsync<ReaderCohortManifest>(
+            client, settings, SettingKeys.RecommendationsReaderCohortsUrl, DefaultManifestUrl, "Reader cohort", logger, ct);
+        if (!ok) return new(false, "install.readerCohorts.manifestUnavailable");
+        if (manifest is null || string.IsNullOrWhiteSpace(manifest.Url)) return new(false, "install.readerCohorts.manifestMalformed");
+        if (manifest.SchemaVersion > SupportedSchemaVersion || ArtifactChecks.IsManifestFormatNewer(manifest.FormatVersion, SupportedFormatVersion))
         {
-            // Deserialized from a string rather than the response bytes: a manifest written by a
-            // Windows tool can carry a UTF-8 BOM, which byte-level JSON parsing rejects outright.
-            var json = await client.GetStringAsync(manifestUrl, ct);
-            manifest = JsonSerializer.Deserialize<ReaderCohortManifest>(json);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
-        {
-            // Debug, not warning: until an artifact is published this is the normal state of every
-            // install, and it must not fill logs with something nobody can act on.
-            logger.LogDebug(ex, "Reader cohort manifest unavailable at {Url}", manifestUrl);
-            return new ReaderCohortResult(false, "install.readerCohorts.manifestUnavailable");
-        }
-
-        if (manifest is null || string.IsNullOrWhiteSpace(manifest.Url))
-        {
-            return new ReaderCohortResult(false, "install.readerCohorts.manifestMalformed");
-        }
-
-        if (manifest.SchemaVersion > SupportedSchemaVersion
-            || ArtifactChecks.IsManifestFormatNewer(manifest.FormatVersion, SupportedFormatVersion))
-        {
-            logger.LogInformation(
-                "Ignoring the published reader cohorts: schema {Theirs}/format {FormatTheirs}, this build reads {Ours}/{FormatOurs}",
+            logger.LogInformation("Ignoring the published reader cohorts: schema {Theirs}/format {FormatTheirs}, this build reads {Ours}/{FormatOurs}",
                 manifest.SchemaVersion, manifest.FormatVersion ?? 1, SupportedSchemaVersion, SupportedFormatVersion);
-            return new ReaderCohortResult(false, "install.readerCohorts.schemaNewer");
+            return new(false, "install.readerCohorts.schemaNewer");
         }
 
-        if (manifest.CohortItemCount < MinCohortItems)
+        if (manifest.CohortItemCount < MinCohortItems) return new(false, "install.readerCohorts.truncated");
+        if (ArtifactInstallerCore.IsFoldLimited(manifest.TrainingFold) || ArtifactChecks.IsManifestReserveLimited(manifest.ReserveSpec))
         {
-            return new ReaderCohortResult(false, "install.readerCohorts.truncated");
-        }
-
-        // Checked here so an evaluation build is not even downloaded, and again from the file in
-        // ValidateStaged because a manifest can say anything.
-        if (IsFoldLimited(manifest.TrainingFold) || ArtifactChecks.IsManifestReserveLimited(manifest.ReserveSpec))
-        {
-            logger.LogInformation(
-                "Ignoring the published reader cohorts: trainingFold '{Fold}' (reserve '{Reserve}') is an evaluation build",
+            logger.LogInformation("Ignoring the published reader cohorts: trainingFold '{Fold}' (reserve '{Reserve}') is an evaluation build",
                 manifest.TrainingFold, manifest.ReserveSpec ?? "none");
-            return new ReaderCohortResult(false, "install.readerCohorts.evaluationBuild");
+            return new(false, "install.readerCohorts.evaluationBuild");
         }
 
-        if (!force && !await IsNewerThanLocalAsync(manifest, ct))
-        {
-            return new ReaderCohortResult(false, "install.readerCohorts.current");
-        }
+        if (!force && !await ArtifactInstallerCore.IsNewerThanLocalAsync(options.DatabasePath, settings, SettingKeys.RecommendationsReaderCohortsGeneratedAt, manifest.GeneratedAt, ct))
+            return new(false, "install.readerCohorts.current");
 
-        Directory.CreateDirectory(options.StagingDirectory);
-        var staging = Path.Combine(options.StagingDirectory, "reader-cohorts.db.partial");
-
-        if (!_installGate.Wait(0))
-        {
-            return new ReaderCohortResult(false, "install.alreadyRunning");
-        }
-
-        try
-        {
-            await DownloadAndDecompressAsync(client, manifest, staging, ct);
-            var rows = ValidateStaged(staging, manifest);
-
-            await cache.SwapDatabaseAsync(staging, ct);
-            await settings.SetAsync(
-                SettingKeys.RecommendationsReaderCohortsGeneratedAt,
-                (manifest.GeneratedAt ?? DateTime.UtcNow).ToString("O", CultureInfo.InvariantCulture),
-                ct);
-
-            logger.LogInformation("Installed reader cohorts ({Rows} cohort rows)", rows);
-
-            return new ReaderCohortResult(true, "install.readerCohorts.installed", rows, new { rows });
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogWarning(ex, "Reader cohort install failed");
-            return new ReaderCohortResult(false, $"Install failed: {ex.Message}");
-        }
-        finally
-        {
-            TryDelete(staging);
-            _installGate.Release();
-        }
+        return await ArtifactInstallerCore.RunGatedAsync(
+            _installGate, options.StagingDirectory, "reader-cohorts.db.partial",
+            async staging =>
+            {
+                await ArtifactInstallerCore.DownloadAndDecompressAsync(client, manifest.Url, manifest.SizeBytes, manifest.Sha256, staging, "reader cohorts", logger, ct);
+                var rows = ValidateStaged(staging, manifest);
+                await cache.SwapDatabaseAsync(staging, ct);
+                await ArtifactInstallerCore.StampGeneratedAtAsync(settings, SettingKeys.RecommendationsReaderCohortsGeneratedAt, manifest.GeneratedAt, ct);
+                logger.LogInformation("Installed reader cohorts ({Rows} cohort rows)", rows);
+                return new ReaderCohortResult(true, "install.readerCohorts.installed", rows, new { rows });
+            },
+            reason => new ReaderCohortResult(false, reason), "Reader cohort", logger);
     }
 
-    /// <summary>
-    /// A build that held a slice of readers out on purpose. "all" is the only full one; anything
-    /// else names the folds it did see and is therefore missing readers by design.
-    /// </summary>
-    private static bool IsFoldLimited(string? trainingFold) =>
-        !string.IsNullOrWhiteSpace(trainingFold)
-        && !trainingFold.Trim().Equals("all", StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>
-    /// True when the published artifact is newer than the one we installed, or when there is no
-    /// usable local copy at all. Never installs <em>older</em> than what is here.
-    /// </summary>
-    private async Task<bool> IsNewerThanLocalAsync(ReaderCohortManifest manifest, CancellationToken ct)
-    {
-        if (!File.Exists(options.DatabasePath))
-        {
-            return true;
-        }
-
-        var installedAt = await settings.GetAsync(SettingKeys.RecommendationsReaderCohortsGeneratedAt, ct);
-        if (!DateTime.TryParse(
-                installedAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var installed))
-        {
-            // A file is present that we did not put there, or a marker lost to a settings reset.
-            // Installing over it is the right call: the published artifact is the known quantity.
-            return true;
-        }
-
-        return manifest.GeneratedAt is not { } published || published > installed;
-    }
-
-    private async Task DownloadAndDecompressAsync(
-        HttpClient client, ReaderCohortManifest manifest, string staging, CancellationToken ct)
-    {
-        logger.LogInformation(
-            "Downloading reader cohorts ({Size:N0} MB)…", manifest.SizeBytes / 1_000_000);
-
-        using var response = await client.GetAsync(manifest.Url, HttpCompletionOption.ResponseHeadersRead, ct);
-        response.EnsureSuccessStatusCode();
-
-        // Hash the compressed bytes as they stream past, so a truncated or tampered artifact is
-        // caught without buffering the file twice.
-        using var sha256 = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        await using (var network = new StallTimeoutStream(await response.Content.ReadAsStreamAsync(ct)))
-        await using (var hashing = new HashingReadStream(network, sha256))
-        await using (var decompressor = new DecompressionStream(hashing))
-        await using (var output = File.Create(staging))
-        {
-            await decompressor.CopyToAsync(output, ct);
-        }
-
-        if (string.IsNullOrWhiteSpace(manifest.Sha256))
-        {
-            return;
-        }
-
-        var actual = Convert.ToHexStringLower(sha256.GetHashAndReset());
-        if (!string.Equals(actual, manifest.Sha256, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException($"checksum mismatch (expected {manifest.Sha256}, got {actual})");
-        }
-    }
-
-    /// <summary>Opens the staged file and proves it is usable before it replaces the live one.</summary>
     internal static long ValidateStaged(string staging, ReaderCohortManifest manifest)
     {
-        using var conn = new SqliteConnection($"Data Source={staging};Mode=ReadOnly;Pooling=False");
-        conn.Open();
-
+        using var conn = ArtifactInstallerCore.OpenStagedReadOnly(staging);
         ArtifactChecks.RequireIntegrity(conn, "file");
-
-        // FIRST, before any shape check. The cohorts are derived from coread-graph.db, which holds
-        // one row per user per series read and sits in the same folder on the machine that builds
-        // this. Refusing it here does not undo a publish, but it stops every install that would
-        // otherwise have downloaded and kept a copy.
         ArtifactChecks.RefusePerUserTables(conn, "fetcher's");
         ArtifactChecks.RequireCompatibleFormat(conn, SupportedFormatVersion, "reader cohorts");
         ArtifactChecks.RefuseReservedBuild(conn, "reader cohorts");
+        foreach (var table in new[] { "cohort", "cohort_item", "item_global" }) ArtifactInstallerCore.RequireTable(conn, table);
 
-        foreach (var table in new[] { "cohort", "cohort_item", "item_global" })
-        {
-            using var shape = conn.CreateCommand();
-            shape.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = $n";
-            shape.Parameters.AddWithValue("$n", table);
-            if (shape.ExecuteScalar() is not long found || found == 0)
-            {
-                throw new InvalidOperationException($"downloaded file has no '{table}' table");
-            }
-        }
-
-        // An evaluation build is a valid file that is quietly missing a quarter of the readers. It
-        // installs, works, scores slightly worse and gives nobody a reason to look.
-        using (var fold = conn.CreateCommand())
-        {
-            fold.CommandText = "SELECT value FROM meta WHERE key = 'trainingFold'";
-            if (IsFoldLimited(fold.ExecuteScalar()?.ToString()))
-            {
-                throw new InvalidOperationException(
-                    "downloaded file is a fold-limited evaluation build, not a full one");
-            }
-        }
+        if (ArtifactInstallerCore.IsFoldLimited(ArtifactInstallerCore.ReadMetaScalar(conn, "trainingFold")))
+            throw new InvalidOperationException("downloaded file is a fold-limited evaluation build, not a full one");
 
         using var stats = conn.CreateCommand();
         stats.CommandText = """
@@ -326,75 +93,17 @@ public class ReaderCohortInstaller(
         stats.CommandTimeout = 600;
         using var reader = stats.ExecuteReader();
         reader.Read();
-        var cohorts = reader.GetInt64(0);
-        var cohortRows = reader.GetInt64(1);
-        var globalRows = reader.GetInt64(2);
-        var emptyCohorts = reader.GetInt64(3);
-        var emptyRows = reader.GetInt64(4);
-        var badMeans = reader.GetInt64(5);
+        var (cohorts, cohortRows, globalRows, emptyCohorts, emptyRows, badMeans) =
+            (reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2), reader.GetInt64(3), reader.GetInt64(4), reader.GetInt64(5));
 
-        if (cohorts is 0 or > byte.MaxValue)
-        {
-            throw new InvalidOperationException(
-                $"downloaded file declares {cohorts} cohorts, which the row layout cannot carry");
-        }
-
-        if (cohortRows < MinCohortItems)
-        {
-            throw new InvalidOperationException($"downloaded file holds only {cohortRows} cohort rows");
-        }
-
-        if (globalRows == 0)
-        {
-            throw new InvalidOperationException("downloaded file has no global rows to divide cohort rates by");
-        }
-
-        if (emptyCohorts > 0)
-        {
-            throw new InvalidOperationException($"downloaded file has {emptyCohorts} cohorts with no readers");
-        }
-
-        if (emptyRows > 0)
-        {
-            throw new InvalidOperationException(
-                $"downloaded file has {emptyRows} cohort rows with no completions behind them");
-        }
-
-        // `mean IS NOT NULL AND NOT (mean > 0 AND mean <= 100)` rather than a plain range test, for
-        // the reason written down against `strength` and `scale`: SQLite stores a NaN as NULL, and a
-        // three-valued comparison lets exactly the rows it is meant to catch through. NULL is
-        // legitimate here — it is "finished often enough to count, rated too rarely to average" —
-        // so it is excluded explicitly rather than by accident.
-        if (badMeans > 0)
-        {
-            throw new InvalidOperationException(
-                $"downloaded file has {badMeans} cohort means outside the 1-100 score range");
-        }
-
-        // Not fatal in principle - the count is the publisher's claim, not a contract - but a big
-        // shortfall means we fetched something other than what was advertised.
+        if (cohorts is 0 or > byte.MaxValue) throw new InvalidOperationException($"downloaded file declares {cohorts} cohorts, which the row layout cannot carry");
+        if (cohortRows < MinCohortItems) throw new InvalidOperationException($"downloaded file holds only {cohortRows} cohort rows");
+        if (globalRows == 0) throw new InvalidOperationException("downloaded file has no global rows to divide cohort rates by");
+        if (emptyCohorts > 0) throw new InvalidOperationException($"downloaded file has {emptyCohorts} cohorts with no readers");
+        if (emptyRows > 0) throw new InvalidOperationException($"downloaded file has {emptyRows} cohort rows with no completions behind them");
+        if (badMeans > 0) throw new InvalidOperationException($"downloaded file has {badMeans} cohort means outside the 1-100 score range");
         if (manifest.CohortItemCount > 0 && cohortRows < manifest.CohortItemCount * 0.95)
-        {
-            throw new InvalidOperationException(
-                $"downloaded file holds {cohortRows} cohort rows, well short of the "
-                + $"{manifest.CohortItemCount} advertised");
-        }
-
+            throw new InvalidOperationException($"downloaded file holds {cohortRows} cohort rows, well short of the {manifest.CohortItemCount} advertised");
         return cohortRows;
-    }
-
-    private static void TryDelete(string path)
-    {
-        try
-        {
-            if (File.Exists(path))
-            {
-                File.Delete(path);
-            }
-        }
-        catch (IOException)
-        {
-            // A staged file left behind is harmless: the next install overwrites it.
-        }
     }
 }

@@ -22,89 +22,36 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Services;
 
-/// <summary>What the worker should do with a queue item once processing returns.</summary>
-public enum DownloadOutcome
-{
-    /// <summary>Item reached a terminal state (imported, failed, cancelled) — move on.</summary>
-    Settled,
+public enum DownloadOutcome { Settled, RateLimited }
 
-    /// <summary>Source rate-limited us. The item is parked and the caller owns the retry.</summary>
-    RateLimited
-}
-
-/// <summary>
-/// Runs one queue item through the full pipeline:
-/// fetch page URLs → download pages → validate → ComicInfo → CBZ → atomic import.
-/// </summary>
-public class ChapterDownloadProcessor(
-    MakiDbContext db,
-    SourceRegistry sourceRegistry,
-    ChapterSourceResolver sourceResolver,
-    PageDownloader pageDownloader,
-    EventBroadcaster events,
-    AppPaths paths,
-    KavitaScanService kavitaScans,
-    DownloadQueueService queue,
-    InboxService inbox,
-    StatsEventService stats,
-    NotificationService notifications,
-    DownloadBatchNotifier batches,
-    SourceAvailability sourceAvailability,
-    ReaderArchiveCache archives,
-    NamingService naming,
-    ChapterFileQualityService quality,
-    ILocalizer localizer,
-    IUserLocaleResolver locales,
-    IAppSettings settings,
-    ILogger<ChapterDownloadProcessor> logger)
+public class ChapterDownloadProcessor(MakiDbContext db, SourceRegistry sourceRegistry,
+    ChapterSourceResolver sourceResolver, PageDownloader pageDownloader, EventBroadcaster events, AppPaths paths,
+    KavitaScanService kavitaScans, DownloadQueueService queue, InboxService inbox, StatsEventService stats,
+    NotificationService notifications, DownloadBatchNotifier batches, SourceAvailability sourceAvailability,
+    ReaderArchiveCache archives, NamingService naming, ChapterFileQualityService quality, ILocalizer localizer,
+    IUserLocaleResolver locales, IAppSettings settings, ILogger<ChapterDownloadProcessor> logger)
 {
-    /// <summary>A RateLimited row parked for a missing root folder, which no source's cooldown is about.</summary>
     public const string RootFolderUnavailableKey = "error.download.rootFolderUnavailable";
 
-    /// <summary>A chapter still behind early access, parked Waiting until it unlocks.</summary>
     public const string EarlyAccessKey = "error.download.earlyAccess";
 
     internal Func<string, string, bool> Hardlink { get; init; } = FileLinker.TryHardlink;
-
-    /// <summary>Puts an upgrade's packaged copy over the file it replaces.</summary>
     internal Action<string, string> MoveOver { get; init; } = UpgradeTrash.ReplaceFile;
-
     internal Func<string, long?> FreeSpace { get; init; } = DiskSpace.AvailableFor;
 
     public Task<DownloadOutcome> ProcessAsync(int queueItemId, CancellationToken ct) =>
         ProcessAsync(queueItemId, [], ct, null, null);
 
-    /// <param name="triedMappingIds">
-    /// Mappings this item has already 404'd on during this dispatch. The fallback below re-enters
-    /// ProcessAsync on the next mapping, and it used to exclude only the mapping in use — so two
-    /// mappings that both 404 bounced the item A → B → A → B forever, holding a worker and hammering
-    /// both sources with nothing ever settling. Carrying the set across the recursion makes the
-    /// fallback strictly narrowing, so it terminates on the mapping count. The set also goes into
-    /// <see cref="ChapterSourceResolver.ResolveAsync"/>: excluding it only from the fallback's own
-    /// pick is not enough, since the resolver falls back through the priority order whenever the
-    /// preferred mapping doesn't list the chapter and would hand back a mapping just ruled out.
-    /// </param>
-    /// <param name="hold">
-    /// Where the item waits if it has to: the first mapping that said the chapter is early access in this
-    /// dispatch, and the soonest unlock any of them gave. Set once a lock moved the item to another source.
-    /// </param>
-    /// <param name="ghostDetail">
-    /// Set once a placeholder moved the item to another source: its detail, so a fallback that turns out
-    /// not to list the chapter fails with the placeholder's reason rather than hiding it.
-    /// </param>
     private async Task<DownloadOutcome> ProcessAsync(
         int queueItemId, List<int> triedMappingIds, CancellationToken ct, EarlyAccessHold? hold, string? ghostDetail)
     {
         var item = await db.DownloadQueue
-            .Include(q => q.SourceMapping)
-            .Include(q => q.Chapter)
+            .Include(q => q.SourceMapping).Include(q => q.Chapter)
             .Include(q => q.Series)!.ThenInclude(s => s!.RootFolder)
             .FirstOrDefaultAsync(q => q.Id == queueItemId, ct);
 
         if (item is null || item.Status is QueueStatus.Completed or QueueStatus.Cancelled)
-        {
             return DownloadOutcome.Settled;
-        }
         if (item.HealthOperationId is { } operationId && !await db.HealthOperations.AnyAsync(o => o.Id == operationId && o.Status == "downloading", ct))
         {
             item.Status = QueueStatus.Cancelled;
@@ -287,16 +234,10 @@ public class ChapterDownloadProcessor(
                         }
 
                         broadcast = DateTime.UtcNow - lastBroadcast > TimeSpan.FromSeconds(1);
-                        if (broadcast)
-                        {
-                            lastBroadcast = DateTime.UtcNow;
-                        }
+                        if (broadcast) lastBroadcast = DateTime.UtcNow;
                     }
 
-                    if (broadcast)
-                    {
-                        await BroadcastAsync(item, chapter, series, mapping.SourceName);
-                    }
+                    if (broadcast) await BroadcastAsync(item, chapter, series, mapping.SourceName);
                 }, ct, source as IPageClientSource, new GhostChapterCheck(soleSource));
             }
             finally
@@ -334,10 +275,7 @@ public class ChapterDownloadProcessor(
                 // Reuse the header validation already parsed; AVIF trusts magic without decoding, so fall back there.
                 widePages.Add(header is { } parsed ? parsed.Width > parsed.Height : ComicInfoPages.IsWideFile(file));
                 var entryName = CbzPackager.EntryName(i, pageFiles.Count, file);
-                if (CbzReader.IsImage(entryName))
-                {
-                    archivePages.Add(new ChapterFileMeasurer.PageFile(entryName, file));
-                }
+                if (CbzReader.IsImage(entryName)) archivePages.Add(new ChapterFileMeasurer.PageFile(entryName, file));
             }
 
             await KeepPageHashesAsync(series.Id, chapter.Number, mapping.Id, sourceChapterId, parts.Count > 0, pageFiles, ct);
@@ -462,9 +400,7 @@ public class ChapterDownloadProcessor(
             }
 
             if (series.RootFolderId != rootFolder.Id)
-            {
                 rootFolder = await db.RootFolders.FindAsync([series.RootFolderId], ct) ?? rootFolder;
-            }
 
             // The tier a scraped file gets is its source's kind, known before the archive is measured.
             var desiredPath = await naming.BuildChapterRelativePathAsync(series, chapter, ct, group,
@@ -531,10 +467,7 @@ public class ChapterDownloadProcessor(
             if (measured.Measurement is { } measurement)
             {
                 quality.Stamp(chapterFile, measurement, source.Kind, group);
-                if (measured.Upscale is { } upscale)
-                {
-                    quality.StampUpscale(chapterFile, upscale.Factor);
-                }
+                if (measured.Upscale is { } upscale) quality.StampUpscale(chapterFile, upscale.Factor);
             }
             else
             {
@@ -543,9 +476,7 @@ public class ChapterDownloadProcessor(
                 quality.Stamp(chapterFile, finalPath, source.Kind, group,
                     ChapterFileMeasureService.SampleSize, CancellationToken.None);
                 if (chapterFile.MeasuredAtUtc is not null)
-                {
                     await quality.StampUpscaleAsync(chapterFile, finalPath, CancellationToken.None);
-                }
             }
             chapterFile.ConversionQueuedAtUtc = queueConversion ? DateTime.UtcNow : null;
 
@@ -558,14 +489,9 @@ public class ChapterDownloadProcessor(
             // download totals and can unlock Library-track achievements nobody earned — switching
             // a 200-chapter series to a better source would post 200 phantom downloads.
             if (isNewFile)
-            {
                 await stats.StageAsync(StatsEventType.ChapterDownloaded, series.Id, series.Title, ct: CancellationToken.None);
-            }
 
-            if (downloaded is not null)
-            {
-                await FollowDownloadedUploadAsync(chapter.Id, mapping.Id, downloaded);
-            }
+            if (downloaded is not null) await FollowDownloadedUploadAsync(chapter.Id, mapping.Id, downloaded);
 
             // One save for the file row, the chapter's link and Completed, so none lands without the others.
             chapter.ChapterFile = chapterFile;
@@ -575,10 +501,7 @@ public class ChapterDownloadProcessor(
             item.ClearError();
             await db.SaveChangesAsync(CancellationToken.None);
             seriesLock.Dispose();
-            if (queueConversion)
-            {
-                PageConversionWorker.Signal();
-            }
+            if (queueConversion) PageConversionWorker.Signal();
 
             CreditScanWorker.Signal();
 
@@ -682,9 +605,7 @@ public class ChapterDownloadProcessor(
             BlameSource(item, usedMapping, DownloadFailureReason.NeedsPurchase);
             if (item.HealthOperationId == null && item.PreferredMappingId == null && item.UpgradeInfoJson == null &&
                 await FailOverAsync(item, chapter, usedMapping, triedMappingIds, workingDir, ct) is not null)
-            {
                 return await ProcessAsync(item.Id, triedMappingIds, ct, hold, ghostDetail);
-            }
 
             if (hold is not null)
             {
@@ -704,10 +625,7 @@ public class ChapterDownloadProcessor(
                 (key, detail) = (DownloadFailureReason.GhostChapter, ghostDetail);
             }
 
-            if (SourceFailover.CountsAgainstSource(key))
-            {
-                BlameSource(item, usedMapping, key);
-            }
+            if (SourceFailover.CountsAgainstSource(key)) BlameSource(item, usedMapping, key);
 
             if (SourceFailover.ShouldFailOver(key, item.RetryCount + 1, item.PreferredMappingId != null,
                     item.HealthOperationId != null, item.UpgradeInfoJson != null) &&
@@ -733,41 +651,22 @@ public class ChapterDownloadProcessor(
         }
         finally
         {
-            if (tmpCbz is not null)
-            {
-                TryDeleteFile(tmpCbz);
-            }
+            if (tmpCbz is not null) TryDeleteFile(tmpCbz);
         }
     }
 
-    /// <summary>
-    /// Whether page conversion is on. A placed file is then queued for <see cref="PageConversionWorker"/>
-    /// rather than converted here, so a worker slot never waits on an encode.
-    /// </summary>
     private async Task<bool> ConversionOnAsync(CancellationToken ct) =>
         (await PageConversionOptions.ReadAsync(db, ct)).Active is not null;
 
-    /// <summary>
-    /// Whether the chapter got a file, or lost one on purpose, at or after <paramref name="queuedAt"/>. A file
-    /// or removal older than the row is what the row was queued against, as with a manual re-download.
-    /// </summary>
     private Task<bool> FileChangedSinceAsync(int chapterId, DateTime queuedAt, CancellationToken ct) =>
         db.Chapters.AnyAsync(c => c.Id == chapterId &&
             ((c.ChapterFile != null && c.ChapterFile.DateAdded >= queuedAt) ||
              (c.FileRemovedAt != null && c.FileRemovedAt >= queuedAt)), ct);
 
-    /// <summary>
-    /// Whether an enabled source this dispatch has not tried lists the chapter. A placeholder only the
-    /// current source lists is told apart on fewer pages (<see cref="GhostChapter.MinPagesSoleSource"/>).
-    /// </summary>
     private Task<bool> ListedElsewhereAsync(int chapterId, List<int> excludedMappingIds, List<string> disabledSources, CancellationToken ct) =>
         db.ChapterSourceLinks.AnyAsync(l => l.ChapterId == chapterId && !excludedMappingIds.Contains(l.SourceMappingId) &&
                                             l.SourceMapping!.Enabled && !disabledSources.Contains(l.SourceMapping.SourceName), ct);
 
-    /// <summary>
-    /// Logs the failure against the mapping that caused it, before a failover moves the row off it.
-    /// Saved with the row's next save.
-    /// </summary>
     private void BlameSource(DownloadQueueItem item, SourceMapping? usedMapping, string key)
     {
         if ((usedMapping?.Id ?? item.SourceMappingId) is { } mappingId)
@@ -779,20 +678,13 @@ public class ChapterDownloadProcessor(
         }
     }
 
-    /// <summary>
-    /// Moves the item onto the next enabled mapping that has not been tried in this dispatch, leaving
-    /// it in flight for the caller to carry on with. Null when no other mapping is left.
-    /// </summary>
     private async Task<SourceMapping?> FailOverAsync(
         DownloadQueueItem item, Chapter chapter, SourceMapping? usedMapping, List<int> triedMappingIds,
         string workingDir, CancellationToken ct)
     {
         // The mapping actually in use, which after a previous fallback is not necessarily the one
         // still on the (unrefreshed) navigation property.
-        if ((usedMapping?.Id ?? item.SourceMappingId) is not { } failedMappingId)
-        {
-            return null;
-        }
+        if ((usedMapping?.Id ?? item.SourceMappingId) is not { } failedMappingId) return null;
 
         triedMappingIds.Add(failedMappingId);
 
@@ -803,12 +695,8 @@ public class ChapterDownloadProcessor(
                             !disabledSources.Contains(m.SourceName))
                 .ToListAsync(ct), ct))
             // A paused or cooling-down source only as a last resort; the resolve then parks the row on it.
-            .OrderBy(m => held.Contains(m.SourceName) ? 1 : 0)
-            .ToList();
-        if (mappings.Count == 0)
-        {
-            return null;
-        }
+            .OrderBy(m => held.Contains(m.SourceName) ? 1 : 0).ToList();
+        if (mappings.Count == 0) return null;
 
         // Clear the stale resolution so the recursive call re-verifies the new mapping via
         // ResolveAsync instead of short-circuiting back onto the sourceChapterId that just
@@ -825,12 +713,6 @@ public class ChapterDownloadProcessor(
         return mappings[0];
     }
 
-    /// <summary>
-    /// Everything that follows a saved import. The chapter is already in the library and the row is
-    /// Completed, so a failure here (the hub's audience query, the locale read) is logged and left
-    /// there: letting it reach <c>ProcessAsync</c>'s catch-all would overwrite Completed with Failed
-    /// and have the retry job download the chapter again.
-    /// </summary>
     private async Task AnnounceImportAsync(
         DownloadQueueItem item, Chapter chapter, Series series, RootFolder rootFolder, SourceMapping mapping,
         CancellationToken ct)
@@ -885,14 +767,6 @@ public class ChapterDownloadProcessor(
         }
     }
 
-    /// <summary>
-    /// The replacement gate for items carrying an <see cref="UpgradeInfo"/>. The packaged archive is
-    /// measured in full and judged again against the file as it is now, under the series' profile as
-    /// it is now; a forced item (a user's pick) skips the profile and only faces the hard guards. A
-    /// loss deletes the archive and leaves the library untouched. A win keeps the old file in
-    /// <c>.maki-trash</c> and puts the new one at the same relative path (<see cref="SwapUpgradeAsync"/>),
-    /// then updates the same <see cref="ChapterFile"/> row. No StatsEvent is written.
-    /// </summary>
     private async Task<DownloadOutcome> ApplyUpgradeAsync(
         DownloadQueueItem item, Chapter chapter, Series series, RootFolder rootFolder, SourceMapping mapping,
         ISource source, string sourceChapterId, string? group, string tmpCbz,
@@ -963,19 +837,15 @@ public class ChapterDownloadProcessor(
 
         // The packaged copy is always a zip; putting it under a .pdf name would corrupt the chapter.
         if (!UpgradeTrash.IsReplaceable(current.RelativePath))
-        {
             return await RejectUpgradeAsync(item, chapter, series, mapping, sourceChapterId, tmpCbz, workingDir, info,
                 UpgradeReasons.UnsupportedFile, after: null, info.ProfileId, info.ProfileVersion, null, null, null, ct);
-        }
 
         // The scan leaves these alone; this catches one queued before the chapter was read. Not
         // remembered, so the copy is a candidate again if the chapter stops being due.
         if ((await ReadFileCleanupService.PendingAsync(db, settings, series.Id, ct)).ContainsKey(chapter.Id))
-        {
             return await RejectUpgradeAsync(item, chapter, series, mapping, sourceChapterId, tmpCbz, workingDir, info,
                 UpgradeReasons.RemovalScheduled, after: null, info.ProfileId, info.ProfileVersion, null, null, null, ct,
                 remember: false);
-        }
 
         // The scan holds read chapters back under upgrades.unreadOnly; this catches one read while the
         // item waited. A user's own pick or "Upgrade now" asked for this chapter, read or not.
@@ -1021,10 +891,7 @@ public class ChapterDownloadProcessor(
                     measurement.PageCount);
 
             // A chapter linked to this file since the scan would read this one chapter's pages.
-            if (reason is null && shared)
-            {
-                reason = UpgradeReasons.SharedFile;
-            }
+            if (reason is null && shared) reason = UpgradeReasons.SharedFile;
         }
 
         var after = new QualitySnapshot
@@ -1045,11 +912,9 @@ public class ChapterDownloadProcessor(
         var profileVersion = evaluator?.Profile.Version ?? info.ProfileVersion;
 
         if (reason is not null || (before is null && !info.Force))
-        {
             return await RejectUpgradeAsync(item, chapter, series, mapping, sourceChapterId, tmpCbz, workingDir, info,
                 reason, after, profileId, profileVersion, measurement.PageCount, measurement.MedianWidth,
                 candidate?.Score, ct);
-        }
 
         var beforeSnapshot = UpgradeEvaluator.Snapshot(current, before?.Score ?? 0);
         var trashRelative = await UpgradeTrash.NewRelativePathAsync(db, rootFolder.Path, series.Id,
@@ -1175,10 +1040,7 @@ public class ChapterDownloadProcessor(
             throw;
         }
 
-        if (queueConversion)
-        {
-            PageConversionWorker.Signal();
-        }
+        if (queueConversion) PageConversionWorker.Signal();
 
         CreditScanWorker.Signal();
 
@@ -1215,15 +1077,6 @@ public class ChapterDownloadProcessor(
         return DownloadOutcome.Settled;
     }
 
-    /// <summary>
-    /// Keeps the original in the trash and puts the packaged copy at its path, the way page conversion's
-    /// swap does: a hardlink into the trash (a copy where the probe found no hardlinks that hold up), then a
-    /// rename over the original, so the library path holds a whole archive at every step. Moving the original
-    /// out first left it only in the trash, with no history row, whenever the move in and the move back
-    /// both failed. Null when the swap is done; otherwise the failure key. On failure the trash copy goes only
-    /// when the library file is verifiably the original still; otherwise it is put back from the trash, and
-    /// when that fails too it stays there and an admin is told where.
-    /// </summary>
     private async Task<string?> SwapUpgradeAsync(int itemId, string rootPath, string finalPath, string trashPath,
         string trashRelative, long bytes, string tmpCbz, Chapter chapter, int seriesId)
     {
@@ -1264,10 +1117,7 @@ public class ChapterDownloadProcessor(
         if (await MoveOverAsync(tmpCbz, finalPath, () => UpgradeTrash.LandedAs(tmpCbz, finalPath, packaged)))
         {
             // The purge ages trash by its write time. Stamped only now: before the rename it was the library file's too.
-            try
-            {
-                File.SetLastWriteTimeUtc(trashPath, DateTime.UtcNow);
-            }
+            try { File.SetLastWriteTimeUtc(trashPath, DateTime.UtcNow); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 logger.LogDebug(ex, "Could not stamp {Path} with its trash time", trashPath);
@@ -1290,28 +1140,19 @@ public class ChapterDownloadProcessor(
         return "error.download.upgradeMoveFailed";
     }
 
-    /// <summary>
-    /// Moves the trash copy back over the library file. When that fails it stays in the trash, stamped so the purge
-    /// gives it a full retention period, and the admins are told where. False when the original is not back.
-    /// </summary>
     private async Task<bool> PutOriginalBackAsync(string finalPath, string trashPath, string trashRelative,
         Chapter chapter, int seriesId)
     {
         // A trash copy that vanished is not a restore, whatever now sits at the library path.
         if (StampOf(trashPath) is { } kept &&
             await MoveOverAsync(trashPath, finalPath, () => UpgradeTrash.LandedAs(trashPath, finalPath, kept)))
-        {
             return true;
-        }
 
         // A hardlinked copy still has the library file's old write time, which the purge would read as expired.
         var inTrash = SameVolumeMove.Occupied(trashPath);
         try
         {
-            if (inTrash)
-            {
-                File.SetLastWriteTimeUtc(trashPath, DateTime.UtcNow);
-            }
+            if (inTrash) File.SetLastWriteTimeUtc(trashPath, DateTime.UtcNow);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -1340,11 +1181,6 @@ public class ChapterDownloadProcessor(
         return false;
     }
 
-    /// <summary>
-    /// <see cref="MoveOver"/>, retried on <see cref="UpgradeTrash.MoveBackoff"/> since the reader or Kavita may
-    /// hold the file for a moment. A failure for which <paramref name="landed"/> holds counts as done (an NFS
-    /// retransmit). Never the item's token: a cancel here would leave the trash copy with no history row.
-    /// </summary>
     private async Task<bool> MoveOverAsync(string from, string to, Func<bool> landed)
     {
         for (var attempt = 0; ; attempt++)
@@ -1375,10 +1211,6 @@ public class ChapterDownloadProcessor(
 
     private static (long Length, DateTime Written)? StampOf(string path) => UpgradeTrash.StampOf(path);
 
-    /// <summary>
-    /// Why a forced replacement may not go ahead, or null. A shared file would take other chapters'
-    /// pages with it, so that guard holds even when the caller may ignore the rest.
-    /// </summary>
     private static string? ForcedGuard(UpgradeInfo info, ChapterFile current, bool shared,
         ChapterFileMeasurement measurement, int pageTolerancePercent)
     {
@@ -1390,11 +1222,6 @@ public class ChapterDownloadProcessor(
         return null;
     }
 
-    /// <summary>
-    /// Settles an upgrade that will not be applied: the packaged copy is deleted, the library is left
-    /// exactly as it was, the candidate is memoised (unless a user forced it) and the row completes
-    /// with its reason recorded.
-    /// </summary>
     private async Task<DownloadOutcome> RejectUpgradeAsync(
         DownloadQueueItem item, Chapter chapter, Series series, SourceMapping mapping, string sourceChapterId,
         string tmpCbz, string workingDir, UpgradeInfo info, string? reason, QualitySnapshot? after, int profileId,
@@ -1426,34 +1253,16 @@ public class ChapterDownloadProcessor(
         return DownloadOutcome.Settled;
     }
 
-    /// <summary>
-    /// A share that is not mounted is often still a directory (an empty mount point), and creating
-    /// folders under it writes the download to the local disk instead. So beyond existing, a root
-    /// folder the library already has files in must not be empty. A new, empty root with no files on
-    /// record is fine.
-    /// </summary>
     private async Task<bool> RootFolderAvailableAsync(RootFolder rootFolder, CancellationToken ct)
     {
-        if (!Directory.Exists(rootFolder.Path))
-        {
-            return false;
-        }
+        if (!Directory.Exists(rootFolder.Path)) return false;
 
-        if (Directory.EnumerateFileSystemEntries(rootFolder.Path).Any())
-        {
-            return true;
-        }
+        if (Directory.EnumerateFileSystemEntries(rootFolder.Path).Any()) return true;
 
         return !await db.ChapterFiles.AnyAsync(
             f => db.Series.Any(s => s.Id == f.SeriesId && s.RootFolderId == rootFolder.Id), ct);
     }
 
-    /// <summary>
-    /// Parks the item until the root folder is back, without counting an attempt or sending a
-    /// failure notification: nothing is wrong with the chapter, and every queued item would otherwise
-    /// burn its retries and send a failure each while the share is down. RateLimited is claimable
-    /// again once NextAttempt passes, so this does not wait on the retry job or its setting.
-    /// </summary>
     private async Task RootFolderUnavailableAsync(DownloadQueueItem item, RootFolder rootFolder, CancellationToken ct)
     {
         logger.LogWarning("Root folder {Path} is not available; queue item {Id} will try again later",
@@ -1464,16 +1273,9 @@ public class ChapterDownloadProcessor(
         item.NextAttempt = queue.NextRetryAttempt(1);
         await db.SaveChangesAsync(ct);
         if (item.Series != null)
-        {
             await BroadcastAsync(item, item.Chapter, item.Series, item.SourceMapping?.SourceName ?? "?");
-        }
     }
 
-    /// <summary>
-    /// <paramref name="relativePath"/>, or a numbered variant of it when the file there already backs
-    /// another chapter. Two one-shots with no distinct title render the same name, and moving over
-    /// it would replace the other chapter's pages while both rows point at one file.
-    /// </summary>
     private async Task<string> UnclaimedRelativePathAsync(RootFolder rootFolder, int seriesId,
         List<ChapterFile> seriesFiles, HashSet<int> heldByOthers, string relativePath, CancellationToken ct)
     {
@@ -1496,10 +1298,6 @@ public class ChapterDownloadProcessor(
     private static bool SamePath(string a, string b) =>
         string.Equals(LibraryPaths.ComparisonKey(a), LibraryPaths.ComparisonKey(b), StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>
-    /// A series sharing the folder (older data can have one) may own the file already at this path,
-    /// and overwriting it would replace that series' archive.
-    /// </summary>
     internal async Task<bool> HeldByOtherSeriesAsync(int rootFolderId, int seriesId, string relativePath, CancellationToken ct)
     {
         // SQL narrows the root's files to the few that can be this path; SamePath decides. No length
@@ -1510,61 +1308,31 @@ public class ChapterDownloadProcessor(
             .Where(f => f.SeriesId != seriesId &&
                         db.Series.Any(s => s.Id == f.SeriesId && s.RootFolderId == rootFolderId) &&
                         EF.Functions.Like(f.RelativePath, pattern, LikeEscape))
-            .Select(f => f.RelativePath)
-            .ToListAsync(ct);
+            .Select(f => f.RelativePath).ToListAsync(ct);
         return candidates.Any(p => SamePath(p, relativePath));
     }
 
     private const string LikeEscape = "!";
 
-    /// <summary>
-    /// A LIKE pattern every path <see cref="SamePath"/> counts as <paramref name="relativePath"/> matches,
-    /// some others too. SQLite's LIKE folds ASCII case only, so a separator (either one counts) and any
-    /// character outside ASCII (whose case <see cref="SamePath"/> folds) match any one character, and the
-    /// caller's leading <c>%</c> covers the leading separators <see cref="LibraryPaths.ComparisonKey"/> drops.
-    /// </summary>
     internal static string SamePathLikePattern(string relativePath)
     {
         var key = LibraryPaths.ComparisonKey(relativePath);
         var pattern = new System.Text.StringBuilder(key.Length + 8);
         foreach (var rune in key.EnumerateRunes())
         {
-            if (!rune.IsAscii || rune.Value == '/')
-            {
-                pattern.Append('_');
-            }
-            else if (rune.Value is '%' or '_' or '!')
-            {
-                pattern.Append(LikeEscape).Append((char)rune.Value);
-            }
-            else
-            {
-                pattern.Append((char)rune.Value);
-            }
+            if (!rune.IsAscii || rune.Value == '/') pattern.Append('_');
+            else if (rune.Value is '%' or '_' or '!') pattern.Append(LikeEscape).Append((char)rune.Value);
+            else pattern.Append((char)rune.Value);
         }
 
         return pattern.ToString();
     }
 
-    /// <summary>
-    /// One page measurement per series at a time. Under the series lock, where the check used to run, a batch
-    /// of one series measured its chapters one after another; each check holds a native page buffer, so
-    /// letting every worker run one at once would raise a one-series batch's peak.
-    /// </summary>
     private static readonly KeyedAsyncLock<int> MeasureGates = new();
 
-    /// <summary>What a placement stamps on its file, worked out from the pages before the series lock.</summary>
     private readonly record struct PageMeasurement(ChapterFileMeasurement? Measurement, UpscaleVerdict? Upscale);
-
-    /// <summary>An upscale check that ran; <see cref="Factor"/> null is a check without a verdict.</summary>
     private readonly record struct UpscaleVerdict(double? Factor);
 
-    /// <summary>
-    /// The measurement and upscale verdict <see cref="ChapterFileQualityService.Stamp(ChapterFile, string, SourceKind?, string?, int, CancellationToken, byte[]?)"/>
-    /// and <see cref="ChapterFileQualityService.StampUpscaleAsync"/> would take from the placed archive, from the
-    /// pages it is packaged from. No measurement when a page cannot be read here, so the placement reads the
-    /// archive as before; no verdict when a sampled page cannot be read, so the measure job checks it later.
-    /// </summary>
     private async Task<PageMeasurement> MeasurePagesAsync(
         DownloadQueueItem item, IReadOnlyList<ChapterFileMeasurer.PageFile> archivePages, CancellationToken ct)
     {
@@ -1581,9 +1349,7 @@ public class ChapterDownloadProcessor(
 
         // A new or re-downloaded row has no conversion behind it, so only the width decides whether it is read.
         if (!UpscaleDetector.Judges(measurement.MedianWidth))
-        {
             return new PageMeasurement(measurement, new UpscaleVerdict(null));
-        }
 
         try
         {
@@ -1609,22 +1375,13 @@ public class ChapterDownloadProcessor(
 
     private void TryDeleteFile(string path)
     {
-        try
-        {
-            File.Delete(path);
-        }
+        try { File.Delete(path); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             logger.LogDebug(ex, "Could not delete {Path}", path);
         }
     }
 
-    /// <summary>
-    /// Parks the item in <see cref="QueueStatus.RateLimited"/> and starts <paramref name="sourceName"/>'s
-    /// cooldown. Only that source backs off — other trackers keep dispatching from the rest of the
-    /// queue, and <see cref="DownloadQueueService.ClaimNextAsync"/> picks this item back up once its
-    /// tracker's cooldown lifts.
-    /// </summary>
     private async Task CooldownAsync(
         DownloadQueueItem item, Chapter chapter, Series series, string sourceName, TimeSpan? retryAfter, CancellationToken ct)
     {
@@ -1639,12 +1396,6 @@ public class ChapterDownloadProcessor(
             "Rate limited by {Source} on queue item {Id}; backing off until {Until:o}", sourceName, item.Id, until);
     }
 
-    /// <summary>
-    /// Parks a row whose chapter only a paused or cooling-down source can serve, on the first of them:
-    /// Queued for a pause and RateLimited until the cooldown ends, so <see cref="DownloadQueueService.ClaimNextAsync"/>
-    /// skips it until that source may be used again. The source chapter id is left empty for the
-    /// claim after that to resolve again.
-    /// </summary>
     private async Task<DownloadOutcome> HoldAsync(
         DownloadQueueItem item, Chapter chapter, Series series, List<SourceMapping> heldMappings, CancellationToken ct)
     {
@@ -1656,10 +1407,7 @@ public class ChapterDownloadProcessor(
         item.PagesDone = 0;
         item.Status = cooldownUntil is null ? QueueStatus.Queued : QueueStatus.RateLimited;
         item.NextAttempt = cooldownUntil;
-        if (cooldownUntil is null)
-        {
-            item.ClearError();
-        }
+        if (cooldownUntil is null) item.ClearError();
         else
         {
             item.SetError("error.download.rateLimited", new { source = mapping.SourceName });
@@ -1673,10 +1421,6 @@ public class ChapterDownloadProcessor(
     private static readonly TimeSpan LockedRecheckInterval = TimeSpan.FromHours(4);
     private static readonly TimeSpan LockedUnlockBuffer = TimeSpan.FromMinutes(5);
 
-    /// <summary>
-    /// A chapter that could take part in a fold keeps its pages' hashes, so checking the fold later
-    /// does not download it a second time (<see cref="ChapterPageHashService"/>). Never fails the download.
-    /// </summary>
     private async Task KeepPageHashesAsync(
         int seriesId, decimal? number, int mappingId, string sourceChapterId, bool folded, IReadOnlyList<string> pageFiles,
         CancellationToken ct)
@@ -1685,9 +1429,7 @@ public class ChapterDownloadProcessor(
         {
             if ((folded || await PageHashStore.WantedForAsync(db, seriesId, number, ct)) &&
                 await PageHashStore.OfAsync(pageFiles, logger, ct) is { } hashes)
-            {
                 await PageHashStore.StoreAsync(db, mappingId, sourceChapterId, hashes, ct);
-            }
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
@@ -1695,12 +1437,6 @@ public class ChapterDownloadProcessor(
         }
     }
 
-    /// <summary>
-    /// Points the chapter's link at the upload its new file came from, when that is another upload of
-    /// a multi-group source than the link names, so the link's group, address and page count describe
-    /// the file. Page hashes of the old upload go. Saved with the file. A folded link, or an upload
-    /// another chapter's link already names, is left alone.
-    /// </summary>
     private async Task FollowDownloadedUploadAsync(int chapterId, int mappingId, SourceChapter downloaded)
     {
         var link = await db.ChapterSourceLinks
@@ -1708,9 +1444,7 @@ public class ChapterDownloadProcessor(
         if (link is null || link.Parts is not null || link.SourceChapterId == downloaded.SourceChapterId ||
             await db.ChapterSourceLinks.AnyAsync(o => o.SourceMappingId == mappingId &&
                 o.SourceChapterId == downloaded.SourceChapterId && o.ChapterId != chapterId, CancellationToken.None))
-        {
             return;
-        }
 
         link.SourceChapterId = downloaded.SourceChapterId;
         link.Group = downloaded.Group;
@@ -1721,22 +1455,16 @@ public class ChapterDownloadProcessor(
         link.StripHashes = null;
     }
 
-    /// <summary>The parts of a folded chapter this mapping lists it as, when that is how it is downloaded.</summary>
     private async Task<IReadOnlyList<ChapterFoldPart>> FoldedPartsAsync(
         int chapterId, int mappingId, string sourceChapterId, CancellationToken ct)
     {
         var stored = await db.ChapterSourceLinks.AsNoTracking()
             .Where(l => l.ChapterId == chapterId && l.SourceMappingId == mappingId && l.Parts != null)
-            .Select(l => l.Parts)
-            .FirstOrDefaultAsync(ct);
+            .Select(l => l.Parts).FirstOrDefaultAsync(ct);
         var parts = ChapterFoldPart.Parse(stored);
         return parts.Count > 0 && parts[0].SourceChapterId == sourceChapterId ? parts : [];
     }
 
-    /// <summary>
-    /// A folded chapter's pages: every part's page list, in order, as one chapter. A part that is gone
-    /// or locked fails the whole chapter, as any page of it would.
-    /// </summary>
     private static async Task<ChapterPages> PagesOfPartsAsync(
         ISource source, SourceMapping mapping, Chapter chapter, IReadOnlyList<ChapterFoldPart> parts, CancellationToken ct)
     {
@@ -1753,9 +1481,7 @@ public class ChapterDownloadProcessor(
                 if (piece.Pages.Count == 0)
                 {
                     foreach (var p in pieces)
-                    {
                         p.Dispose();
-                    }
 
                     return new ChapterPages([]);
                 }
@@ -1763,31 +1489,19 @@ public class ChapterDownloadProcessor(
                 pages.AddRange(piece.Pages);
             }
 
-            return new ChapterPages(pages, () =>
-            {
-                foreach (var p in pieces)
-                {
-                    p.Dispose();
-                }
-            });
+            return new ChapterPages(pages, () => { foreach (var p in pieces), p.Dispose(); });
         }
         catch
         {
             foreach (var p in pieces)
-            {
                 p.Dispose();
-            }
 
             throw;
         }
     }
 
-    /// <summary>Where a locked chapter waits and until when; see <c>ProcessAsync</c>'s <c>hold</c>.</summary>
     private sealed record EarlyAccessHold(int? MappingId, string? SourceChapterId, string SourceName, DateTime NextAttempt);
 
-    /// <summary>
-    /// A few minutes after the unlock time when the source told us one, else the blind recheck interval.
-    /// </summary>
     private static DateTime NextLockedAttempt(DateTimeOffset? unlockAt)
     {
         var now = DateTime.UtcNow;
@@ -1797,27 +1511,18 @@ public class ChapterDownloadProcessor(
         return next < now ? now.Add(LockedRecheckInterval) : next;
     }
 
-    /// <summary>
-    /// Moves an early-access chapter to another enabled mapping that lists it unlocked, leaving the row in
-    /// flight for the caller. Null when no such mapping is left; paused or cooling-down sources are not
-    /// tried, since parking on them would hide the lock. Nothing here counts against the locked source.
-    /// </summary>
     private async Task<SourceMapping?> LockedFailOverAsync(
         DownloadQueueItem item, Chapter chapter, SourceMapping? usedMapping, List<int> triedMappingIds,
         string workingDir, CancellationToken ct)
     {
-        if ((usedMapping?.Id ?? item.SourceMappingId) is not { } lockedMappingId)
-        {
-            return null;
-        }
+        if ((usedMapping?.Id ?? item.SourceMappingId) is not { } lockedMappingId) return null;
 
         triedMappingIds.Add(lockedMappingId);
         var held = await queue.HeldSourcesAsync(ct);
         var heldMappingIds = held.Count == 0
             ? []
             : await db.SourceMappings
-                .Where(m => m.SeriesId == chapter.SeriesId && held.Contains(m.SourceName))
-                .Select(m => m.Id)
+                .Where(m => m.SeriesId == chapter.SeriesId && held.Contains(m.SourceName)).Select(m => m.Id)
                 .ToListAsync(ct);
 
         ResolvedChapterSource resolved;
@@ -1831,10 +1536,7 @@ public class ChapterDownloadProcessor(
             return null;
         }
 
-        if (resolved.Locked)
-        {
-            return null;
-        }
+        if (resolved.Locked) return null;
 
         item.SourceMappingId = resolved.Mapping.Id;
         item.SourceChapterId = null;
@@ -1845,11 +1547,6 @@ public class ChapterDownloadProcessor(
         return resolved.Mapping;
     }
 
-    /// <summary>
-    /// Parks a still-early-access-locked chapter in <see cref="QueueStatus.Waiting"/> until it unlocks,
-    /// on the first mapping that said so. It is claimed again at <see cref="DownloadQueueItem.NextAttempt"/>,
-    /// spends no attempt and raises no failure notification.
-    /// </summary>
     private async Task LockedAsync(
         DownloadQueueItem item, Chapter chapter, Series series, EarlyAccessHold hold, CancellationToken ct)
     {
@@ -1871,52 +1568,26 @@ public class ChapterDownloadProcessor(
         await batches.DiscardAsync(series.Id, item.Id);
     }
 
-    /// <param name="persist">
-    /// False for a stage too short for anyone polling the queue to see (validating, a few milliseconds of
-    /// header reads): every server-side check treats the in-flight statuses alike, so the row keeps the last
-    /// stored one and the next save (packaging, an outcome) writes over it.
-    /// </param>
     private async Task SetStatusAsync(DownloadQueueItem item, QueueStatus status, CancellationToken ct, bool persist = true)
     {
         item.Status = status;
-        if (persist)
-        {
-            await db.SaveChangesAsync(ct);
-        }
+        if (persist) await db.SaveChangesAsync(ct);
         else
         {
             db.Entry(item).Property(q => q.Status).OriginalValue = status;
         }
 
         if (item.Series != null)
-        {
             await BroadcastAsync(item, item.Chapter, item.Series, item.SourceMapping?.SourceName ?? "?");
-        }
     }
 
-    /// <param name="key">
-    /// A catalogue key, not a sentence. It goes to three places that render at different times and
-    /// for different readers: the queue row, the batch summary, and the inbox. None of them can be
-    /// handed English. These keys take no placeholders, because the batch summary keeps one reason
-    /// for a whole series and has nowhere to put values.
-    /// </param>
-    /// <param name="permanent">
-    /// Nothing a retry could change: the row fails without a retry scheduled or counted. The automatic
-    /// retry only leaves it alone when <paramref name="key"/> is in
-    /// <see cref="DownloadQueueService.PermanentErrorKeys"/> or <see cref="DownloadQueueService.ManualRetryOnlyErrorKeys"/>;
-    /// any other key is picked up on the next sweep with its retry count unchanged, and so retried forever.
-    /// </param>
-    /// <param name="detail">What the source or the exception said, shown after the keyed reason.</param>
     private async Task FailAsync(
         DownloadQueueItem item, string key, CancellationToken ct, bool permanent = false, string? detail = null)
     {
         if (key == DownloadFailureReason.Disk) HealthWriteProbe.Shared.Expire();
         item.Status = QueueStatus.Failed;
         item.SetError(key, detail: detail);
-        if (permanent)
-        {
-            item.NextAttempt = null;
-        }
+        if (permanent) item.NextAttempt = null;
         else
         {
             item.RetryCount++;
@@ -1925,18 +1596,13 @@ public class ChapterDownloadProcessor(
 
         await db.SaveChangesAsync(ct);
         if (item.Series != null)
-        {
             await BroadcastAsync(item, item.Chapter, item.Series, item.SourceMapping?.SourceName ?? "?");
-        }
 
         var chapterLabel = item.Chapter?.Number?.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) ?? item.Chapter?.Title;
         if (item.HealthOperationId != null) return;
 
         // Failures inside a batch are counted into its summary rather than pinged one by one.
-        if (await batches.FailedAsync(item.SeriesId, item.Id, key))
-        {
-            return;
-        }
+        if (await batches.FailedAsync(item.SeriesId, item.Id, key)) return;
 
         // Outbound chat and webhooks, not somebody's inbox. There is no reader whose preference
         // could be consulted, so this renders once in the instance's own language. Upgrades never go
@@ -1990,10 +1656,7 @@ public class ChapterDownloadProcessor(
     {
         try
         {
-            if (Directory.Exists(dir))
-            {
-                Directory.Delete(dir, recursive: true);
-            }
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
         }
         catch (Exception ex)
         {

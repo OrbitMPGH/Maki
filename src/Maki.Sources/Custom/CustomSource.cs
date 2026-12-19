@@ -1,13 +1,3 @@
-using System.Globalization;
-using System.Net;
-using System.Text.RegularExpressions;
-using Maki.Core.Http;
-using Maki.Core.Http.Proxy;
-using Maki.Core.Parsing;
-using Maki.Core.Sources;
-using Maki.Core.Sources.Custom;
-using Maki.Sources.Common;
-
 namespace Maki.Sources.Custom;
 
 /// <summary>

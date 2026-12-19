@@ -1,11 +1,4 @@
-﻿using System.Diagnostics;
-using System.Net;
-using System.Text.Json;
-using System.Text.RegularExpressions;
-using Maki.Core.Configuration;
-using Maki.Core.Http;
-using Maki.Sources.Common;
-using Microsoft.Extensions.Logging;
+using System.Diagnostics;
 using PuppeteerSharp;
 
 namespace Maki.Sources.MangaFire;

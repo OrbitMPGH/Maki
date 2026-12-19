@@ -1,107 +1,50 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
-import { http, HttpResponse } from 'msw'
-import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
+import { expect, waitFor } from 'storybook/test'
+import { getFail, getHang, getJson } from '../../.storybook/mocks/api'
 import {
-  activityHandler,
-  insightsHandler,
-  libraryGrowthHandler,
-  libraryHandler,
-  progressSummaryNewcomer,
-  progressSummaryOff,
-  statsPageBase,
-  standingHandler,
-  yearsHandler,
+  activityHandler, insightsHandler, libraryGrowthHandler, libraryHandler,
+  progressSummaryNewcomer, progressSummaryOff, standingHandler, statsPageBase, yearsHandler,
 } from '../../.storybook/mocks/insights'
+import { bodyOf, clickBtn, isDisabled, isEnabled, route, seeRole, textPlay } from '../../.storybook/storyHelpers'
 import StatsPage from './StatsPage'
 
+const STATS_ENDPOINTS = ['/stats/activity', '/stats/insights', '/stats/standing', '/stats/library']
 const meta = {
-  title: 'Pages/StatsPage/States',
-  component: StatsPage,
-  tags: ['ai-generated'],
-  parameters: { layout: 'fullscreen', router: { initialEntries: ['/stats'] }, msw: statsPageBase() },
+  title: 'Pages/StatsPage/States', component: StatsPage, tags: ['ai-generated'],
+  parameters: { layout: 'fullscreen', ...route('/stats'), msw: statsPageBase() },
 } satisfies Meta<typeof StatsPage>
-
 export default meta
 type Story = StoryObj<typeof meta>
 
 export const RewindOpens: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const play = await canvas.findByRole('button', { name: 'Play Rewind' })
-    // Disabled until the year's activity has loaded.
-    await waitFor(() => expect(play).toBeEnabled())
+    await isEnabled(canvas, 'button', 'Play Rewind')
     await userEvent.click(play)
-    const body = within(canvasElement.ownerDocument.body)
-    await expect(await body.findByRole('dialog', { name: '2026 Rewind' })).toBeVisible()
-    await userEvent.click(await body.findByRole('button', { name: 'Close Rewind' }))
+    const body = bodyOf(canvasElement)
+    await seeRole(body, 'dialog', '2026 Rewind')
+    await clickBtn(body, userEvent, 'Close Rewind')
   },
 }
-
-/** A reader who only has Kavita-reported reads, or nothing yet, gets guidance in place of charts. */
 export const ReadTrackingOff: Story = {
-  parameters: {
-    msw: [
-      ...statsPageBase(),
-      activityHandler('untracked'),
-      http.get(api('/stats/years'), () => HttpResponse.json([])),
-    ],
-  },
+  parameters: { msw: [...statsPageBase(), activityHandler('untracked'), getJson('/stats/years', [])] },
   play: async ({ canvas }) => {
-    await waitFor(() => expect((canvas.getAllByText('No reading tracked yet')).length).toBeGreaterThan(0))
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Play Rewind' })).toBeDisabled())
+    await waitFor(() => expect(canvas.getAllByText('No reading tracked yet').length).toBeGreaterThan(0))
+    await isDisabled(canvas, 'button', 'Play Rewind')
   },
 }
-
-/** A first week: a handful of chapters, no history to chart, nothing to compare. */
 export const NewReader: Story = {
   parameters: {
     msw: [
-      ...statsPageBase(progressSummaryNewcomer),
-      activityHandler('sparse'),
-      insightsHandler('sparse'),
-      standingHandler('sparse'),
-      libraryHandler('empty'),
-      libraryGrowthHandler('empty'),
-      yearsHandler([2026]),
+      ...statsPageBase(progressSummaryNewcomer), activityHandler('sparse'), insightsHandler('sparse'),
+      standingHandler('sparse'), libraryHandler('empty'), libraryGrowthHandler('empty'), yearsHandler([2026]),
     ],
   },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Day by day')).toBeVisible()
-    await expect(await canvas.findByText('No timed reading yet')).toBeVisible()
-  },
+  play: textPlay('Day by day', 'No timed reading yet'),
 }
-
-export const ProgressSwitchedOff: Story = {
-  parameters: { msw: statsPageBase(progressSummaryOff) },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/Progress tracking is switched off/)).toBeVisible()
-  },
-}
-
-export const Loading: Story = {
-  parameters: {
-    msw: [
-      ...statsPageBase(),
-      http.get(api('/stats/activity'), () => neverResolve()),
-      http.get(api('/stats/insights'), () => neverResolve()),
-      http.get(api('/stats/standing'), () => neverResolve()),
-      http.get(api('/stats/library'), () => neverResolve()),
-      http.get(api('/stats/years'), () => neverResolve()),
-    ],
-  },
-}
-
+export const ProgressSwitchedOff: Story = { parameters: { msw: statsPageBase(progressSummaryOff) }, play: textPlay(/Progress tracking is switched off/) }
+export const Loading: Story = { parameters: { msw: [...statsPageBase(), ...[...STATS_ENDPOINTS, '/stats/years'].map(getHang)] } }
 export const ServerError: Story = {
-  parameters: {
-    msw: [
-      ...statsPageBase(),
-      http.get(api('/stats/activity'), () => failWith(500)),
-      http.get(api('/stats/insights'), () => failWith(500)),
-      http.get(api('/stats/standing'), () => failWith(500)),
-      http.get(api('/stats/library'), () => failWith(500)),
-    ],
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText("Couldn't load library stats")).toBeVisible()
-  },
+  parameters: { msw: [...statsPageBase(), ...STATS_ENDPOINTS.map((p) => getFail(p, 500))] },
+  play: textPlay("Couldn't load library stats"),
 }

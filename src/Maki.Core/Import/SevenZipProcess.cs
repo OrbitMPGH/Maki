@@ -1,26 +1,17 @@
 using System.Diagnostics;
-using System.Text;
 
 namespace Maki.Core.Import;
 
-/// <summary>
-/// Runs a 7-Zip child with stdin closed, bounded output capture, a timeout, cancellation that kills
-/// the whole tree, and (on Windows) a kill-on-close job so a hard kill of Maki takes the child too.
-/// </summary>
+// Runs a 7-Zip child with stdin closed, bounded output capture, timeout, tree kill on cancel, and Windows job assignment.
 internal static class SevenZipProcess
 {
-    /// <summary>Stdout cap in UTF-16 characters, newlines included; past it the child is killed.</summary>
     internal const int MaxStdoutChars = 16 * 1024 * 1024;
-
     private const int MaxCapturedStderrChars = 64 * 1024;
     private const int KillWaitMilliseconds = 5000;
-
     private static readonly TimeSpan OutputDrainTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan CancelDrainTimeout = TimeSpan.FromSeconds(2);
 
     internal static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
-
-    /// <summary>Test hook called right after a child process starts, for in-flight cancellation tests.</summary>
     internal static Action<int>? OnStartedForTests { get; set; }
 
     internal sealed record Result(int ExitCode, string Stdout, string Stderr, bool OutputTruncated);
@@ -29,53 +20,30 @@ internal static class SevenZipProcess
         string executablePath, IReadOnlyList<string> arguments, TimeSpan timeout, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-
         using var process = Start(executablePath, arguments);
         var stdoutTask = ReadBoundedAsync(process.StandardOutput, MaxStdoutChars);
         var stderrTask = ReadBoundedAsync(process.StandardError, MaxCapturedStderrChars);
 
         WaitForExitOrThrow(process, arguments[0], timeout, ct, stdoutTask, stderrTask);
-
         if (!Task.WaitAll([stdoutTask, stderrTask], OutputDrainTimeout))
-        {
             return new Result(process.ExitCode, string.Empty, string.Empty, OutputTruncated: true);
-        }
 
-        var (stdout, outTruncated) = stdoutTask.Result;
-        var (stderr, _) = stderrTask.Result;
-        return new Result(process.ExitCode, stdout, stderr, outTruncated);
+        return new Result(process.ExitCode, stdoutTask.Result.Text, stderrTask.Result.Text, stdoutTask.Result.Truncated);
     }
 
-    /// <summary>
-    /// Feeds stdout to <paramref name="onLine"/> line by line instead of buffering it. The child is
-    /// killed and the output reported truncated once <see cref="MaxStdoutChars"/> is passed or
-    /// <paramref name="onLine"/> returns false.
-    /// </summary>
     internal static (int ExitCode, string Stderr, bool OutputTruncated) RunStreamStdout(
-        string executablePath,
-        IReadOnlyList<string> arguments,
-        TimeSpan timeout,
-        CancellationToken ct,
-        Func<string, bool> onLine)
+        string executablePath, IReadOnlyList<string> arguments, TimeSpan timeout, CancellationToken ct, Func<string, bool> onLine)
     {
         ct.ThrowIfCancellationRequested();
-
         using var process = Start(executablePath, arguments);
         var stderrTask = ReadBoundedAsync(process.StandardError, MaxCapturedStderrChars);
         var stdoutTask = Task.Run(() =>
         {
             var charsRead = 0L;
-            string? line;
-            while ((line = process.StandardOutput.ReadLine()) is not null)
+            while (process.StandardOutput.ReadLine() is { } line)
             {
                 charsRead += line.Length + 1;
-                if (charsRead > MaxStdoutChars)
-                {
-                    TryKillTree(process);
-                    return true;
-                }
-
-                if (!onLine(line))
+                if (charsRead > MaxStdoutChars || !onLine(line))
                 {
                     TryKillTree(process);
                     return true;
@@ -86,15 +54,9 @@ internal static class SevenZipProcess
         });
 
         WaitForExitOrThrow(process, arguments[0], timeout, ct, stdoutTask, stderrTask);
-
-        if (!Task.WaitAll([stdoutTask, stderrTask], OutputDrainTimeout))
-        {
-            return (process.ExitCode, string.Empty, true);
-        }
-
-        var truncated = stdoutTask.Result;
-        var (stderr, _) = stderrTask.Result;
-        return (process.ExitCode, stderr, truncated);
+        return Task.WaitAll([stdoutTask, stderrTask], OutputDrainTimeout)
+            ? (process.ExitCode, stderrTask.Result.Text, stdoutTask.Result)
+            : (process.ExitCode, string.Empty, true);
     }
 
     private static Process Start(string executablePath, IReadOnlyList<string> arguments)
@@ -109,21 +71,12 @@ internal static class SevenZipProcess
             StandardOutputEncoding = Utf8NoBom,
             StandardErrorEncoding = Utf8NoBom
         };
+        foreach (var arg in arguments) psi.ArgumentList.Add(arg);
 
-        foreach (var arg in arguments)
-        {
-            psi.ArgumentList.Add(arg);
-        }
+        var process = Process.Start(psi) ?? throw new InvalidOperationException($"Failed to start {executablePath}");
+        if (OperatingSystem.IsWindows()) WindowsChildJob.Assign(process);
 
-        var process = Process.Start(psi)
-            ?? throw new InvalidOperationException($"Failed to start {executablePath}");
-
-        if (OperatingSystem.IsWindows())
-        {
-            WindowsChildJob.Assign(process);
-        }
-
-        // Close stdin immediately so 7-Zip can never block waiting for interactive prompts.
+        // Close stdin immediately so 7-Zip can never block on interactive prompts.
         process.StandardInput.Close();
         OnStartedForTests?.Invoke(process.Id);
         return process;
@@ -134,23 +87,13 @@ internal static class SevenZipProcess
     {
         using var timeoutCts = new CancellationTokenSource(timeout);
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
-
-        try
-        {
-            process.WaitForExitAsync(linkedCts.Token).GetAwaiter().GetResult();
-        }
+        try { process.WaitForExitAsync(linkedCts.Token).GetAwaiter().GetResult(); }
         catch (OperationCanceledException)
         {
             TryKillTree(process);
-            DrainQuietly(stdoutTask, stderrTask);
-
-            if (ct.IsCancellationRequested)
-            {
-                throw new OperationCanceledException(ct);
-            }
-
-            throw new TimeoutException(
-                $"7-Zip timed out after {timeout.TotalSeconds:F0} s while running '{command}'");
+            try { Task.WaitAll([stdoutTask, stderrTask], CancelDrainTimeout); } catch { }
+            if (ct.IsCancellationRequested) throw new OperationCanceledException(ct);
+            throw new TimeoutException($"7-Zip timed out after {timeout.TotalSeconds:F0} s while running '{command}'");
         }
     }
 
@@ -166,15 +109,9 @@ internal static class SevenZipProcess
             {
                 var take = Math.Min(read, maxChars - sb.Length);
                 sb.Append(buf, 0, take);
-                if (take < read)
-                {
-                    truncated = true;
-                }
+                if (take < read) truncated = true;
             }
-            else
-            {
-                truncated = true;
-            }
+            else truncated = true;
         }
 
         return (sb.ToString(), truncated);
@@ -190,19 +127,6 @@ internal static class SevenZipProcess
                 process.WaitForExit(KillWaitMilliseconds);
             }
         }
-        catch
-        {
-        }
-    }
-
-    private static void DrainQuietly(Task stdoutTask, Task stderrTask)
-    {
-        try
-        {
-            Task.WaitAll([stdoutTask, stderrTask], CancelDrainTimeout);
-        }
-        catch
-        {
-        }
+        catch { }
     }
 }

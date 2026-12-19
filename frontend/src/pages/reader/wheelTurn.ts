@@ -1,42 +1,69 @@
-// A pause this long between wheel events ends a gesture. Trackpad inertia keeps events coming
-// closer together than this until it has fully stopped.
+import { useEffect } from 'react'
+
 const WHEEL_GAP_MS = 220
-// Scroll pushed against the edge before the page turns. One mouse notch (about 100 px, or three
-// 16 px lines in Firefox) is enough; a trackpad needs a deliberate push.
 const WHEEL_TURN_PX = 40
-// After a turn, a stream that has decayed to almost nothing and then picks up again is a new swipe
-// started inside the old one's inertia.
 const WHEEL_TAIL_PX = 3
 const WHEEL_RESTART_PX = 12
 
+export const ZOOM_SNAP = 1.05
+export const WHEEL_ZOOM_STEP = 25
+export const WHEEL_ZOOM_COMMIT_MS = 200
+
+export const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
+export const settleZoom = (zoom: number) => (zoom < ZOOM_SNAP ? 1 : Math.round(zoom * 100) / 100)
+export const wheelZoomScale = (zoom: number, dy: number, max: number) =>
+  clamp(zoom * Math.exp(-clamp(dy, -WHEEL_ZOOM_STEP, WHEEL_ZOOM_STEP) / 100), 1, max)
+
+export function localPoint(el: HTMLElement, x: number, y: number) {
+  const box = el.getBoundingClientRect()
+  return { x: x - box.left, y: y - box.top }
+}
+
+export function cancelElementAnimations(el: HTMLElement | null | undefined) {
+  for (const anim of el?.getAnimations?.() ?? []) anim.cancel()
+}
+
+export type EventSpec = readonly [EventTarget, string, EventListener, (AddEventListenerOptions | boolean)?]
+
+export function listen(specs: readonly EventSpec[]) {
+  for (const [target, type, fn, opts] of specs) target.addEventListener(type, fn, opts)
+  return () => {
+    for (const [target, type, fn, opts] of specs) {
+      target.removeEventListener(type, fn, typeof opts === 'boolean' ? opts : opts?.capture)
+    }
+  }
+}
+
+export function useZoomedAttr(surface: HTMLElement | null, enabled: boolean, zoom: number) {
+  useEffect(() => {
+    if (!surface || !enabled) return
+    if (zoom > 1) surface.dataset.zoomed = 'true'
+    else delete surface.dataset.zoomed
+    return () => {
+      delete surface.dataset.zoomed
+    }
+  }, [surface, enabled, zoom])
+}
+
 export interface WheelInput {
-  /** Pixels, already normalised from lines or pages. */
   dx: number
   dy: number
   time: number
-  /** Whether the scroller can still move in the direction of the delta, on that axis. */
   canScroll: (axis: 'x' | 'y', delta: number) => boolean
 }
 
-/** `scroll` leaves the event to the browser, `swallow` cancels it, `turn` cancels it and turns the page. */
 export type WheelOutcome = { kind: 'scroll' } | { kind: 'swallow' } | { kind: 'turn'; axis: 'x' | 'y'; delta: number }
 
 interface Gesture {
   axis: 'x' | 'y'
   last: number
   push: number
-  /** Scrolled the page in this gesture, so reaching the edge does not also turn it. */
   scrolled: boolean
   turned: boolean
   floor: number
 }
 
-/**
- * Turns wheel events into at most one page turn per physical gesture. The page scrolls first; a
- * gesture that scrolled it to the edge stops there, and the next one, pushing on against the edge,
- * turns the page. Everything after a turn is swallowed until the gesture ends, so a trackpad's
- * inertia neither turns a second page nor scrolls the new one.
- */
+/** At most one page turn per wheel gesture; inertia after a turn is swallowed until the stream decays or pauses. */
 export class WheelTurn {
   private gesture: Gesture | null = null
 
@@ -63,7 +90,6 @@ export class WheelTurn {
       return { kind: 'scroll' }
     }
     if (g.scrolled) return { kind: 'scroll' }
-    // A push the other way starts the count again.
     g.push = Math.sign(g.push) === Math.sign(delta) ? g.push + delta : delta
     if (Math.abs(g.push) < WHEEL_TURN_PX) return { kind: 'swallow' }
     g.turned = true
@@ -72,7 +98,6 @@ export class WheelTurn {
   }
 }
 
-/** A wheel event's deltas in pixels. */
 export function wheelPixels(event: WheelEvent, pageHeight: number): { dx: number; dy: number } {
   const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? pageHeight : 1
   return { dx: event.deltaX * unit, dy: event.deltaY * unit }

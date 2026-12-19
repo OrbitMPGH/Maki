@@ -87,3 +87,60 @@ export const failWith = (status: number, error = 'Something went wrong on the se
 
 /** Never resolves, for loading/skeleton stories. */
 export const neverResolve = () => new Promise<never>(() => {})
+
+type JsonBody = Parameters<typeof HttpResponse.json>[0]
+type HttpMethod = 'get' | 'post' | 'put' | 'patch' | 'delete'
+const resolveBody = (body: JsonBody | (() => JsonBody)) => (typeof body === 'function' ? (body as () => JsonBody)() : body)
+
+export const getJson = (path: string, body: JsonBody | (() => JsonBody), status?: number) =>
+  http.get(api(path), () => HttpResponse.json(resolveBody(body), status ? { status } : undefined))
+
+export const postJson = (path: string, body?: JsonBody | (() => JsonBody), status?: number) =>
+  http.post(api(path), async ({ request }) =>
+    HttpResponse.json(body === undefined ? ((await request.json().catch(() => ({}))) as JsonBody) : resolveBody(body), status ? { status } : undefined),
+  )
+
+export const putJson = (path: string, body?: JsonBody | (() => JsonBody), status?: number) =>
+  http.put(api(path), async ({ request }) =>
+    HttpResponse.json(body === undefined ? ((await request.json().catch(() => ({}))) as JsonBody) : resolveBody(body), status ? { status } : undefined),
+  )
+
+export const patchJson = (path: string, body?: JsonBody | (() => JsonBody), status?: number) =>
+  http.patch(api(path), async ({ request }) =>
+    HttpResponse.json(body === undefined ? ((await request.json().catch(() => ({}))) as JsonBody) : resolveBody(body), status ? { status } : undefined),
+  )
+
+export const delJson = (path: string, body?: JsonBody, status?: number) =>
+  http.delete(api(path), () => (body === undefined ? new HttpResponse(null, { status: status ?? 204 }) : HttpResponse.json(body, status ? { status } : undefined)))
+
+export const getHang = (path: string) => http.get(api(path), neverResolve)
+
+export const getFail = (path: string, status = 500, error?: string, code?: string) =>
+  http.get(api(path), () => failWith(status, error, code))
+
+export const failApi = (method: HttpMethod, path: string, status = 500, error?: string, code?: string) =>
+  http[method](api(path), () => failWith(status, error, code))
+
+export const emptyApi = (method: HttpMethod, path: string, status = 204) =>
+  http[method](api(path), () => new HttpResponse(null, { status }))
+
+export const okRoutes = (method: HttpMethod, paths: string[], status = 204) => paths.map((p) => emptyApi(method, p, status))
+
+export const getRoutes = (routes: Record<string, JsonBody | (() => JsonBody)>) => Object.entries(routes).map(([p, b]) => getJson(p, b))
+
+export const getPutRoutes = (routes: Record<string, JsonBody | (() => JsonBody)>) =>
+  Object.entries(routes).flatMap(([p, b]) => [getJson(p, b), putJson(p)])
+
+export const spyJson = <T = unknown>(
+  method: 'post' | 'put' | 'patch',
+  path: string,
+  spy: (body: T, params: Record<string, string | readonly string[] | undefined>) => void,
+  res?: JsonBody | ((body: T) => JsonBody),
+  status?: number,
+) =>
+  http[method](api(path), async ({ request, params }) => {
+    const body = (await request.json()) as T
+    spy(body, params)
+    const out = res === undefined ? (body as JsonBody) : typeof res === 'function' ? (res as (b: T) => JsonBody)(body) : res
+    return HttpResponse.json(out, status ? { status } : undefined)
+  })

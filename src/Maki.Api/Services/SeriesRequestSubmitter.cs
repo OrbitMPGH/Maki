@@ -10,65 +10,33 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Services;
 
-public enum SeriesRequestSubmitError
-{
-    MetadataNotFound,
-    SeriesAlreadyExists,
-    AlreadyPending,
-    ContentRatingTooHigh,
-}
+public enum SeriesRequestSubmitError { MetadataNotFound, SeriesAlreadyExists, AlreadyPending, ContentRatingTooHigh }
 
 public record SeriesRequestSubmitResult(
     SeriesRequest? Request, SeriesRequestSubmitError? Error, int? ExistingSeriesId = null);
 
-/// <summary>
-/// Files a <see cref="SeriesRequest"/> and tells the admins about it. Shared by
-/// <c>SeriesRequestsController.Create</c> and the import list run, which files new-series requests
-/// on behalf of a user who cannot add series themselves.
-/// </summary>
-public class SeriesRequestSubmitter(
-    MakiDbContext db,
-    IEnumerable<IMetadataProvider> metadataProviders,
-    EventBroadcaster events,
-    InboxService inbox,
-    NotificationService notifications,
-    IUserLocaleResolver locales,
-    IMessageCatalog catalog,
-    ILogger<SeriesRequestSubmitter> logger)
+public class SeriesRequestSubmitter(MakiDbContext db, IEnumerable<IMetadataProvider> metadataProviders,
+    EventBroadcaster events, InboxService inbox, NotificationService notifications, IUserLocaleResolver locales,
+    IMessageCatalog catalog, ILogger<SeriesRequestSubmitter> logger)
 {
-    /// <summary>
-    /// Fills the display snapshot of a <see cref="SeriesRequestKind.NewSeries"/> request from the
-    /// provider. Resolved from the provider rather than taken from the caller: the admin reviewing it
-    /// has to see the title that provider id actually resolves to.
-    /// </summary>
     public async Task<SeriesRequestSubmitResult?> FillNewSeriesAsync(
         SeriesRequest request, string metadataProviderId, CancellationToken ct, string? maxContentRating = null)
     {
         var metadata = await metadataProviders.First().GetAsync(metadataProviderId, ct);
-        if (metadata is null)
-        {
-            return new(null, SeriesRequestSubmitError.MetadataNotFound);
-        }
+        if (metadata is null) return new(null, SeriesRequestSubmitError.MetadataNotFound);
 
         if (maxContentRating is not null && !ContentRating.Permits(metadata.ContentRating, maxContentRating))
-        {
             return new(null, SeriesRequestSubmitError.ContentRatingTooHigh);
-        }
 
         if (metadata.MangaBakaId is int mangaBakaId)
         {
             // IgnoreQueryFilters: the library is shared, and "already there" is true regardless of
             // whether this user has been granted its root folder.
             var existing = await db.Series
-                .IgnoreQueryFilters()
-                .Where(s => s.MangaBakaId == mangaBakaId)
-                .Select(s => (int?)s.Id)
+                .IgnoreQueryFilters().Where(s => s.MangaBakaId == mangaBakaId).Select(s => (int?)s.Id)
                 .FirstOrDefaultAsync(ct);
 
-            if (existing is not null)
-            {
-                return new(null, SeriesRequestSubmitError.SeriesAlreadyExists, existing);
-            }
+            if (existing is not null) return new(null, SeriesRequestSubmitError.SeriesAlreadyExists, existing);
         }
 
         request.MetadataProviderId = metadataProviderId;
@@ -78,23 +46,6 @@ public class SeriesRequestSubmitter(
         return null;
     }
 
-    /// <summary>
-    /// Saves a filled request unless an identical one is already pending. "Already pending" is read
-    /// through the context's query filter, as the controller always did: a requester's own rows, or
-    /// every user's for an admin or a background scope.
-    /// <para>
-    /// The upfront check narrows the common case, but two submits landing at the same instant can
-    /// both pass it before either has saved. The partial unique index on the identity columns
-    /// (<c>SeriesRequestPendingUnique</c> migration) is what actually stops the second row, and a
-    /// violation here is read back as the same <see cref="SeriesRequestSubmitError.AlreadyPending"/>.
-    /// </para>
-    /// <para>
-    /// The index only covers <see cref="SeriesRequestStatus.Pending"/> rows, so this check also
-    /// treats a <see cref="SeriesRequestStatus.Processing"/> one as already pending: a request an
-    /// admin is mid-approval on is exactly as much "already asked for" as a plain pending one, and
-    /// the index has no way to stop a fresh submit while it's claimed.
-    /// </para>
-    /// </summary>
     public async Task<SeriesRequestSubmitResult> SubmitAsync(
         SeriesRequest request, string userName, CancellationToken ct)
     {
@@ -108,16 +59,10 @@ public class SeriesRequestSubmitter(
             r.ChapterStart == request.ChapterStart &&
             r.ChapterEnd == request.ChapterEnd, ct);
 
-        if (duplicate)
-        {
-            return new(null, SeriesRequestSubmitError.AlreadyPending);
-        }
+        if (duplicate) return new(null, SeriesRequestSubmitError.AlreadyPending);
 
         db.SeriesRequests.Add(request);
-        try
-        {
-            await db.SaveChangesAsync(ct);
-        }
+        try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException e) when (DbErrors.IsUniqueViolation(e))
         {
             db.Entry(request).State = EntityState.Detached;
@@ -152,7 +97,6 @@ public class SeriesRequestSubmitter(
         return new(request, null);
     }
 
-    /// <summary>Which shape a chapter range takes, as a select key for <c>notify.request.submitted.body</c>.</summary>
     private static string RangeKind(decimal? start, decimal? end) => (start, end) switch
     {
         (null, null) => "all",

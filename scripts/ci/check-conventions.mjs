@@ -1,10 +1,5 @@
 #!/usr/bin/env node
-// Repo conventions that used to live as prose in AGENTS.md and its rule files.
-// Usage: node scripts/ci/check-conventions.mjs [--base <ref>]
-// Diff-based checks compare against --base (default: merge-base with origin/dev, then dev),
-// including uncommitted and untracked files. Without a base they are skipped; a --base that
-// does not resolve is an error. On a PR into main (GITHUB_BASE_REF=main) new settings carry
-// their stamped release version, so the since: 'next' rule is skipped there.
+// Repo conventions check. Usage: node scripts/ci/check-conventions.mjs [--base <ref>]
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -31,9 +26,7 @@ function resolveBase() {
     }
   }
   for (const ref of [process.env.GITHUB_BASE_REF && `origin/${process.env.GITHUB_BASE_REF}`, 'origin/dev', 'dev'].filter(Boolean)) {
-    try {
-      return git('merge-base', 'HEAD', ref).trim()
-    } catch { /* try the next */ }
+    try { return git('merge-base', 'HEAD', ref).trim() } catch {}
   }
   return null
 }
@@ -42,13 +35,13 @@ const tracked = git('ls-files').split('\n').filter(Boolean)
 const untracked = git('ls-files', '--others', '--exclude-standard').split('\n').filter(Boolean)
 const present = [...new Set([...tracked, ...untracked])].filter((f) => existsSync(path.join(root, f)))
 
-// --- CLAUDE.md files are stubs; the text lives in AGENTS.md beside them.
+// --- CLAUDE.md stubs
 for (const f of present.filter((f) => path.basename(f) === 'CLAUDE.md')) {
   if (read(f).trim() !== '@AGENTS.md') fail('claude-stub', `${f} must contain only "@AGENTS.md"; edit the AGENTS.md beside it`)
   if (!existsSync(path.join(root, path.dirname(f), 'AGENTS.md'))) fail('claude-stub', `${f} has no AGENTS.md beside it`)
 }
 
-// --- changes/ entries follow changes/README.md.
+// --- changes/ entries
 for (const f of present.filter((f) => /^changes\/[^/]+\.md$/.test(f) && f !== 'changes/README.md')) {
   const m = read(f).match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/)
   const type = m && (m[1].match(/^type:[ \t]*(.*?)[ \t]*\r?$/m) || [])[1]
@@ -58,35 +51,30 @@ for (const f of present.filter((f) => /^changes\/[^/]+\.md$/.test(f) && f !== 'c
   else if (m[2].includes(EM_DASH)) fail('changes', `${f}: no em dashes in release notes`)
 }
 
-// --- Settings registry: a control added inside an older card is findable and marked on the New tab.
+// --- Settings registry
 const registryPath = 'frontend/src/pages/settings/registry.ts'
-function registryEntries(text) {
-  // Each entry runs from its `{ id:` to the next entry's, so a one-line entry is read like a long one.
-  return [...stripComments(text).matchAll(/\{\s*id:\s*'([^']+)',([\s\S]*?)(?=\{\s*id:\s*'|$)/g)].map((m) => ({
+const registryEntries = (text) =>
+  [...stripComments(text).matchAll(/\{\s*id:\s*'([^']+)',([\s\S]*?)(?=\{\s*id:\s*'|$)/g)].map((m) => ({
     id: m[1],
     within: (m[2].match(/within:\s*'([^']+)'/) || [])[1],
     nested: /nested:\s*true/.test(m[2]),
     since: (m[2].match(/since:\s*'([^']+)'/) || [])[1],
   }))
-}
 const entries = registryEntries(read(registryPath))
 const byId = new Map(entries.map((e) => [e.id, e]))
 const frontendCode = present
   .filter((f) => f.startsWith('frontend/src/') && /\.tsx?$/.test(f) && !/\.stories\.tsx?$/.test(f) && f !== registryPath)
-  .map((f) => stripComments(read(f)))
-  .join('\n')
-const quote = `["'\`]`
+  .map((f) => stripComments(read(f))).join('\n')
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 for (const e of entries) {
-  if (!e.within || e.nested || !e.since) continue
-  if (byId.get(e.within)?.since === e.since) continue // the whole card is new; SettingsSection carries the pill
+  if (!e.within || e.nested || !e.since || byId.get(e.within)?.since === e.since) continue
   const id = escape(e.id)
-  if (!new RegExp(`${quote}setting-${id}${quote}`).test(frontendCode)) fail('settings-registry', `'${e.id}' needs an element with id="setting-${e.id}"`)
+  if (!new RegExp(`["'\`]setting-${id}["'\`]`).test(frontendCode)) fail('settings-registry', `'${e.id}' needs an element with id="setting-${e.id}"`)
   if (!new RegExp(`useNewControlMark\\([^)]*'${id}'`).test(frontendCode)) fail('settings-registry', `'${e.id}' needs useNewControlMark('${e.id}') on the element that holds it`)
   if (!new RegExp(`<NewSettingPill\\s+id="${id}"`).test(frontendCode)) fail('settings-registry', `'${e.id}' needs <NewSettingPill id="${e.id}" /> beside its label`)
 }
 
-// --- Twins that must move together.
+// --- Twins that must move together
 const constant = (rel, re) => (read(rel).match(re) || [])[1]
 const twins = [
   ['enhance cache generation', [
@@ -115,11 +103,7 @@ for (const f of present.filter((f) => f.startsWith('src/') && f.endsWith('.cs'))
   }
 }
 
-// --- List state grammar (design-system/components/ListState/README.md): a list that waits for a
-// query also handles its failure, so a failed or pending load never reads as an empty list.
-// A `list-state: <why>` comment on the line above a query, or a `list-state-file: <why>` comment
-// anywhere in a file for the file-wide rule, records a deliberate exception (rows from props, a
-// query whose failure a parent shows). Both are heuristics over destructures, not a proof.
+// --- List state grammar
 for (const f of present.filter((f) => /^frontend\/src\/.*\.tsx$/.test(f) && !/\.(stories|test)\.tsx$/.test(f))) {
   const raw = read(f)
   if (!/<EmptyState\b/.test(raw)) continue
@@ -127,8 +111,7 @@ for (const f of present.filter((f) => /^frontend\/src\/.*\.tsx$/.test(f) && !/\.
   for (const m of raw.matchAll(/const\s*\{([^}]*\bdata\b[^}]*)\}\s*=\s*(use[A-Z]\w*)\(/g)) {
     if (!/\b(isLoading|isPending)\b/.test(m[1]) || /\b(isError|error|status)\b/.test(m[1])) continue
     const line = raw.slice(0, m.index).split('\n').length
-    if (/list-state(-file)?:/.test(lines[line - 2] ?? '')) continue
-    fail('list-state', `${f}:${line}: ${m[2]}() handles pending but not failure; read isError and show ListError (or use ListState)`)
+    if (!/list-state(-file)?:/.test(lines[line - 2] ?? '')) fail('list-state', `${f}:${line}: ${m[2]}() handles pending but not failure; read isError and show ListError (or use ListState)`)
   }
   if (/list-state-file:/.test(raw)) continue
   const code = stripComments(raw)
@@ -138,54 +121,36 @@ for (const f of present.filter((f) => /^frontend\/src\/.*\.tsx$/.test(f) && !/\.
   if (!failure || !pending) fail('list-state', `${f}: renders an empty state but never reads the query's ${!failure ? 'failure' : 'pending state'}; use ListState or listState()`)
 }
 
-// --- Diff-based: what this branch adds.
+// --- Diff-based checks
 const base = resolveBase()
 if (base) {
   const textFile = (f) => !/(^|\/)(package-lock\.json|.*\.(png|jpe?g|webp|avif|gif|ico|onnx|zip|woff2?|ttf|db|bin|svg))$/i.test(f)
   const added = new Map()
-  let current = null
-  let inHeader = false
+  let current = null, inHeader = false
   for (const line of git('diff', '--unified=0', '--no-color', '--no-renames', base, '--').split('\n')) {
-    if (line.startsWith('diff --git ')) {
-      inHeader = true
-      current = null
-    } else if (inHeader && line.startsWith('+++ ')) {
-      current = line.startsWith('+++ b/') ? line.slice(6) : null
-    } else if (line.startsWith('@@')) {
-      inHeader = false
-    } else if (!inHeader && current && line.startsWith('+')) {
-      if (!added.has(current)) added.set(current, [])
-      added.get(current).push(line.slice(1))
-    }
+    if (line.startsWith('diff --git ')) { inHeader = true; current = null }
+    else if (inHeader && line.startsWith('+++ ')) current = line.startsWith('+++ b/') ? line.slice(6) : null
+    else if (line.startsWith('@@')) inHeader = false
+    else if (!inHeader && current && line.startsWith('+')) (added.get(current) ?? added.set(current, []).get(current)).push(line.slice(1))
   }
-  for (const f of untracked) {
-    if (textFile(f) && existsSync(path.join(root, f))) added.set(f, read(f).split('\n'))
-  }
+  for (const f of untracked) if (textFile(f) && existsSync(path.join(root, f))) added.set(f, read(f).split('\n'))
 
   const userText = (f) => /^(changes\/|docs\/(?!agent-notes\/)|site\/src\/|README\.md$)/.test(f) || /^locales\/en\//.test(f)
   const filler = /\b(leverag(e|es|ing)|seamless(ly)?|robust|delve|it'?s worth (mentioning|noting))\b/i
   for (const [f, lines] of added) {
     if (!textFile(f) || /^locales\/(?!en\/)/.test(f)) continue
-    lines.forEach((l) => {
+    for (const l of lines) {
       if (l.includes(EM_DASH)) fail('text-style', `${f}: em dash in an added line: ${l.trim().slice(0, 100)}`)
       if (userText(f) && filler.test(l)) fail('text-style', `${f}: filler word in user-facing text: ${l.trim().slice(0, 100)}`)
-    })
+    }
   }
 
   if (process.env.GITHUB_BASE_REF !== 'main') {
     let before = []
-    try {
-      before = registryEntries(git('show', `${base}:${registryPath}`)).map((e) => e.id)
-    } catch { /* registry is new */ }
-    for (const e of entries) {
-      if (!before.includes(e.id) && e.since !== 'next') fail('settings-registry', `new setting '${e.id}' needs since: 'next'`)
-    }
+    try { before = registryEntries(git('show', `${base}:${registryPath}`)).map((e) => e.id) } catch {}
+    for (const e of entries) if (!before.includes(e.id) && e.since !== 'next') fail('settings-registry', `new setting '${e.id}' needs since: 'next'`)
   }
 }
 
-if (failures.length) {
-  console.error(failures.join('\n'))
-  console.error(`\n${failures.length} convention problem(s).`)
-  process.exit(1)
-}
+if (failures.length) { console.error(`${failures.join('\n')}\n\n${failures.length} convention problem(s).`); process.exit(1) }
 console.log(`Conventions OK${base ? '' : ' (no base ref: diff checks skipped)'}.`)

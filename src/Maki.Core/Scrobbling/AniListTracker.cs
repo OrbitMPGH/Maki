@@ -1,31 +1,23 @@
-using System.Globalization;
-using System.Net.Http.Json;
-using System.Text.Json;
 using Maki.Core.Configuration;
-using Maki.Core.Entities;
 using Maki.Core.Ratings;
-using Microsoft.Extensions.Logging;
+using static Maki.Core.Scrobbling.TrackerJson;
 
 namespace Maki.Core.Scrobbling;
 
-/// <summary>
-/// AniList tracker (GraphQL API, OAuth2 authorization-code flow). Tokens are valid
-/// for ~1 year; AniList does not issue refresh tokens for the code flow, so the
-/// user reconnects when it expires.
-/// </summary>
+// AniList GraphQL tracker (OAuth2 code flow; ~1 year tokens, no refresh token).
 public class AniListTracker(
     IHttpClientFactory httpClientFactory,
     IAppSettings settings,
     IScrobbleTokenStore tokens,
     ScrobbleTrackerOptions options,
-    ILogger<AniListTracker> logger) : IScrobbleTracker, IAnimeListSource
+    ILogger<AniListTracker> logger) : TrackerHttpBase(httpClientFactory, tokens, logger), IAnimeListSource
 {
-    public const string HttpClientName = "scrobble";
+    public override string Name => "anilist";
+    public override double ScoreStep => 0.1;
+    public override string Label => "AniList";
+    public override bool UsesOAuth => true;
 
-    public string Name => "anilist";
-    public double ScoreStep => 0.1;
-    public string Label => "AniList";
-    public bool UsesOAuth => true;
+    private readonly TrackerCircuit _circuit = new("AniList");
 
     private static readonly Dictionary<string, ScrobbleStatus> StatusToInternal = new()
     {
@@ -46,44 +38,41 @@ public class AniListTracker(
         [ScrobbleStatus.Dropped] = "DROPPED",
     };
 
-    public async Task<bool> ConfiguredAsync(CancellationToken ct = default) =>
+    private static readonly Dictionary<string, AnimeWatchStatus> AnimeStatusToInternal = new()
+    {
+        ["CURRENT"] = AnimeWatchStatus.Watching,
+        ["REPEATING"] = AnimeWatchStatus.Watching,
+        ["COMPLETED"] = AnimeWatchStatus.Completed,
+        ["PAUSED"] = AnimeWatchStatus.OnHold,
+        ["DROPPED"] = AnimeWatchStatus.Dropped,
+        ["PLANNING"] = AnimeWatchStatus.Planning,
+    };
+
+    private Task<string> ClientIdAsync(CancellationToken ct) =>
+        TrimmedSettingAsync(settings, SettingKeys.ScrobbleAniListClientId, ct);
+
+    private Task<string> ClientSecretAsync(CancellationToken ct) =>
+        TrimmedSettingAsync(settings, SettingKeys.ScrobbleAniListClientSecret, ct);
+
+    public override async Task<bool> ConfiguredAsync(CancellationToken ct = default) =>
         (await ClientIdAsync(ct)).Length > 0 && (await ClientSecretAsync(ct)).Length > 0;
 
-    // Trim on read so a stray space/newline in a pasted credential can't silently break auth.
-    private async Task<string> ClientIdAsync(CancellationToken ct) =>
-        (await settings.GetAsync(SettingKeys.ScrobbleAniListClientId, ct))?.Trim() ?? "";
-
-    private async Task<string> ClientSecretAsync(CancellationToken ct) =>
-        (await settings.GetAsync(SettingKeys.ScrobbleAniListClientSecret, ct))?.Trim() ?? "";
-
-    public async Task<bool> AuthenticatedAsync(int userId, CancellationToken ct = default)
+    public override async Task<bool> AuthenticatedAsync(int userId, CancellationToken ct = default)
     {
-        var token = await tokens.GetAsync(userId, Name, ct);
-        return token is not null && token.AccessToken.Length > 0 &&
-               (token.ExpiresAt is null || token.ExpiresAt > DateTime.UtcNow);
+        var token = await Tokens.GetAsync(userId, Name, ct);
+        return token is { AccessToken.Length: > 0 } && (token.ExpiresAt is null || token.ExpiresAt > DateTime.UtcNow);
     }
 
-    public async Task<string?> UsernameAsync(int userId, CancellationToken ct = default) =>
-        (await tokens.GetAsync(userId, Name, ct))?.Username;
+    public async Task<string> AuthorizeUrlAsync(string redirectUri, string state, CancellationToken ct = default) =>
+        $"{options.AniListOAuthUrl}/authorize?client_id={Uri.EscapeDataString(await ClientIdAsync(ct))}" +
+        $"&redirect_uri={Uri.EscapeDataString(redirectUri)}&response_type=code&state={Uri.EscapeDataString(state)}";
 
-    // ---- OAuth ----
-
-    public async Task<string> AuthorizeUrlAsync(string redirectUri, string state, CancellationToken ct = default)
+    public async Task ExchangeCodeAsync(int userId, string code, string redirectUri, CancellationToken ct = default)
     {
-        var clientId = await ClientIdAsync(ct);
-        return $"{options.AniListOAuthUrl}/authorize?client_id={Uri.EscapeDataString(clientId)}" +
-               $"&redirect_uri={Uri.EscapeDataString(redirectUri)}&response_type=code" +
-               $"&state={Uri.EscapeDataString(state)}";
-    }
-
-    public async Task ExchangeCodeAsync(
-        int userId, string code, string redirectUri, CancellationToken ct = default)
-    {
-        var client = httpClientFactory.CreateClient(HttpClientName);
         HttpResponseMessage response;
         try
         {
-            response = await client.PostAsJsonAsync($"{options.AniListOAuthUrl}/token", new
+            response = await CreateClient().PostAsJsonAsync($"{options.AniListOAuthUrl}/token", new
             {
                 grant_type = "authorization_code",
                 client_id = await ClientIdAsync(ct),
@@ -100,66 +89,45 @@ public class AniListTracker(
         using var _ = response;
         var body = await response.Content.ReadAsStringAsync(ct);
         if (!response.IsSuccessStatusCode)
-        {
             throw new TrackerException($"AniList token exchange failed ({(int)response.StatusCode}): {Truncate(body)}");
-        }
 
         using var json = JsonDocument.Parse(body);
-        var accessToken = json.RootElement.GetProperty("access_token").GetString()
+        var root = json.RootElement;
+        var accessToken = root.GetProperty("access_token").GetString()
                           ?? throw new TrackerException("AniList token exchange returned no access token");
-        var expiresIn = json.RootElement.TryGetProperty("expires_in", out var exp) ? exp.GetDouble() : 31536000;
+        var expiresIn = root.TryGetProperty("expires_in", out var exp) ? exp.GetDouble() : 31536000;
         var token = new ScrobbleToken
         {
             UserId = userId,
             Service = Name,
             AccessToken = accessToken,
-            RefreshToken = json.RootElement.TryGetProperty("refresh_token", out var rt) ? rt.GetString() : null,
+            RefreshToken = GetString(root, "refresh_token"),
             ExpiresAt = DateTime.UtcNow.AddSeconds(expiresIn),
         };
-        await tokens.SaveAsync(token, ct);
+        await Tokens.SaveAsync(token, ct);
 
         var viewer = await QueryAsync(userId, "query { Viewer { id name } }", new { }, auth: true, ct);
-        token.Username = viewer.GetProperty("Viewer").TryGetProperty("name", out var name) ? name.GetString() : null;
-        await tokens.SaveAsync(token, ct);
+        token.Username = GetString(GetObject(viewer, "Viewer"), "name");
+        await Tokens.SaveAsync(token, ct);
     }
 
-    // ---- API ----
-
-    private readonly TrackerCircuit _circuit = new("AniList");
-
-    private Task<JsonElement> QueryAsync(
-        int userId, string query, object variables, bool auth, CancellationToken ct) =>
+    private Task<JsonElement> QueryAsync(int userId, string query, object variables, bool auth, CancellationToken ct) =>
         _circuit.RunAsync(() => QueryCoreAsync(userId, query, variables, auth, ct));
 
     private async Task<JsonElement> QueryCoreAsync(
         int userId, string query, object variables, bool auth, CancellationToken ct)
     {
-        var client = httpClientFactory.CreateClient(HttpClientName);
-        var request = () =>
-        {
-            var message = new HttpRequestMessage(HttpMethod.Post, options.AniListApiUrl)
-            {
-                Content = JsonContent.Create(new { query, variables }),
-            };
-            return message;
-        };
-
+        var client = CreateClient();
         string? bearer = null;
         if (auth)
         {
-            var token = await tokens.GetAsync(userId, Name, ct);
+            var token = await Tokens.GetAsync(userId, Name, ct);
             if (token is null || token.AccessToken.Length == 0)
-            {
                 throw new TrackerException("AniList is not connected");
-            }
-
             bearer = token.AccessToken;
         }
 
-        // Retried here rather than by TransientRetryHandler, which only covers GET/HEAD: AniList is
-        // GraphQL-over-POST, and replaying a POST blind is normally unsafe. It's safe in this one
-        // case because every call is either a read or SaveMediaListEntry, which sets progress to an
-        // absolute value — running it twice lands on the same state.
+        // Retried here because TransientRetryHandler only covers GET/HEAD; GraphQL reads and SaveMediaListEntry are idempotent.
         const int maxAttempts = 3;
         for (var attempt = 1; attempt <= maxAttempts; attempt++)
         {
@@ -167,22 +135,16 @@ public class AniListTracker(
             HttpResponseMessage response;
             try
             {
-                var message = request();
-                if (bearer is not null)
+                var message = new HttpRequestMessage(HttpMethod.Post, options.AniListApiUrl)
                 {
-                    message.Headers.Authorization = new("Bearer", bearer);
-                }
-
+                    Content = JsonContent.Create(new { query, variables }),
+                };
+                if (bearer is not null) message.Headers.Authorization = new("Bearer", bearer);
                 response = await client.SendAsync(message, ct);
             }
             catch (HttpRequestException e)
             {
-                if (!lastAttempt)
-                {
-                    await Task.Delay(BackoffFor(attempt), ct);
-                    continue;
-                }
-
+                if (!lastAttempt) { await Delay(BackoffFor(attempt), ct); continue; }
                 throw new TrackerUnreachableException($"AniList request failed: {e.Message}", e);
             }
             catch (TaskCanceledException e) when (!ct.IsCancellationRequested)
@@ -190,65 +152,49 @@ public class AniListTracker(
                 throw new TrackerUnreachableException("AniList request timed out", e);
             }
 
-            try
+            using (response)
             {
-                if ((int)response.StatusCode == 429)
+                var status = (int)response.StatusCode;
+                if (status == 429)
                 {
                     var wait = response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(10);
-                    logger.LogWarning("AniList rate limited, waiting {Wait}s", wait.TotalSeconds);
-                    await Task.Delay(wait > TimeSpan.FromSeconds(60) ? TimeSpan.FromSeconds(60) : wait, ct);
+                    Logger.LogWarning("AniList rate limited, waiting {Wait}s", wait.TotalSeconds);
+                    await Delay(wait > TimeSpan.FromSeconds(60) ? TimeSpan.FromSeconds(60) : wait, ct);
                     continue;
                 }
 
-                // A 5xx is AniList having a moment, not a bad request, so worth another go.
-                if ((int)response.StatusCode >= 500 && !lastAttempt)
+                if (status >= 500)
                 {
-                    logger.LogWarning(
-                        "AniList returned {Status}; retrying (attempt {Attempt}/{Max})",
-                        (int)response.StatusCode, attempt, maxAttempts);
-                    await Task.Delay(BackoffFor(attempt), ct);
-                    continue;
-                }
-
-                if ((int)response.StatusCode >= 500)
-                {
-                    throw new TrackerUnreachableException($"AniList returned {(int)response.StatusCode}");
+                    if (!lastAttempt)
+                    {
+                        Logger.LogWarning("AniList returned {Status}; retrying (attempt {Attempt}/{Max})", status, attempt, maxAttempts);
+                        await Delay(BackoffFor(attempt), ct);
+                        continue;
+                    }
+                    throw new TrackerUnreachableException($"AniList returned {status}");
                 }
 
                 var body = await response.Content.ReadAsStringAsync(ct);
                 using var json = JsonDocument.Parse(body);
-                if (!response.IsSuccessStatusCode ||
-                    (json.RootElement.TryGetProperty("errors", out var errors) && errors.ValueKind != JsonValueKind.Null))
+                var hasErrors = json.RootElement.TryGetProperty("errors", out var errors) && errors.ValueKind != JsonValueKind.Null;
+                if (!response.IsSuccessStatusCode || hasErrors)
                 {
-                    var detail = Truncate(json.RootElement.TryGetProperty("errors", out var e2) ? e2.GetRawText() : body);
-                    // AniList answers 404 "Not Found." when a Media id no longer resolves (deleted or
-                    // merged entry). That's not transient. Surface it as actionable so the caller drops
-                    // the stale mapping and re-matches, instead of erroring on the dead id every sync.
-                    if ((int)response.StatusCode == 404)
-                    {
-                        throw new TrackerEntryNotFoundException($"AniList entry not found (404): {detail}");
-                    }
-
-                    throw new TrackerException($"AniList API error ({(int)response.StatusCode}): {detail}");
+                    var detail = Truncate(hasErrors ? errors.GetRawText() : body);
+                    if (status == 404) throw new TrackerEntryNotFoundException($"AniList entry not found (404): {detail}");
+                    throw new TrackerException($"AniList API error ({status}): {detail}");
                 }
 
                 return json.RootElement.GetProperty("data").Clone();
-            }
-            finally
-            {
-                response.Dispose();
             }
         }
 
         throw new TrackerUnreachableException("AniList API rate limit persisted after retry");
     }
 
-    /// <summary>Exponential backoff with jitter, so a fleet of scrobbles doesn't retry in lockstep.</summary>
     private static TimeSpan BackoffFor(int attempt) =>
         TimeSpan.FromSeconds(2 * Math.Pow(2, attempt - 1) * (Random.Shared.NextDouble() * 0.3 + 0.85));
 
-    public async Task<RemoteEntry> GetEntryAsync(
-        int userId, string remoteId, CancellationToken ct = default)
+    public override async Task<RemoteEntry> GetEntryAsync(int userId, string remoteId, CancellationToken ct = default)
     {
         var data = await QueryAsync(
             userId,
@@ -258,123 +204,78 @@ public class AniListTracker(
               mediaListEntry{ status progress progressVolumes score(format: POINT_100) } } }
             """,
             new { id = int.Parse(remoteId) }, auth: true, ct);
-        if (data.TryGetProperty("Media", out var media) is false || media.ValueKind == JsonValueKind.Null)
-        {
+        if (!data.TryGetProperty("Media", out var media) || media.ValueKind == JsonValueKind.Null)
             throw new TrackerEntryNotFoundException($"AniList media {remoteId} not found");
-        }
 
-        var hasEntry = media.TryGetProperty("mediaListEntry", out var entry) && entry.ValueKind == JsonValueKind.Object;
-        var titles = media.TryGetProperty("title", out var t) && t.ValueKind == JsonValueKind.Object ? t : default;
+        var entry = GetObject(media, "mediaListEntry");
+        var hasEntry = entry.ValueKind == JsonValueKind.Object;
+        var titles = GetObject(media, "title");
         return new RemoteEntry(
             ProgressChapter: hasEntry ? GetInt(entry, "progress") ?? 0 : 0,
             ProgressVolume: hasEntry ? GetInt(entry, "progressVolumes") ?? 0 : 0,
-            Status: hasEntry
-                ? StatusToInternal.GetValueOrDefault(GetString(entry, "status") ?? "", ScrobbleStatus.Other)
-                : null,
+            Status: hasEntry ? StatusToInternal.GetValueOrDefault(GetString(entry, "status") ?? "", ScrobbleStatus.Other) : null,
             Repeating: hasEntry && GetString(entry, "status") == "REPEATING",
             TotalChapters: GetInt(media, "chapters"),
             TotalVolumes: GetInt(media, "volumes"),
-            Title: (titles.ValueKind == JsonValueKind.Object
-                       ? GetString(titles, "english") ?? GetString(titles, "romaji")
-                       : null) ?? "",
-            // score(format: POINT_100) is 0-100; 0 means unrated.
+            Title: (GetString(titles, "english") ?? GetString(titles, "romaji")) ?? "",
             Score: hasEntry ? DecimalScoreOf(entry, "score") : null,
             Releasing: GetString(media, "status") switch
             {
                 "RELEASING" or "HIATUS" or "NOT_YET_RELEASED" => true,
                 "FINISHED" or "CANCELLED" => false,
-                _ => null
+                _ => null,
             });
     }
 
-    public async Task UpdateAsync(
+    public override async Task UpdateAsync(
         int userId, string remoteId, int chapter, int volume, ScrobbleStatus status,
         CancellationToken ct = default, bool keepStatus = false)
     {
         var variables = new Dictionary<string, object> { ["mediaId"] = int.Parse(remoteId), ["progress"] = chapter };
-        if (volume > 0)
-        {
-            variables["progressVolumes"] = volume;
-        }
-
-        if (!keepStatus)
-        {
-            variables["status"] = InternalToStatus[status];
-        }
+        if (volume > 0) variables["progressVolumes"] = volume;
+        if (!keepStatus) variables["status"] = InternalToStatus[status];
 
         await QueryAsync(
             userId,
             keepStatus
-                ? """
-                  mutation($mediaId:Int,$progress:Int,$progressVolumes:Int){
-                    SaveMediaListEntry(mediaId:$mediaId,progress:$progress,
-                                       progressVolumes:$progressVolumes){ id } }
-                  """
-                : """
-                  mutation($mediaId:Int,$status:MediaListStatus,$progress:Int,$progressVolumes:Int){
-                    SaveMediaListEntry(mediaId:$mediaId,status:$status,progress:$progress,
-                                       progressVolumes:$progressVolumes){ id } }
-                  """,
+                ? "mutation($mediaId:Int,$progress:Int,$progressVolumes:Int){ SaveMediaListEntry(mediaId:$mediaId,progress:$progress,progressVolumes:$progressVolumes){ id } }"
+                : "mutation($mediaId:Int,$status:MediaListStatus,$progress:Int,$progressVolumes:Int){ SaveMediaListEntry(mediaId:$mediaId,status:$status,progress:$progress,progressVolumes:$progressVolumes){ id } }",
             variables, auth: true, ct);
     }
 
-    public async Task UpdateRatingAsync(
-        int userId, string remoteId, double score, CancellationToken ct = default)
-    {
-        // scoreRaw is always on AniList's 100-point scale regardless of the user's display format.
-        // Creates the list entry if one doesn't exist yet.
-        var raw = TrackerScore.Hundred(score);
-        await QueryAsync(
+    public override Task UpdateRatingAsync(int userId, string remoteId, double score, CancellationToken ct = default) =>
+        QueryAsync(
             userId,
             "mutation($mediaId:Int,$scoreRaw:Int){ SaveMediaListEntry(mediaId:$mediaId,scoreRaw:$scoreRaw){ id } }",
-            new { mediaId = int.Parse(remoteId), scoreRaw = raw }, auth: true, ct);
-    }
+            new { mediaId = int.Parse(remoteId), scoreRaw = TrackerScore.Hundred(score) }, auth: true, ct);
 
-    public async Task<IReadOnlyList<ScrobbleCandidate>> SearchAsync(
+    public override async Task<IReadOnlyList<ScrobbleCandidate>> SearchAsync(
         int userId, string title, CancellationToken ct = default)
     {
         var data = await QueryAsync(
             userId,
-            """
-            query($q:String){ Page(perPage:6){
-              media(search:$q, type:MANGA){
-                id idMal format title{ romaji english native } synonyms } } }
-            """,
+            "query($q:String){ Page(perPage:6){ media(search:$q, type:MANGA){ id idMal format title{ romaji english native } synonyms } } }",
             new { q = title }, auth: false, ct);
         var results = new List<ScrobbleCandidate>();
-        if (data.TryGetProperty("Page", out var page) && page.TryGetProperty("media", out var media) &&
-            media.ValueKind == JsonValueKind.Array)
+        if (!TryArray(GetObject(data, "Page"), "media", out var media)) return results;
+
+        foreach (var m in media.EnumerateArray())
         {
-            foreach (var m in media.EnumerateArray())
-            {
-                var titles = m.TryGetProperty("title", out var t) && t.ValueKind == JsonValueKind.Object ? t : default;
-                var names = new List<string?>();
-                if (titles.ValueKind == JsonValueKind.Object)
-                {
-                    names.AddRange([GetString(titles, "english"), GetString(titles, "romaji"), GetString(titles, "native")]);
-                }
+            var titles = GetObject(m, "title");
+            var names = new List<string?> { GetString(titles, "english"), GetString(titles, "romaji"), GetString(titles, "native") };
+            if (TryArray(m, "synonyms", out var synonyms))
+                names.AddRange(synonyms.EnumerateArray().Select(s => s.GetString()));
 
-                if (m.TryGetProperty("synonyms", out var synonyms) && synonyms.ValueKind == JsonValueKind.Array)
-                {
-                    names.AddRange(synonyms.EnumerateArray().Select(s => s.GetString()));
-                }
+            var valid = names.Where(n => !string.IsNullOrEmpty(n)).Cast<string>().ToList();
+            if (valid.Count == 0) continue;
 
-                var valid = names.Where(n => !string.IsNullOrEmpty(n)).Cast<string>().ToList();
-                if (valid.Count == 0)
-                {
-                    continue;
-                }
-
-                var id = m.GetProperty("id").GetInt32().ToString(CultureInfo.InvariantCulture);
-                results.Add(new ScrobbleCandidate(id, valid[0], valid.Skip(1).ToList(), $"https://anilist.co/manga/{id}",
-                    Novel: GetString(m, "format") == "NOVEL"));
-            }
+            var id = m.GetProperty("id").GetInt32().ToString(CultureInfo.InvariantCulture);
+            results.Add(new ScrobbleCandidate(id, valid[0], valid[1..], EntryUrl(id), Novel: GetString(m, "format") == "NOVEL"));
         }
 
         return results;
     }
 
-    /// <summary>AniList list statuses that map onto each internal status, for <c>status_in</c>.</summary>
     private static IEnumerable<string> RemoteStatusesFor(ScrobbleStatus status) => status switch
     {
         ScrobbleStatus.Reading => ["CURRENT", "REPEATING"],
@@ -385,24 +286,22 @@ public class AniListTracker(
         _ => [],
     };
 
-    public async Task<IReadOnlyList<RemoteListEntry>> ListAsync(
+    private async Task<int> ViewerIdAsync(int userId, CancellationToken ct)
+    {
+        var viewer = await QueryAsync(userId, "query { Viewer { id } }", new { }, auth: true, ct);
+        return GetInt(GetObject(viewer, "Viewer"), "id")
+               ?? throw new TrackerException("AniList did not return a viewer id");
+    }
+
+    public override async Task<IReadOnlyList<RemoteListEntry>> ListAsync(
         int userId, IReadOnlyCollection<ScrobbleStatus> statuses, CancellationToken ct = default)
     {
-        if (statuses.Count == 0)
-        {
-            return [];
-        }
-
-        var viewer = await QueryAsync(userId, "query { Viewer { id } }", new { }, auth: true, ct);
-        if (!viewer.TryGetProperty("Viewer", out var v) || GetInt(v, "id") is not { } viewerId)
-        {
-            throw new TrackerException("AniList did not return a viewer id");
-        }
+        if (statuses.Count == 0) return [];
+        var viewerId = await ViewerIdAsync(userId, ct);
 
         const string query = """
             query($userId:Int,$chunk:Int,$statuses:[MediaListStatus]){
-              MediaListCollection(userId:$userId, type:MANGA, status_in:$statuses, chunk:$chunk,
-                                  perChunk:500, sort:[MEDIA_ID]){
+              MediaListCollection(userId:$userId, type:MANGA, status_in:$statuses, chunk:$chunk, perChunk:500, sort:[MEDIA_ID]){
                 hasNextChunk
                 lists { entries { status media { id idMal title { romaji english } } } } } }
             """;
@@ -414,39 +313,27 @@ public class AniListTracker(
         var truncated = false;
         for (var chunk = 1; chunk <= maxChunks; chunk++)
         {
-            var data = await QueryAsync(
-                userId, query, new { userId = viewerId, chunk, statuses = remoteStatuses }, auth: true, ct);
-            if (!data.TryGetProperty("MediaListCollection", out var collection) ||
-                collection.ValueKind != JsonValueKind.Object)
-            {
-                break;
-            }
+            var data = await QueryAsync(userId, query, new { userId = viewerId, chunk, statuses = remoteStatuses }, auth: true, ct);
+            var collection = GetObject(data, "MediaListCollection");
+            if (collection.ValueKind != JsonValueKind.Object) break;
 
-            if (collection.TryGetProperty("lists", out var lists) && lists.ValueKind == JsonValueKind.Array)
+            if (TryArray(collection, "lists", out var lists))
             {
                 foreach (var row in lists.EnumerateArray()
-                             .Where(l => l.TryGetProperty("entries", out var e) && e.ValueKind == JsonValueKind.Array)
+                             .Where(l => TryArray(l, "entries", out _))
                              .SelectMany(l => l.GetProperty("entries").EnumerateArray()))
                 {
-                    if (!row.TryGetProperty("media", out var media) || media.ValueKind != JsonValueKind.Object ||
-                        GetInt(media, "id") is not { } mediaId || !seen.Add(mediaId))
-                    {
-                        continue;
-                    }
+                    var media = GetObject(row, "media");
+                    if (GetInt(media, "id") is not { } mediaId || !seen.Add(mediaId)) continue;
 
                     var status = StatusToInternal.GetValueOrDefault(GetString(row, "status") ?? "", ScrobbleStatus.Other);
-                    if (!statuses.Contains(status))
-                    {
-                        continue;
-                    }
+                    if (!statuses.Contains(status)) continue;
 
-                    var titles = media.TryGetProperty("title", out var t) && t.ValueKind == JsonValueKind.Object ? t : default;
+                    var titles = GetObject(media, "title");
                     entries.Add(new RemoteListEntry(
                         mediaId.ToString(CultureInfo.InvariantCulture),
                         status,
-                        (titles.ValueKind == JsonValueKind.Object
-                            ? GetString(titles, "english") ?? GetString(titles, "romaji")
-                            : null) ?? "",
+                        (GetString(titles, "english") ?? GetString(titles, "romaji")) ?? "",
                         AniListId: mediaId,
                         MalId: GetInt(media, "idMal")));
                 }
@@ -457,32 +344,22 @@ public class AniListTracker(
                 truncated = chunk == maxChunks;
                 continue;
             }
-
             break;
         }
 
         if (truncated)
-        {
-            logger.LogWarning(
-                "AniList manga list for user {UserId} stopped at the {MaxChunks}-chunk cap ({Count} entries); " +
-                "the rest of the list was not read",
-                userId, maxChunks, entries.Count);
-        }
+            Logger.LogWarning("AniList manga list for user {UserId} stopped at the {MaxChunks}-chunk cap ({Count} entries); the rest of the list was not read", userId, maxChunks, entries.Count);
 
         return entries;
     }
 
-    /// <summary>AniList knows the MAL id for most entries — free cross-mapping.</summary>
     public async Task<string?> GetMalIdAsync(string anilistId, CancellationToken ct = default)
     {
         try
         {
-            // Unauthenticated, so it needs no user: any token would do and none is required.
-            var data = await QueryAsync(userId: 0, "query($id:Int){ Media(id:$id, type:MANGA){ idMal } }",
+            var data = await QueryAsync(0, "query($id:Int){ Media(id:$id, type:MANGA){ idMal } }",
                 new { id = int.Parse(anilistId) }, auth: false, ct);
-            return data.TryGetProperty("Media", out var media) && media.ValueKind == JsonValueKind.Object
-                ? GetInt(media, "idMal")?.ToString(CultureInfo.InvariantCulture)
-                : null;
+            return GetInt(GetObject(data, "Media"), "idMal")?.ToString(CultureInfo.InvariantCulture);
         }
         catch (TrackerException)
         {
@@ -490,70 +367,18 @@ public class AniListTracker(
         }
     }
 
-    public string EntryUrl(string remoteId) => $"https://anilist.co/manga/{remoteId}";
+    public override string EntryUrl(string remoteId) => $"https://anilist.co/manga/{remoteId}";
 
-    private static int? GetInt(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.Number ? p.GetInt32() : null;
+    private static double? DecimalScoreOf(JsonElement e, string name) =>
+        GetDouble(e, name) is { } d && RatingScale.Round(d / 10.0) is >= 1 and <= 10 and var score ? score : null;
 
-    /// <summary>A POINT_100 score as 1-10 with one decimal; null when absent or 0 (unrated).</summary>
-    private static double? DecimalScoreOf(JsonElement element, string name)
-    {
-        if (!element.TryGetProperty(name, out var p) || p.ValueKind != JsonValueKind.Number)
-        {
-            return null;
-        }
+    private static int? ScoreOf(JsonElement e, string name) =>
+        GetDouble(e, name) is { } d && (int)Math.Round(d) is >= 1 and <= 10 and var score ? score : null;
 
-        var score = RatingScale.Round(p.GetDouble() / 10.0);
-        return score is >= 1 and <= 10 ? score : null;
-    }
-
-    /// <summary>Rounds a POINT_10 score (a Float) to 1–10; null when absent or 0 (unrated).</summary>
-    private static int? ScoreOf(JsonElement element, string name)
-    {
-        if (!element.TryGetProperty(name, out var p) || p.ValueKind != JsonValueKind.Number)
-        {
-            return null;
-        }
-
-        var score = (int)Math.Round(p.GetDouble());
-        return score is >= 1 and <= 10 ? score : null;
-    }
-
-    private static string? GetString(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
-
-    // ---- anime list ----
-
-    private static readonly Dictionary<string, AnimeWatchStatus> AnimeStatusToInternal = new()
-    {
-        ["CURRENT"] = AnimeWatchStatus.Watching,
-        ["REPEATING"] = AnimeWatchStatus.Watching,
-        ["COMPLETED"] = AnimeWatchStatus.Completed,
-        ["PAUSED"] = AnimeWatchStatus.OnHold,
-        ["DROPPED"] = AnimeWatchStatus.Dropped,
-        ["PLANNING"] = AnimeWatchStatus.Planning,
-    };
-
-    /// <summary>
-    /// The viewer's whole anime list, relations included, so nothing needs a second call per entry.
-    /// <para>
-    /// perPage is 25 rather than AniList's 50 because the relation sub-selection multiplies the
-    /// query's complexity budget: 50 rows each expanding their relations is rejected outright on a
-    /// large list, and a rejection costs the whole page rather than one row. The format, episode
-    /// and date fields are scalars on the media node and do not move that budget.
-    /// </para>
-    /// </summary>
+    // perPage: 25 avoids AniList complexity rejection on relation expansion; sort: [MEDIA_ID] keeps paging stable.
     public async Task<AnimeListResult> ListAnimeAsync(int userId, CancellationToken ct = default)
     {
-        var viewer = await QueryAsync(userId, "query { Viewer { id } }", new { }, auth: true, ct);
-        if (!viewer.TryGetProperty("Viewer", out var v) || GetInt(v, "id") is not { } viewerId)
-        {
-            throw new TrackerException("AniList did not return a viewer id");
-        }
-
-        // sort: [MEDIA_ID] because the default ordering is not stable across requests: without it a
-        // list edited mid-walk shifts rows between pages, and an entry can be skipped or fetched
-        // twice. Paging over a fixed key makes a page boundary mean the same thing on every call.
+        var viewerId = await ViewerIdAsync(userId, ct);
         const string query = """
             query($userId:Int,$page:Int){ Page(page:$page, perPage:25){
               pageInfo { hasNextPage }
@@ -571,83 +396,51 @@ public class AniListTracker(
         for (var page = 1; page <= maxPages; page++)
         {
             var data = await QueryAsync(userId, query, new { userId = viewerId, page }, auth: true, ct);
-            if (!data.TryGetProperty("Page", out var pageNode) || pageNode.ValueKind != JsonValueKind.Object)
-            {
-                break;
-            }
+            var pageNode = GetObject(data, "Page");
+            if (pageNode.ValueKind != JsonValueKind.Object) break;
 
-            if (pageNode.TryGetProperty("mediaList", out var list) && list.ValueKind == JsonValueKind.Array)
+            if (TryArray(pageNode, "mediaList", out var list))
             {
                 foreach (var row in list.EnumerateArray())
                 {
-                    var entry = ReadAnimeRow(row);
-                    if (entry is not null && seen.Add(entry.AnimeId))
-                    {
+                    if (ReadAnimeRow(row) is { } entry && seen.Add(entry.AnimeId))
                         entries.Add(entry);
-                    }
                 }
             }
 
-            var more = pageNode.TryGetProperty("pageInfo", out var info) &&
-                       info.TryGetProperty("hasNextPage", out var next) &&
+            var more = GetObject(pageNode, "pageInfo").TryGetProperty("hasNextPage", out var next) &&
                        next.ValueKind == JsonValueKind.True;
-            if (!more)
-            {
-                break;
-            }
-
+            if (!more) break;
             truncated = page == maxPages;
         }
 
         if (truncated)
-        {
-            logger.LogWarning(
-                "AniList anime list for user {UserId} stopped at the {MaxPages}-page cap ({Count} entries); " +
-                "the rest of the list was not read",
-                userId, maxPages, entries.Count);
-        }
+            Logger.LogWarning("AniList anime list for user {UserId} stopped at the {MaxPages}-page cap ({Count} entries); the rest of the list was not read", userId, maxPages, entries.Count);
 
         return new AnimeListResult(entries, truncated);
     }
 
-    /// <summary>
-    /// Never called in practice: <see cref="ListAnimeAsync"/> already carries the relations, and the
-    /// sync skips this whenever an entry says so. Implemented anyway so a caller holding the
-    /// interface does not have to know which provider it has.
-    /// </summary>
-    public async Task<AnimeRelatedManga?> RelatedMangaAsync(
-        int userId, long animeId, CancellationToken ct = default)
+    public async Task<AnimeRelatedManga?> RelatedMangaAsync(int userId, long animeId, CancellationToken ct = default)
     {
         var data = await QueryAsync(
             userId,
-            """
-            query($id:Int){ Media(id:$id, type:ANIME){
-              relations { edges { relationType node { id idMal type format } } } } }
-            """,
+            "query($id:Int){ Media(id:$id, type:ANIME){ relations { edges { relationType node { id idMal type format } } } } }",
             new { id = (int)animeId }, auth: true, ct);
-        if (!data.TryGetProperty("Media", out var media) || media.ValueKind != JsonValueKind.Object)
-        {
-            return null;
-        }
-
-        var pick = AnimeRelationPicker.Pick(AnimeRelationPicker.ReadRelations(media));
-        return pick is { } p ? new AnimeRelatedManga(p.Id, p.IdMal) : null;
+        var media = GetObject(data, "Media");
+        return media.ValueKind == JsonValueKind.Object &&
+               AnimeRelationPicker.Pick(AnimeRelationPicker.ReadRelations(media)) is { } p
+            ? new AnimeRelatedManga(p.Id, p.IdMal)
+            : null;
     }
 
     private static AnimeListEntry? ReadAnimeRow(JsonElement row)
     {
-        if (!row.TryGetProperty("media", out var media) || media.ValueKind != JsonValueKind.Object ||
-            GetInt(media, "id") is not { } animeId)
-        {
-            return null;
-        }
+        var media = GetObject(row, "media");
+        if (GetInt(media, "id") is not { } animeId) return null;
 
-        var titles = media.TryGetProperty("title", out var t) && t.ValueKind == JsonValueKind.Object ? t : default;
-        var title = (titles.ValueKind == JsonValueKind.Object
-            ? GetString(titles, "english") ?? GetString(titles, "romaji")
-            : null) ?? string.Empty;
-        var status = AnimeStatusToInternal.GetValueOrDefault(
-            GetString(row, "status") ?? string.Empty, AnimeWatchStatus.Planning);
+        var titles = GetObject(media, "title");
+        var title = (GetString(titles, "english") ?? GetString(titles, "romaji")) ?? "";
+        var status = AnimeStatusToInternal.GetValueOrDefault(GetString(row, "status") ?? "", AnimeWatchStatus.Planning);
         var pick = AnimeRelationPicker.Pick(AnimeRelationPicker.ReadRelations(media));
         return new AnimeListEntry(
             animeId, title, ScoreOf(row, "score"), status,
@@ -658,15 +451,13 @@ public class AniListTracker(
             Format: AnimeListFields.NormalizeFormat(GetString(media, "format")),
             StartDate: FuzzyDateOf(media, "startDate"),
             EndDate: FuzzyDateOf(media, "endDate"),
-            Episodes: GetInt(media, "episodes") is { } episodes and > 0 ? episodes : null,
+            Episodes: PositiveOrNull(GetInt(media, "episodes")),
             Progress: GetInt(row, "progress"),
             ListUpdatedAtUtc: AnimeListFields.FromUnixSeconds(GetInt(row, "updatedAt")));
     }
 
     private static DateOnly? FuzzyDateOf(JsonElement media, string name) =>
-        media.TryGetProperty(name, out var d) && d.ValueKind == JsonValueKind.Object
+        GetObject(media, name) is { ValueKind: JsonValueKind.Object } d
             ? AnimeListFields.DateOf(GetInt(d, "year"), GetInt(d, "month"), GetInt(d, "day"))
             : null;
-
-    private static string Truncate(string s) => s.Length > 300 ? s[..300] : s;
 }

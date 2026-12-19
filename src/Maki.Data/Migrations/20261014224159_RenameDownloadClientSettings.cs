@@ -1,10 +1,7 @@
-using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
     public partial class RenameDownloadClientSettings : Migration
     {
         private static readonly (string Old, string New)[] Renames =
@@ -17,24 +14,12 @@ namespace Maki.Data.Migrations
             ("qbittorrent.pathmapto", "downloadclient.pathmapto"),
         ];
 
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             foreach (var (from, to) in Renames)
             {
                 Rename(migrationBuilder, from, to);
             }
-        }
-
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            foreach (var (from, to) in Renames)
-            {
-                Rename(migrationBuilder, to, from);
-            }
-
-            migrationBuilder.Sql("""DELETE FROM "AppConfig" WHERE "Key" = 'downloadclient.kind';""");
         }
 
         // A target row that already exists loses to the source row, which is the one the previous release read.
@@ -44,6 +29,16 @@ namespace Maki.Data.Migrations
                 DELETE FROM "AppConfig" WHERE "Key" = '{to}' AND EXISTS (SELECT 1 FROM "AppConfig" WHERE "Key" = '{from}');
                 UPDATE "AppConfig" SET "Key" = '{to}' WHERE "Key" = '{from}';
                 """);
+        }
+
+        protected override void Down(MigrationBuilder migrationBuilder)
+        {
+            foreach (var (from, to) in Renames)
+            {
+                Rename(migrationBuilder, to, from);
+            }
+
+            migrationBuilder.Sql("""DELETE FROM "AppConfig" WHERE "Key" = 'downloadclient.kind';""");
         }
     }
 }

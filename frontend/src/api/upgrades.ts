@@ -1,17 +1,15 @@
-import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { i18n } from '@lingui/core'
 import { msg, plural, t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { api, ApiError } from './client'
+import { api, apiDelete, apiPost, apiPut, ApiError, qs } from './client'
+import { invalidateAll, useApiMutation, useApiQuery } from './queryHelpers'
 import { useSaveSettingsRecord } from './settingsRecord'
 import type { ChapterFileQualityDto } from './types'
 import type { SourceOrderMode } from './hooks'
 
-/** Mirrors `QualityTier` on the server, lowest first. */
 export type QualityTierName = 'unknown' | 'aggregator' | 'scanlator' | 'official' | 'volume'
-
 export const QUALITY_TIERS: QualityTierName[] = ['unknown', 'aggregator', 'scanlator', 'official', 'volume']
-
 export const QUALITY_TIER_LABELS: Record<QualityTierName, MessageDescriptor> = {
   unknown: msg`Unknown`,
   aggregator: msg`Aggregator`,
@@ -20,7 +18,6 @@ export const QUALITY_TIER_LABELS: Record<QualityTierName, MessageDescriptor> = {
   volume: msg`Volume`,
 }
 
-/** Shared with `FileQualityBadge` and `SourceCompareModal`'s per-column quality badge: the medal scale, with volume in its own hue. */
 export const QUALITY_TIER_COLOR: Record<QualityTierName, string> = {
   unknown: 'var(--neutral)',
   aggregator: 'var(--q-aggregator)',
@@ -29,36 +26,21 @@ export const QUALITY_TIER_COLOR: Record<QualityTierName, string> = {
   volume: 'var(--volume)',
 }
 
-export interface ProfileTierDto {
-  tier: QualityTierName
-  allowed: boolean
-  /** Shares its rank with the tier above it, so score alone decides between them. */
-  grouped: boolean
-}
-
-export interface FormatScoreDto {
-  formatId: number
-  score: number
-}
+export interface ProfileTierDto { tier: QualityTierName; allowed: boolean; grouped: boolean }
+export interface FormatScoreDto { formatId: number; score: number }
 
 export interface UpgradeProfileDto {
   id: number
   name: string
-  /** What choosing this profile does and costs. Null when the admin left it blank. */
   description: string | null
-  /** Highest priority first. */
   tiers: ProfileTierDto[]
   cutoff: QualityTierName
   upgradesEnabled: boolean
   minScoreDelta: number
-  /** How far below the current file's score a higher-tier candidate may be and still win. Null lets a higher tier always win. */
   maxTierScoreDrop: number | null
-  /** 0 means ignore, i.e. never stop upgrading once the cutoff tier is met. */
   upgradeUntilScore: number
   formatScores: FormatScoreDto[]
-  /** Points per doubling of median page width, clamped to 500 to 2000px around 1000px. 0 is off. */
   resolutionWeight: number
-  /** Points per doubling of image data per pixel, after adjusting for PNG/WebP/AVIF. 0 is off. */
   compressionWeight: number
   pageTolerancePercent: number
   allowReplacingUnknown: boolean
@@ -67,28 +49,13 @@ export interface UpgradeProfileDto {
 }
 
 export type UpgradeProfileInput = Omit<UpgradeProfileDto, 'id' | 'version' | 'seriesCount'>
-
 export type FormatConditionType =
-  | 'sourceIs'
-  | 'sourceKindIs'
-  | 'groupMatches'
-  | 'releaseNameMatches'
-  | 'minWidth'
-  | 'imageFormatIs'
-  | 'minBytesPerPage'
-  | 'minPages'
-  | 'languageIs'
+  | 'sourceIs' | 'sourceKindIs' | 'groupMatches' | 'releaseNameMatches'
+  | 'minWidth' | 'imageFormatIs' | 'minBytesPerPage' | 'minPages' | 'languageIs'
 
 export const FORMAT_CONDITION_TYPES: FormatConditionType[] = [
-  'sourceIs',
-  'sourceKindIs',
-  'groupMatches',
-  'releaseNameMatches',
-  'minWidth',
-  'imageFormatIs',
-  'minBytesPerPage',
-  'minPages',
-  'languageIs',
+  'sourceIs', 'sourceKindIs', 'groupMatches', 'releaseNameMatches',
+  'minWidth', 'imageFormatIs', 'minBytesPerPage', 'minPages', 'languageIs',
 ]
 
 export const FORMAT_CONDITION_TYPE_LABELS: Record<FormatConditionType, MessageDescriptor> = {
@@ -104,9 +71,7 @@ export const FORMAT_CONDITION_TYPE_LABELS: Record<FormatConditionType, MessageDe
 }
 
 export type SourceKindName = 'aggregator' | 'scanlator' | 'official'
-
 export const SOURCE_KINDS: SourceKindName[] = ['aggregator', 'scanlator', 'official']
-
 export const SOURCE_KIND_LABELS: Record<SourceKindName, MessageDescriptor> = {
   aggregator: msg`Aggregator`,
   scanlator: msg`Scanlator`,
@@ -114,7 +79,6 @@ export const SOURCE_KIND_LABELS: Record<SourceKindName, MessageDescriptor> = {
 }
 
 export type ImageFormatName = 'jpg' | 'png' | 'webp' | 'avif' | 'mixed'
-
 export const IMAGE_FORMATS: ImageFormatName[] = ['jpg', 'png', 'webp', 'avif', 'mixed']
 
 export interface FormatConditionDto {
@@ -138,7 +102,6 @@ export interface CutoffUnmetRowDto {
   seriesId: number
   seriesTitle: string
   chapterId: number
-  /** Null for a one-shot, same as `ChapterDto.number`. */
   chapterNumber: number | null
   chapterTitle: string | null
   fileId: number
@@ -159,50 +122,35 @@ export interface CutoffUnmetPageDto {
 
 export interface UpgradesSummaryDto {
   profilesConfigured: boolean
-  /** Bytes currently held in every root's `.maki-trash`, from reverted-or-not upgrade history rows. */
   trashBytes: number
   trashFiles: number
-  /** yyyy-MM-dd local, or null if the scan has never run. */
   lastScanDate: string | null
   scanRunning: boolean
-  /** Pending torrent proposals the caller may see. */
   pendingProposals: number
-  /** yyyy-MM-dd local, or null if the volume search job has never run. */
   lastVolumeSearchDate: string | null
 }
 
 export interface UpgradeSettings {
   enabled: boolean
   defaultProfileId: number | null
-  /** Local hour 0..23 the daily scan is allowed to start after. */
   scanHour: number
-  /** 0 means no cap. */
   maxPerDay: number
   maxProbesPerRun: number
   quietPeriodDays: number
-  /** 0 means purge trashed files on the next housekeeping pass. */
   trashRetentionDays: number
-  /** Whether a series with any incognito mode other than Off (`ScrobbleOnly` or `Full`) is scanned at all. */
   scanIncognito: boolean
   volumeSearch: boolean
-  /** Bytes on the wire; the settings page shows MB. */
   torrentAutoGrabMaxBytes: number
   volumeMissingTolerance: number
   volumeSearchesPerRun: number
   proposalExpiryDays: number
-  /** Grab a volume release proposal on its own when it is digital, within the ceiling and nothing about it is uncertain. */
   autoApprove: boolean
-  /** Bytes on the wire; the settings page shows MB. */
   autoApproveMaxBytes: number
-  /** Search torrents for wanted chapters no source lists, whatever the upgrade switches say. */
   missingSearch: boolean
-  /** Fewest seeders a release needs before Maki grabs or approves it on its own (1..10000). */
   torrentMinSeeders: number
-  /** Leave chapters everyone reading the series has finished out of the scan and the volume search. */
   unreadOnly: boolean
 }
 
-/** A file's release tier and archive stats at one point in time, as carried on a queue/history row. */
 export interface QualitySnapshotDto {
   tier: QualityTierName
   sourceName: string | null
@@ -217,32 +165,17 @@ export interface QualitySnapshotDto {
 
 export type UpgradeOutcome = 'pending' | 'applied' | 'parked' | 'rejected'
 
-/** `QueueItemDto.upgrade`: only set for a row whose `origin` is 'upgrade'. */
 export interface UpgradeQueueInfoDto {
   outcome: UpgradeOutcome
-  /** A reason code from `UPGRADE_REASON_LABELS`, set once the outcome is 'rejected'. */
   reason: string | null
-  /** Null on a torrent volume upgrade, which has no single file to compare. */
   before: QualitySnapshotDto | null
-  /** What the probe expected before the full download measured it. */
   predicted: QualitySnapshotDto | null
-  /** Filled once the full download has been measured. */
   after: QualitySnapshotDto | null
-  /** Set once the outcome is 'applied'; drives the Revert action. */
   historyId: number | null
-  /** Set instead of `historyId` on an applied torrent volume replacement; reverts as one group. */
   historyGroupId: string | null
-  /** Number of library files a torrent volume upgrade replaces; absent on a chapter upgrade. */
   replacedFiles?: number
-  /** Set once this upgrade has been reverted; the Revert action becomes "Reverted" instead. */
   reverted: boolean
-  /** Whether the trashed original this row would restore is still on disk. */
   trashAvailable: boolean
-  /**
-   * A manual re-download through the compare modal or Redownload rather than the automatic
-   * upgrader: the row's `origin` stays 'manual', so this is what tells the Queue/History badge
-   * and copy to say "Replace" instead of "Upgrade".
-   */
   force: boolean
 }
 
@@ -251,7 +184,6 @@ export interface UpgradeHistoryRowDto {
   seriesId: number
   seriesTitle: string
   chapterId: number
-  /** Null for a one-shot, same as `ChapterDto.number`. */
   chapterNumber: number | null
   chapterTitle: string | null
   fileId: number
@@ -260,13 +192,10 @@ export interface UpgradeHistoryRowDto {
   after: QualitySnapshotDto
   profileName: string
   trashBytes: number
-  /** False once the trashed original has been purged by housekeeping or a previous revert. */
   trashAvailable: boolean
   createdAt: string
   revertedAt: string | null
-  /** Shared by every row of one torrent volume replacement; null for a chapter upgrade. */
   groupId: string | null
-  /** Rows in the whole group, which can exceed the rows on this page. */
   groupSize: number
   seriesCoverUrl: string | null
 }
@@ -278,13 +207,10 @@ export interface UpgradeHistoryPageDto {
   pageSize: number
 }
 
-/** One row per source considered for a chapter scan; `UpgradeScanResultDto.candidates` is empty
- * for series and library scans, where nobody is watching a single chapter's outcome. */
 export interface UpgradeCandidateOutcomeDto {
   mappingId: number
   sourceName: string
   sourceChapterId: string
-  /** A reason code from `UPGRADE_REASON_LABELS`, including `enqueued` for the winner. */
   reason: string
   probed: boolean
   pageCount: number | null
@@ -297,56 +223,21 @@ export interface UpgradeScanResultDto {
   chaptersChecked: number
   candidatesProbed: number
   enqueued: number
-  /**
-   * Counts keyed by reason code. Mostly `UpgradeReasonCode`, plus scan-only bucket codes
-   * (`UpgradeSkipReasonCode`) that never appear as an `UpgradeAttempt`/queue-row reason.
-   */
   skipped: Record<string, number>
-  /** Filled for a chapter scan only; empty for series and library scans. */
   candidates: UpgradeCandidateOutcomeDto[]
-  /** The mapping a chapter scan queued from, or null when nothing won. */
   queuedFromMappingId: number | null
 }
 
 export type UpgradeReasonCode =
-  | 'tier_not_allowed'
-  | 'score_not_higher'
-  | 'estimate_not_higher'
-  | 'fewer_pages'
-  | 'unmeasurable'
-  | 'quiet_period'
-  | 'probe_failed'
-  | 'source_cooldown'
-  | 'enqueued'
-  | 'upgrade_rejected'
-  | 'reverted_by_user'
-  | 'repeated_failure'
-  | 'removal_scheduled'
+  | 'tier_not_allowed' | 'score_not_higher' | 'estimate_not_higher' | 'fewer_pages'
+  | 'unmeasurable' | 'quiet_period' | 'probe_failed' | 'source_cooldown'
+  | 'enqueued' | 'upgrade_rejected' | 'reverted_by_user' | 'repeated_failure' | 'removal_scheduled'
 
-/** Bucket codes only `UpgradeScanResultDto.skipped` carries, never an attempt/queue-row reason. */
 export type UpgradeSkipReasonCode =
-  | 'unmeasured'
-  | 'trusted'
-  | 'cutoff_met'
-  | 'shared_file'
-  | 'same_copy'
-  | 'queued'
-  | 'memoised'
-  | 'probe_budget'
-  | 'daily_cap'
-  | 'unsupported_file'
-  | 'no_other_source'
-  | 'already_read'
-  /** `ComparePanelQualityDto.reason` on a series with no upgrade profile; never a scan bucket. */
-  | 'no_profile'
-  | 'upgrades_disabled'
-  | 'incognito'
+  | 'unmeasured' | 'trusted' | 'cutoff_met' | 'shared_file' | 'same_copy'
+  | 'queued' | 'memoised' | 'probe_budget' | 'daily_cap' | 'unsupported_file'
+  | 'no_other_source' | 'already_read' | 'no_profile' | 'upgrades_disabled' | 'incognito'
 
-/**
- * Descriptors, not strings: this table is built once when the module loads, so a rendered string
- * here would be frozen in whichever language was active then. Render through `upgradeReasonLabel`,
- * which falls back to the raw code for one this build doesn't recognise.
- */
 export const UPGRADE_REASON_LABELS: Record<UpgradeReasonCode | UpgradeSkipReasonCode, MessageDescriptor> = {
   tier_not_allowed: msg`That source's tier isn't allowed by the profile`,
   score_not_higher: msg`Didn't score higher than the current file`,
@@ -378,12 +269,10 @@ export const UPGRADE_REASON_LABELS: Record<UpgradeReasonCode | UpgradeSkipReason
   incognito: msg`Incognito series are excluded`,
 }
 
-/** `LABELS[x] ?? x`: a code this build has no case for renders as-is rather than disappearing. */
 export function upgradeReasonLabel(renderLabel: (m: MessageDescriptor) => string, code: string): string {
   return renderLabel(UPGRADE_REASON_LABELS[code as UpgradeReasonCode | UpgradeSkipReasonCode] ?? code)
 }
 
-/** Why a scan passed chapters or candidates over, most common first: "Label (3), Label (1)". */
 export function scanReasonSummary(
   renderLabel: (m: MessageDescriptor) => string,
   skipped: Record<string, number> | null | undefined,
@@ -395,16 +284,12 @@ export function scanReasonSummary(
     .join(', ')
 }
 
-export interface NumberRangeDto {
-  start: number
-  end: number
-}
+export interface NumberRangeDto { start: number; end: number }
 
 export interface ReleaseSpanDto {
   volumeStart: number | null
   volumeEnd: number | null
   chapters: NumberRangeDto[]
-  /** A pack that names no volumes or chapters and covers the whole series. */
   wholeSeries: boolean
 }
 
@@ -416,7 +301,6 @@ export interface TorrentProposalDto {
   indexer: string
   sizeBytes: number
   span: ReleaseSpanDto
-  /** Codes from `PROPOSAL_REASON_LABELS`. */
   reasons: string[]
   upgradeCount: number
   alreadyMetCount: number
@@ -425,7 +309,6 @@ export interface TorrentProposalDto {
   unknownCount: number
   score: number
   tier: QualityTierName
-  /** pending | accepted | dismissed | expired */
   status: string
   createdAtUtc: string
   resolvedAtUtc: string | null
@@ -435,7 +318,6 @@ export interface TorrentProposalDto {
 
 export type SpanVerdictName = 'ignore' | 'proposal' | 'autoGrab'
 
-/** `parsed` on a release search row, null when the series has no upgrade profile. */
 export interface ReleaseParsedDto {
   span: ReleaseSpanDto
   tier: QualityTierName
@@ -446,17 +328,14 @@ export interface ReleaseParsedDto {
   alreadyMetCount: number
   missingCount: number
   titleMatched: boolean
-  /** The related work the title names instead of this series, when that is why it did not match. */
   rivalTitle: string | null
 }
 
 export interface SeriesVolumeSearchResultDto {
   searched: boolean
   resultCount: number
-  /** Queue item id of an auto-grabbed release. */
   grabbed: number | null
   proposalId: number | null
-  /** `not_eligible_<why>` when the series was not searched. */
   reason: string | null
 }
 
@@ -479,13 +358,11 @@ export const PROPOSAL_REASON_LABELS: Record<string, MessageDescriptor> = {
   markers_off: msg`Uses volume or chapter words from a language that is off in Settings > Library > File name parsing`,
 }
 
-/** `LABELS[x] ?? x`, same as `upgradeReasonLabel`. */
 export function proposalReasonLabel(renderLabel: (m: MessageDescriptor) => string, code: string): string {
   return renderLabel(PROPOSAL_REASON_LABELS[code] ?? code)
 }
 
 export type SpanVerdictKey = SpanVerdictName | 'titleUncertain'
-
 export const SPAN_VERDICT_LABELS: Record<SpanVerdictKey, MessageDescriptor> = {
   autoGrab: msg`Auto-grab`,
   proposal: msg`Proposal`,
@@ -500,15 +377,12 @@ export const SPAN_VERDICT_COLOR: Record<SpanVerdictKey, string> = {
   titleUncertain: 'var(--warn)',
 }
 
-export function spanVerdictKey(parsed: ReleaseParsedDto): SpanVerdictKey {
-  return parsed.verdict === 'ignore' && !parsed.titleMatched ? 'titleUncertain' : parsed.verdict
-}
+export const spanVerdictKey = (parsed: ReleaseParsedDto): SpanVerdictKey =>
+  parsed.verdict === 'ignore' && !parsed.titleMatched ? 'titleUncertain' : parsed.verdict
 
-function numberRangeText(start: number, end: number): string {
-  return start === end ? String(start) : now`${start} to ${end}`
-}
+const numberRangeText = (start: number, end: number): string =>
+  start === end ? String(start) : now`${start} to ${end}`
 
-/** "Volumes 1 to 6 + chapters 49.1 to 57", or null for a title with no range in it. */
 export function releaseSpanText(span: ReleaseSpanDto): string | null {
   const { volumeStart, volumeEnd } = span
   const parts: string[] = []
@@ -527,7 +401,6 @@ export function releaseSpanText(span: ReleaseSpanDto): string | null {
   return now`${volumesText} + ${chaptersText}`
 }
 
-/** "Replaces 10 files, adds 47 chapters you don't have and 3 already at cutoff". */
 export function proposalCountsText(counts: {
   upgradeCount: number
   alreadyMetCount: number
@@ -560,7 +433,6 @@ const NOT_ELIGIBLE_LABELS: Record<string, MessageDescriptor> = {
   not_eligible_profile_disabled: msg`Upgrades are turned off in this series' profile`,
 }
 
-/** One line for a finished manual volume search. */
 export function volumeSearchResultText(
   renderLabel: (m: MessageDescriptor) => string,
   result: SeriesVolumeSearchResultDto,
@@ -573,44 +445,31 @@ export function volumeSearchResultText(
     const label = result.reason ? NOT_ELIGIBLE_LABELS[result.reason] : undefined
     return label ? renderLabel(label) : now`This series isn't eligible for a volume search`
   }
-  if (result.resultCount === 0) return now`No releases found`
-  return now`Nothing worth grabbing in the results`
+  return result.resultCount === 0 ? now`No releases found` : now`Nothing worth grabbing in the results`
 }
 
-/** One source mapping's measured track record for a series, from `GET /sourcemapping/quality`. */
 export interface SourceQualityDto {
   mappingId: number
   samples: number
   medianWidth: number
-  /** JPG-equivalent median. */
   bitsPerPixel: number
   imageFormat: string | null
   latestUtc: string
-  /** Enough recent samples that the upgrade scan trusts them instead of sampling pages first. */
   reliable: boolean
-  /** Under the series' upgrade profile; null when it has none. */
   resolutionPoints: number | null
   compressionPoints: number | null
 }
 
-/** How a series orders its sources for downloads, from `GET /sourcemapping/quality`. */
 export interface SourceOrderDto {
-  /** The series' own setting; null follows `defaultMode`. */
   seriesMode: SourceOrderMode | null
   defaultMode: SourceOrderMode
   mode: SourceOrderMode
-  /** Mapping ids in the order a download tries them; disabled mappings last. */
   order: number[]
   sources: SourceQualityDto[]
-  /** The latest source measurement run since the server started, or null. */
   scout: ScoutSnapshot | null
-  /** Enabled mapping ids as best quality first would order them, whatever the mode. */
   qualityOrder: number[]
-  /** Per mapping id, the tier its copies count as. Best quality first compares it before the score. */
   tiers: Record<number, QualityTierName>
-  /** Per mapping id that best quality first tries last whatever its score, and why. */
   demoted: Record<number, SourceDemotion>
-  /** Live progress of the post-match split-chapter fold check, or null. */
   foldCheck?: FoldCheckSnapshot | null
 }
 
@@ -624,35 +483,28 @@ export interface FoldCheckSnapshot {
   finishedAtUtc: string | null
 }
 
-/** `unreliable`: its downloads keep failing. `truncated`: its chapters look like previews. */
 export type SourceDemotion = 'unreliable' | 'truncated'
 
 export interface ScoutSnapshot {
   running: boolean
-  /** Chapter samples planned across every source. */
   probes: number
   done: number
-  /** Samples that produced a measurement; the rest failed or the source was rate-limited. */
   measured: number
   startedAtUtc: string
   finishedAtUtc: string | null
-  /** The chapters being sampled, as their labels, in reading order. */
   chapters: string[]
   sources: ScoutSourceProgress[]
 }
 
 export interface ScoutSourceProgress {
   mappingId: number
-  /** `skipped`: the source lists none of the sampled chapters. `failed`: nothing could be measured. */
   state: 'waiting' | 'measuring' | 'done' | 'failed' | 'skipped'
   planned: number
   done: number
   measured: number
-  /** Why the last failed sample failed: `cooldown` when the source is rate-limiting, else `failed`. */
   problem: 'cooldown' | 'failed' | null
 }
 
-/** The latest scan of one series asked for since the server started. */
 export interface SeriesScanStatus {
   state: 'queued' | 'running' | 'done' | 'busy' | 'failed' | 'cancelled'
   queuedAtUtc: string
@@ -660,7 +512,6 @@ export interface SeriesScanStatus {
   chaptersChecked: number
   probed: number
   queued: number
-  /** Reason code to count, once done. */
   skipped: Record<string, number> | null
 }
 
@@ -669,360 +520,156 @@ export const upgradeScanStatusKey = (seriesId: number) => ['upgrade-scan-status'
 export function useSeriesUpgradeScanStatus(seriesId: number, enabled = true) {
   return useQuery({
     queryKey: upgradeScanStatusKey(seriesId),
-    queryFn: async () =>
-      (await api<SeriesScanStatus | undefined>(`/upgrades/scan/status?seriesId=${seriesId}`)) ?? null,
+    queryFn: async () => (await api<SeriesScanStatus | undefined>(`/upgrades/scan/status?seriesId=${seriesId}`)) ?? null,
     enabled: enabled && Number.isFinite(seriesId) && seriesId > 0,
     meta: { inlineNotFound: true },
-    refetchInterval: (query) => {
-      const state = query.state.data?.state
-      return state === 'queued' || state === 'running' ? 2000 : false
-    },
+    refetchInterval: (q) => (q.state.data?.state === 'queued' || q.state.data?.state === 'running' ? 2000 : false),
   })
 }
 
 export const sourceOrderKey = (seriesId: number) => ['source-order', seriesId]
-
-export function useSourceOrder(seriesId: number) {
-  return useQuery({
-    queryKey: sourceOrderKey(seriesId),
-    queryFn: () => api<SourceOrderDto>(`/sourcemapping/quality?seriesId=${seriesId}`),
-    refetchInterval: (query) =>
-      query.state.data?.scout?.running || query.state.data?.foldCheck?.running ? 2000 : false,
+export const useSourceOrder = (seriesId: number) =>
+  useApiQuery<SourceOrderDto>(sourceOrderKey(seriesId), `/sourcemapping/quality?seriesId=${seriesId}`, {
+    refetchInterval: (q) => (q.state.data?.scout?.running || q.state.data?.foldCheck?.running ? 2000 : false),
   })
-}
 
-/** Samples every linked source of the series in the background; `useSourceOrder` polls while it runs. */
-export function useMeasureSources(seriesId: number) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: () =>
-      api<ScoutSnapshot>('/sourcemapping/scout', { method: 'POST', body: JSON.stringify({ seriesId }) }),
-    onSuccess: (scout) => {
-      queryClient.setQueryData<SourceOrderDto>(['source-order', seriesId], (old) => (old ? { ...old, scout } : old))
-      void queryClient.invalidateQueries({ queryKey: ['source-order', seriesId] })
+export const useMeasureSources = (seriesId: number) =>
+  useApiMutation(() => apiPost<ScoutSnapshot>('/sourcemapping/scout', { seriesId }), {
+    invalidate: [['source-order', seriesId]],
+    onSuccess: (scout, _vars, qc) => {
+      qc.setQueryData<SourceOrderDto>(['source-order', seriesId], (old) => (old ? { ...old, scout } : old))
     },
   })
-}
 
-export function useSetSourceOrderMode(seriesId: number) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (mode: SourceOrderMode | null) =>
-      api<void>('/sourcemapping/ordermode', { method: 'PUT', body: JSON.stringify({ seriesId, mode }) }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['source-order', seriesId] })
-    },
+export const useSetSourceOrderMode = (seriesId: number) =>
+  useApiMutation((mode: SourceOrderMode | null) => apiPut('/sourcemapping/ordermode', { seriesId, mode }), {
+    invalidate: [['source-order', seriesId]],
   })
-}
 
 export const UPGRADE_PROFILES_KEY = ['upgrade-profiles']
+export const useUpgradeProfiles = (enabled = true) =>
+  useApiQuery<UpgradeProfileDto[]>(UPGRADE_PROFILES_KEY, '/upgrade-profiles', { staleTime: 5 * 60 * 1000, enabled })
 
-export function useUpgradeProfiles(enabled = true) {
-  return useQuery({
-    queryKey: UPGRADE_PROFILES_KEY,
-    queryFn: () => api<UpgradeProfileDto[]>('/upgrade-profiles'),
-    // Changes only through the profile editor, which invalidates it.
-    staleTime: 5 * 60 * 1000,
-    enabled,
+const PROFILE_KEYS = [['upgrade-profiles'], ['upgrades'], ['series'], ['chapters'], ['series-files'], ['source-order']] as const
+const FORMAT_KEYS = [['quality-formats'], ['upgrade-profiles'], ['upgrades'], ['series-files']] as const
+const UPGRADE_KEYS = [['upgrades'], ['chapters'], ['series-files'], ['queue'], ['queue-summary'], ['queue-history']] as const
+
+export const useCreateUpgradeProfile = () =>
+  useApiMutation((input: UpgradeProfileInput) => apiPost<UpgradeProfileDto>('/upgrade-profiles', input), { invalidate: PROFILE_KEYS })
+
+export const useUpdateUpgradeProfile = () =>
+  useApiMutation(({ id, ...input }: UpgradeProfileInput & { id: number }) => apiPut<UpgradeProfileDto>(`/upgrade-profiles/${id}`, input), {
+    invalidate: PROFILE_KEYS,
   })
-}
 
-/**
- * Every write invalidates the cutoff-unmet views too: a profile edit can change which files count.
- * `series-files` as well, since the Files tab's Quality column is scored the same way and a tier or
- * score-table change can flip its cutoffMet just as easily as a chapter row's.
- */
-function useUpgradeProfileMutation<TArgs>(fn: (args: TArgs) => Promise<unknown>) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: fn,
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['upgrade-profiles'] })
-      void queryClient.invalidateQueries({ queryKey: ['upgrades'] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-      void queryClient.invalidateQueries({ queryKey: ['chapters'] })
-      void queryClient.invalidateQueries({ queryKey: ['series-files'] })
-      void queryClient.invalidateQueries({ queryKey: ['source-order'] })
-    },
+export const useDeleteUpgradeProfile = () =>
+  useApiMutation((id: number) => apiDelete(`/upgrade-profiles/${id}`), { invalidate: PROFILE_KEYS })
+
+export const useQualityFormats = () => useApiQuery<QualityFormatDto[]>(['quality-formats'], '/quality-formats')
+export const useCreateQualityFormat = () =>
+  useApiMutation((input: QualityFormatInput) => apiPost<QualityFormatDto>('/quality-formats', input), { invalidate: FORMAT_KEYS })
+
+export const useUpdateQualityFormat = () =>
+  useApiMutation(({ id, ...input }: QualityFormatInput & { id: number }) => apiPut<QualityFormatDto>(`/quality-formats/${id}`, input), {
+    invalidate: FORMAT_KEYS,
   })
-}
 
-export function useCreateUpgradeProfile() {
-  return useUpgradeProfileMutation((input: UpgradeProfileInput) =>
-    api<UpgradeProfileDto>('/upgrade-profiles', { method: 'POST', body: JSON.stringify(input) }),
-  )
-}
+export const useDeleteQualityFormat = () =>
+  useApiMutation((id: number) => apiDelete(`/quality-formats/${id}`), { invalidate: FORMAT_KEYS })
 
-export function useUpdateUpgradeProfile() {
-  return useUpgradeProfileMutation(({ id, ...input }: UpgradeProfileInput & { id: number }) =>
-    api<UpgradeProfileDto>(`/upgrade-profiles/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
-  )
-}
-
-export function useDeleteUpgradeProfile() {
-  return useUpgradeProfileMutation((id: number) => api(`/upgrade-profiles/${id}`, { method: 'DELETE' }))
-}
-
-export function useQualityFormats() {
-  return useQuery({
-    queryKey: ['quality-formats'],
-    queryFn: () => api<QualityFormatDto[]>('/quality-formats'),
-  })
-}
-
-function useQualityFormatMutation<TArgs>(fn: (args: TArgs) => Promise<unknown>) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: fn,
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['quality-formats'] })
-      // Deleting a format also strips it from every profile's format scores server side.
-      void queryClient.invalidateQueries({ queryKey: ['upgrade-profiles'] })
-      void queryClient.invalidateQueries({ queryKey: ['upgrades'] })
-      void queryClient.invalidateQueries({ queryKey: ['series-files'] })
-    },
-  })
-}
-
-export function useCreateQualityFormat() {
-  return useQualityFormatMutation((input: QualityFormatInput) =>
-    api<QualityFormatDto>('/quality-formats', { method: 'POST', body: JSON.stringify(input) }),
-  )
-}
-
-export function useUpdateQualityFormat() {
-  return useQualityFormatMutation(({ id, ...input }: QualityFormatInput & { id: number }) =>
-    api<QualityFormatDto>(`/quality-formats/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
-  )
-}
-
-export function useDeleteQualityFormat() {
-  return useQualityFormatMutation((id: number) => api(`/quality-formats/${id}`, { method: 'DELETE' }))
-}
-
-/**
- * `enabled` defaults to true for a series' own cutoff-unmet list (nothing gates that), but Activity's
- * instance-wide Upgrades tab passes `tab === 'upgrades'` so switching to Queue doesn't keep re-running
- * a library-wide evaluation every focus/poll.
- */
-export function useCutoffUnmet(page: number, pageSize = 50, seriesId?: number, enabled = true) {
-  return useQuery({
+export const useCutoffUnmet = (page: number, pageSize = 50, seriesId?: number, enabled = true) =>
+  useQuery({
     queryKey: ['upgrades', 'cutoff-unmet', { page, pageSize, seriesId }],
-    queryFn: ({ signal }) =>
-      api<CutoffUnmetPageDto>(
-        `/upgrades/cutoff-unmet?page=${page}&pageSize=${pageSize}${seriesId != null ? `&seriesId=${seriesId}` : ''}`,
-        { signal },
-      ),
+    queryFn: ({ signal }) => api<CutoffUnmetPageDto>(`/upgrades/cutoff-unmet${qs({ page, pageSize, seriesId })}`, { signal }),
     placeholderData: keepPreviousData,
     enabled,
   })
-}
 
-export function useUpgradesSummary(enabled = true) {
-  return useQuery({
-    queryKey: ['upgrades', 'summary'],
-    queryFn: () => api<UpgradesSummaryDto>('/upgrades/summary'),
-    enabled,
-  })
-}
+export const useUpgradesSummary = (enabled = true) =>
+  useApiQuery<UpgradesSummaryDto>(['upgrades', 'summary'], '/upgrades/summary', { enabled })
 
-export function useUpgradeSettings(enabled = true) {
-  return useQuery({
-    queryKey: ['settings', 'upgrades'],
-    queryFn: () => api<UpgradeSettings>('/settings/upgrades'),
-    enabled,
-  })
-}
+export const useUpgradeSettings = (enabled = true) =>
+  useApiQuery<UpgradeSettings>(['settings', 'upgrades'], '/settings/upgrades', { enabled })
 
 export function useSaveUpgradeSettings() {
-  const queryClient = useQueryClient()
-  return useSaveSettingsRecord<UpgradeSettings>(['settings', 'upgrades'], '/settings/upgrades', () => {
-    // The default profile applies to every series that has no profile of its own, so changing it
-    // can flip cutoffMet/score for most of the library, not just one series.
-    void queryClient.invalidateQueries({ queryKey: ['upgrades'] })
-    void queryClient.invalidateQueries({ queryKey: ['chapters'] })
-    void queryClient.invalidateQueries({ queryKey: ['series-files'] })
-    void queryClient.invalidateQueries({ queryKey: ['source-order'] })
-  })
+  const qc = useQueryClient()
+  return useSaveSettingsRecord<UpgradeSettings>(['settings', 'upgrades'], '/settings/upgrades', () =>
+    invalidateAll(qc, [['upgrades'], ['chapters'], ['series-files'], ['source-order']]),
+  )
 }
 
-/**
- * `enabled` defaults to true; the Activity Upgrades tab passes `tab === 'upgrades'` like
- * `useCutoffUnmet` so switching to Queue stops paging through history in the background.
- */
-export function useUpgradeHistory(page: number, pageSize = 25, seriesId?: number, enabled = true) {
-  return useQuery({
+export const useUpgradeHistory = (page: number, pageSize = 25, seriesId?: number, enabled = true) =>
+  useQuery({
     queryKey: ['upgrades', 'history', { page, pageSize, seriesId }],
-    queryFn: ({ signal }) =>
-      api<UpgradeHistoryPageDto>(
-        `/upgrades/history?page=${page}&pageSize=${pageSize}${seriesId != null ? `&seriesId=${seriesId}` : ''}`,
-        { signal },
-      ),
+    queryFn: ({ signal }) => api<UpgradeHistoryPageDto>(`/upgrades/history${qs({ page, pageSize, seriesId })}`, { signal }),
     placeholderData: keepPreviousData,
     enabled,
   })
-}
 
-/**
- * Shared invalidation for every mutation below: a revert or a trusted flip can change which files
- * are cutoff-unmet (`upgrades`), the chapter and Files-tab quality columns (`chapters`,
- * `series-files`), and a revert also re-touches the live queue row and its history entry.
- */
-function useUpgradeMutation<TArgs, TResult>(fn: (args: TArgs) => Promise<TResult>, silent = false) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: fn,
-    meta: { silent },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['upgrades'] })
-      void queryClient.invalidateQueries({ queryKey: ['chapters'] })
-      void queryClient.invalidateQueries({ queryKey: ['series-files'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-history'] })
-    },
+export const useRevertUpgrade = () =>
+  useApiMutation((historyId: number) => apiPost<UpgradeHistoryRowDto>(`/upgrades/history/${historyId}/revert`), {
+    invalidate: UPGRADE_KEYS,
+    meta: { silent: true },
   })
-}
 
-export function useRevertUpgrade() {
-  return useUpgradeMutation((historyId: number) =>
-    api<UpgradeHistoryRowDto>(`/upgrades/history/${historyId}/revert`, { method: 'POST' }),
-    true,
-  )
-}
-
-export function useRevertUpgradeGroup() {
-  return useUpgradeMutation((groupId: string) =>
-    api<unknown>(`/upgrades/history/group/${groupId}/revert`, { method: 'POST' }),
-    true,
-  )
-}
-
-export function useTorrentProposals(seriesId?: number, enabled = true) {
-  return useQuery({
-    queryKey: ['upgrades', 'proposals', seriesId],
-    queryFn: () =>
-      api<TorrentProposalDto[]>(
-        `/upgrades/proposals?status=pending${seriesId != null ? `&seriesId=${seriesId}` : ''}`,
-      ),
-    enabled,
+export const useRevertUpgradeGroup = () =>
+  useApiMutation((groupId: string) => apiPost<unknown>(`/upgrades/history/group/${groupId}/revert`), {
+    invalidate: UPGRADE_KEYS,
+    meta: { silent: true },
   })
-}
 
-/** The proposal was decided elsewhere (another tab or admin) or is gone, so asking again cannot work. */
-export function proposalSettledElsewhere(error: unknown): boolean {
-  return error instanceof ApiError && (error.status === 409 || error.status === 404)
-}
+export const useTorrentProposals = (seriesId?: number, enabled = true) =>
+  useApiQuery<TorrentProposalDto[]>(
+    ['upgrades', 'proposals', seriesId],
+    `/upgrades/proposals${qs({ status: 'pending', seriesId })}`,
+    { enabled },
+  )
+
+export const proposalSettledElsewhere = (error: unknown): boolean =>
+  error instanceof ApiError && (error.status === 409 || error.status === 404)
 
 function useProposalMutation(action: 'grab' | 'dismiss') {
-  const queryClient = useQueryClient()
-  const refresh = (seriesId: number) => {
-    void queryClient.invalidateQueries({ queryKey: ['upgrades'] })
-    void queryClient.invalidateQueries({ queryKey: ['queue'] })
-    void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
-    void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
-  }
-  return useMutation({
-    mutationFn: ({ id }: { id: number; seriesId: number }) =>
-      api<{ queueItemId: number } | void>(`/upgrades/proposals/${id}/${action}`, { method: 'POST' }),
-    onSuccess: (_result, { seriesId }) => refresh(seriesId),
-    // A proposal already resolved drops out of the list on the refetch instead of offering the same error again.
-    onError: (error, { seriesId }) => {
-      if (proposalSettledElsewhere(error)) refresh(seriesId)
+  const qc = useQueryClient()
+  const refresh = (seriesId: number) =>
+    invalidateAll(qc, [['upgrades'], ['queue'], ['queue-summary'], ['series', seriesId]])
+  return useApiMutation(
+    ({ id }: { id: number; seriesId: number }) =>
+      apiPost<{ queueItemId: number } | void>(`/upgrades/proposals/${id}/${action}`),
+    {
+      onSuccess: (_result, { seriesId }) => refresh(seriesId),
+      onError: (error, { seriesId }) => {
+        if (proposalSettledElsewhere(error)) refresh(seriesId)
+      },
     },
-  })
-}
-
-export function useGrabProposal() {
-  return useProposalMutation('grab')
-}
-
-export function useDismissProposal() {
-  return useProposalMutation('dismiss')
-}
-
-/** A series search runs synchronously and returns its result; the library-wide job answers `{ started: true }`. */
-export function useVolumeSearch() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (seriesId?: number) =>
-      api<SeriesVolumeSearchResultDto | { started: true }>('/upgrades/volume-search', {
-        method: 'POST',
-        body: JSON.stringify({ seriesId: seriesId ?? null }),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['upgrades'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-    },
-    meta: { silent: true },
-  })
-}
-
-export function isVolumeSearchStarted(
-  result: SeriesVolumeSearchResultDto | { started: true },
-): result is { started: true } {
-  return 'started' in result
-}
-
-export function useSetFileTrusted() {
-  return useUpgradeMutation(({ fileId, trusted }: { fileId: number; trusted: boolean }) =>
-    api<{ trusted: boolean }>(`/chapter-files/${fileId}/trusted`, {
-      method: 'POST',
-      body: JSON.stringify({ trusted }),
-    }),
   )
 }
 
-/**
- * Starts a library-wide scan (no `seriesId`) or a single series' scan in the background. Both write the series' last-scan
- * columns, so `series` and `chapters` are invalidated alongside the usual upgrade views: the Details
- * tab's "Last upgrade scan" line and the chapter list's quality badges can change from either kind of
- * run, not just from a chapter-level upgrade.
- */
-export function useRunUpgradeScan() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (seriesId?: number) =>
-      api<{ started: true }>('/upgrades/scan', {
-        method: 'POST',
-        body: JSON.stringify({ seriesId: seriesId ?? null }),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['upgrades'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-history'] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-      void queryClient.invalidateQueries({ queryKey: ['chapters'] })
-      void queryClient.invalidateQueries({ queryKey: ['upgrade-scan-status'] })
-    },
-    meta: { silent: true },
-  })
-}
+export const useGrabProposal = () => useProposalMutation('grab')
+export const useDismissProposal = () => useProposalMutation('dismiss')
+export const useVolumeSearch = () =>
+  useApiMutation(
+    (seriesId?: number) => apiPost<SeriesVolumeSearchResultDto | { started: true }>('/upgrades/volume-search', { seriesId: seriesId ?? null }),
+    { invalidate: [['upgrades'], ['queue'], ['queue-summary'], ['series']], meta: { silent: true } },
+  )
 
-/**
- * "Upgrade now" for one chapter: runs a scan scoped to it and reports every candidate considered,
- * shown in `UpgradeNowResultModal`. Ignores the global switch and the quiet period like the series
- * scan does, but still honours trusted, cutoff-met and the memo.
- */
-export function useUpgradeChapterNow() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (chapterId: number) =>
-      api<UpgradeScanResultDto>('/upgrades/scan', {
-        method: 'POST',
-        body: JSON.stringify({ chapterId }),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['upgrades'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-history'] })
-      void queryClient.invalidateQueries({ queryKey: ['chapters'] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-    },
+export const isVolumeSearchStarted = (
+  result: SeriesVolumeSearchResultDto | { started: true },
+): result is { started: true } => 'started' in result
+
+export const useSetFileTrusted = () =>
+  useApiMutation(
+    ({ fileId, trusted }: { fileId: number; trusted: boolean }) => apiPost<{ trusted: boolean }>(`/chapter-files/${fileId}/trusted`, { trusted }),
+    { invalidate: UPGRADE_KEYS, meta: { silent: false } },
+  )
+
+export const useRunUpgradeScan = () =>
+  useApiMutation((seriesId?: number) => apiPost<{ started: true }>('/upgrades/scan', { seriesId: seriesId ?? null }), {
+    invalidate: [['upgrades'], ['queue'], ['queue-summary'], ['queue-history'], ['series'], ['chapters'], ['upgrade-scan-status']],
     meta: { silent: true },
   })
-}
+
+export const useUpgradeChapterNow = () =>
+  useApiMutation((chapterId: number) => apiPost<UpgradeScanResultDto>('/upgrades/scan', { chapterId }), {
+    invalidate: [['upgrades'], ['queue'], ['queue-summary'], ['queue-history'], ['chapters'], ['series']],
+    meta: { silent: true },
+  })

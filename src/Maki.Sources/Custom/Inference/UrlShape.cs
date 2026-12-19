@@ -1,5 +1,3 @@
-using System.Text.RegularExpressions;
-
 namespace Maki.Sources.Custom.Inference;
 
 /// <summary>URL templates read off real links: which path segments stay fixed and which carry an id.</summary>

@@ -1,13 +1,10 @@
-using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20260927224715_OpdsKeyOneLivePerScope")]
     public partial class OpdsKeyOneLivePerScope : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             // Two OPDS rotations racing each other (SettingsController.MintOpdsKeyAsync, before it
@@ -39,10 +36,5 @@ namespace Maki.Data.Migrations
                 """);
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.Sql("DROP INDEX IF EXISTS IX_UserApiKeys_Opds_Live_UserId;");
-        }
     }
 }

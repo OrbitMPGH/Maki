@@ -2,35 +2,22 @@ using System.Diagnostics;
 
 namespace Maki.Desktop;
 
-/// <summary>
-/// Maki.Api as a child process with no window. Its standard input stays open for as long as this
-/// tray wants it running: closing it is the shutdown request (<c>DesktopParentWatcher</c> on the
-/// other side), and Windows closes it for us if the tray dies.
-/// </summary>
+// Runs Maki.Api as a windowless child; closing its stdin signals clean shutdown (DesktopParentWatcher).
 internal sealed class ServerProcess
 {
-    /// <summary>Must match <c>HostRuntime</c> in Maki.Api.</summary>
     public const int RestartExitCode = 10;
     public const int ApplyUpdateExitCode = 11;
 
     private Process? _process;
 
-    /// <summary>Raised on a thread-pool thread with the exit code.</summary>
     public event Action<int>? Exited;
 
     public bool IsRunning
     {
         get
         {
-            try
-            {
-                return _process is { HasExited: false };
-            }
-            catch (InvalidOperationException)
-            {
-                // Disposed by the Exited handler before Start stored it.
-                return false;
-            }
+            try { return _process is { HasExited: false }; }
+            catch (InvalidOperationException) { return false; }
         }
     }
 
@@ -60,31 +47,17 @@ internal sealed class ServerProcess
         _process = process;
     }
 
-    /// <summary>Asks Maki to stop, and kills it if it has not within <paramref name="timeout"/>.</summary>
     public async Task StopAsync(TimeSpan timeout)
     {
-        if (_process is not { } process)
-            return;
-
+        if (_process is not { } process) return;
         try
         {
-            if (process.HasExited)
-                return;
-
+            if (process.HasExited) return;
             process.StandardInput.Close();
             using var wait = new CancellationTokenSource(timeout);
-            try
-            {
-                await process.WaitForExitAsync(wait.Token);
-            }
-            catch (OperationCanceledException)
-            {
-                process.Kill(entireProcessTree: true);
-            }
+            try { await process.WaitForExitAsync(wait.Token); }
+            catch (OperationCanceledException) { process.Kill(entireProcessTree: true); }
         }
-        catch (InvalidOperationException)
-        {
-            // Already gone, disposed by the Exited handler.
-        }
+        catch (InvalidOperationException) { }
     }
 }

@@ -1,10 +1,3 @@
-using System.Globalization;
-using System.Net.Http.Json;
-using System.Text.Json;
-using System.Text.Json.Serialization;
-using Maki.Core.Parsing;
-using Maki.Core.Sources;
-
 namespace Maki.Sources.SenManga;
 
 /// <summary>

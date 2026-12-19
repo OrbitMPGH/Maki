@@ -1,14 +1,6 @@
 import { useRef, useState } from 'react'
 import { ActionIcon, Button, Checkbox, Group, Modal, Progress, Select, Stack, Switch, Table, Tabs, Text, TextInput, VisuallyHidden } from '@mantine/core'
-import {
-  IconBan,
-  IconEye,
-  IconFolder,
-  IconFolders,
-  IconFolderSearch,
-  IconPackageImport,
-  IconSearch,
-} from '../lib/icons'
+import { IconBan, IconEye, IconFolder, IconFolders, IconFolderSearch, IconPackageImport, IconSearch } from '../lib/icons'
 import { notifications } from '../lib/toast'
 import { FilterMenuButton } from '../components/ListControls'
 import { useTabFade } from '../lib/useTabSwitch'
@@ -53,12 +45,7 @@ import { SurfaceFrame } from '../components/ui/SurfaceFrame'
 import { MODAL_SIZE } from '../components/ui/modalSizes'
 import { Tooltip } from '../components/ui/Tooltip'
 
-/**
- * Words the import stage keys the server sends (`Maki.Api.Services.ImportStage`). The broadcast
- * reaches every admin connection at once and they don't share a language, so the server sends a
- * machine key rather than prose and this is where it becomes words. Descriptors, not rendered
- * strings: this list is built once when the module loads, see {@link useIncognitoOptions} for why.
- */
+/** Descriptors (not rendered strings) for server `Maki.Api.Services.ImportStage` keys. */
 const STAGE_LABELS: Record<string, MessageDescriptor> = {
   fetchingMetadata: msg`Fetching metadata`,
   renamingFolder: msg`Renaming folder`,
@@ -77,56 +64,41 @@ interface ScanCandidate {
   comicCount: number
   recognizedCount: number
   matches: MetadataSearchResult[]
-  /** Set when the folder belongs to a series already in the library that has no files yet. */
   existingSeriesId: number | null
-  /** `restore` is an archived series' folder: importing puts the series back in the library. */
   kind: ImportCandidateKind
-  /** What found the first match: `link`, `comicInfo`, `seriesJson`, `folder` or `library`. */
   matchSource?: string | null
-  /** The ComicInfo or series.json name, or the web link, that found the first match. */
   matchHint?: string | null
-  /** Comics directly in the root, gathered into `folderName` on import. */
   looseFiles?: string[] | null
-  /** The title an import without a match starts from: the name the files carry, else the folder's. */
   localTitle?: string | null
 }
 
-/** The selection value for importing a folder without a match. MangaBaka ids are numbers, so it cannot clash. */
+/** Selection value for unmatched local import (MangaBaka ids are numeric, so it cannot clash). */
 const LOCAL_MATCH = 'local'
 const MAX_LOCAL_TITLE = 300
+const MIHON_MODE = 'mihon'
+const MANUAL_MODE = 'manual'
 
-/** How the scan found a folder's first match, under the folder name. */
 function MatchSourceNote({ candidate }: { candidate: ScanCandidate }) {
   const { cleanedTitle } = candidate
   const hint = candidate.matchHint ?? ''
-  switch (candidate.matchSource) {
-    case 'link':
-      return (
-        <Tooltip label={hint} disabled={!hint}>
-          <Text size="xs" c="var(--ok)">
-            <Trans>matched by a link in ComicInfo.xml</Trans>
-          </Text>
-        </Tooltip>
-      )
-    case 'comicInfo':
-      return (
-        <Text size="xs" c="var(--ink-3)">
-          <Trans>searched as “{hint}” from ComicInfo.xml</Trans>
-        </Text>
-      )
-    case 'seriesJson':
-      return (
-        <Text size="xs" c="var(--ink-3)">
-          <Trans>searched as “{hint}” from series.json</Trans>
-        </Text>
-      )
-    default:
-      return (
-        <Text size="xs" c="var(--ink-3)">
-          <Trans>searched as “{cleanedTitle}”</Trans>
-        </Text>
-      )
+  if (candidate.matchSource === 'link') {
+    return (
+      <Tooltip label={hint} disabled={!hint}>
+        <Text size="xs" c="var(--ok)"><Trans>matched by a link in ComicInfo.xml</Trans></Text>
+      </Tooltip>
+    )
   }
+  return (
+    <Text size="xs" c="var(--ink-3)">
+      {candidate.matchSource === 'comicInfo' ? (
+        <Trans>searched as “{hint}” from ComicInfo.xml</Trans>
+      ) : candidate.matchSource === 'seriesJson' ? (
+        <Trans>searched as “{hint}” from series.json</Trans>
+      ) : (
+        <Trans>searched as “{cleanedTitle}”</Trans>
+      )}
+    </Text>
+  )
 }
 
 interface ImportResultDto {
@@ -139,12 +111,10 @@ interface ImportResultDto {
   filesUnrecognized: number
   warnings?: string[] | null
   skipped?: { name: string; reason: string }[] | null
-  /** Files registered but not linked yet; the background source match links them. */
   filesAdded: number
   linkPending: boolean
 }
 
-/** `seriesFilesLinked` hub event: the background link stage finished one imported series. */
 interface FilesLinkedEvent {
   seriesId: number
   linked: number
@@ -159,17 +129,38 @@ interface ImportProgressEvent {
   done: boolean
   success: boolean
   error: string | null
-  /** The client-generated id of the import run this event belongs to; absent from older payloads. */
   operationId?: string | null
 }
 
-const MIHON_MODE = 'mihon'
-const MANUAL_MODE = 'manual'
+function RowProgress({ progress: p }: { progress: ImportProgressEvent }) {
+  const { t } = useLingui()
+  const label = useLabel()
+  const hasCount = p.total != null && p.total > 0
+  const indeterminate = !p.done && p.stage !== 'Queued' && !hasCount
+  const progressValue = p.done ? 100 : hasCount ? (100 * (p.current ?? 0)) / p.total! : indeterminate ? 100 : 0
+  return (
+    <Stack gap={4} style={{ flex: 1 }}>
+      {indeterminate ? (
+        <Progress.Root size="sm" radius="xl" data-indeterminate="" role="progressbar" aria-label={t`Import progress`}>
+          <Progress.Section value={0} color="var(--info)" withAria={false} />
+        </Progress.Root>
+      ) : (
+        <Progress
+          value={progressValue}
+          animated={!p.done && hasCount}
+          color={p.done ? (p.success ? 'var(--ok)' : 'var(--danger)') : undefined}
+          aria-label={t`Import progress`}
+        />
+      )}
+      <Text size="xs" c={p.done && !p.success ? 'var(--danger)' : 'var(--ink-3)'}>
+        {p.stage === 'Queued' ? <Trans>Queued</Trans> : label(STAGE_LABELS[p.stage] ?? p.stage)}
+        {p.total ? ` (${p.current}/${p.total})` : ''}
+        {p.error ? ` - ${p.error}` : ''}
+      </Text>
+    </Stack>
+  )
+}
 
-/**
- * The Mihon tab needs the local MangaBaka dump (matching reads it), so it follows the same gate
- * as Discover. The chosen tab lives in `?mode=` so a refresh keeps it.
- */
 export default function ImportPage() {
   const { t } = useLingui()
   const { data: metadata } = useMetadataSettings()
@@ -182,10 +173,7 @@ export default function ImportPage() {
 
   return (
     <SurfaceFrame className="import-surface" pageStyle="operational">
-      <PageHeader
-        compact
-        title={t`Import`}
-      />
+      <PageHeader compact title={t`Import`} />
       <Tabs
         value={tab}
         variant="unstyled"
@@ -199,17 +187,9 @@ export default function ImportPage() {
         }}
       >
         <Tabs.List>
-          <Tabs.Tab value="folders">
-            <Trans>Folders</Trans>
-          </Tabs.Tab>
-          <Tabs.Tab value={MANUAL_MODE}>
-            <Trans>Manual import</Trans>
-          </Tabs.Tab>
-          {mihonAvailable && (
-            <Tabs.Tab value={MIHON_MODE}>
-              <Trans>Mihon backup</Trans>
-            </Tabs.Tab>
-          )}
+          <Tabs.Tab value="folders"><Trans>Folders</Trans></Tabs.Tab>
+          <Tabs.Tab value={MANUAL_MODE}><Trans>Manual import</Trans></Tabs.Tab>
+          {mihonAvailable && <Tabs.Tab value={MIHON_MODE}><Trans>Mihon backup</Trans></Tabs.Tab>}
         </Tabs.List>
       </Tabs>
       <div className="tab-panel-stage" {...tabFade}>
@@ -232,18 +212,14 @@ function FolderImport() {
   const { data: librarySettings } = useLibrarySettings()
   const [rootFolderId, setRootFolderId] = useState<string | null>(null)
   const [candidates, setCandidates] = useState<ScanCandidate[] | null>(null)
-  // The root folder `candidates` was scanned from, so switching the Select above can't send the
-  // new root paired with folder names that were only ever scanned from the old one.
+  // Root folder `candidates` came from, so switching the root Select can't pair old folders with a new root.
   const [scannedRootFolderId, setScannedRootFolderId] = useState<string | null>(null)
-  const [selection, setSelection] = useState<Record<string, string>>({}) // folderName -> providerId ('' = skip)
-  // Matches picked by hand (search or pasted id), shown ahead of the scan's own candidates.
+  const [selection, setSelection] = useState<Record<string, string>>({})
   const [pickedMatches, setPickedMatches] = useState<Record<string, MetadataSearchResult[]>>({})
-  // Titles typed for folders imported without a match.
   const [localTitles, setLocalTitles] = useState<Record<string, string>>({})
   const [finderFor, setFinderFor] = useState<ScanCandidate | null>(null)
   const [ignoredOpen, setIgnoredOpen] = useState(false)
   const [previewItems, setPreviewItems] = useState<ImportRequestItem[] | null>(null)
-  // The run whose results are on screen, which is the batch its Undo button undoes.
   const [lastRunId, setLastRunId] = useState<string | null>(null)
   const queryClient = useQueryClient()
   const { can } = useAuth()
@@ -252,14 +228,11 @@ function FolderImport() {
   const ignoreFolder = useIgnoreImportFolder()
   const [results, setResults] = useState<ImportResultDto[] | null>(null)
   const [progress, setProgress] = useState<Record<string, ImportProgressEvent>>({})
-  // Keyed by series id. Recorded whatever import they belong to: a quick series can finish linking
-  // before the batch that imported it has returned its results.
+  // Keyed by series id; quick series can finish linking before the batch request returns.
   const [linkedSeries, setLinkedSeries] = useState<Record<number, FilesLinkedEvent>>({})
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [updateComicInfo, setUpdateComicInfo] = useState(true)
   const [showInLibrary, setShowInLibrary] = useState(false)
-  // Read (not rendered) inside the hub handler below to drop events from a run this tab isn't
-  // showing, e.g. another admin's import in progress at the same time.
   const operationIdRef = useRef<string | null>(null)
   const keepResultsRef = useRef(false)
 
@@ -267,7 +240,6 @@ function FolderImport() {
     if (evt.operationId != null && evt.operationId !== operationIdRef.current) return
     setProgress((p) => ({ ...p, [evt.folderName]: evt }))
   })
-
   useHubEvent<FilesLinkedEvent>('seriesFilesLinked', (evt) => {
     setLinkedSeries((l) => ({ ...l, [evt.seriesId]: evt }))
   })
@@ -310,15 +282,12 @@ function FolderImport() {
     setFinderFor(null)
   }
 
-  // Only the latest scan of the root still selected may fill the table: an older one landing after
-  // the root was switched would pair the new root with the old root's folders.
+  // Only the latest scan of the currently selected root may populate the table.
   const selectedRootRef = useRef(rootFolderId)
   selectedRootRef.current = rootFolderId
   const latestScanRef = useRef(0)
   const scan = useMutation({
-    mutationFn: (folderId: number) =>
-      api<ScanCandidate[]>(`/libraryimport/scan?rootFolderId=${folderId}`),
-    // A first scan that fails says so in place of the results; a rescan over results keeps the toast.
+    mutationFn: (folderId: number) => api<ScanCandidate[]>(`/libraryimport/scan?rootFolderId=${folderId}`),
     meta: candidates ? undefined : { silent: true },
     onMutate: () => ++latestScanRef.current,
     onSuccess: (data, folderId, scanId) => {
@@ -327,80 +296,51 @@ function FolderImport() {
       setScannedRootFolderId(String(folderId))
       if (!keepResultsRef.current) setResults(null)
       keepResultsRef.current = false
-      const initial: Record<string, string> = {}
-      for (const c of data) {
-        if (c.matches.length > 0 && c.existingSeriesId === null) {
-          initial[c.folderName] = c.matches[0].providerId
-        }
-      }
-      setSelection(initial)
+      setSelection(
+        Object.fromEntries(
+          data.filter((c) => c.matches.length > 0 && c.existingSeriesId === null).map((c) => [c.folderName, c.matches[0].providerId]),
+        ),
+      )
     },
   })
 
   const doImport = useMutation({
-    mutationFn: async (payload: {
-      rootFolderId: number
-      items: ImportRequestItem[]
-      updateComicInfo: boolean
-      operationId: string
-    }) => {
-      // The server caps a batch at IMPORT_BATCH_SIZE so one request can't run long enough to hit
-      // a proxy timeout. Send sequentially: imports touch the same root folder, and per-row
-      // progress arrives over SignalR regardless of how the batches are split.
-      // Results are recorded as each batch lands, so a later batch failing outright (network
-      // drop, server error) never discards the successes already reported.
-      const results: ImportResultDto[] = []
+    mutationFn: async (payload: { rootFolderId: number; items: ImportRequestItem[]; updateComicInfo: boolean; operationId: string }) => {
+      // Send sequentially in IMPORT_BATCH_SIZE chunks to avoid proxy timeouts and keep partial successes on failure.
+      const acc: ImportResultDto[] = []
       for (let i = 0; i < payload.items.length; i += IMPORT_BATCH_SIZE) {
         const batch = await api<ImportResultDto[]>('/libraryimport/import', {
           method: 'POST',
           body: JSON.stringify({ ...payload, items: payload.items.slice(i, i + IMPORT_BATCH_SIZE) }),
         })
-        results.push(...batch)
-        setResults([...results])
+        acc.push(...batch)
+        setResults([...acc])
       }
-      return results
+      return acc
     },
     onMutate: (payload) => {
       operationIdRef.current = payload.operationId
       setLastRunId(payload.operationId)
       setResults(null)
       setLinkedSeries({})
-      // Every selected row starts out queued; SignalR events overwrite per row.
-      const queued: Record<string, ImportProgressEvent> = {}
-      for (const item of payload.items) {
-        queued[item.folderName] = {
-          folderName: item.folderName,
-          stage: 'Queued',
-          current: null,
-          total: null,
-          done: false,
-          success: false,
-          error: null,
-        }
-      }
-      setProgress(queued)
+      setProgress(
+        Object.fromEntries(
+          payload.items.map((item) => [
+            item.folderName,
+            { folderName: item.folderName, stage: 'Queued', current: null, total: null, done: false, success: false, error: null },
+          ]),
+        ),
+      )
     },
     onSuccess: (data) => {
       const ok = data.filter((r) => r.success).length
       const total = data.length
       notifications.show({
-        message: plural(total, {
-          one: `Imported ${ok}/# folder`,
-          other: `Imported ${ok}/# folders`,
-        }),
+        message: plural(total, { one: `Imported ${ok}/# folder`, other: `Imported ${ok}/# folders` }),
         color: ok === data.length ? 'var(--ok)' : 'var(--warn)',
       })
-      setProgress({})
-      void queryClient.invalidateQueries({ queryKey: ['libraryimport', 'batches'] })
-      if (rootFolderId) {
-        keepResultsRef.current = true
-        scan.mutate(Number(rootFolderId))
-      }
     },
-    // Results-so-far were already recorded batch by batch above, and the error toast comes from the
-    // global handler in main.tsx. The rescan drops the folders the earlier batches imported, so
-    // trying again does not send them a second time.
-    onError: () => {
+    onSettled: () => {
       setProgress({})
       void queryClient.invalidateQueries({ queryKey: ['libraryimport', 'batches'] })
       if (rootFolderId) {
@@ -416,12 +356,11 @@ function FolderImport() {
     if (scannedRootFolderId) scan.mutate(Number(scannedRootFolderId))
   }
   const importedCount = (results ?? []).filter((r) => r.success).length
-
   const linkingIds = (results ?? []).filter((r) => r.linkPending && r.seriesId !== null).map((r) => r.seriesId!)
   const linkingTotal = linkingIds.length
   const linkingDone = linkingIds.filter((id) => linkedSeries[id] !== undefined).length
 
-  // An archived series is out of the library, so its folder is shown like a new one.
+  // Archived series folders restore like new ones rather than counting as in-library.
   const inLibrary = (c: ScanCandidate) => c.existingSeriesId !== null && c.kind !== 'restore'
   const inLibraryCount = candidates?.filter(inLibrary).length ?? 0
   const visibleCandidates = candidates?.filter((c) => showInLibrary || !inLibrary(c)) ?? null
@@ -429,37 +368,23 @@ function FolderImport() {
   const localTitleOf = (c: ScanCandidate) => localTitles[c.folderName] ?? c.localTitle ?? c.cleanedTitle
   const itemFor = (c: ScanCandidate, selected: string): ImportRequestItem =>
     selected === LOCAL_MATCH
-      ? {
-          folderName: c.folderName,
-          metadataProviderId: '',
-          localTitle: localTitleOf(c).trim(),
-          looseFiles: c.looseFiles ?? null,
-        }
+      ? { folderName: c.folderName, metadataProviderId: '', localTitle: localTitleOf(c).trim(), looseFiles: c.looseFiles ?? null }
       : { folderName: c.folderName, metadataProviderId: selected, looseFiles: c.looseFiles ?? null }
-  // A hidden row never imports, even if it was ticked while the toggle was on.
   const selectedItems: ImportRequestItem[] = (candidates ?? [])
     .filter((c) => visibleFolders.has(c.folderName) && (selection[c.folderName] ?? '') !== '')
     .filter((c) => selection[c.folderName] !== LOCAL_MATCH || localTitleOf(c).trim() !== '')
     .map((c) => itemFor(c, selection[c.folderName]))
   const selectedCount = selectedItems.length
   const restoresOnly =
-    selectedCount > 0 &&
-    selectedItems.every((i) => candidates?.find((c) => c.folderName === i.folderName)?.kind === 'restore')
+    selectedCount > 0 && selectedItems.every((i) => candidates?.find((c) => c.folderName === i.folderName)?.kind === 'restore')
 
   const importing = Object.keys(progress).length > 0 || doImport.isPending
   const scannedPath = rootFolders?.find((f) => String(f.id) === scannedRootFolderId)?.path
   const steps: Step[] = [
-    {
-      label: t`Scan`,
-      hint: scannedPath ?? t`Pick a root folder and scan it`,
-      state: candidates === null ? 'current' : 'done',
-    },
+    { label: t`Scan`, hint: scannedPath ?? t`Pick a root folder and scan it`, state: candidates === null ? 'current' : 'done' },
     {
       label: t`Review`,
-      hint:
-        candidates === null
-          ? t`Confirm metadata matches`
-          : plural(selectedCount, { one: '# folder selected', other: '# folders selected' }),
+      hint: candidates === null ? t`Confirm metadata matches` : plural(selectedCount, { one: '# folder selected', other: '# folders selected' }),
       state: candidates === null ? 'todo' : importing ? 'done' : 'current',
     },
     {
@@ -472,7 +397,6 @@ function FolderImport() {
       state: importing ? 'current' : results && results.length > 0 ? 'done' : 'todo',
     },
   ]
-
 
   return (
     <Stack gap="xl">
@@ -488,13 +412,10 @@ function FolderImport() {
             value={rootFolderId}
             onChange={(v) => {
               setRootFolderId(v)
-              // Candidates (and any selection/results/progress built on them) were scanned from
-              // scannedRootFolderId; switching roots must not let Import send this new root
-              // paired with folder names that only exist under the old one.
               if (v !== scannedRootFolderId) clearScan()
             }}
           />
-          {/* data-disabled while no root is picked, so the tooltip saying why can still show. */}
+          {/* data-disabled while no root is picked so the tooltip can still show. */}
           <Tooltip label={t`Choose a root folder first`} disabled={!!rootFolderId} events={{ hover: true, focus: true, touch: true }}>
             <Button
               variant={candidates && candidates.length > 0 ? 'default' : 'filled'}
@@ -525,7 +446,6 @@ function FolderImport() {
                 loading={doImport.isPending}
                 disabled={selectedCount === 0}
                 onClick={() => {
-                  // Reopen defaulting to the global "write ComicInfo" setting (still overridable here).
                   setUpdateComicInfo(librarySettings?.writeComicInfo ?? true)
                   setConfirmOpen(true)
                 }}
@@ -565,23 +485,14 @@ function FolderImport() {
           description={t`Helps Kavita group these files with later downloads.`}
         />
         <ModalFooter>
-          <Button variant="default" onClick={() => setConfirmOpen(false)}>
-            <Trans>Cancel</Trans>
-          </Button>
+          <Button variant="default" onClick={() => setConfirmOpen(false)}><Trans>Cancel</Trans></Button>
           <Button
             color="var(--ok)"
             vars={okButtonVars}
             onClick={() => {
               setConfirmOpen(false)
-              // rootFolderId must still be the root candidates were scanned from; the Select's
-              // onChange already clears candidates on any other change, this is just the guard.
               if (rootFolderId && rootFolderId === scannedRootFolderId) {
-                doImport.mutate({
-                  rootFolderId: Number(rootFolderId),
-                  items: selectedItems,
-                  updateComicInfo,
-                  operationId: randomUUID(),
-                })
+                doImport.mutate({ rootFolderId: Number(rootFolderId), items: selectedItems, updateComicInfo, operationId: randomUUID() })
               }
             }}
           >
@@ -592,101 +503,67 @@ function FolderImport() {
 
       {results && results.length > 0 && (
         <Panel p="md">
-        <Stack className="import-results" gap={4}>
-          {importedCount > 0 && lastRunId && !doImport.isPending && (
-            <Group justify="flex-end">
-              <UndoBatchButton batchId={lastRunId} count={importedCount} onUndone={afterUndo} />
-            </Group>
-          )}
-          {linkingTotal > 0 && (
-            <Text size="sm" c="var(--ink-2)" mb={4}>
-              {linkingDone < linkingTotal ? (
-                <Trans>
-                  Finding sources and linking files in the background: {linkingDone} of {linkingTotal}{' '}
-                  series done
-                </Trans>
-              ) : (
-                <Plural
-                  value={linkingTotal}
-                  one="Sources found and files linked for # series"
-                  other="Sources found and files linked for # series"
-                />
-              )}
-            </Text>
-          )}
-          {results.map((r) => {
-            const folderLabel = r.newFolderName ?? r.folderName
-            const { filesLinked, filesUnrecognized, filesAdded } = r
-            const skipped = r.skipped ?? []
-            const skippedCount = skipped.length
-            const linkedEvent = r.linkPending && r.seriesId !== null ? linkedSeries[r.seriesId] : undefined
-            const linkedCount = linkedEvent?.linked ?? 0
-            const linkTotal = linkedEvent?.total ?? 0
-            const notLinked = linkTotal - linkedCount
-            const tone = !r.success
-              ? 'var(--danger)'
-              : skippedCount > 0 || notLinked > 0
-                ? 'var(--warn)'
-                : r.linkPending && !linkedEvent
-                  ? 'var(--ink-2)'
-                  : 'var(--ok)'
-            return (
-              <Stack key={r.folderName} gap={0}>
-                <Text c={tone} size="sm">
-                  {r.success && r.linkPending ? (
-                    linkedEvent ? (
-                      <Trans>
-                        {folderLabel}: linked {linkedCount} of{' '}
-                        <Plural value={linkTotal} one="# file" other="# files" />
-                      </Trans>
+          <Stack className="import-results" gap={4}>
+            {importedCount > 0 && lastRunId && !doImport.isPending && (
+              <Group justify="flex-end">
+                <UndoBatchButton batchId={lastRunId} count={importedCount} onUndone={afterUndo} />
+              </Group>
+            )}
+            {linkingTotal > 0 && (
+              <Text size="sm" c="var(--ink-2)" mb={4}>
+                {linkingDone < linkingTotal ? (
+                  <Trans>Finding sources and linking files in the background: {linkingDone} of {linkingTotal} series done</Trans>
+                ) : (
+                  <Plural value={linkingTotal} one="Sources found and files linked for # series" other="Sources found and files linked for # series" />
+                )}
+              </Text>
+            )}
+            {results.map((r) => {
+              const folderLabel = r.newFolderName ?? r.folderName
+              const { filesLinked, filesUnrecognized, filesAdded } = r
+              const skipped = r.skipped ?? []
+              const skippedCount = skipped.length
+              const linkedEvent = r.linkPending && r.seriesId !== null ? linkedSeries[r.seriesId] : undefined
+              const linkedCount = linkedEvent?.linked ?? 0
+              const linkTotal = linkedEvent?.total ?? 0
+              const tone = !r.success
+                ? 'var(--danger)'
+                : skippedCount > 0 || linkTotal - linkedCount > 0
+                  ? 'var(--warn)'
+                  : r.linkPending && !linkedEvent
+                    ? 'var(--ink-2)'
+                    : 'var(--ok)'
+              return (
+                <Stack key={r.folderName} gap={0}>
+                  <Text c={tone} size="sm">
+                    {r.success && r.linkPending ? (
+                      linkedEvent ? (
+                        <Trans>{folderLabel}: linked {linkedCount} of <Plural value={linkTotal} one="# file" other="# files" /></Trans>
+                      ) : (
+                        <Trans>{folderLabel}: added <Plural value={filesAdded} one="# file" other="# files" />, linking once sources are found</Trans>
+                      )
+                    ) : r.success ? (
+                      skippedCount > 0 ? (
+                        <Trans>{folderLabel}: linked <Plural value={filesLinked} one="# file" other="# files" />, <Plural value={skippedCount} one="# not linked" other="# not linked" /></Trans>
+                      ) : filesUnrecognized > 0 ? (
+                        <Trans>{folderLabel}: linked <Plural value={filesLinked} one="# file" other="# files" />, <Plural value={filesUnrecognized} one="# unrecognized" other="# unrecognized" /></Trans>
+                      ) : (
+                        <Trans>{folderLabel}: linked <Plural value={filesLinked} one="# file" other="# files" /></Trans>
+                      )
                     ) : (
-                      <Trans>
-                        {folderLabel}: added <Plural value={filesAdded} one="# file" other="# files" />, linking
-                        once sources are found
-                      </Trans>
-                    )
-                  ) : r.success ? (
-                    skippedCount > 0 ? (
-                      <Trans>
-                        {folderLabel}: linked <Plural value={filesLinked} one="# file" other="# files" />,{' '}
-                        <Plural value={skippedCount} one="# not linked" other="# not linked" />
-                      </Trans>
-                    ) : filesUnrecognized > 0 ? (
-                      <Trans>
-                        {folderLabel}: linked <Plural value={filesLinked} one="# file" other="# files" />,{' '}
-                        <Plural value={filesUnrecognized} one="# unrecognized" other="# unrecognized" />
-                      </Trans>
-                    ) : (
-                      <Trans>
-                        {folderLabel}: linked <Plural value={filesLinked} one="# file" other="# files" />
-                      </Trans>
-                    )
-                  ) : (
-                    <>
-                      {r.folderName}: {r.error}
-                    </>
-                  )}
-                </Text>
-                {skipped.map((f) => {
-                  const { name } = f
-                  const reason = label(IMPORT_SKIP_REASONS[f.reason] ?? f.reason)
-                  return (
-                    <Text key={name} size="xs" c="var(--ink-3)" pl="md">
-                      <Trans>
-                        {name}: {reason}
-                      </Trans>
-                    </Text>
-                  )
-                })}
-                {(r.warnings ?? []).map((w) => (
-                  <Text key={w} size="xs" c="var(--warn)" pl="md">
-                    {w}
+                      <>{r.folderName}: {r.error}</>
+                    )}
                   </Text>
-                ))}
-              </Stack>
-            )
-          })}
-        </Stack>
+                  {skipped.map((f) => {
+                    const { name } = f
+                    const reason = label(IMPORT_SKIP_REASONS[f.reason] ?? f.reason)
+                    return <Text key={name} size="xs" c="var(--ink-3)" pl="md"><Trans>{name}: {reason}</Trans></Text>
+                  })}
+                  {(r.warnings ?? []).map((w) => <Text key={w} size="xs" c="var(--warn)" pl="md">{w}</Text>)}
+                </Stack>
+              )
+            })}
+          </Stack>
         </Panel>
       )}
 
@@ -701,355 +578,225 @@ function FolderImport() {
           actionTo="/settings?tab=library&s=root-folders"
         />
       ) : !visibleCandidates && scan.isPending ? (
-        <div className="delayed-fallback" aria-busy>
-          <TableSkeleton columns={4} />
-        </div>
+        <div className="delayed-fallback" aria-busy><TableSkeleton columns={4} /></div>
       ) : !visibleCandidates && scan.isError ? (
-        <ListError
-          title={t`Couldn't scan the folder`}
-          error={scan.error}
-          onRetry={() => scan.variables !== undefined && scan.mutate(scan.variables)}
-        />
+        <ListError title={t`Couldn't scan the folder`} error={scan.error} onRetry={() => scan.variables !== undefined && scan.mutate(scan.variables)} />
+      ) : !visibleCandidates ? (
+        <EmptyState compact framed mood="asking" title={t`Choose a root folder`} />
       ) : (
-        !visibleCandidates && (
-          <EmptyState
-            compact
-            framed
-            mood="asking"
-            title={t`Choose a root folder`}
+        <Stack gap="sm">
+          <SectionHeader
+            icon={IconFolders}
+            title={t`Folders`}
+            count={visibleCandidates.length}
+            action={
+              (ignoredFolders?.length ?? 0) > 0 || inLibraryCount > 0 ? (
+                <Group gap="md" justify="flex-end">
+                  {(ignoredFolders?.length ?? 0) > 0 && (
+                    <Button variant="subtle" size="xs" onClick={() => setIgnoredOpen(true)}>
+                      <Plural value={ignoredFolders?.length ?? 0} one="# ignored folder" other="# ignored folders" />
+                    </Button>
+                  )}
+                  {inLibraryCount > 0 && (
+                    <Tooltip label={t`Their folders have comics that are not linked yet. Importing links them into the existing series.`} maw={280}>
+                      <Switch
+                        size="xs"
+                        checked={showInLibrary}
+                        onChange={(e) => setShowInLibrary(e.currentTarget.checked)}
+                        label={<Plural value={inLibraryCount} one="Show # series already in the library" other="Show # series already in the library" />}
+                      />
+                    </Tooltip>
+                  )}
+                </Group>
+              ) : undefined
+            }
           />
-        )
-      )}
-
-      {visibleCandidates && (
-      <Stack gap="sm">
-        <SectionHeader
-          icon={IconFolders}
-          title={t`Folders`}
-          count={visibleCandidates.length}
-          action={
-            (ignoredFolders?.length ?? 0) > 0 || inLibraryCount > 0 ? (
-              <Group gap="md" justify="flex-end">
-                {(ignoredFolders?.length ?? 0) > 0 && (
-                  <Button variant="subtle" size="xs" onClick={() => setIgnoredOpen(true)}>
-                    <Plural
-                      value={ignoredFolders?.length ?? 0}
-                      one="# ignored folder"
-                      other="# ignored folders"
-                    />
-                  </Button>
-                )}
-                {inLibraryCount > 0 && (
-                  <Tooltip
-                    label={t`Their folders have comics that are not linked yet. Importing links them into the existing series.`}
-                    maw={280}
-                  >
-                    <Switch
-                      size="xs"
-                      checked={showInLibrary}
-                      onChange={(e) => setShowInLibrary(e.currentTarget.checked)}
-                      label={
-                        <Plural
-                          value={inLibraryCount}
-                          one="Show # series already in the library"
-                          other="Show # series already in the library"
-                        />
-                      }
-                    />
-                  </Tooltip>
-                )}
-              </Group>
-            ) : undefined
-          }
-        />
-
-      {visibleCandidates.length === 0 && (
-        <EmptyState
-          compact
-          framed
-          mood="asleep"
-          title={t`Nothing to import`}
-          description={t`Every folder in this root is already in the library, ignored, or holds no comics.`}
-        />
-      )}
-
-      {visibleCandidates.length > 0 && (
-        <Panel p={0} className="table-panel">
-          <Table.ScrollContainer minWidth={720}>
-            <Table className="panel-table ops-table import-table">
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th w={40}><VisuallyHidden><Trans>Select</Trans></VisuallyHidden></Table.Th>
-                  <Table.Th>
-                    <Trans>Folder</Trans>
-                  </Table.Th>
-                  <Table.Th>
-                    <Trans>Files</Trans>
-                  </Table.Th>
-                  <Table.Th w={420}>
-                    <Trans>Match</Trans>
-                  </Table.Th>
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
-                {visibleCandidates.map((c) => {
-                  const selected = selection[c.folderName] ?? ''
-                  const local = selected === LOCAL_MATCH
-                  // A folder a series already holds imports into that series, never as a second one.
-                  const canImportLocal = c.existingSeriesId === null
-                  const localTitle = localTitleOf(c)
-                  const matches = matchesOf(c)
-                  const match = matches.find((m) => m.providerId === selected)
-                  const rowProgress = progress[c.folderName]
-                  const { cleanedTitle, comicCount, recognizedCount, folderName } = c
-                  const unrecognizedCount = comicCount - recognizedCount
-                  const title = c.matches[0]?.title ?? cleanedTitle
-                  const restoreLabel =
-                    c.kind === 'restore' ? t({ message: `Restore ${title}`, context: 'series' }) : null
-                  const restoreLocked = c.kind === 'restore' && !can('ArchiveSeries')
-                  return (
-                    <Table.Tr key={c.folderName}>
-                      <Table.Td>
-                        <Tooltip
-                          label={t({
-                            message: 'Restoring an archived series needs the Archive series permission',
-                            context: 'series',
-                          })}
-                          disabled={!restoreLocked}
-                          maw={240}
-                        >
-                          <span style={{ display: 'inline-flex' }}>
-                            <Checkbox
-                              aria-label={restoreLabel ?? t`Import ${folderName}`}
-                              checked={selected !== ''}
-                              disabled={
-                                doImport.isPending || restoreLocked || (matches.length === 0 && !canImportLocal)
-                              }
-                              onChange={(e) => {
-                                // Capture before setState: React nulls currentTarget after the handler.
-                                const checked = e.currentTarget.checked
-                                setSelection((s) => ({
-                                  ...s,
-                                  [c.folderName]: checked ? matches[0]?.providerId ?? (canImportLocal ? LOCAL_MATCH : '') : '',
-                                }))
-                              }}
-                            />
-                          </span>
-                        </Tooltip>
-                      </Table.Td>
-                      <Table.Td>
-                        <Group gap={4} wrap="nowrap" justify="space-between">
-                          <Text size="sm" fw={600}>
-                            {c.folderName}
-                          </Text>
-                          <Group gap={2} wrap="nowrap">
-                            {selected !== '' && (
-                              <ActionIcon
-                                variant="subtle"
-                                size="sm"
-                                color="var(--ink-3)"
-                                aria-label={t`Preview the import of ${folderName}`}
-                                data-tip={t`Preview the import`}
-                                onClick={() => setPreviewItems([itemFor(c, selected)])}
-                                disabled={doImport.isPending || (local && localTitle.trim() === '')}
-                              >
-                                <IconEye size={16} />
-                              </ActionIcon>
-                            )}
-                            {c.existingSeriesId === null && !c.looseFiles && (
-                              <ActionIcon
-                                variant="subtle"
-                                size="sm"
-                                color="var(--ink-3)"
-                                aria-label={t`Ignore ${folderName}`}
-                                data-tip={t`Ignore this folder`}
-                                onClick={() => ignore(c.folderName)}
-                                disabled={doImport.isPending || !!rowProgress}
-                              >
-                                <IconBan size={16} />
-                              </ActionIcon>
-                            )}
-                          </Group>
-                        </Group>
-                        {c.looseFiles && (
-                          <Tooltip label={c.looseFiles.join(', ')} maw={320}>
-                            <Text size="xs" c="var(--ink-2)">
-                              <Plural
-                                value={c.looseFiles.length}
-                                one="# loose file in the root, moved into this folder on import"
-                                other="# loose files in the root, moved into this folder on import"
-                              />
-                            </Text>
-                          </Tooltip>
-                        )}
-                        {restoreLabel ? (
-                          <LightBadge color="var(--neutral)">
-                            {restoreLabel}
-                          </LightBadge>
-                        ) : c.existingSeriesId !== null ? (
-                          <LightBadge color="var(--ok)">
-                            <Trans>In library</Trans>
-                          </LightBadge>
-                        ) : (
-                          <MatchSourceNote candidate={c} />
-                        )}
-                      </Table.Td>
-                      <Table.Td>
-                        <Text size="sm">
-                          <Plural value={comicCount} one="# comic" other="# comics" />
-                        </Text>
-                        {recognizedCount < comicCount && (
-                          <LightBadge color="var(--warn)">
-                            <Plural value={unrecognizedCount} one="# unrecognized" other="# unrecognized" />
-                          </LightBadge>
-                        )}
-                      </Table.Td>
-                      <Table.Td>
-                        <Group wrap="nowrap" gap="xs">
-                          {match?.coverUrl && (
-                            <Thumb src={match.coverUrl} width={32} />
-                          )}
-                          {rowProgress ? (() => {
-                            const hasCount = rowProgress.total != null && rowProgress.total > 0
-                            const indeterminate = !rowProgress.done && rowProgress.stage !== 'Queued' && !hasCount
-                            const progressValue = rowProgress.done
-                              ? 100
-                              : hasCount
-                                ? (100 * (rowProgress.current ?? 0)) / rowProgress.total!
-                                : indeterminate
-                                  ? 100
-                                  : 0
-                            return (
-                            <Stack gap={4} style={{ flex: 1 }}>
-                              {indeterminate ? (
-                                <Progress.Root
-                                  size="sm"
-                                  radius="xl"
-                                  data-indeterminate=""
-                                  role="progressbar"
-                                  aria-label={t`Import progress`}
-                                >
-                                  <Progress.Section value={0} color="var(--info)" withAria={false} />
-                                </Progress.Root>
-                              ) : (
-                                <Progress
-                                  value={progressValue}
-                                  animated={!rowProgress.done && hasCount}
-                                  color={
-                                    rowProgress.done
-                                      ? rowProgress.success
-                                        ? 'var(--ok)'
-                                        : 'var(--danger)'
-                                      : undefined
-                                  }
-                                  aria-label={t`Import progress`}
-                                />
-                              )}
-                              <Text
-                                size="xs"
-                                c={rowProgress.done && !rowProgress.success ? 'var(--danger)' : 'var(--ink-3)'}
-                              >
-                                {rowProgress.stage === 'Queued' ? (
-                                  <Trans>Queued</Trans>
-                                ) : (
-                                  label(STAGE_LABELS[rowProgress.stage] ?? rowProgress.stage)
-                                )}
-                                {rowProgress.total
-                                  ? ` (${rowProgress.current}/${rowProgress.total})`
-                                  : ''}
-                                {rowProgress.error ? ` - ${rowProgress.error}` : ''}
-                              </Text>
-                            </Stack>
-                            )
-                          })() : matches.length === 0 && !local ? (
-                            <Stack gap={6} style={{ flex: 1 }}>
-                              <Text size="sm" c="var(--danger)">
-                                <Trans>No metadata match found.</Trans>
-                              </Text>
-                              <Group gap="xs" wrap="wrap">
-                                <Button
-                                  size="xs"
-                                  variant="light"
-                                  leftSection={<IconSearch size={16} />}
-                                  onClick={() => setFinderFor(c)}
-                                  disabled={doImport.isPending}
-                                >
-                                  <Trans>Find match</Trans>
-                                </Button>
-                                {canImportLocal && (
-                                  <Button
-                                    size="xs"
-                                    variant="default"
-                                    onClick={() => setSelection((s) => ({ ...s, [c.folderName]: LOCAL_MATCH }))}
-                                    disabled={doImport.isPending}
-                                  >
-                                    <Trans>Import without a match</Trans>
-                                  </Button>
-                                )}
-                              </Group>
-                            </Stack>
-                          ) : (
-                            <Stack gap={6} style={{ flex: 1 }}>
-                              <Group gap="xs" wrap="nowrap">
-                                <Select
-                                  aria-label={t`Metadata match for ${folderName}`}
-                                  data={[
-                                    { value: '', label: t`- skip -` },
-                                    ...matches.map((m) => ({
-                                      value: m.providerId,
-                                      label: `${m.title}${m.year ? ` (${m.year})` : ''}`,
-                                    })),
-                                    ...(canImportLocal
-                                      ? [{ value: LOCAL_MATCH, label: t`Import without a match` }]
-                                      : []),
-                                  ]}
-                                  value={selected}
-                                  onChange={(v) =>
-                                    setSelection((s) => ({ ...s, [c.folderName]: v ?? '' }))
-                                  }
-                                  disabled={doImport.isPending}
-                                  style={{ flex: 1 }}
-                                />
-                                {c.existingSeriesId === null && (
-                                  <Tooltip label={t`Search or paste an id`}>
-                                    <ActionIcon
-                                      variant="subtle"
-                                      aria-label={t`Find another match for ${folderName}`}
-                                      onClick={() => setFinderFor(c)}
-                                      disabled={doImport.isPending}
-                                    >
-                                      <IconSearch size={16} />
-                                    </ActionIcon>
-                                  </Tooltip>
-                                )}
-                              </Group>
-                              {local && (
-                                <TextInput
-                                  size="xs"
-                                  aria-label={t`Series title for ${folderName}`}
-                                  value={localTitle}
-                                  maxLength={MAX_LOCAL_TITLE}
-                                  onChange={(e) => {
-                                    const { value } = e.currentTarget
-                                    setLocalTitles((l) => ({ ...l, [c.folderName]: value }))
-                                  }}
-                                  error={localTitle.trim() === '' ? t`Enter a title` : undefined}
-                                  disabled={doImport.isPending}
-                                />
-                              )}
-                            </Stack>
-                          )}
-                        </Group>
-                      </Table.Td>
+          {visibleCandidates.length === 0 ? (
+            <EmptyState
+              compact
+              framed
+              mood="asleep"
+              title={t`Nothing to import`}
+              description={t`Every folder in this root is already in the library, ignored, or holds no comics.`}
+            />
+          ) : (
+            <Panel p={0} className="table-panel">
+              <Table.ScrollContainer minWidth={720}>
+                <Table className="panel-table ops-table import-table">
+                  <Table.Thead>
+                    <Table.Tr>
+                      <Table.Th w={40}><VisuallyHidden><Trans>Select</Trans></VisuallyHidden></Table.Th>
+                      <Table.Th><Trans>Folder</Trans></Table.Th>
+                      <Table.Th><Trans>Files</Trans></Table.Th>
+                      <Table.Th w={420}><Trans>Match</Trans></Table.Th>
                     </Table.Tr>
-                  )
-                })}
-              </Table.Tbody>
-            </Table>
-          </Table.ScrollContainer>
-        </Panel>
-      )}
-      </Stack>
+                  </Table.Thead>
+                  <Table.Tbody>
+                    {visibleCandidates.map((c) => {
+                      const selected = selection[c.folderName] ?? ''
+                      const local = selected === LOCAL_MATCH
+                      const canImportLocal = c.existingSeriesId === null
+                      const localTitle = localTitleOf(c)
+                      const matches = matchesOf(c)
+                      const match = matches.find((m) => m.providerId === selected)
+                      const rowProgress = progress[c.folderName]
+                      const { cleanedTitle, comicCount, recognizedCount, folderName } = c
+                      const unrecognizedCount = comicCount - recognizedCount
+                      const title = c.matches[0]?.title ?? cleanedTitle
+                      const restoreLabel = c.kind === 'restore' ? t({ message: `Restore ${title}`, context: 'series' }) : null
+                      const restoreLocked = c.kind === 'restore' && !can('ArchiveSeries')
+                      return (
+                        <Table.Tr key={c.folderName}>
+                          <Table.Td>
+                            <Tooltip
+                              label={t({ message: 'Restoring an archived series needs the Archive series permission', context: 'series' })}
+                              disabled={!restoreLocked}
+                              maw={240}
+                            >
+                              <span style={{ display: 'inline-flex' }}>
+                                <Checkbox
+                                  aria-label={restoreLabel ?? t`Import ${folderName}`}
+                                  checked={selected !== ''}
+                                  disabled={doImport.isPending || restoreLocked || (matches.length === 0 && !canImportLocal)}
+                                  onChange={(e) => {
+                                    const { checked } = e.currentTarget
+                                    setSelection((s) => ({
+                                      ...s,
+                                      [c.folderName]: checked ? matches[0]?.providerId ?? (canImportLocal ? LOCAL_MATCH : '') : '',
+                                    }))
+                                  }}
+                                />
+                              </span>
+                            </Tooltip>
+                          </Table.Td>
+                          <Table.Td>
+                            <Group gap={4} wrap="nowrap" justify="space-between">
+                              <Text size="sm" fw={600}>{c.folderName}</Text>
+                              <Group gap={2} wrap="nowrap">
+                                {selected !== '' && (
+                                  <ActionIcon
+                                    variant="subtle"
+                                    size="sm"
+                                    color="var(--ink-3)"
+                                    aria-label={t`Preview the import of ${folderName}`}
+                                    data-tip={t`Preview the import`}
+                                    onClick={() => setPreviewItems([itemFor(c, selected)])}
+                                    disabled={doImport.isPending || (local && localTitle.trim() === '')}
+                                  >
+                                    <IconEye size={16} />
+                                  </ActionIcon>
+                                )}
+                                {c.existingSeriesId === null && !c.looseFiles && (
+                                  <ActionIcon
+                                    variant="subtle"
+                                    size="sm"
+                                    color="var(--ink-3)"
+                                    aria-label={t`Ignore ${folderName}`}
+                                    data-tip={t`Ignore this folder`}
+                                    onClick={() => ignore(c.folderName)}
+                                    disabled={doImport.isPending || !!rowProgress}
+                                  >
+                                    <IconBan size={16} />
+                                  </ActionIcon>
+                                )}
+                              </Group>
+                            </Group>
+                            {c.looseFiles && (
+                              <Tooltip label={c.looseFiles.join(', ')} maw={320}>
+                                <Text size="xs" c="var(--ink-2)">
+                                  <Plural
+                                    value={c.looseFiles.length}
+                                    one="# loose file in the root, moved into this folder on import"
+                                    other="# loose files in the root, moved into this folder on import"
+                                  />
+                                </Text>
+                              </Tooltip>
+                            )}
+                            {restoreLabel ? (
+                              <LightBadge color="var(--neutral)">{restoreLabel}</LightBadge>
+                            ) : c.existingSeriesId !== null ? (
+                              <LightBadge color="var(--ok)"><Trans>In library</Trans></LightBadge>
+                            ) : (
+                              <MatchSourceNote candidate={c} />
+                            )}
+                          </Table.Td>
+                          <Table.Td>
+                            <Text size="sm"><Plural value={comicCount} one="# comic" other="# comics" /></Text>
+                            {recognizedCount < comicCount && (
+                              <LightBadge color="var(--warn)">
+                                <Plural value={unrecognizedCount} one="# unrecognized" other="# unrecognized" />
+                              </LightBadge>
+                            )}
+                          </Table.Td>
+                          <Table.Td>
+                            <Group wrap="nowrap" gap="xs">
+                              {match?.coverUrl && <Thumb src={match.coverUrl} width={32} />}
+                              {rowProgress ? (
+                                <RowProgress progress={rowProgress} />
+                              ) : matches.length === 0 && !local ? (
+                                <Stack gap={6} style={{ flex: 1 }}>
+                                  <Text size="sm" c="var(--danger)"><Trans>No metadata match found.</Trans></Text>
+                                  <Group gap="xs" wrap="wrap">
+                                    <Button size="xs" variant="light" leftSection={<IconSearch size={16} />} onClick={() => setFinderFor(c)} disabled={doImport.isPending}>
+                                      <Trans>Find match</Trans>
+                                    </Button>
+                                    {canImportLocal && (
+                                      <Button size="xs" variant="default" onClick={() => setSelection((s) => ({ ...s, [c.folderName]: LOCAL_MATCH }))} disabled={doImport.isPending}>
+                                        <Trans>Import without a match</Trans>
+                                      </Button>
+                                    )}
+                                  </Group>
+                                </Stack>
+                              ) : (
+                                <Stack gap={6} style={{ flex: 1 }}>
+                                  <Group gap="xs" wrap="nowrap">
+                                    <Select
+                                      aria-label={t`Metadata match for ${folderName}`}
+                                      data={[
+                                        { value: '', label: t`- skip -` },
+                                        ...matches.map((m) => ({ value: m.providerId, label: `${m.title}${m.year ? ` (${m.year})` : ''}` })),
+                                        ...(canImportLocal ? [{ value: LOCAL_MATCH, label: t`Import without a match` }] : []),
+                                      ]}
+                                      value={selected}
+                                      onChange={(v) => setSelection((s) => ({ ...s, [c.folderName]: v ?? '' }))}
+                                      disabled={doImport.isPending}
+                                      style={{ flex: 1 }}
+                                    />
+                                    {c.existingSeriesId === null && (
+                                      <Tooltip label={t`Search or paste an id`}>
+                                        <ActionIcon variant="subtle" aria-label={t`Find another match for ${folderName}`} onClick={() => setFinderFor(c)} disabled={doImport.isPending}>
+                                          <IconSearch size={16} />
+                                        </ActionIcon>
+                                      </Tooltip>
+                                    )}
+                                  </Group>
+                                  {local && (
+                                    <TextInput
+                                      size="xs"
+                                      aria-label={t`Series title for ${folderName}`}
+                                      value={localTitle}
+                                      maxLength={MAX_LOCAL_TITLE}
+                                      onChange={(e) => {
+                                        const { value } = e.currentTarget
+                                        setLocalTitles((l) => ({ ...l, [c.folderName]: value }))
+                                      }}
+                                      error={localTitle.trim() === '' ? t`Enter a title` : undefined}
+                                      disabled={doImport.isPending}
+                                    />
+                                  )}
+                                </Stack>
+                              )}
+                            </Group>
+                          </Table.Td>
+                        </Table.Tr>
+                      )
+                    })}
+                  </Table.Tbody>
+                </Table>
+              </Table.ScrollContainer>
+            </Panel>
+          )}
+        </Stack>
       )}
       {!doImport.isPending && (
         <RecentImports rootFolderId={rootFolderId === null ? null : Number(rootFolderId)} onUndone={afterUndo} />

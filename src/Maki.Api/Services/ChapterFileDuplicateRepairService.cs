@@ -5,43 +5,18 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Services;
 
-/// <summary>
-/// One-time merge of <see cref="ChapterFile"/> rows that name the same file twice.
-/// <para>
-/// A torrent import whose link step ran more than once for the same placed file (a poll cut off
-/// after the rows were saved but before the queue item was, or a parked item settled after the job
-/// had already placed its files) inserted a second row for a path the series already had.
-/// <c>CbzLinkService</c> now looks the row up by <see cref="LibraryPaths.ComparisonKey"/> before
-/// inserting; this pass folds the rows that were written before it did. Within a duplicate set the
-/// lowest id is kept, every chapter pointing at another member is re-pointed at it, the reader's
-/// archive cache forgets the removed ids, and the extra rows are deleted.
-/// </para>
-/// <para>
-/// Marker-gated in AppConfig like <see cref="SeriesIdentityRepairService"/>, and run at startup
-/// before Kestrel and Quartz so it cannot overlap a live import.
-/// </para>
-/// </summary>
-public class ChapterFileDuplicateRepairService(
-    MakiDbContext db,
-    ReaderArchiveCache archives,
+public class ChapterFileDuplicateRepairService(MakiDbContext db, ReaderArchiveCache archives,
     ILogger<ChapterFileDuplicateRepairService> logger)
 {
     public const string MarkerKey = "library.chapterFileDuplicateRepairDone";
 
     public async Task RunOnceAsync(CancellationToken ct = default)
     {
-        if (await db.AppConfig.AnyAsync(c => c.Key == MarkerKey, ct))
-        {
-            return;
-        }
+        if (await db.AppConfig.AnyAsync(c => c.Key == MarkerKey, ct)) return;
 
         var (groups, removed) = await MergeAsync(ct);
 
-        db.AppConfig.Add(new AppConfigEntry
-        {
-            Key = MarkerKey,
-            Value = DateTime.UtcNow.ToString("O")
-        });
+        db.AppConfig.Add(new AppConfigEntry { Key = MarkerKey, Value = DateTime.UtcNow.ToString("O") });
         await db.SaveChangesAsync(ct);
 
         logger.LogInformation(
@@ -49,7 +24,6 @@ public class ChapterFileDuplicateRepairService(
             groups, removed);
     }
 
-    /// <summary>Merges every duplicate set. Returns how many paths were duplicated and how many rows went.</summary>
     public async Task<(int Groups, int Removed)> MergeAsync(CancellationToken ct = default)
     {
         var rows = await db.ChapterFiles.AsNoTracking().IgnoreQueryFilters()
@@ -61,13 +35,8 @@ public class ChapterFileDuplicateRepairService(
             .GroupBy(f => (f.SeriesId, Key: OperatingSystem.IsWindows()
                 ? LibraryPaths.ComparisonKey(f.RelativePath).ToUpperInvariant()
                 : LibraryPaths.ComparisonKey(f.RelativePath)))
-            .Where(g => g.Count() > 1)
-            .Select(g => g.OrderBy(f => f.Id).Select(f => f.Id).ToList())
-            .ToList();
-        if (duplicates.Count == 0)
-        {
-            return (0, 0);
-        }
+            .Where(g => g.Count() > 1).Select(g => g.OrderBy(f => f.Id).Select(f => f.Id).ToList()).ToList();
+        if (duplicates.Count == 0) return (0, 0);
 
         var removed = 0;
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -89,13 +58,10 @@ public class ChapterFileDuplicateRepairService(
             // SQLite reuses rowids after a delete, so a later adopt can land on one of these ids
             // with a different archive behind it and the cache's size guard would not notice.
             foreach (var id in extras)
-            {
                 archives.Invalidate(id);
-            }
 
             removed += await db.ChapterFiles.IgnoreQueryFilters()
-                .Where(f => extras.Contains(f.Id))
-                .ExecuteDeleteAsync(ct);
+                .Where(f => extras.Contains(f.Id)).ExecuteDeleteAsync(ct);
         }
 
         await transaction.CommitAsync(ct);

@@ -1,102 +1,39 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
-import { http, HttpResponse } from 'msw'
-import { notifications } from '../lib/toast'
-import { api } from '../../.storybook/mocks/api'
-import type { DumpProgress } from '../api/hooks'
+import { expect } from 'storybook/test'
+import { getJson } from '../../.storybook/mocks/api'
 import { downloadingDump, idleDump } from '../../.storybook/mocks/shell/wizard'
+import { bodyOf, noText, seeRole, seeText, type Scope } from '../../.storybook/storyHelpers'
+import type { DumpProgress } from '../api/hooks'
+import { notifications } from '../lib/toast'
 import MetadataDumpProgress, { DumpProgressBar } from './MetadataDumpProgress'
 
+const indexingDump: DumpProgress = { ...downloadingDump, phase: 'indexing', indexProgress: 0.42, bytesPerSecond: null, estimatedSecondsRemaining: 75 }
 const meta = {
-  component: MetadataDumpProgress,
-  tags: ['ai-generated'],
-  parameters: { layout: 'padded' },
-  // The toast keeps one id, so a previous story's copy would be updated in place rather than shown fresh.
-  beforeEach: () => {
-    notifications.clean()
-    return () => notifications.clean()
-  },
+  component: MetadataDumpProgress, tags: ['ai-generated'], parameters: { layout: 'padded' },
+  beforeEach: () => { notifications.clean(); return () => notifications.clean() },
 } satisfies Meta<typeof MetadataDumpProgress>
-
 export default meta
 type Story = StoryObj<typeof meta>
+type BarStory = StoryObj<typeof DumpProgressBar>
 
-const serving = (progress: DumpProgress) => [
-  http.get(api('/settings/metadata/dump-progress'), () => HttpResponse.json(progress)),
-]
+const toast = (p: DumpProgress, run: (b: Scope) => Promise<unknown>): Story => ({
+  parameters: { msw: [getJson('/settings/metadata/dump-progress', p)] },
+  play: async ({ canvasElement }) => { await run(bodyOf(canvasElement)) },
+})
+const bar = (progress: DumpProgress, play?: BarStory['play']): BarStory => ({ render: () => <DumpProgressBar progress={progress} />, ...(play ? { play } : {}) })
 
-// The component renders nothing itself; it owns a toast pinned to the bottom right.
-export const ToastWhileDownloading: Story = {
-  parameters: { msw: serving(downloadingDump) },
-  play: async ({ canvasElement }) => {
-    const body = within(canvasElement.ownerDocument.body)
-    await expect(await body.findByText('Downloading metadata database')).toBeVisible()
-    await expect(await body.findByText('62%')).toBeVisible()
-    await expect(await body.findByText(/207 MB of 333 MB/)).toBeVisible()
-  },
-}
-
-const indexingDump: DumpProgress = {
-  ...downloadingDump,
-  phase: 'indexing',
-  indexProgress: 0.42,
-  bytesPerSecond: null,
-  estimatedSecondsRemaining: 75,
-}
-
-export const ToastWhileIndexing: Story = {
-  parameters: { msw: serving(indexingDump) },
-  play: async ({ canvasElement }) => {
-    const body = within(canvasElement.ownerDocument.body)
-    await expect(await body.findByText('Building metadata search indexes')).toBeVisible()
-    await expect(await body.findByText('42%')).toBeVisible()
-    await expect(await body.findByText(/left$/)).toBeVisible()
-  },
-}
-
-export const QuietWhenIdle: Story = {
-  parameters: { msw: serving(idleDump) },
-  play: async ({ canvasElement }) => {
-    // Give the progress request time to answer before checking that no toast appeared.
-    await new Promise((resolve) => setTimeout(resolve, 150))
-    const body = within(canvasElement.ownerDocument.body)
-    await expect(body.queryByText('Downloading metadata database')).toBeNull()
-  },
-}
-
-export const BarDownloading: StoryObj<typeof DumpProgressBar> = {
-  render: () => <DumpProgressBar progress={downloadingDump} />,
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Downloading metadata database')).toBeVisible()
-    await expect(await canvas.findByRole('progressbar', { name: 'Downloading metadata database' })).toBeVisible()
-  },
-}
-
-export const BarWithoutTotal: StoryObj<typeof DumpProgressBar> = {
-  render: () => (
-    <DumpProgressBar
-      progress={{ ...downloadingDump, totalBytes: null, bytesPerSecond: null, estimatedSecondsRemaining: null }}
-    />
-  ),
-  // With no total the bar sweeps and claims no value, so it never reads as a finished download.
-  play: async ({ canvas }) => {
-    const bar = await canvas.findByRole('progressbar', { name: 'Downloading metadata database' })
-    await expect(bar).toHaveAttribute('data-indeterminate')
-    await expect(bar).not.toHaveAttribute('aria-valuenow')
-  },
-}
-
-export const BarIndexing: StoryObj<typeof DumpProgressBar> = {
-  render: () => <DumpProgressBar progress={indexingDump} />,
-}
-
-export const BarIndexingStarting: StoryObj<typeof DumpProgressBar> = {
-  render: () => <DumpProgressBar progress={{ ...indexingDump, indexProgress: 0.01, estimatedSecondsRemaining: null }} />,
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/only happens once per snapshot/)).toBeVisible()
-  },
-}
-
-export const BarInstalling: StoryObj<typeof DumpProgressBar> = {
-  render: () => <DumpProgressBar progress={{ ...downloadingDump, phase: 'installing' }} />,
-}
+export const ToastWhileDownloading = toast(downloadingDump, (b) => seeText(b, 'Downloading metadata database', '62%', /207 MB of 333 MB/))
+export const ToastWhileIndexing = toast(indexingDump, (b) => seeText(b, 'Building metadata search indexes', '42%', /left$/))
+export const QuietWhenIdle = toast(idleDump, async (b) => { await new Promise((r) => setTimeout(r, 150)); await noText(b, 'Downloading metadata database') })
+export const BarDownloading = bar(downloadingDump, async ({ canvas }) => {
+  await seeText(canvas, 'Downloading metadata database')
+  await seeRole(canvas, 'progressbar', 'Downloading metadata database')
+})
+export const BarWithoutTotal = bar({ ...downloadingDump, totalBytes: null, bytesPerSecond: null, estimatedSecondsRemaining: null }, async ({ canvas }) => {
+  const el = await canvas.findByRole('progressbar', { name: 'Downloading metadata database' })
+  await expect(el).toHaveAttribute('data-indeterminate')
+  await expect(el).not.toHaveAttribute('aria-valuenow')
+})
+export const BarIndexing = bar(indexingDump)
+export const BarIndexingStarting = bar({ ...indexingDump, indexProgress: 0.01, estimatedSecondsRemaining: null }, async ({ canvas }) => { await seeText(canvas, /only happens once per snapshot/) })
+export const BarInstalling = bar({ ...downloadingDump, phase: 'installing' })

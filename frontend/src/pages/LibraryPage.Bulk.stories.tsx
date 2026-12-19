@@ -1,117 +1,99 @@
 import { useLocation } from 'react-router-dom'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, userEvent as userEventApi, waitFor, within } from 'storybook/test'
-import { http, HttpResponse } from 'msw'
-import { api } from '../../.storybook/mocks/api'
+import { expect, fn, waitFor, within } from 'storybook/test'
+import { getJson, spyJson } from '../../.storybook/mocks/api'
 import { bulkJobHandlers, libraryHandlers, savedFilters, seedLibraryPrefs } from '../../.storybook/mocks/library'
+import { bodyOf, calledWith, clickBtn, clickRole, clickText, dialogOf, isDisabled, isEnabled, openDialog, route, seeRole, seeText, textPlay, type ClickUser, type Scope } from '../../.storybook/storyHelpers'
 import LibraryPage from './LibraryPage'
 
 const meta = {
   title: 'Pages/LibraryPage/Bulk',
   component: LibraryPage,
   tags: ['ai-generated'],
-  parameters: {
-    layout: 'fullscreen',
-    router: { initialEntries: ['/library'] },
-    msw: libraryHandlers,
-  },
+  parameters: { layout: 'fullscreen', ...route('/library'), msw: libraryHandlers },
   beforeEach: () => seedLibraryPrefs(),
 } satisfies Meta<typeof LibraryPage>
 
 export default meta
 type Story = StoryObj<typeof meta>
+type Ctx = Parameters<NonNullable<Story['play']>>[0]
 
-type Canvas = ReturnType<typeof within>
-type UserEvent = Pick<typeof userEventApi, 'click'>
-
-const body = (canvasElement: HTMLElement) => within(canvasElement.ownerDocument.body)
-
-async function enterSelectMode(canvas: Canvas, userEvent: UserEvent, waitForTitle = /Lanterns Over Kasumi/) {
-  await canvas.findByRole('link', { name: waitForTitle })
-  await userEvent.click(await canvas.findByRole('button', { name: /^select$/i }))
+const withMsw = (...h: typeof libraryHandlers) => ({ msw: [...h, ...libraryHandlers] })
+const enterSelectMode = async (c: Scope, u: ClickUser, waitTitle = /Lanterns Over Kasumi/) => {
+  await c.findByRole('link', { name: waitTitle })
+  await clickBtn(c, u, /^select$/i)
 }
-
-async function pick(canvas: Canvas, userEvent: UserEvent, ...titles: string[]) {
+const pick = async (c: Scope, u: ClickUser, ...titles: string[]) => {
   for (const title of titles) {
-    // Cover cards are checkboxes while selecting; list rows stay links.
     const name = new RegExp(title)
-    await userEvent.click(canvas.queryByRole('checkbox', { name }) ?? (await canvas.findByRole('link', { name })))
+    await u.click(c.queryByRole('checkbox', { name }) ?? (await c.findByRole('link', { name })))
   }
+}
+const bulkStory = (titles: string[], fnPlay: (ctx: Ctx) => Promise<void>, extra?: Omit<Story, 'play'>): Story => ({
+  ...extra,
+  play: async (ctx) => { await enterSelectMode(ctx.canvas, ctx.userEvent); await pick(ctx.canvas, ctx.userEvent, ...titles); await fnPlay(ctx) },
+})
+const openFilterOption = async (c: Scope, el: HTMLElement, u: ClickUser, filter: string, item: string) => {
+  await clickBtn(c, u, `Options for ${filter}`)
+  await clickRole(bodyOf(el), u, 'menuitem', item)
+}
+const openMoreDialog = async (c: Scope, el: HTMLElement, u: ClickUser, item: string, title: string) => {
+  await clickBtn(c, u, /^more$/i)
+  await clickRole(bodyOf(el), u, 'menuitem', item)
+  return dialogOf(title, el)
 }
 
 const onSaveFilter = fn()
 const onDefaultFilter = fn()
 const onReorderFilters = fn()
 const onRenameFilter = fn()
+const onBulkTag = fn()
 
 export const SaveFilterDialog: Story = {
   beforeEach: () => seedLibraryPrefs({ page: { status: 'Hiatus' } }),
-  parameters: {
-    msw: [
-      http.post(api('/library/filters'), async ({ request }) => {
-        const payload = (await request.json()) as { name: string }
-        onSaveFilter(payload)
-        return HttpResponse.json({ id: 99, name: payload.name, spec: {}, sortOrder: 3, isDefault: false })
-      }),
-      ...libraryHandlers,
-    ],
-  },
+  parameters: withMsw(spyJson<{ name: string }>('post', '/library/filters', (p) => onSaveFilter(p), (p) => ({ id: 99, name: p.name, spec: {}, sortOrder: 3, isDefault: false }))),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Save filter' }))
-    const dialog = await body(canvasElement).findByRole('dialog', { name: 'Save this filter' })
-    await userEvent.type(await within(dialog).findByLabelText('Name'), 'On hiatus')
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(onSaveFilter).toHaveBeenCalledWith(expect.objectContaining({ name: 'On hiatus' })))
+    const d = await openDialog(canvas, userEvent, 'Save filter', 'Save this filter', canvasElement)
+    await userEvent.type(await d.findByLabelText('Name'), 'On hiatus')
+    await clickBtn(d, userEvent, 'Save')
+    await calledWith(onSaveFilter, expect.objectContaining({ name: 'On hiatus' }))
   },
 }
 
 export const DeleteSavedFilter: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Options for Ongoing and behind' }))
-    await userEvent.click(await body(canvasElement).findByRole('menuitem', { name: 'Delete' }))
-    await expect(await body(canvasElement).findByText(/Deleted saved filter Ongoing and behind/)).toBeVisible()
-    await expect(await body(canvasElement).findByRole('button', { name: 'Undo' })).toBeVisible()
+    await openFilterOption(canvas, canvasElement, userEvent, 'Ongoing and behind', 'Delete')
+    await seeText(bodyOf(canvasElement), /Deleted saved filter Ongoing and behind/)
+    await seeRole(bodyOf(canvasElement), 'button', 'Undo')
   },
 }
 
 export const RenameSavedFilter: Story = {
-  parameters: {
-    msw: [
-      http.put(api('/library/filters/:id'), async ({ params, request }) => {
-        const payload = (await request.json()) as { name: string; spec: object }
-        onRenameFilter({ id: Number(params.id), name: payload.name })
-        return HttpResponse.json({ id: Number(params.id), name: payload.name, spec: payload.spec, sortOrder: 0, isDefault: false })
-      }),
-      ...libraryHandlers,
-    ],
-  },
+  parameters: withMsw(spyJson<{ name: string; spec: object }>(
+    'put', '/library/filters/:id',
+    (p, params) => onRenameFilter({ id: Number(params.id), name: p.name }),
+    (p) => ({ id: 2, name: p.name, spec: p.spec, sortOrder: 0, isDefault: false }),
+  )),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Options for Favourites' }))
-    await userEvent.click(await body(canvasElement).findByRole('menuitem', { name: 'Rename' }))
-    const dialog = await body(canvasElement).findByRole('dialog', { name: 'Rename saved filter' })
-    const input = await within(dialog).findByLabelText('Name')
+    await openFilterOption(canvas, canvasElement, userEvent, 'Favourites', 'Rename')
+    const d = await dialogOf('Rename saved filter', canvasElement)
+    const input = await d.findByLabelText('Name')
     await userEvent.clear(input)
     await userEvent.type(input, 'Keepers')
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(onRenameFilter).toHaveBeenCalledWith({ id: 2, name: 'Keepers' }))
+    await clickBtn(d, userEvent, 'Save')
+    await calledWith(onRenameFilter, { id: 2, name: 'Keepers' })
   },
 }
 
 export const SavedFilterAsDefault: Story = {
-  parameters: {
-    msw: [
-      http.put(api('/library/filters/:id/default'), async ({ params, request }) => {
-        const payload = (await request.json()) as { isDefault: boolean }
-        onDefaultFilter({ id: Number(params.id), isDefault: payload.isDefault })
-        return HttpResponse.json({ ...savedFilters[1], isDefault: payload.isDefault })
-      }),
-      ...libraryHandlers,
-    ],
-  },
+  parameters: withMsw(spyJson<{ isDefault: boolean }>(
+    'put', '/library/filters/:id/default',
+    (p, params) => onDefaultFilter({ id: Number(params.id), isDefault: p.isDefault }),
+    (p) => ({ ...savedFilters[1], isDefault: p.isDefault }),
+  )),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Options for Favourites' }))
-    await userEvent.click(await body(canvasElement).findByRole('menuitem', { name: 'Open the Library with this' }))
-    await waitFor(() => expect(onDefaultFilter).toHaveBeenCalledWith({ id: 2, isDefault: true }))
+    await openFilterOption(canvas, canvasElement, userEvent, 'Favourites', 'Open the Library with this')
+    await calledWith(onDefaultFilter, { id: 2, isDefault: true })
   },
 }
 
@@ -121,94 +103,60 @@ function LocationProbe() {
 }
 
 export const ViewWritesTheLink: Story = {
-  decorators: [
-    (Story) => (
-      <>
-        <LocationProbe />
-        <Story />
-      </>
-    ),
-  ],
+  decorators: [(Story) => (<><LocationProbe /><Story /></>)],
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Ongoing and behind' }))
+    await clickBtn(canvas, userEvent, 'Ongoing and behind')
     const probe = () => canvasElement.ownerDocument.querySelector('[data-testid="location"]')
-    await waitFor(() => expect(probe()?.textContent).toContain('status=Ongoing'))
-    await waitFor(() => expect(probe()?.textContent).toContain('completeness=behind'))
-    await waitFor(() => expect(probe()?.textContent).toContain('sort=incomplete'))
-    await userEvent.click(await canvas.findByRole('button', { name: 'Clear' }))
+    for (const part of ['status=Ongoing', 'completeness=behind', 'sort=incomplete']) await waitFor(() => expect(probe()?.textContent).toContain(part))
+    await clickBtn(canvas, userEvent, 'Clear')
     await waitFor(() => expect(probe()?.textContent).toBe(''))
   },
 }
 
 export const ViewFromTheLink: Story = {
   beforeEach: () => seedLibraryPrefs({ page: { status: 'Hiatus' } }),
-  parameters: { router: { initialEntries: ['/library?status=Completed&sort=title&sortDir=desc&bogus=1'] } },
+  parameters: route('/library?status=Completed&sort=title&sortDir=desc&bogus=1'),
   play: async ({ canvas, canvasElement }) => {
-    await expect(await canvas.findByText('4 of 14')).toBeVisible()
+    await seeText(canvas, '4 of 14')
     await waitFor(() => expect(canvasElement.querySelector('.cover-title')).not.toBeNull())
   },
 }
 
 export const UnusableLinkParamsAreIgnored: Story = {
-  parameters: { router: { initialEntries: ['/library?sort=bogus&status=&tagIds=x&readMin=80&readMax=20&yearMin=abc'] } },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('link', { name: /Lanterns Over Kasumi/ })).toBeVisible()
-    expect(canvas.queryByText(/ of 14$/)).toBeNull()
-  },
+  parameters: route('/library?sort=bogus&status=&tagIds=x&readMin=80&readMax=20&yearMin=abc'),
+  play: async ({ canvas }) => { await seeRole(canvas, 'link', /Lanterns Over Kasumi/); expect(canvas.queryByText(/ of 14$/)).toBeNull() },
 }
 
 export const DefaultSavedFilterApplies: Story = {
-  parameters: {
-    msw: [
-      http.get(api('/library/filters'), () =>
-        HttpResponse.json(savedFilters.map((f) => ({ ...f, isDefault: f.id === 1 }))),
-      ),
-      ...libraryHandlers,
-    ],
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('5 of 14')).toBeVisible()
-  },
+  parameters: withMsw(getJson('/library/filters', savedFilters.map((f) => ({ ...f, isDefault: f.id === 1 })))),
+  play: textPlay('5 of 14'),
 }
 
 export const ReorderSavedFilters: Story = {
-  parameters: {
-    msw: [
-      http.put(api('/library/filters/order'), async ({ request }) => {
-        const payload = (await request.json()) as { ids: number[] }
-        onReorderFilters(payload.ids)
-        return HttpResponse.json(savedFilters)
-      }),
-      ...libraryHandlers,
-    ],
-  },
+  parameters: withMsw(spyJson<{ ids: number[] }>('put', '/library/filters/order', (p) => onReorderFilters(p.ids), savedFilters)),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Options for Favourites' }))
-    await userEvent.click(await body(canvasElement).findByRole('menuitem', { name: 'Move earlier' }))
-    await waitFor(() => expect(onReorderFilters).toHaveBeenCalledWith([2, 1, 3]))
+    await openFilterOption(canvas, canvasElement, userEvent, 'Favourites', 'Move earlier')
+    await calledWith(onReorderFilters, [2, 1, 3])
   },
 }
 
 export const NoSavedFilters: Story = {
-  parameters: { msw: [http.get(api('/library/filters'), () => HttpResponse.json([])), ...libraryHandlers] },
-  play: async ({ canvas }) => {
-    await canvas.findByRole('link', { name: /Lanterns Over Kasumi/ })
-    await expect(canvas.queryByText('Saved filters')).not.toBeInTheDocument()
-  },
+  parameters: withMsw(getJson('/library/filters', [])),
+  play: async ({ canvas }) => { await canvas.findByRole('link', { name: /Lanterns Over Kasumi/ }); await expect(canvas.queryByText('Saved filters')).not.toBeInTheDocument() },
 }
 
 export const SelectMode: Story = {
   play: async ({ canvas, userEvent }) => {
     await enterSelectMode(canvas, userEvent)
-    await expect(await canvas.findByText('0 selected')).toBeVisible()
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Tags' })).toBeDisabled())
+    await seeText(canvas, '0 selected')
+    await isDisabled(canvas, 'button', 'Tags')
     await pick(canvas, userEvent, 'Lanterns Over Kasumi', 'Snowfield Letters')
-    await expect(await canvas.findByText('2 selected')).toBeVisible()
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Tags' })).toBeEnabled())
-    await userEvent.click(await canvas.findByRole('button', { name: 'Select all' }))
-    await expect(await canvas.findByText('14 selected')).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: 'Clear all' }))
-    await expect(await canvas.findByText('0 selected')).toBeVisible()
+    await seeText(canvas, '2 selected')
+    await isEnabled(canvas, 'button', 'Tags')
+    await clickBtn(canvas, userEvent, 'Select all')
+    await seeText(canvas, '14 selected')
+    await clickBtn(canvas, userEvent, 'Clear all')
+    await seeText(canvas, '0 selected')
   },
 }
 
@@ -218,180 +166,94 @@ export const SelectRangeWithShift: Story = {
     await waitFor(() => expect(canvasElement.querySelectorAll('.cover-card').length).toBeGreaterThan(5))
     const cards = () => [...canvasElement.querySelectorAll<HTMLElement>('.cover-card')]
     await userEvent.click(cards()[1])
-    await expect(await canvas.findByText('1 selected')).toBeVisible()
+    await seeText(canvas, '1 selected')
     await userEvent.keyboard('{Shift>}')
     await userEvent.click(cards()[4])
     await userEvent.keyboard('{/Shift}')
-    await expect(await canvas.findByText('4 selected')).toBeVisible()
+    await seeText(canvas, '4 selected')
     await waitFor(() => expect(cards().slice(1, 5).every((c) => c.getAttribute('aria-checked') === 'true')).toBe(true))
     await waitFor(() => expect(cards()[0]).toHaveAttribute('aria-checked', 'false'))
   },
 }
 
-export const SelectModeList: Story = {
-  beforeEach: () => seedLibraryPrefs({ view: 'list' }),
-  play: async ({ canvas, userEvent }) => {
-    await enterSelectMode(canvas, userEvent)
-    await pick(canvas, userEvent, 'Paper Moon Detective')
-    await expect(await canvas.findByText('1 selected')).toBeVisible()
-  },
-}
+export const SelectModeList: Story = bulkStory(['Paper Moon Detective'], async ({ canvas }) => { await seeText(canvas, '1 selected') }, { beforeEach: () => seedLibraryPrefs({ view: 'list' }) })
 
 export const SelectFiltered: Story = {
   beforeEach: () => seedLibraryPrefs({ page: { status: 'Completed' } }),
   play: async ({ canvas, userEvent }) => {
     await enterSelectMode(canvas, userEvent, /The Ninth Kitchen/)
-    await userEvent.click(await canvas.findByRole('button', { name: 'Select filtered' }))
-    await expect(await canvas.findByText('4 selected')).toBeVisible()
+    await clickBtn(canvas, userEvent, 'Select filtered')
+    await seeText(canvas, '4 selected')
   },
 }
 
-export const ReaderSelectMode: Story = {
-  parameters: { auth: 'reader' },
-  play: async ({ canvas, userEvent }) => {
-    await enterSelectMode(canvas, userEvent)
-    await pick(canvas, userEvent, 'Lanterns Over Kasumi')
-    // A reader holds none of the library permissions, so no Tags, Monitoring or Remove buttons.
-    await expect(canvas.queryByRole('button', { name: 'Tags' })).not.toBeInTheDocument()
-    await expect(canvas.queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument()
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Notifications' })).toBeEnabled())
-  },
-}
+export const ReaderSelectMode: Story = bulkStory(['Lanterns Over Kasumi'], async ({ canvas }) => {
+  await expect(canvas.queryByRole('button', { name: 'Tags' })).not.toBeInTheDocument()
+  await expect(canvas.queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument()
+  await isEnabled(canvas, 'button', 'Notifications')
+}, { parameters: { auth: 'reader' } })
 
-const onBulkTag = fn()
+export const BulkTagDialog: Story = bulkStory(['Lanterns Over Kasumi', 'The Ninth Kitchen'], async ({ canvas, canvasElement, userEvent }) => {
+  const d = await openDialog(canvas, userEvent, 'Tags', 'Tag 2 series', canvasElement)
+  await userEvent.click(await d.findByLabelText('Add'))
+  await clickRole(bodyOf(canvasElement), userEvent, 'option', /^To re-read/)
+  await clickBtn(d, userEvent, 'Apply')
+  await calledWith(onBulkTag, { seriesIds: [1, 2], add: [2], remove: [] })
+  await seeText(bodyOf(canvasElement), 'Tagged 2 series')
+}, { parameters: withMsw(spyJson('post', '/tags/bulk', (b) => onBulkTag(b), { updated: 2 })) })
 
-export const BulkTagDialog: Story = {
-  parameters: {
-    msw: [
-      http.post(api('/tags/bulk'), async ({ request }) => {
-        onBulkTag(await request.json())
-        return HttpResponse.json({ updated: 2 })
-      }),
-      ...libraryHandlers,
-    ],
-  },
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await enterSelectMode(canvas, userEvent)
-    await pick(canvas, userEvent, 'Lanterns Over Kasumi', 'The Ninth Kitchen')
-    await userEvent.click(await canvas.findByRole('button', { name: 'Tags' }))
-    const dialog = await body(canvasElement).findByRole('dialog', { name: 'Tag 2 series' })
-    await userEvent.click(await within(dialog).findByLabelText('Add'))
-    await userEvent.click(await body(canvasElement).findByRole('option', { name: /^To re-read/ }))
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Apply' }))
-    await waitFor(() => expect(onBulkTag).toHaveBeenCalledWith({ seriesIds: [1, 2], add: [2], remove: [] }))
-    await expect(await body(canvasElement).findByText('Tagged 2 series')).toBeVisible()
-  },
-}
+export const BulkRemoveDialog: Story = bulkStory(['Bluefin Boys'], async ({ canvas, canvasElement, userEvent }) => {
+  const d = await openDialog(canvas, userEvent, 'Remove', 'Remove 1 series?', canvasElement)
+  await clickRole(d, userEvent, 'checkbox', 'Also delete files on disk')
+  await seeText(d, /recycle bin for 14 days/)
+})
 
-export const BulkRemoveDialog: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await enterSelectMode(canvas, userEvent)
-    await pick(canvas, userEvent, 'Bluefin Boys')
-    await userEvent.click(await canvas.findByRole('button', { name: 'Remove' }))
-    const dialog = await body(canvasElement).findByRole('dialog', { name: 'Remove 1 series?' })
-    await userEvent.click(await within(dialog).findByRole('checkbox', { name: 'Also delete files on disk' }))
-    await expect(await within(dialog).findByText(/recycle bin for 14 days/)).toBeVisible()
-  },
-}
+export const BulkRemoveRuns: Story = bulkStory(['Bluefin Boys', 'Under the Willow Gate'], async ({ canvas, canvasElement, userEvent }) => {
+  await clickBtn(await openDialog(canvas, userEvent, 'Remove', 'Remove 2 series?', canvasElement), userEvent, 'Remove 2 series')
+  await seeText(bodyOf(canvasElement), /Remove: 2\/2 succeeded/)
+})
 
-export const BulkRemoveRuns: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await enterSelectMode(canvas, userEvent)
-    await pick(canvas, userEvent, 'Bluefin Boys', 'Under the Willow Gate')
-    await userEvent.click(await canvas.findByRole('button', { name: 'Remove' }))
-    const dialog = await body(canvasElement).findByRole('dialog', { name: 'Remove 2 series?' })
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Remove 2 series' }))
-    await expect(await body(canvasElement).findByText(/Remove: 2\/2 succeeded/)).toBeVisible()
-  },
-}
+export const BulkMonitoringDialog: Story = bulkStory(['Clockwork Tea House'], async ({ canvas, canvasElement, userEvent }) => {
+  const d = await openDialog(canvas, userEvent, 'Monitoring', 'Set monitoring for 1 series', canvasElement)
+  await clickText(d, userEvent, 'Smart')
+  await clickBtn(d, userEvent, 'Apply')
+  await seeText(bodyOf(canvasElement), /Set monitoring: 1\/1 succeeded/)
+})
 
-export const BulkMonitoringDialog: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await enterSelectMode(canvas, userEvent)
-    await pick(canvas, userEvent, 'Clockwork Tea House')
-    await userEvent.click(await canvas.findByRole('button', { name: 'Monitoring' }))
-    const dialog = await body(canvasElement).findByRole('dialog', { name: 'Set monitoring for 1 series' })
-    await userEvent.click(await within(dialog).findByText('Smart'))
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Apply' }))
-    await expect(await body(canvasElement).findByText(/Set monitoring: 1\/1 succeeded/)).toBeVisible()
-  },
-}
+const bulkSearch = (toast: RegExp, extra?: Omit<Story, 'play'>) =>
+  bulkStory(['Iron Petal Academy', 'Ashen Crown Regression'], async ({ canvas, canvasElement, userEvent }) => {
+    await clickBtn(canvas, userEvent, 'Search missing')
+    await seeText(bodyOf(canvasElement), toast)
+  }, extra)
 
-export const BulkSearchMissing: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await enterSelectMode(canvas, userEvent)
-    await pick(canvas, userEvent, 'Iron Petal Academy', 'Ashen Crown Regression')
-    await userEvent.click(await canvas.findByRole('button', { name: 'Search missing' }))
-    await expect(await body(canvasElement).findByText(/Search missing: 2\/2 succeeded/)).toBeVisible()
-  },
-}
+export const BulkSearchMissing: Story = bulkSearch(/Search missing: 2\/2 succeeded/)
+export const BulkSearchMissingPartlyFails: Story = bulkSearch(/Search missing: 1\/2 succeeded, first error/, {
+  parameters: withMsw(...bulkJobHandlers((id) => (id === 3 ? 'A download for this series is already running' : null))),
+})
 
-export const BulkSearchMissingPartlyFails: Story = {
-  parameters: {
-    msw: [
-      ...bulkJobHandlers((id) => (id === 3 ? 'A download for this series is already running' : null)),
-      ...libraryHandlers,
-    ],
-  },
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await enterSelectMode(canvas, userEvent)
-    await pick(canvas, userEvent, 'Iron Petal Academy', 'Ashen Crown Regression')
-    await userEvent.click(await canvas.findByRole('button', { name: 'Search missing' }))
-    await expect(await body(canvasElement).findByText(/Search missing: 1\/2 succeeded, first error/)).toBeVisible()
-  },
-}
+export const BulkAutoMatchDialog: Story = bulkStory(['Bluefin Boys', 'Grave Robber of the Seventh Hall', 'Neon Shrine Maiden'], async ({ canvas, canvasElement, userEvent }) => {
+  await clickBtn(await openMoreDialog(canvas, canvasElement, userEvent, 'Auto-match', 'Auto-match sources for 3 series'), userEvent, 'Auto-match')
+  await seeText(bodyOf(canvasElement), 'Auto-matching 3 series in the background.')
+})
 
-async function openMoreAction(canvas: Canvas, canvasElement: HTMLElement, userEvent: UserEvent, item: string) {
-  await userEvent.click(await canvas.findByRole('button', { name: /^more$/i }))
-  await userEvent.click(await body(canvasElement).findByRole('menuitem', { name: item }))
-}
+export const BulkQualityProfileDialog: Story = bulkStory(['Snowfield Letters'], async ({ canvas, canvasElement, userEvent }) => {
+  const d = await openMoreDialog(canvas, canvasElement, userEvent, 'Quality profile', 'Set quality profile for 1 series')
+  const official = await d.findByRole('radio', { name: /^Official first/ })
+  await expect(within(official).getByText(/Prefers official and volume releases/)).toBeVisible()
+  await userEvent.click(official)
+  await waitFor(() => expect(official).toHaveAttribute('aria-checked', 'true'))
+  await clickBtn(d, userEvent, 'Apply')
+  await seeText(bodyOf(canvasElement), 'Quality profile set for 1 series')
+})
 
-export const BulkAutoMatchDialog: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await enterSelectMode(canvas, userEvent)
-    await pick(canvas, userEvent, 'Bluefin Boys', 'Grave Robber of the Seventh Hall', 'Neon Shrine Maiden')
-    await openMoreAction(canvas, canvasElement, userEvent, 'Auto-match')
-    const dialog = await body(canvasElement).findByRole('dialog', { name: 'Auto-match sources for 3 series' })
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Auto-match' }))
-    await expect(await body(canvasElement).findByText('Auto-matching 3 series in the background.')).toBeVisible()
-  },
-}
+export const BulkNotificationsDialog: Story = bulkStory(['Snowfield Letters', 'Summer at Shiokaze Station'], async ({ canvas, canvasElement, userEvent }) => {
+  await seeRole(await openMoreDialog(canvas, canvasElement, userEvent, 'Notifications', 'Set notifications for 2 series'), 'radiogroup', 'Notifications')
+})
 
-export const BulkQualityProfileDialog: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await enterSelectMode(canvas, userEvent)
-    await pick(canvas, userEvent, 'Snowfield Letters')
-    await openMoreAction(canvas, canvasElement, userEvent, 'Quality profile')
-    const dialog = await body(canvasElement).findByRole('dialog', { name: 'Set quality profile for 1 series' })
-    const official = await within(dialog).findByRole('radio', { name: /^Official first/ })
-    await expect(within(official).getByText(/Prefers official and volume releases/)).toBeVisible()
-    await userEvent.click(official)
-    await waitFor(() => expect(official).toHaveAttribute('aria-checked', 'true'))
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Apply' }))
-    await expect(await body(canvasElement).findByText('Quality profile set for 1 series')).toBeVisible()
-  },
-}
-
-export const BulkNotificationsDialog: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await enterSelectMode(canvas, userEvent)
-    await pick(canvas, userEvent, 'Snowfield Letters', 'Summer at Shiokaze Station')
-    await openMoreAction(canvas, canvasElement, userEvent, 'Notifications')
-    const dialog = await body(canvasElement).findByRole('dialog', { name: 'Set notifications for 2 series' })
-    await expect(await within(dialog).findByRole('radiogroup', { name: 'Notifications' })).toBeVisible()
-  },
-}
-
-export const BulkMoveDialog: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await enterSelectMode(canvas, userEvent)
-    await pick(canvas, userEvent, 'Iron Petal Academy')
-    await openMoreAction(canvas, canvasElement, userEvent, 'Move')
-    const dialog = await body(canvasElement).findByRole('dialog', { name: 'Move 1 series' })
-    const move = await within(dialog).findByRole('button', { name: 'Move' })
-    await waitFor(() => expect(move).toBeDisabled())
-    await userEvent.click(await within(dialog).findByRole('combobox', { name: 'Destination root folder' }))
-    await userEvent.click(await body(canvasElement).findByRole('option', { name: '/library/manhwa' }))
-    await waitFor(() => expect(move).toBeEnabled())
-  },
-}
+export const BulkMoveDialog: Story = bulkStory(['Iron Petal Academy'], async ({ canvas, canvasElement, userEvent }) => {
+  const d = await openMoreDialog(canvas, canvasElement, userEvent, 'Move', 'Move 1 series')
+  await isDisabled(d, 'button', 'Move')
+  await clickRole(d, userEvent, 'combobox', 'Destination root folder')
+  await clickRole(bodyOf(canvasElement), userEvent, 'option', '/library/manhwa')
+  await isEnabled(d, 'button', 'Move')
+})

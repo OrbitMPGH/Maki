@@ -1,8 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor, within } from 'storybook/test'
-import { http, HttpResponse } from 'msw'
-import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
+import { expect, fn, waitFor } from 'storybook/test'
+import type { HttpHandler } from 'msw'
+import { getFail, getHang, getJson, spyJson } from '../../../.storybook/mocks/api'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
+import {
+  calledWith, clickBtn, clickRole, dialogOf, isDisabled, isEnabled, noText, openDialog, seeRole, seeText,
+  type Scope,
+} from '../../../.storybook/storyHelpers'
 import { RootFolderRulesModal } from './RootFolderRulesModal'
 
 const meta = {
@@ -14,99 +18,51 @@ const meta = {
 
 export default meta
 type Story = StoryObj<typeof meta>
+type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
 
-const dialogIn = (canvasElement: HTMLElement, name = 'Root folder rules') =>
-  within(canvasElement.ownerDocument.body).findByRole('dialog', { name })
+const story = (run: (d: Scope, ctx: PlayCtx) => Promise<void>, ...h: HttpHandler[]): Story => ({
+  ...(h.length ? { parameters: { msw: settingsMsw(...h) } } : {}),
+  play: async (ctx) => run(await dialogOf('Root folder rules', ctx.canvasElement), ctx),
+})
 
-export const Default: Story = {
-  play: async ({ canvasElement }) => {
-    const dialog = await dialogIn(canvasElement)
-    await expect(await within(dialog).findByRole('button', { name: 'Copy /library/webtoons' })).toBeInTheDocument()
-    await expect(await within(dialog).findByText('Type: Manhwa or Type: Manhua')).toBeVisible()
-    await waitFor(() => expect(within(dialog).getAllByRole('button', { name: /^Move rule \d+ up$/ })[0]).toHaveAttribute('aria-disabled', 'true'))
-  },
-}
-
-export const Empty: Story = {
-  parameters: { msw: settingsMsw(http.get(api('/rootfolder/rules'), () => HttpResponse.json([]))) },
-  play: async ({ canvasElement }) => {
-    const dialog = await dialogIn(canvasElement)
-    await expect(await within(dialog).findByText('No rules yet')).toBeVisible()
-  },
-}
-
-export const Loading: Story = {
-  parameters: { msw: settingsMsw(http.get(api('/rootfolder/rules'), () => neverResolve())) },
-  play: async ({ canvasElement }) => {
-    const dialog = await dialogIn(canvasElement)
-    await expect(await within(dialog).findByRole('button', { name: 'Add rule' })).toBeVisible()
-    await expect(within(dialog).queryByText('No rules yet')).toBeNull()
-  },
-}
-
-export const LoadFailed: Story = {
-  parameters: { msw: settingsMsw(http.get(api('/rootfolder/rules'), () => failWith(500))) },
-  play: async ({ canvasElement }) => {
-    const dialog = await dialogIn(canvasElement)
-    await expect(await within(dialog).findByText("Couldn't load your rules")).toBeVisible()
-    await expect(within(dialog).getByRole('button', { name: 'Retry' })).toBeVisible()
-    await expect(within(dialog).queryByText('No rules yet')).toBeNull()
-  },
-}
+export const Default = story(async (d) => {
+  await expect(await d.findByRole('button', { name: 'Copy /library/webtoons' })).toBeInTheDocument()
+  await seeText(d, 'Type: Manhwa or Type: Manhua')
+  await waitFor(() => expect(d.getAllByRole('button', { name: /^Move rule \d+ up$/ })[0]).toHaveAttribute('aria-disabled', 'true'))
+})
+export const Empty = story(async (d) => { await seeText(d, 'No rules yet') }, getJson('/rootfolder/rules', []))
+export const Loading = story(async (d) => {
+  await seeRole(d, 'button', 'Add rule')
+  await noText(d, 'No rules yet')
+}, getHang('/rootfolder/rules'))
+export const LoadFailed = story(async (d) => {
+  await seeText(d, "Couldn't load your rules")
+  await seeRole(d, 'button', 'Retry')
+  await noText(d, 'No rules yet')
+}, getFail('/rootfolder/rules'))
 
 const onSave = fn()
-
-/** "If it's a manhwa or a manhua, put it in this folder": two alternatives of one condition each. */
-export const AddRuleWithAlternatives: Story = {
-  parameters: {
-    msw: settingsMsw(
-      http.post(api('/rootfolder/rules'), async ({ request }) => {
-        const body = (await request.json()) as object
-        onSave(body)
-        return HttpResponse.json({ id: 9, position: 2, ...body })
-      }),
-    ),
-  },
-  play: async ({ canvasElement, userEvent }) => {
-    const body = within(canvasElement.ownerDocument.body)
-    const dialog = await dialogIn(canvasElement)
-    const add = await within(dialog).findByRole('button', { name: 'Add rule' })
-    await waitFor(() => expect(add).toBeEnabled())
-    await userEvent.click(add)
-
-    const editor = await body.findByRole('dialog', { name: 'New rule' })
-    const save = await within(editor).findByRole('button', { name: 'Save rule' })
-    await waitFor(() => expect(save).toBeDisabled())
-
-    await userEvent.click(await within(editor).findByRole('button', { name: /^Put it in/ }))
-    await userEvent.click(await within(editor).findByRole('radio', { name: '/library/webtoons' }))
-    await userEvent.click(await within(editor).findByRole('button', { name: /^Type/ }))
-    await userEvent.click(await within(editor).findByRole('radio', { name: 'Manhwa' }))
-    await userEvent.click(await within(editor).findByRole('button', { name: 'Or match other conditions' }))
-    await waitFor(() => expect(within(editor).getAllByRole('button', { name: /^Type/ })).toHaveLength(2))
-    await userEvent.click(within(editor).getAllByRole('button', { name: /^Type/ })[1])
-    await userEvent.click(await within(editor).findByRole('radio', { name: 'Manhua' }))
-
-    await waitFor(() => expect(save).toBeEnabled())
-    await userEvent.click(save)
-    await waitFor(() =>
-      expect(onSave).toHaveBeenCalledWith({
-        rootFolderId: 2,
-        enabled: true,
-        groups: [[{ field: 'type', value: 'manhwa' }], [{ field: 'type', value: 'manhua' }]],
-      }),
-    )
-  },
-}
-
-export const CheckASeries: Story = {
-  play: async ({ canvasElement, userEvent }) => {
-    const dialog = await dialogIn(canvasElement)
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Check a series' }))
-
-    const check = await dialogIn(canvasElement, 'Check a series')
-    const series = await within(check).findAllByRole('radio')
-    await userEvent.click(series[0])
-    await expect(await within(check).findByText(/would put/)).toBeVisible()
-  },
-}
+export const AddRuleWithAlternatives = story(async (d, { canvasElement, userEvent }) => {
+  await d.findByRole('button', { name: 'Add rule' })
+  await isEnabled(d, 'button', 'Add rule')
+  const editor = await openDialog(d, userEvent, 'Add rule', 'New rule', canvasElement)
+  await isDisabled(editor, 'button', 'Save rule')
+  await clickBtn(editor, userEvent, /^Put it in/)
+  await clickRole(editor, userEvent, 'radio', '/library/webtoons')
+  await clickBtn(editor, userEvent, /^Type/)
+  await clickRole(editor, userEvent, 'radio', 'Manhwa')
+  await clickBtn(editor, userEvent, 'Or match other conditions')
+  await waitFor(() => expect(editor.getAllByRole('button', { name: /^Type/ })).toHaveLength(2))
+  await userEvent.click(editor.getAllByRole('button', { name: /^Type/ })[1])
+  await clickRole(editor, userEvent, 'radio', 'Manhua')
+  await isEnabled(editor, 'button', 'Save rule')
+  await clickBtn(editor, userEvent, 'Save rule')
+  await calledWith(onSave, {
+    rootFolderId: 2, enabled: true, groups: [[{ field: 'type', value: 'manhwa' }], [{ field: 'type', value: 'manhua' }]],
+  })
+}, spyJson<Record<string, unknown>>('post', '/rootfolder/rules', (b) => onSave(b), (b) => ({ id: 9, position: 2, ...b })))
+export const CheckASeries = story(async (d, { canvasElement, userEvent }) => {
+  const check = await openDialog(d, userEvent, 'Check a series', 'Check a series', canvasElement)
+  await userEvent.click((await check.findAllByRole('radio'))[0])
+  await seeText(check, /would put/)
+})

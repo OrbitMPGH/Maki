@@ -9,16 +9,7 @@ const meta = {
   args: { value: 5, onChange: fn(), label: 'Retry attempts for a failed download', min: 1, max: 20, w: 280 },
   render: function Render(args) {
     const [value, setValue] = useState(args.value)
-    return (
-      <SettingsNumberInput
-        {...args}
-        value={value}
-        onChange={(next) => {
-          setValue(next)
-          args.onChange(next)
-        }}
-      />
-    )
+    return <SettingsNumberInput {...args} value={value} onChange={(next) => { setValue(next); args.onChange(next) }} />
   },
 } satisfies Meta<typeof SettingsNumberInput>
 
@@ -32,7 +23,6 @@ export const ClampsOnBlur: Story = {
     const field = await canvas.findByRole('textbox')
     await userEvent.clear(field)
     await userEvent.type(field, '99')
-    // 99 is out of range, so the parent is not told until blur settles it to the maximum.
     await waitFor(() => expect(args.onChange).not.toHaveBeenCalledWith(99))
     await userEvent.tab()
     await waitFor(() => expect(args.onChange).toHaveBeenLastCalledWith(20))

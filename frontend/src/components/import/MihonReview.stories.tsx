@@ -1,65 +1,26 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn } from 'storybook/test'
+import { fn } from 'storybook/test'
 import { metadataHit } from '../../../.storybook/mocks/operations/common'
-import type { MihonParsedManga } from '../../api/mihonImport'
+import { clickBtn, noRole, seeText, textPlay } from '../../../.storybook/storyHelpers'
 import { MihonReview } from './MihonReview'
 import type { MihonRow } from './mihonRows'
 
-const manga = (index: number, title: string): MihonParsedManga => ({
-  index,
-  title,
-  author: null,
-  categories: ['Reading'],
-  aniListId: 1000 + index,
-  malId: null,
-  kitsuId: null,
-  mangaBakaId: null,
-  readNumbers: [1, 2, 3],
-  trackerLastRead: null,
-  chapterCount: 12,
-  readCount: 3,
-})
-
 const matched = (index: number, title: string): MihonRow => ({
-  manga: manga(index, title),
-  result: {
-    index,
-    status: 'matched',
-    matchedBy: 'anilist',
-    match: metadataHit(`mb-${index}`, title, 2021),
-    candidates: [],
-    library: 'none',
-    seriesId: null,
+  manga: {
+    index, title, author: null, categories: ['Reading'], aniListId: 1000 + index, malId: null,
+    kitsuId: null, mangaBakaId: null, readNumbers: [1, 2, 3], trackerLastRead: null, chapterCount: 12, readCount: 3,
   },
+  result: { index, status: 'matched', matchedBy: 'anilist', match: metadataHit(`mb-${index}`, title, 2021), candidates: [], library: 'none', seriesId: null },
 })
-
 const rows = [matched(0, 'Moth Orchard'), matched(1, 'Starlit Ferry')]
-
 const meta = {
-  component: MihonReview,
-  tags: ['ai-generated'],
-  args: {
-    parsed: { manga: rows.map((r) => r.manga), skippedNonLibrary: 0, categoryCount: 1 },
-    rows,
-    onStart: fn(),
-  },
-  parameters: { layout: 'padded' },
+  component: MihonReview, tags: ['ai-generated'], parameters: { layout: 'padded' },
+  args: { parsed: { manga: rows.map((r) => r.manga), skippedNonLibrary: 0, categoryCount: 1 }, rows, onStart: fn() },
 } satisfies Meta<typeof MihonReview>
-
 export default meta
 type Story = StoryObj<typeof meta>
 
-export const AllMatched: Story = {
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Moth Orchard')).toBeVisible()
-  },
-}
-
-/** A filter with no rows says so instead of leaving a gap under the chips. */
+export const AllMatched: Story = { play: textPlay('Moth Orchard') }
 export const FilterWithNoRows: Story = {
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Not found (0)' }))
-    await expect(await canvas.findByText('Nothing matches this filter')).toBeVisible()
-    await expect(canvas.queryByRole('table')).toBeNull()
-  },
+  play: async ({ canvas, userEvent }) => { await clickBtn(canvas, userEvent, 'Not found (0)'); await seeText(canvas, 'Nothing matches this filter'); await noRole(canvas, 'table') },
 }

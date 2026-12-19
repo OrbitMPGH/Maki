@@ -1,21 +1,6 @@
 namespace Maki.Core.Sources;
 
-/// <summary>
-/// The "no search endpoint" fallback, shared by every source that has to match against its own
-/// full title list — TCB Scans, MANGA Plus and Flame Comics all publish a complete catalog and
-/// no way to query it.
-/// <para>
-/// Each of them fetched that catalog behind the same double-checked TTL cache and ranked it with
-/// the same three-tier normalized-title comparison, copied verbatim. That is the shape
-/// <see cref="SourceChapterList"/> already records the cost of: a fix to one copy never reaches
-/// the others. Only the fetch differs, so only the fetch is passed in.
-/// </para>
-/// </summary>
-/// <remarks>
-/// The fetch is passed per call rather than to the constructor so a source can hold this as a
-/// plain <c>readonly</c> field initializer — a C# field initializer cannot reference an instance
-/// method, and every source's fetch is one.
-/// </remarks>
+// TTL-cached catalog + normalized-title search for sources without a server-side search endpoint.
 public sealed class SourceCatalog
 {
     private static readonly TimeSpan EmptyTtl = TimeSpan.FromMinutes(1);
@@ -36,60 +21,36 @@ public sealed class SourceCatalog
         _time = time ?? TimeProvider.System;
         lock (RegistryLock)
         {
-            if (Instances.Count >= 32)
-            {
-                Instances.RemoveAll(w => !w.TryGetTarget(out _));
-            }
-
+            if (Instances.Count >= 32) Instances.RemoveAll(w => !w.TryGetTarget(out _));
             Instances.Add(new WeakReference<SourceCatalog>(this));
         }
     }
 
-    /// <summary>
-    /// Catalog entries whose normalized title relates to <paramref name="title"/>, best first:
-    /// exact match, then either title being a prefix of the other, then either containing the
-    /// other. Ordering is stable, so equally-scored entries keep catalog order.
-    /// </summary>
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(
         string title, Func<CancellationToken, Task<List<SourceSeriesResult>>> fetch, CancellationToken ct = default)
     {
         var query = Normalize(title);
-        if (query.Length == 0)
-        {
-            return [];
-        }
+        if (query.Length == 0) return [];
 
-        var scored = new List<(int Score, SourceSeriesResult Series)>();
-        foreach (var series in await LoadAsync(fetch, ct))
-        {
-            var score = ScoreOf(query, Normalize(series.Title));
-            if (score > 0)
-            {
-                scored.Add((score, series));
-            }
-        }
-
-        return scored.OrderByDescending(s => s.Score).Select(s => s.Series).ToList();
+        return (await LoadAsync(fetch, ct))
+            .Select(series => (Score: ScoreOf(query, Normalize(series.Title)), Series: series))
+            .Where(x => x.Score > 0)
+            .OrderByDescending(x => x.Score)
+            .Select(x => x.Series)
+            .ToList();
     }
 
-    /// <summary>The whole catalog, refetched only once its TTL has passed.</summary>
     public async Task<List<SourceSeriesResult>> LoadAsync(
         Func<CancellationToken, Task<List<SourceSeriesResult>>> fetch, CancellationToken ct = default)
     {
         var snapshot = _snapshot;
-        if (IsFresh(snapshot))
-        {
-            return snapshot.Entries;
-        }
+        if (IsFresh(snapshot)) return snapshot.Entries;
 
         await _lock.WaitAsync(ct);
         try
         {
             snapshot = _snapshot;
-            if (IsFresh(snapshot))
-            {
-                return snapshot.Entries;
-            }
+            if (IsFresh(snapshot)) return snapshot.Entries;
 
             var entries = await fetch(ct);
             _snapshot = new Snapshot(entries, _time.GetUtcNow().UtcTicks);
@@ -101,28 +62,14 @@ public sealed class SourceCatalog
         }
     }
 
-    /// <summary>Releases cached entries if their TTL has passed, without blocking an active fetch.</summary>
     public bool DropIfExpired()
     {
         var snapshot = _snapshot;
-        if (snapshot.Entries.Count == 0 || IsFresh(snapshot))
-        {
-            return false;
-        }
-
-        if (!_lock.Wait(0))
-        {
-            return false;
-        }
-
+        if (snapshot.Entries.Count == 0 || IsFresh(snapshot) || !_lock.Wait(0)) return false;
         try
         {
             snapshot = _snapshot;
-            if (snapshot.Entries.Count == 0 || IsFresh(snapshot))
-            {
-                return false;
-            }
-
+            if (snapshot.Entries.Count == 0 || IsFresh(snapshot)) return false;
             _snapshot = EmptySnapshot;
             return true;
         }
@@ -132,7 +79,6 @@ public sealed class SourceCatalog
         }
     }
 
-    /// <summary>Drops expired entries across every live <see cref="SourceCatalog"/> instance.</summary>
     public static int DropAllExpired()
     {
         List<SourceCatalog>? live = null;
@@ -140,59 +86,27 @@ public sealed class SourceCatalog
         {
             for (var i = Instances.Count - 1; i >= 0; i--)
             {
-                if (Instances[i].TryGetTarget(out var catalog))
-                {
-                    (live ??= []).Add(catalog);
-                }
-                else
-                {
-                    Instances.RemoveAt(i);
-                }
+                if (Instances[i].TryGetTarget(out var catalog)) (live ??= []).Add(catalog);
+                else Instances.RemoveAt(i);
             }
         }
 
-        if (live is null)
-        {
-            return 0;
-        }
-
-        var dropped = 0;
-        foreach (var catalog in live)
-        {
-            if (catalog.DropIfExpired())
-            {
-                dropped++;
-            }
-        }
-
-        return dropped;
+        return live?.Count(c => c.DropIfExpired()) ?? 0;
     }
 
     internal int CachedCount => _snapshot.Entries.Count;
 
-    private bool IsFresh(Snapshot snapshot)
-    {
-        if (snapshot.FetchedAtTicks == DateTimeOffset.MinValue.UtcTicks)
-        {
-            return false;
-        }
-
-        var elapsed = _time.GetUtcNow().UtcTicks - snapshot.FetchedAtTicks;
-        return elapsed < (snapshot.Entries.Count > 0 ? _ttl : EmptyTtl).Ticks;
-    }
+    private bool IsFresh(Snapshot snapshot) =>
+        snapshot.FetchedAtTicks != DateTimeOffset.MinValue.UtcTicks &&
+        _time.GetUtcNow().UtcTicks - snapshot.FetchedAtTicks < (snapshot.Entries.Count > 0 ? _ttl : EmptyTtl).Ticks;
 
     internal static int ScoreOf(string query, string candidate) =>
         candidate.Length == 0 ? 0
         : candidate == query ? 3
-        : candidate.StartsWith(query, StringComparison.Ordinal) ||
-          query.StartsWith(candidate, StringComparison.Ordinal) ? 2
-        : candidate.Contains(query, StringComparison.Ordinal) ||
-          query.Contains(candidate, StringComparison.Ordinal) ? 1
+        : candidate.StartsWith(query, StringComparison.Ordinal) || query.StartsWith(candidate, StringComparison.Ordinal) ? 2
+        : candidate.Contains(query, StringComparison.Ordinal) || query.Contains(candidate, StringComparison.Ordinal) ? 1
         : 0;
 
-    /// <summary>Letters and digits only, lowercased — punctuation and spacing differ per site.</summary>
     public static string Normalize(string? text) =>
-        text is null
-            ? string.Empty
-            : new string(text.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
+        text is null ? string.Empty : new string(text.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
 }

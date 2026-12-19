@@ -1,11 +1,3 @@
-﻿using System.Collections.Concurrent;
-using System.Globalization;
-using AngleSharp.Html.Parser;
-using Maki.Core.Http;
-using Maki.Core.Parsing;
-using Maki.Core.Sources;
-using Maki.Sources.Common;
-
 namespace Maki.Sources.TopManhua;
 
 public class TopManhuaSource(IHttpClientFactory httpClientFactory, TopManhuaImageBrowser imageBrowser) : ISource, IPageCountSource

@@ -15,19 +15,9 @@ using Microsoft.Extensions.Caching.Memory;
 
 namespace Maki.Api.Services;
 
-public record MihonParsedManga(
-    int Index,
-    string Title,
-    string? Author,
-    IReadOnlyList<string> Categories,
-    int? AniListId,
-    int? MalId,
-    int? KitsuId,
-    string? MangaBakaId,
-    IReadOnlyList<decimal> ReadNumbers,
-    decimal? TrackerLastRead,
-    int ChapterCount,
-    int ReadCount)
+public record MihonParsedManga(int Index, string Title, string? Author, IReadOnlyList<string> Categories,
+    int? AniListId, int? MalId, int? KitsuId, string? MangaBakaId, IReadOnlyList<decimal> ReadNumbers,
+    decimal? TrackerLastRead, int ChapterCount, int ReadCount)
 {
     public static MihonParsedManga From(MihonManga m) => new(
         m.Index, m.Title, m.Author, m.Categories, m.AniListId, m.MalId, m.KitsuId, m.MangaBakaId,
@@ -41,62 +31,29 @@ public record MihonResolveItem(
 
 public record MihonResolveRequest(List<MihonResolveItem>? Items);
 
-/// <param name="Status"><c>matched</c>, <c>needsReview</c> or <c>notFound</c>.</param>
-/// <param name="MatchedBy"><c>mangabaka</c>, <c>anilist</c>, <c>mal</c>, <c>kitsu</c> or <c>title</c>; null unless matched.</param>
-/// <param name="Library"><c>none</c>, <c>visible</c> or <c>elsewhere</c>, for <paramref name="Match"/> only.</param>
-public record MihonResolveResult(
-    int Index,
-    string Status,
-    string? MatchedBy,
-    MetadataSearchResult? Match,
-    IReadOnlyList<MetadataSearchResult> Candidates,
-    string Library,
-    int? SeriesId);
+public record MihonResolveResult(int Index, string Status, string? MatchedBy, MetadataSearchResult? Match,
+    IReadOnlyList<MetadataSearchResult> Candidates, string Library, int? SeriesId);
 
 public record MihonResolveResponse(IReadOnlyList<MihonResolveResult> Results);
 
 public record MihonImportItem(
     string ProviderId, List<string>? Categories, List<decimal>? ReadNumbers, decimal? TrackerLastRead);
 
-/// <param name="MonitorNewItems">A <c>NewChapterMonitorMode</c> name, or null for the default mode, as on the add form.</param>
-/// <param name="RootFolderId">Null lets the root folder rules pick per series.</param>
-public record MihonImportRequest(
-    string RunId,
-    int? RootFolderId,
-    bool Monitored,
-    string? MonitorNewItems,
-    bool ApplyTags,
-    bool ApplyReadState,
-    List<MihonImportItem>? Items);
+public record MihonImportRequest(string RunId, int? RootFolderId, bool Monitored, string? MonitorNewItems,
+    bool ApplyTags, bool ApplyReadState, List<MihonImportItem>? Items);
 
-/// <param name="Outcome"><c>created</c>, <c>requested</c> (filed for admin approval, no series yet), <c>existing</c>, <c>skipped</c> or <c>failed</c>.</param>
-/// <param name="Reason">Localized; set for skipped and failed items, and for an add whose tags or read marks failed.</param>
 public record MihonImportResult(string ProviderId, string Outcome, int? SeriesId, string? Reason);
-
 public record MihonImportResponse(IReadOnlyList<MihonImportResult> Results);
 
-public class MihonImportService(
-    MakiDbContext db,
-    MangaBakaLocalStore store,
-    IEnumerable<IMetadataProvider> metadataProviders,
-    SeriesCreationService creation,
-    SeriesRequestSubmitter requests,
-    TagService tags,
-    ReadingProgressService progress,
-    PendingReadImportService pendingReads,
-    ICurrentUser currentUser,
-    ILocalizer localizer,
-    IMemoryCache cache,
-    ILogger<MihonImportService> logger)
+public class MihonImportService(MakiDbContext db, MangaBakaLocalStore store,
+    IEnumerable<IMetadataProvider> metadataProviders, SeriesCreationService creation, SeriesRequestSubmitter requests,
+    TagService tags, ReadingProgressService progress, PendingReadImportService pendingReads, ICurrentUser currentUser,
+    ILocalizer localizer, IMemoryCache cache, ILogger<MihonImportService> logger)
 {
     public const string AddedFrom = "mihon";
 
     public const int CandidateLimit = 5;
 
-    /// <summary>
-    /// Requests one run may file for a caller without AddSeries, as import lists cap theirs, so one
-    /// click cannot fill the admin queue. A run spans several batches, so the count is kept per run id.
-    /// </summary>
     public const int MaxRequestsPerRun = ImportListTrackerPrefs.DefaultMaxPerRun;
 
     private static readonly TimeSpan RunCountLifetime = TimeSpan.FromHours(1);
@@ -124,9 +81,7 @@ public class MihonImportService(
         {
             if (items[i].MangaBakaId is { } raw && long.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var id) &&
                 id > 0 && await LookupAsync(id, ct) is { } hit)
-            {
                 matches[i] = (hit, "mangabaka");
-            }
         }
 
         await ByExternalIdAsync(MangaBakaLocalStore.ExternalSource.AniList, x => x.AniListId, "anilist");
@@ -149,10 +104,8 @@ public class MihonImportService(
         return items.Select((item, i) =>
         {
             if (matches[i] is not { } m)
-            {
                 return new MihonResolveResult(item.Index, candidates[i].Count > 0 ? "needsReview" : "notFound",
                     null, null, candidates[i], "none", null);
-            }
 
             var (where, seriesId) = library.GetValueOrDefault(m.Match.ProviderId, ("none", (int?)null));
             return new MihonResolveResult(item.Index, "matched", m.By, m.Match, [], where, seriesId);
@@ -162,10 +115,7 @@ public class MihonImportService(
             MangaBakaLocalStore.ExternalSource source, Func<MihonResolveItem, int?> key, string by)
         {
             var open = Enumerable.Range(0, items.Count).Where(i => matches[i] is null && key(items[i]) is > 0).ToList();
-            if (open.Count == 0)
-            {
-                return;
-            }
+            if (open.Count == 0) return;
 
             var map = await store.GetIdsByExternalIdsAsync(
                 source, open.Select(i => (long)key(items[i])!.Value).Distinct().ToList(), ct);
@@ -173,9 +123,7 @@ public class MihonImportService(
             {
                 if (map.TryGetValue(key(items[i])!.Value, out var mangaBakaId) &&
                     await LookupAsync(mangaBakaId, ct) is { } hit)
-                {
                     matches[i] = (hit, by);
-                }
             }
         }
     }
@@ -186,17 +134,12 @@ public class MihonImportService(
             ? new MetadataSearchResult(m.ProviderId, m.Title, m.CoverUrl, m.Year, m.Status, m.Description, m.TotalChapters)
             : null;
 
-    /// <summary>Accepts a hit only when exactly one scores at the top; two works sharing a title are the user's call.</summary>
     private async Task<((MetadataSearchResult, string)? Match, IReadOnlyList<MetadataSearchResult> Candidates)> ByTitleAsync(
         string title, CancellationToken ct)
     {
         var hits = (await metadataProviders.First().SearchAsync(title, currentUser.MaxContentRating, ct))
-            .Take(CandidateLimit)
-            .ToList();
-        if (hits.Count == 0)
-        {
-            return (null, []);
-        }
+            .Take(CandidateLimit).ToList();
+        if (hits.Count == 0) return (null, []);
 
         var scores = new List<double>(hits.Count);
         foreach (var hit in hits)
@@ -214,62 +157,44 @@ public class MihonImportService(
 
         var best = scores.Max();
         if (best >= ScrobbleMatching.MatchThreshold && scores.Count(s => s == best) == 1)
-        {
             return ((hits[scores.IndexOf(best)], "title"), []);
-        }
 
         return (null, hits);
     }
 
-    /// <summary>Where each id lives: a visible series, or only in a folder the caller was not granted (without saying which).</summary>
     private async Task<Dictionary<string, (string Where, int? SeriesId)>> LibraryStatusAsync(
         IEnumerable<string> providerIds, CancellationToken ct)
     {
         var ids = providerIds
             .Select(p => int.TryParse(p, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : 0)
-            .Where(id => id > 0)
-            .Distinct()
-            .ToList();
+            .Where(id => id > 0).Distinct().ToList();
         var result = new Dictionary<string, (string, int?)>();
-        if (ids.Count == 0)
-        {
-            return result;
-        }
+        if (ids.Count == 0) return result;
 
         var visible = await db.Series
             .Where(s => s.MangaBakaId != null && ids.Contains(s.MangaBakaId.Value))
             .Select(s => new { s.Id, MangaBakaId = s.MangaBakaId!.Value })
             .ToListAsync(ct);
         foreach (var s in visible.OrderBy(s => s.Id))
-        {
             result.TryAdd(s.MangaBakaId.ToString(CultureInfo.InvariantCulture), ("visible", s.Id));
-        }
 
         var seen = visible.Select(s => s.MangaBakaId).ToHashSet();
         var elsewhere = await db.Series.IgnoreQueryFilters()
             .Where(s => s.MangaBakaId != null && ids.Contains(s.MangaBakaId.Value) && !seen.Contains(s.MangaBakaId.Value))
-            .Select(s => s.MangaBakaId!.Value)
-            .Distinct()
-            .ToListAsync(ct);
+            .Select(s => s.MangaBakaId!.Value).Distinct().ToListAsync(ct);
         foreach (var id in elsewhere)
-        {
             result.TryAdd(id.ToString(CultureInfo.InvariantCulture), ("elsewhere", null));
-        }
 
         return result;
     }
 
-    /// <summary>Sequential on purpose: two Mihon sources of one work can resolve to one id, and the second must land on the existing series.</summary>
     public async Task<IReadOnlyList<MihonImportResult>> ImportAsync(MihonImportRequest request, CancellationToken ct)
     {
         var results = new List<MihonImportResult>();
         var canTag = request.ApplyTags && currentUser.Has(MakiPermission.ManageTags);
         foreach (var item in request.Items ?? [])
         {
-            try
-            {
-                results.Add(await ImportOneAsync(request, item, canTag, ct));
-            }
+            try { results.Add(await ImportOneAsync(request, item, canTag, ct)); }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 logger.LogWarning(ex, "Mihon import of MangaBaka {ProviderId} failed for user {UserId}",
@@ -286,9 +211,7 @@ public class MihonImportService(
         MihonImportRequest request, MihonImportItem item, bool canTag, CancellationToken ct)
     {
         if (!int.TryParse(item.ProviderId, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) || parsed <= 0)
-        {
             return Failed("error.series.metadataNotFound");
-        }
 
         int seriesId;
         string title;
@@ -296,15 +219,10 @@ public class MihonImportService(
         if (!currentUser.Has(MakiPermission.AddSeries))
         {
             var (filed, existingId) = await RequestAsync(request.RunId, item.ProviderId, ct);
-            if (filed is not null)
-            {
-                return filed;
-            }
+            if (filed is not null) return filed;
 
             if (await VisibleCopyAsync(existingId!.Value, ct) is not { } visible)
-            {
                 return Skipped("error.mihon.inLibraryElsewhere");
-            }
 
             (seriesId, title, outcome) = (visible.Id, visible.Title, "existing");
         }
@@ -327,9 +245,7 @@ public class MihonImportService(
                      && result.ExistingSeriesId is { } existingId)
             {
                 if (await VisibleCopyAsync(existingId, ct) is not { } visible)
-                {
                     return Skipped("error.mihon.inLibraryElsewhere");
-                }
 
                 (seriesId, title, outcome) = (visible.Id, visible.Title, "existing");
             }
@@ -348,15 +264,9 @@ public class MihonImportService(
         string? reason = null;
         try
         {
-            if (canTag)
-            {
-                await ApplyTagsAsync(seriesId, item.Categories ?? [], ct);
-            }
+            if (canTag) await ApplyTagsAsync(seriesId, item.Categories ?? [], ct);
 
-            if (request.ApplyReadState)
-            {
-                await ApplyReadStateAsync(seriesId, title, item, ct);
-            }
+            if (request.ApplyReadState) await ApplyReadStateAsync(seriesId, title, item, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
@@ -372,7 +282,6 @@ public class MihonImportService(
         MihonImportResult Skipped(string key) => new(item.ProviderId, "skipped", null, localizer.Get(key));
     }
 
-    /// <summary>For a caller without AddSeries: files a request for admin approval, or names the series that already exists.</summary>
     private async Task<(MihonImportResult? Result, int? ExistingId)> RequestAsync(
         string runId, string providerId, CancellationToken ct)
     {
@@ -419,13 +328,10 @@ public class MihonImportService(
         MihonImportResult Skipped(string key, object? args = null) => new(providerId, "skipped", null, localizer.Get(key, args));
     }
 
-    /// <summary>Creation reports the first copy with filters off, which may be one this caller cannot see.</summary>
     private async Task<(int Id, string Title)?> VisibleCopyAsync(int existingId, CancellationToken ct)
     {
         var mangaBakaId = await db.Series.IgnoreQueryFilters()
-            .Where(s => s.Id == existingId)
-            .Select(s => s.MangaBakaId)
-            .FirstOrDefaultAsync(ct);
+            .Where(s => s.Id == existingId).Select(s => s.MangaBakaId).FirstOrDefaultAsync(ct);
         var visible = await db.Series
             .Where(s => s.Id == existingId || (mangaBakaId != null && s.MangaBakaId == mangaBakaId))
             .OrderBy(s => s.Id)
@@ -437,34 +343,22 @@ public class MihonImportService(
     private async Task ApplyTagsAsync(int seriesId, IEnumerable<string> categories, CancellationToken ct)
     {
         var labels = categories
-            .Select(c => c.Trim())
-            .Where(c => c.Length > 0)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        if (labels.Count == 0)
-        {
-            return;
-        }
+            .Select(c => c.Trim()).Where(c => c.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (labels.Count == 0) return;
 
         var ids = new List<int>(labels.Count);
         foreach (var label in labels)
-        {
             ids.Add((await tags.FindOrCreateAsync(label, null, ct)).Tag.Id);
-        }
 
         await tags.AddToSeriesAsync(seriesId, ids, ct);
     }
 
-    /// <summary>The highest chapter number an import may mark read.</summary>
     internal const decimal MaxReadNumber = 100_000;
 
     private async Task ApplyReadStateAsync(int seriesId, string title, MihonImportItem item, CancellationToken ct)
     {
         var chapters = db.Chapters.IgnoreQueryFilters().Where(c => c.SeriesId == seriesId);
-        if (await chapters.AnyAsync(ct) && !await chapters.AnyAsync(c => c.Number != null, ct))
-        {
-            return;
-        }
+        if (await chapters.AnyAsync(ct) && !await chapters.AnyAsync(c => c.Number != null, ct)) return;
 
         // The numbers come back from the client, so each is bounded: past the bound (or past every chapter
         // the series lists, such as a "9999" placeholder read in Mihon) the forward-only shared mark would
@@ -473,10 +367,7 @@ public class MihonImportService(
         var mark = numbers.Count > 0 ? numbers.Max() : item.TrackerLastRead is <= MaxReadNumber ? item.TrackerLastRead : null;
         var known = (await chapters.Where(c => c.Number != null).Select(c => c.Number!.Value).ToListAsync(ct))
             .DefaultIfEmpty().Max();
-        if (known > 0 && mark > known)
-        {
-            mark = known;
-        }
+        if (known > 0 && mark > known) mark = known;
 
         if (mark is > 0)
         {
@@ -485,15 +376,10 @@ public class MihonImportService(
             await progress.ImportSilentAsync(currentUser.UserId, seriesId, null, title, (double)mark.Value, 0, ct);
         }
 
-        if (numbers.Count == 0)
-        {
-            return;
-        }
+        if (numbers.Count == 0) return;
 
         await pendingReads.AddAsync(currentUser.UserId, seriesId, numbers, ct);
         if (await db.Chapters.IgnoreQueryFilters().AnyAsync(c => c.SeriesId == seriesId, ct))
-        {
             await pendingReads.ApplyAsync(seriesId, ct);
-        }
     }
 }

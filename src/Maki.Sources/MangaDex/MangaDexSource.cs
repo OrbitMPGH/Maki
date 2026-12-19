@@ -1,10 +1,3 @@
-﻿using System.Collections.Concurrent;
-using System.Net.Http.Json;
-using System.Text.Json;
-using Maki.Core.Parsing;
-using Maki.Core.Sources;
-using Maki.Sources.Common;
-
 namespace Maki.Sources.MangaDex;
 
 /// <summary>

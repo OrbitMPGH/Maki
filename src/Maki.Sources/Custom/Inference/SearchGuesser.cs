@@ -1,7 +1,4 @@
-using System.Text.RegularExpressions;
-using AngleSharp.Dom;
 using AngleSharp.Html.Dom;
-using Maki.Core.Sources.Custom;
 
 namespace Maki.Sources.Custom.Inference;
 

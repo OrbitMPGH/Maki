@@ -1,5 +1,3 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
@@ -11,7 +9,6 @@ namespace Maki.Data.Migrations
     /// </summary>
     public partial class EarlyAccessWaiting : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("""
@@ -32,7 +29,6 @@ namespace Maki.Data.Migrations
                 """);
         }
 
-        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("""UPDATE "DownloadQueue" SET "Status" = 7 WHERE "Status" = 12;""");

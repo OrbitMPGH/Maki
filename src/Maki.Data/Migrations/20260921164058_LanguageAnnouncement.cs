@@ -1,5 +1,3 @@
-using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
@@ -18,16 +16,12 @@ namespace Maki.Data.Migrations
     /// somehow already exists. Nothing else ever writes "pending".
     /// </para>
     /// </remarks>
+    [DbContext(typeof(MakiDbContext)), Migration("20260921164058_LanguageAnnouncement")]
     public partial class LanguageAnnouncement : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder) =>
             migrationBuilder.Sql(
                 "INSERT OR IGNORE INTO UserSettings (UserId, \"Key\", Value) " +
                 "SELECT Id, 'ui.languageannouncement', 'pending' FROM AspNetUsers WHERE PendingSetup = 0");
-
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder) =>
-            migrationBuilder.Sql("DELETE FROM UserSettings WHERE \"Key\" = 'ui.languageannouncement'");
     }
 }

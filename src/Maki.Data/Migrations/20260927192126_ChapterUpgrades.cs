@@ -1,14 +1,10 @@
-﻿using System;
-using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20260927192126_ChapterUpgrades")]
     public partial class ChapterUpgrades : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<string>(
@@ -153,30 +149,5 @@ namespace Maki.Data.Migrations
                 columns: new[] { "SeriesId", "CreatedAtUtc" });
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropTable(
-                name: "UpgradeAttempts");
-
-            migrationBuilder.DropTable(
-                name: "UpgradeHistory");
-
-            migrationBuilder.DropColumn(
-                name: "UpgradeInfoJson",
-                table: "DownloadQueue");
-
-            migrationBuilder.DropColumn(
-                name: "ReplacedAtUtc",
-                table: "ChapterFiles");
-
-            migrationBuilder.DropColumn(
-                name: "SourceChapterId",
-                table: "ChapterFiles");
-
-            migrationBuilder.DropColumn(
-                name: "Trusted",
-                table: "ChapterFiles");
-        }
     }
 }

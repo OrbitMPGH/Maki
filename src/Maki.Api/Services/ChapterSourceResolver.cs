@@ -7,10 +7,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Services;
 
-/// <param name="Locked">The source lists the chapter as still behind early access or a paywall.</param>
 public record ResolvedChapterSource(SourceMapping Mapping, ISource Source, string SourceChapterId, bool Locked = false);
 
-/// <summary>No enabled mapping could hand over this chapter. The message lists what each source said.</summary>
 public sealed class ChapterUnavailableException(string key, string message) : InvalidOperationException(message)
 {
     public const string NotListed = "error.download.notListed";
@@ -18,38 +16,20 @@ public sealed class ChapterUnavailableException(string key, string message) : In
     public string Key { get; } = key;
 }
 
-/// <summary>No mapping resolved and at least one was skipped because its source rate-limited the listing.</summary>
 public sealed class SourceRateLimitedException(string sourceName, TimeSpan? retryAfter)
     : RateLimitException($"Rate limited by {sourceName} while finding the chapter", retryAfter)
 {
     public string SourceName { get; } = sourceName;
 }
 
-/// <summary>
-/// Finds which of a chapter's enabled source mappings actually has it, by listing each source's
-/// current chapters until one matches. Shared by <see cref="DownloadQueueService"/> (resolves once at
-/// enqueue time, so the queue's Source column is right immediately and dispatch never has to guess)
-/// and <see cref="ChapterDownloadProcessor"/> (re-resolves only if the persisted id 404s by the time
-/// the item is actually downloaded — a source can re-upload a chapter under a new id in the meantime).
-/// </summary>
-public class ChapterSourceResolver(
-    SourceRegistry sourceRegistry,
-    SourceAvailability sourceAvailability,
-    SourceChapterListCache chapterLists,
-    SourceOrderService sourceOrder,
-    ChapterListingSchedule? listingSchedule = null,
-    IAppSettings? appSettings = null)
+public class ChapterSourceResolver(SourceRegistry sourceRegistry, SourceAvailability sourceAvailability,
+    SourceChapterListCache chapterLists, SourceOrderService sourceOrder,
+    ChapterListingSchedule? listingSchedule = null, IAppSettings? appSettings = null)
 {
-    /// <summary>Best first under the series' <see cref="SourceOrderMode"/>. See <see cref="SourceOrderService"/>.</summary>
     public async Task<IReadOnlyList<SourceMapping>> OrderAsync(
         MakiDbContext db, int seriesId, IReadOnlyCollection<SourceMapping> mappings, CancellationToken ct) =>
         (await sourceOrder.OrderAsync(db, seriesId, mappings, ct)).Ordered;
 
-    /// <summary>
-    /// Cheap, DB-only precheck: does this series have any enabled mapping at all? Lets a caller reject
-    /// the obviously-hopeless case synchronously, before <see cref="ResolveAsync"/>'s per-chapter,
-    /// per-mapping network lookups.
-    /// </summary>
     public async Task<bool> HasEnabledMappingAsync(MakiDbContext db, int seriesId, CancellationToken ct)
     {
         var disabledSources = await sourceAvailability.DisabledAsync(ct);
@@ -57,30 +37,16 @@ public class ChapterSourceResolver(
             .AnyAsync(m => m.SeriesId == seriesId && m.Enabled && !disabledSources.Contains(m.SourceName), ct);
     }
 
-    /// <summary>Set form of <see cref="HasEnabledMappingAsync"/>: which of these series have an enabled mapping.</summary>
     public async Task<HashSet<int>> SeriesWithEnabledMappingAsync(
         MakiDbContext db, IReadOnlyCollection<int> seriesIds, CancellationToken ct)
     {
         var disabledSources = await sourceAvailability.DisabledAsync(ct);
         var mapped = await db.SourceMappings
             .Where(m => seriesIds.Contains(m.SeriesId) && m.Enabled && !disabledSources.Contains(m.SourceName))
-            .Select(m => m.SeriesId)
-            .Distinct()
-            .ToListAsync(ct);
+            .Select(m => m.SeriesId).Distinct().ToListAsync(ct);
         return [.. mapped];
     }
 
-    /// <summary>
-    /// Resolves the best available mapping for <paramref name="chapter"/>. <paramref name="preferMappingId"/>,
-    /// when given, is tried first regardless of priority — used when re-confirming a mapping the item
-    /// was already assigned rather than starting the search over from scratch.
-    /// <paramref name="excludeMappingIds"/> drops candidates the caller has already ruled out; without it
-    /// a caller's own narrowing means nothing, since a preferred mapping that doesn't list the chapter
-    /// falls through to the priority order and can land straight back on a mapping that just failed.
-    /// <paramref name="onlyPreferred"/> turns that fallthrough off: the user picked this source's copy,
-    /// and landing on another source would hand them a file they never chose.
-    /// <paramref name="lastResortSources"/> (paused or cooling down) are tried only after every other one.
-    /// </summary>
     public async Task<ResolvedChapterSource> ResolveAsync(
         MakiDbContext db, Chapter chapter, int? preferMappingId, CancellationToken ct,
         IReadOnlyCollection<int>? excludeMappingIds = null, bool requireExactMatch = false,
@@ -90,9 +56,7 @@ public class ChapterSourceResolver(
             db, chapter.SeriesId, preferMappingId, excludeMappingIds, onlyPreferred, lastResortSources, ct);
 
         if (mappings.Count == 0)
-        {
             throw new ChapterUnavailableException(EnqueueRefusedException.NoMapping, "Series has no enabled source mappings");
-        }
 
         var errors = new List<string>();
         SourceRateLimitedException? rateLimited = null;
@@ -100,10 +64,7 @@ public class ChapterSourceResolver(
         foreach (var mapping in mappings)
         {
             var source = sourceRegistry.Find(mapping.SourceName);
-            if (source is null)
-            {
-                continue;
-            }
+            if (source is null) continue;
 
             try
             {
@@ -115,10 +76,7 @@ public class ChapterSourceResolver(
                     continue;
                 }
 
-                if (listed != null)
-                {
-                    return new ResolvedChapterSource(mapping, source, listed.SourceChapterId);
-                }
+                if (listed != null) return new ResolvedChapterSource(mapping, source, listed.SourceChapterId);
 
                 errors.Add($"{source.Name}: chapter not listed");
             }
@@ -139,24 +97,14 @@ public class ChapterSourceResolver(
             }
         }
 
-        if (locked is not null)
-        {
-            return locked;
-        }
+        if (locked is not null) return locked;
 
-        if (rateLimited is not null)
-        {
-            throw rateLimited;
-        }
+        if (rateLimited is not null) throw rateLimited;
 
         throw new ChapterUnavailableException(ChapterUnavailableException.NotListed,
             $"Chapter {chapter.Number?.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)} unavailable on all sources ({string.Join("; ", errors)})");
     }
 
-    /// <summary>
-    /// The mappings a fresh <see cref="ResolveAsync"/> of this series would try, in order, without asking
-    /// any source.
-    /// </summary>
     public async Task<List<SourceMapping>> CandidateOrderAsync(
         MakiDbContext db, int seriesId, IReadOnlySet<string>? lastResortSources, CancellationToken ct) =>
         [.. (await CandidatesAsync(db, seriesId, null, null, false, lastResortSources, ct))
@@ -170,37 +118,15 @@ public class ChapterSourceResolver(
         var query = db.SourceMappings
             .Where(m => m.SeriesId == seriesId && m.Enabled && !disabledSources.Contains(m.SourceName));
 
-        if (onlyPreferred && preferMappingId is { } only)
-        {
-            query = query.Where(m => m.Id == only);
-        }
+        if (onlyPreferred && preferMappingId is { } only) query = query.Where(m => m.Id == only);
 
-        if (excludeMappingIds is { Count: > 0 })
-        {
-            query = query.Where(m => !excludeMappingIds.Contains(m.Id));
-        }
+        if (excludeMappingIds is { Count: > 0 }) query = query.Where(m => !excludeMappingIds.Contains(m.Id));
 
         return (await OrderAsync(db, seriesId, await query.ToListAsync(ct), ct))
             .OrderBy(m => m.Id == preferMappingId ? 0 : 1)
-            .ThenBy(m => lastResortSources?.Contains(m.SourceName) == true ? 1 : 0)
-            .ToList();
+            .ThenBy(m => lastResortSources?.Contains(m.SourceName) == true ? 1 : 0).ToList();
     }
 
-    /// <summary>
-    /// The queue stores our Chapter, not the source's chapter id, so look it up in the source's
-    /// current chapter list. Keeps the queue robust when a source re-uploads chapters under new ids.
-    /// <para>
-    /// Goes through <see cref="SourceChapterListCache"/> rather than calling the source directly:
-    /// resolution is per chapter but the listing is per series, so a bulk enqueue would otherwise
-    /// issue one full catalog listing per queued chapter against the same rate-limited source.
-    /// </para>
-    /// <para>
-    /// A newest-first source's monitored sync lists only its newest pages and caches nothing, so with
-    /// no fresh whole listing cached the stored link is used before walking the whole list, but only
-    /// while the mapping had a whole walk within <see cref="ChapterListingSchedule.FullEvery"/>. An
-    /// older link may name a re-uploaded id, and the processor's 404 path never lists again.
-    /// </para>
-    /// </summary>
     private async Task<SourceChapter?> ResolveSourceChapterAsync(
         MakiDbContext db, ISource source, SourceMapping mapping, Chapter chapter, CancellationToken ct,
         bool requireExactMatch = false)
@@ -210,19 +136,14 @@ public class ChapterSourceResolver(
             if (chapter.EditedAt is null &&
                 chapterLists.TryGetFresh(source, mapping.SourceSeriesId, mapping.LanguageFilter) is { } fresh &&
                 Match(fresh, chapter, requireExactMatch) is { } listed)
-            {
                 return listed;
-            }
 
             var stored = await db.ChapterSourceLinks.AsNoTracking()
                 .Where(l => l.SourceMappingId == mapping.Id && l.ChapterId == chapter.Id)
-                .Select(l => l.SourceChapterId)
-                .FirstOrDefaultAsync(ct);
+                .Select(l => l.SourceChapterId).FirstOrDefaultAsync(ct);
             if (!string.IsNullOrEmpty(stored))
-            {
                 return new SourceChapter(source.Name, mapping.SourceSeriesId, stored, chapter.NumberRaw,
                     chapter.Number, chapter.Volume, chapter.Title, chapter.Language, chapter.ReleaseDate);
-            }
         }
 
         // A renumbered chapter is listed under the source's own number, so its link says which entry it is.
@@ -231,17 +152,12 @@ public class ChapterSourceResolver(
                 .FirstOrDefaultAsync(l => l.SourceMappingId == mapping.Id && l.ChapterId == chapter.Id, ct) is { } link)
         {
             var linked = await ListingAsync(db, source, mapping, chapter.SeriesId, chapter.Id, ct);
-            if (link.Parts is not null)
-            {
-                return await FoldedAsync(db, linked, mapping, chapter, ct);
-            }
+            if (link.Parts is not null) return await FoldedAsync(db, linked, mapping, chapter, ct);
 
             var sameLanguage = linked.Where(c => SourceLanguages.Same(c.Language, chapter.Language)).ToList();
             if (link.SourceChapterId.Length > 0 &&
                 sameLanguage.FirstOrDefault(c => c.SourceChapterId == link.SourceChapterId) is { } byId)
-            {
                 return byId;
-            }
 
             // An upload another chapter's link names is that chapter's, whatever number it is listed under now.
             var taken = (await db.ChapterSourceLinks.AsNoTracking()
@@ -256,29 +172,17 @@ public class ChapterSourceResolver(
         return Match(listing, chapter, requireExactMatch) ?? await FoldedAsync(db, listing, mapping, chapter, ct);
     }
 
-    /// <summary>
-    /// A folded chapter (<see cref="ChapterFold"/>): the source lists it only as its parts, so it is
-    /// found through its link, and only while every part is still listed. The first part's id stands
-    /// for it; the download reads the rest from the link.
-    /// </summary>
     private static async Task<SourceChapter?> FoldedAsync(
         MakiDbContext db, IReadOnlyList<SourceChapter> listing, SourceMapping mapping, Chapter chapter, CancellationToken ct)
     {
         var stored = await db.ChapterSourceLinks.AsNoTracking()
             .Where(l => l.SourceMappingId == mapping.Id && l.ChapterId == chapter.Id && l.Parts != null)
-            .Select(l => l.Parts)
-            .FirstOrDefaultAsync(ct);
+            .Select(l => l.Parts).FirstOrDefaultAsync(ct);
         var parts = ChapterFoldPart.Parse(stored);
-        if (parts.Count == 0)
-        {
-            return null;
-        }
+        if (parts.Count == 0) return null;
 
         var listed = parts.Select(p => listing.FirstOrDefault(c => c.SourceChapterId == p.SourceChapterId)).ToList();
-        if (listed.Any(l => l is null))
-        {
-            return null;
-        }
+        if (listed.Any(l => l is null)) return null;
 
         return listed[0]! with
         {
@@ -288,11 +192,6 @@ public class ChapterSourceResolver(
         };
     }
 
-    /// <summary>
-    /// The mapping's listing through the cache, under the series' scanlation group preference and, for
-    /// <paramref name="chapterId"/>, the upload the sync keeps for it (<see cref="ScanlationGroupChoice.Kept"/>).
-    /// Kept uploads only decide their own chapter, so this chapter's are all the pick needs.
-    /// </summary>
     private async Task<IReadOnlyList<SourceChapter>> ListingAsync(
         MakiDbContext db, ISource source, SourceMapping mapping, int seriesId, int? chapterId, CancellationToken ct)
     {
@@ -305,19 +204,10 @@ public class ChapterSourceResolver(
         return await chapterLists.GetAsync(source, mapping.SourceSeriesId, mapping.LanguageFilter, groups, kept, ct);
     }
 
-    /// <summary>
-    /// The upload <paramref name="sourceChapterId"/> as the mapping lists it now, among every upload of a
-    /// source listing several per chapter (<see cref="IScanlationGroupSource"/>), not only the pick.
-    /// Null for another source, an upload no longer listed, or a listing that fails: it only names a
-    /// downloaded file's group, which falls back to the site's.
-    /// </summary>
     public async Task<SourceChapter?> ListedUploadAsync(
         ISource source, SourceMapping mapping, string sourceChapterId, CancellationToken ct)
     {
-        if (source is not IScanlationGroupSource)
-        {
-            return null;
-        }
+        if (source is not IScanlationGroupSource) return null;
 
         try
         {
@@ -330,19 +220,10 @@ public class ChapterSourceResolver(
         }
     }
 
-    /// <summary>
-    /// Whether the source's current listing marks this chapter as still behind early access, for a
-    /// source declaring <see cref="SourceCapabilities.ListsLockedChapters"/>. The download asks before
-    /// fetching pages, since such a site serves a locked chapter's page without its images. Returns the
-    /// locked listing entry, whose <see cref="SourceChapter.UnlockAt"/> says when it opens, or null.
-    /// </summary>
     public async Task<SourceChapter?> ListedAsLockedAsync(
         MakiDbContext db, ISource source, SourceMapping mapping, string sourceChapterId, CancellationToken ct)
     {
-        if (!source.Capabilities.HasFlag(SourceCapabilities.ListsLockedChapters))
-        {
-            return null;
-        }
+        if (!source.Capabilities.HasFlag(SourceCapabilities.ListsLockedChapters)) return null;
 
         var listing = await ListingAsync(db, source, mapping, mapping.SeriesId, null, ct);
         return listing.FirstOrDefault(c => c.Locked && c.SourceChapterId == sourceChapterId);

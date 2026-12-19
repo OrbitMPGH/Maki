@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Linq.Expressions;
 using Maki.Core.Entities;
 using Maki.Data;
@@ -5,33 +6,18 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Services;
 
-/// <summary>
-/// Takes queue rows out of play when the thing they download for goes away (a removed source
-/// mapping, an archived series, the user's remove). Shared so all of them agree on what happens to each status.
-/// </summary>
 internal static class QueueItemCancellation
 {
     private static readonly QueueStatus[] Unclaimed =
         [QueueStatus.Queued, QueueStatus.Failed, QueueStatus.RateLimited, QueueStatus.Resolving, QueueStatus.Waiting];
 
-    /// <summary>
-    /// Takes every unsettled row <paramref name="scope"/> matches out of play: rows nothing has claimed yet are
-    /// removed, the rest are marked Cancelled and stay in history. Run it inside the caller's write transaction
-    /// (<c>BEGIN IMMEDIATE</c>), which keeps every row in the status it is read in until the commit, so the rows
-    /// go by status class in chunked statements rather than one conditional statement per row. Once committed,
-    /// the caller stops their local work (<see cref="DownloadQueueService.CancelWork"/>) and drops them from
-    /// their download batches; cancelling inside the transaction can run a worker's continuation inline, which
-    /// would then wait on the lock this call holds.
-    /// </summary>
-    /// <returns>The rows this call removed or cancelled.</returns>
     public static async Task<IReadOnlyList<(int Id, int SeriesId)>> CancelAsync(
         MakiDbContext db,
         Expression<Func<DownloadQueueItem, bool>> scope,
         CancellationToken ct)
     {
         var active = await db.DownloadQueue.AsNoTracking()
-            .Where(q => q.Status != QueueStatus.Completed && q.Status != QueueStatus.Cancelled)
-            .Where(scope)
+            .Where(q => q.Status != QueueStatus.Completed && q.Status != QueueStatus.Cancelled).Where(scope)
             .Select(q => new { q.Id, q.SeriesId })
             .ToListAsync(ct);
 
@@ -47,34 +33,19 @@ internal static class QueueItemCancellation
         return active.Select(r => (r.Id, r.SeriesId)).ToList();
     }
 
-    /// <summary>
-    /// Removes a pending row or cancels an in-flight one, but only while it is still in the status it was
-    /// read in. A worker finishing the row in between must keep its Completed (the file is already in the
-    /// library), and a worker that claimed a Queued row must not find it deleted under it. A lost race
-    /// re-reads and tries again; a row that has settled by itself is left as it is.
-    /// </summary>
-    /// <param name="spareImporting">Leave a row reading Importing alone while its import runs: that import writes the outcome.</param>
     public static async Task<RowCancellation> RemoveOrCancelAsync(
         MakiDbContext db, DownloadQueueService queue, int id, CancellationToken ct, bool spareImporting = false) =>
         (await RemoveOrCancelReadingAsync(db, queue, id, ct, spareImporting)).Outcome;
 
-    /// <summary>
-    /// <see cref="RemoveOrCancelAsync"/>, also telling which status the row was in when this call removed or
-    /// cancelled it (null when it wrote nothing), which can differ from a read made before the call.
-    /// </summary>
     public static async Task<(RowCancellation Outcome, QueueStatus? From)> RemoveOrCancelReadingAsync(
         MakiDbContext db, DownloadQueueService queue, int id, CancellationToken ct, bool spareImporting = false)
     {
         for (var attempt = 0; attempt < 3; attempt++)
         {
             var status = await db.DownloadQueue.AsNoTracking()
-                .Where(q => q.Id == id)
-                .Select(q => (QueueStatus?)q.Status)
-                .FirstOrDefaultAsync(ct);
+                .Where(q => q.Id == id).Select(q => (QueueStatus?)q.Status).FirstOrDefaultAsync(ct);
             if (status is null or QueueStatus.Completed or QueueStatus.Cancelled)
-            {
                 return (RowCancellation.Settled, null);
-            }
 
             // Read as Importing before asking: an import registers itself before it claims the row. The check and
             // the write share the claims' gate, so an import claiming the row again in between cannot lose it.
@@ -82,10 +53,7 @@ internal static class QueueItemCancellation
             {
                 var outcome = await TorrentImportService.UnderImportGateAsync(async () =>
                 {
-                    if (TorrentImportService.IsImportRunning(id))
-                    {
-                        return RowCancellation.Importing;
-                    }
+                    if (TorrentImportService.IsImportRunning(id)) return RowCancellation.Importing;
 
                     queue.CancelWork(id);
                     return await db.DownloadQueue.Where(q => q.Id == id && q.Status == QueueStatus.Importing)
@@ -93,15 +61,9 @@ internal static class QueueItemCancellation
                         ? RowCancellation.Cancelled
                         : RowCancellation.Settled;
                 }, ct);
-                if (outcome == RowCancellation.Cancelled)
-                {
-                    return (outcome, QueueStatus.Importing);
-                }
+                if (outcome == RowCancellation.Cancelled) return (outcome, QueueStatus.Importing);
 
-                if (outcome != RowCancellation.Settled)
-                {
-                    return (outcome, null);
-                }
+                if (outcome != RowCancellation.Settled) return (outcome, null);
 
                 continue;
             }
@@ -111,28 +73,111 @@ internal static class QueueItemCancellation
             var row = db.DownloadQueue.Where(q => q.Id == id && q.Status == status);
             if (Unclaimed.Contains(status.Value))
             {
-                if (await row.ExecuteDeleteAsync(ct) > 0)
-                {
-                    return (RowCancellation.Removed, status);
-                }
+                if (await row.ExecuteDeleteAsync(ct) > 0) return (RowCancellation.Removed, status);
             }
             else if (await row.ExecuteUpdateAsync(s => s.SetProperty(q => q.Status, QueueStatus.Cancelled), ct) > 0)
-            {
                 return (RowCancellation.Cancelled, status);
-            }
         }
 
         return (RowCancellation.Settled, null);
     }
 }
 
-internal enum RowCancellation
-{
-    /// <summary>Already gone or settled, or it kept changing under the call; nothing was written.</summary>
-    Settled,
-    Removed,
-    Cancelled,
+internal enum RowCancellation { Settled, Removed, Cancelled, Importing }
 
-    /// <summary>Left alone because it is being imported.</summary>
-    Importing
+public static class QueueHistoryRuns
+{
+    public static readonly TimeSpan Gap = TimeSpan.FromMinutes(30);
+
+    public enum Kind { Download, Upgrade, Alone }
+
+    public sealed record Row(int Id, int SeriesId, QueueStatus Status, DateTime At, Kind Kind);
+
+    public static List<List<int>> Group(IReadOnlyList<Row> rows)
+    {
+        var runs = new List<List<int>>();
+        var open = new Dictionary<(int, QueueStatus, Kind), (List<int> Ids, DateTime Oldest)>();
+        foreach (var row in rows)
+        {
+            if (row.Kind == Kind.Alone)
+            {
+                runs.Add([row.Id]);
+                continue;
+            }
+
+            var key = (row.SeriesId, row.Status, row.Kind);
+            if (open.TryGetValue(key, out var run) && run.Oldest - row.At <= Gap)
+            {
+                run.Ids.Add(row.Id);
+                open[key] = (run.Ids, row.At);
+                continue;
+            }
+
+            var ids = new List<int> { row.Id };
+            runs.Add(ids);
+            open[key] = (ids, row.At);
+        }
+        return runs;
+    }
+}
+
+public sealed class RemovedQueueRows(TimeProvider time)
+{
+    internal static readonly TimeSpan Keep = TimeSpan.FromMinutes(10);
+
+    internal const int MaxEntries = 200;
+
+    private static readonly QueueStatus[] KeptAsIs =
+        [QueueStatus.Queued, QueueStatus.Failed, QueueStatus.RateLimited, QueueStatus.Waiting];
+
+    private readonly ConcurrentDictionary<int, Entry> _rows = new();
+
+    public sealed record Entry(DownloadQueueItem Row, bool Deleted, DateTimeOffset Until);
+
+    public void Remember(DownloadQueueItem row, QueueStatus removedFrom, bool deleted)
+    {
+        // As it was only when the remove deleted it in the status it was read in. A cancelled download, or a row a
+        // worker moved on between that read and the remove, starts again from Queued: its run fields belong to a
+        // run nothing owns any more.
+        if (!deleted || removedFrom != row.Status || !KeptAsIs.Contains(row.Status))
+        {
+            row.Status = QueueStatus.Queued;
+            row.PagesDone = 0;
+            row.StartedAt = null;
+            row.CompletedAt = null;
+            row.NextAttempt = null;
+            row.ClearError();
+        }
+
+        var now = time.GetUtcNow();
+        Prune(now);
+        _rows[row.Id] = new Entry(row, deleted, now + Keep);
+
+        var over = _rows.Count - MaxEntries;
+        if (over > 0)
+        {
+            foreach (var (id, _) in _rows.OrderBy(r => r.Value.Until).Take(over))
+                _rows.TryRemove(id, out _);
+        }
+    }
+
+    public bool TryPeek(int id, out Entry entry)
+    {
+        Prune(time.GetUtcNow());
+        return _rows.TryGetValue(id, out entry!);
+    }
+
+    public bool TryTake(int id, out Entry entry)
+    {
+        Prune(time.GetUtcNow());
+        return _rows.TryRemove(id, out entry!);
+    }
+
+    private void Prune(DateTimeOffset now)
+    {
+        foreach (var (id, entry) in _rows)
+        {
+            if (entry.Until <= now) _rows.TryRemove(id, out _);
+        }
+    }
 }

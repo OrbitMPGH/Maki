@@ -1,13 +1,10 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20260723222010_AddAnimeMetadata")]
     public partial class AddAnimeMetadata : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<string>(
@@ -36,24 +33,5 @@ namespace Maki.Data.Migrations
                 defaultValue: false);
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropColumn(
-                name: "AnimeEnd",
-                table: "Series");
-
-            migrationBuilder.DropColumn(
-                name: "AnimeName",
-                table: "Series");
-
-            migrationBuilder.DropColumn(
-                name: "AnimeStart",
-                table: "Series");
-
-            migrationBuilder.DropColumn(
-                name: "HasAnime",
-                table: "Series");
-        }
     }
 }

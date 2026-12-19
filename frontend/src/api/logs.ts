@@ -1,105 +1,46 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, getInitialize } from './client'
+import { api, apiPut, getInitialize, qs } from './client'
+import { useApiMutation, useApiQuery } from './queryHelpers'
 
 export type LogLevelCode = 'VRB' | 'DBG' | 'INF' | 'WRN' | 'ERR' | 'FTL'
-
-export interface LogEntry {
-  id: number
-  time: string
-  level: LogLevelCode
-  component: string
-  message: string
-  exception?: string | null
-}
-
-export interface LogPage {
-  entries: LogEntry[]
-  latestId: number
-  total: number
-  components: string[]
-  /** Changes when the server restarts, since live ids restart with it. */
-  runId?: string | null
-  truncated?: boolean
-}
-
-export interface LogFileInfo {
-  name: string
-  size: number
-  modified: string
-  main: boolean
-}
-
 export type LogLevelName = 'Verbose' | 'Debug' | 'Information' | 'Warning' | 'Error' | 'Fatal'
 export type HttpRequestLogMode = 'Off' | 'Minimal' | 'Full'
 
+export interface LogEntry {
+  id: number; time: string; level: LogLevelCode; component: string; message: string; exception?: string | null
+}
+
+export interface LogPage {
+  entries: LogEntry[]; latestId: number; total: number; components: string[]
+  runId?: string | null; truncated?: boolean
+}
+
+export interface LogFileInfo { name: string; size: number; modified: string; main: boolean }
+
 export interface LogSettings {
-  level: LogLevelName
-  httpRequests: HttpRequestLogMode
-  slowRequestMs: number
-  fileSizeMb: number
-  retainedFiles: number
-  accessLog: boolean
-  accessLogRunning?: boolean
-  logDir?: string
+  level: LogLevelName; httpRequests: HttpRequestLogMode; slowRequestMs: number
+  fileSizeMb: number; retainedFiles: number; accessLog: boolean; accessLogRunning?: boolean; logDir?: string
 }
 
-export interface LogQuery {
-  minLevel?: LogLevelCode
-  component?: string
-  search?: string
-}
+export interface LogQuery { minLevel?: LogLevelCode; component?: string; search?: string }
 
-function queryString(params: Record<string, string | number | undefined>) {
-  const search = new URLSearchParams()
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== '') search.set(key, String(value))
-  }
-  const text = search.toString()
-  return text ? `?${text}` : ''
-}
+export const fetchLiveLogs = (after: number, runId: string | undefined, query: LogQuery) =>
+  api<LogPage>(`/logs/live${qs({ after, runId, ...query })}`)
 
-export function fetchLiveLogs(after: number, runId: string | undefined, query: LogQuery) {
-  return api<LogPage>(`/logs/live${queryString({ after, runId, ...query })}`)
-}
+export const fetchLogFile = (name: string, query: LogQuery) =>
+  api<LogPage>(`/logs/files/${encodeURIComponent(name)}${qs({ ...query })}`)
 
-export function fetchLogFile(name: string, query: LogQuery) {
-  return api<LogPage>(`/logs/files/${encodeURIComponent(name)}${queryString({ ...query })}`)
-}
+export const useLogFiles = (enabled: boolean) => useApiQuery<LogFileInfo[]>(['logs', 'files'], '/logs/files', { enabled })
+export const useLogSettings = () => useApiQuery<LogSettings>(['logs', 'settings'], '/logs/settings')
 
-export function useLogFiles(enabled: boolean) {
-  return useQuery({
-    queryKey: ['logs', 'files'],
-    queryFn: () => api<LogFileInfo[]>('/logs/files'),
-    enabled,
+export const useSaveLogSettings = () =>
+  useApiMutation((settings: LogSettings) => apiPut<LogSettings>('/logs/settings', settings), {
+    setQuery: ['logs', 'settings'],
   })
-}
 
-export function useLogSettings() {
-  return useQuery({
-    queryKey: ['logs', 'settings'],
-    queryFn: () => api<LogSettings>('/logs/settings'),
-  })
-}
-
-export function useSaveLogSettings() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (settings: LogSettings) =>
-      api<LogSettings>('/logs/settings', { method: 'PUT', body: JSON.stringify(settings) }),
-    onSuccess: (saved) => queryClient.setQueryData(['logs', 'settings'], saved),
-  })
-}
-
-/**
- * Downloads one log file, or every file as a zip when `name` is omitted. A plain link, so the
- * browser streams it to disk rather than holding the whole zip in memory first; the session cookie
- * authenticates it.
- */
 export async function downloadLogs(name?: string): Promise<void> {
   const init = await getInitialize()
-  const path = name ? `/logs/files/${encodeURIComponent(name)}/download` : '/logs/download'
   const a = document.createElement('a')
-  a.href = `${init.apiRoot}${path}`
+  a.href = `${init.apiRoot}${name ? `/logs/files/${encodeURIComponent(name)}/download` : '/logs/download'}`
   a.download = ''
   document.body.appendChild(a)
   a.click()

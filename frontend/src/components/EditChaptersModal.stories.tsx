@@ -1,162 +1,77 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor, within } from 'storybook/test'
-import { http, HttpResponse } from 'msw'
-import { api } from '../../.storybook/mocks/api'
+import { expect, fn, waitFor } from 'storybook/test'
+import { failApi, putJson } from '../../.storybook/mocks/api'
 import { chaptersFor, seriesMsw } from '../../.storybook/mocks/series'
+import { clickBtn, clickRole, dialogOf, isDisabled, seeText, type Scope } from '../../.storybook/storyHelpers'
 import { EditChaptersModal } from './EditChaptersModal'
 
 const chapters = chaptersFor(1, { limit: 12 })
 const secondVolume = chapters.slice(0, 4).map((c, i) => ({ ...c, number: i + 1, volume: 2 }))
-const volumeEntries = [
-  { ...chapters[10], number: null, volume: 3, title: null },
-  { ...chapters[11], number: null, volume: 4, title: null },
-]
+const volumeEntries = [{ ...chapters[10], number: null, volume: 3, title: null }, { ...chapters[11], number: null, volume: 4, title: null }]
 const mixed = [...secondVolume, { ...chapters[10], number: null, volume: null, isOneShot: true, title: 'Bonus art' }]
 
-const saved = [
-  http.put(api('/chapter/renumber'), () => HttpResponse.json({ edited: 4 })),
-  http.put(api('/chapter/:id'), () => HttpResponse.json({ edited: 1 })),
-]
-
 const meta = {
-  component: EditChaptersModal,
-  tags: ['ai-generated'],
+  component: EditChaptersModal, tags: ['ai-generated'],
   args: { chapters: [chapters[4]], seriesChapters: chapters, opened: true, onClose: fn() },
-  parameters: { msw: seriesMsw(...saved) },
+  parameters: { msw: seriesMsw(putJson('/chapter/renumber', { edited: 4 }), putJson('/chapter/:id', { edited: 1 })) },
 } satisfies Meta<typeof EditChaptersModal>
-
 export default meta
 type Story = StoryObj<typeof meta>
+type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
 
-const dialogOf = (canvasElement: HTMLElement, name: string) =>
-  within(canvasElement.ownerDocument.body).findByRole('dialog', { name })
-
-export const OneChapter: Story = {
-  play: async ({ canvasElement, args, userEvent }) => {
-    const dialog = await dialogOf(canvasElement, 'Edit chapter')
-    const number = await within(dialog).findByRole('textbox', { name: 'Chapter' })
-    await userEvent.clear(number)
-    await userEvent.type(number, '41')
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(args.onClose).toHaveBeenCalled())
-  },
+async function setField(d: Scope, u: PlayCtx['userEvent'], name: string, val?: string, clear = false) {
+  const box = await d.findByRole('textbox', { name })
+  if (clear) await u.clear(box)
+  if (val) await u.type(box, val)
 }
+const saveAndClose = async (d: Scope, { args, userEvent }: PlayCtx) => { await clickBtn(d, userEvent, 'Save'); await waitFor(() => expect(args.onClose).toHaveBeenCalled()) }
+const modalStory = (title: string, run: (d: Scope, ctx: PlayCtx) => Promise<void>, extra?: Omit<Story, 'play'>): Story => ({
+  ...extra, play: async (ctx) => run(await dialogOf(title, ctx.canvasElement), ctx),
+})
 
-export const NothingChangedYet: Story = {
-  play: async ({ canvasElement }) => {
-    const dialog = await dialogOf(canvasElement, 'Edit chapter')
-    const save = await within(dialog).findByRole('button', { name: 'Save' })
-    await waitFor(() => expect(save).toBeDisabled())
-  },
-}
-
-/** Chapter 12 has no file yet, so it can merge into chapter 11, which has one. */
-export const MergesIntoAnotherChapter: Story = {
-  args: { chapters: [chapters[11]] },
-  play: async ({ canvasElement, userEvent }) => {
-    const dialog = await dialogOf(canvasElement, 'Edit chapter')
-    const number = await within(dialog).findByRole('textbox', { name: 'Chapter' })
-    await userEvent.clear(number)
-    await userEvent.type(number, '11')
-    await within(dialog).findByText('Vol. 2 Ch. 11 is already a chapter. Saving merges the two.')
-  },
-}
-
-export const CannotMergeIntoAnEditedChapter: Story = {
-  args: {
-    seriesChapters: chapters.map((c) => (c.number === 6 ? { ...c, editedAt: '2026-10-18T12:00:00Z' } : c)),
-  },
-  play: async ({ canvasElement, userEvent }) => {
-    const dialog = await dialogOf(canvasElement, 'Edit chapter')
-    const number = await within(dialog).findByRole('textbox', { name: 'Chapter' })
-    await userEvent.clear(number)
-    await userEvent.type(number, '6')
-    await within(dialog).findByText("Vol. 1 Ch. 6 is already a chapter, and this one can't be merged into it.")
-    const save = await within(dialog).findByRole('button', { name: 'Save' })
-    await waitFor(() => expect(save).toBeDisabled())
-  },
-}
-
-export const RestartedVolume: Story = {
-  args: { chapters: secondVolume },
-  play: async ({ canvasElement, args, userEvent }) => {
-    const dialog = await dialogOf(canvasElement, 'Renumber chapters')
-    await userEvent.type(await within(dialog).findByRole('textbox', { name: 'Start numbering at' }), '41')
-    await within(dialog).findByText('Ch. 1–4 becomes Ch. 41–44')
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(args.onClose).toHaveBeenCalled())
-  },
-}
-
-export const SetTheVolume: Story = {
-  args: { chapters: secondVolume },
-  play: async ({ canvasElement, args, userEvent }) => {
-    const dialog = await dialogOf(canvasElement, 'Renumber chapters')
-    await userEvent.click(await within(dialog).findByRole('checkbox', { name: 'Set the volume' }))
-    await userEvent.type(await within(dialog).findByRole('textbox', { name: 'Volume' }), '5')
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(args.onClose).toHaveBeenCalled())
-  },
-}
-
-export const MixedSelection: Story = {
-  args: { chapters: mixed },
-  play: async ({ canvasElement, userEvent }) => {
-    const dialog = await dialogOf(canvasElement, 'Renumber chapters')
-    await userEvent.type(await within(dialog).findByRole('textbox', { name: 'Start numbering at' }), '41')
-    await within(dialog).findByText('1 chapter has no number to move.')
-  },
-}
-
-export const VolumeEntriesOnly: Story = {
-  args: { chapters: volumeEntries },
-  play: async ({ canvasElement, userEvent }) => {
-    const dialog = await dialogOf(canvasElement, 'Set volume')
-    await userEvent.click(await within(dialog).findByRole('checkbox', { name: 'Set the volume' }))
-    await within(dialog).findByText('A chapter with no number or title needs a volume.')
-    await userEvent.type(await within(dialog).findByRole('textbox', { name: 'Volume' }), '5')
-    await within(dialog).findByText('Two of these chapters would end up as the same chapter.')
-    const save = await within(dialog).findByRole('button', { name: 'Save' })
-    await waitFor(() => expect(save).toBeDisabled())
-  },
-}
-
-export const NumberTaken: Story = {
-  args: { chapters: secondVolume },
-  parameters: {
-    msw: seriesMsw(
-      http.put(api('/chapter/renumber'), () =>
-        HttpResponse.json(
-          { code: 'error.chapter.numberTaken', error: 'Ch. 41 is already a chapter of this series' },
-          { status: 409 },
-        ),
-      ),
-    ),
-  },
-  play: async ({ canvasElement, args, userEvent }) => {
-    const dialog = await dialogOf(canvasElement, 'Renumber chapters')
-    await userEvent.type(await within(dialog).findByRole('textbox', { name: 'Start numbering at' }), '41')
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Save' }))
-    // Said in the dialog beside the fields to change, not in a toast.
-    await expect(await within(dialog).findByText('Ch. 41 is already a chapter of this series')).toBeVisible()
-    await new Promise((resolve) => setTimeout(resolve, 400))
-    const toasts = [...document.querySelectorAll('.maki-toast')]
-    await expect(toasts.filter((toast) => toast.textContent?.includes('Ch. 41 is already'))).toHaveLength(0)
-    const save = await within(dialog).findByRole('button', { name: 'Save' })
-    await waitFor(() => {
-      expect(save).toBeEnabled()
-      expect(args.onClose).not.toHaveBeenCalled()
-    })
-  },
-}
-
-export const NoNumberNeedsATitle: Story = {
-  args: { chapters: [{ ...chapters[4], number: null, volume: null, title: 'Extra' }] },
-  play: async ({ canvasElement, userEvent }) => {
-    const dialog = await dialogOf(canvasElement, 'Edit chapter')
-    await userEvent.clear(await within(dialog).findByRole('textbox', { name: 'Title' }))
-    await within(dialog).findByText('A chapter with no number or volume needs a title.')
-    const save = await within(dialog).findByRole('button', { name: 'Save' })
-    await waitFor(() => expect(save).toBeDisabled())
-  },
-}
+export const OneChapter = modalStory('Edit chapter', async (d, ctx) => { await setField(d, ctx.userEvent, 'Chapter', '41', true); await saveAndClose(d, ctx) })
+export const NothingChangedYet = modalStory('Edit chapter', async (d) => { await isDisabled(d, 'button', 'Save') })
+export const MergesIntoAnotherChapter = modalStory('Edit chapter', async (d, { userEvent }) => {
+  await setField(d, userEvent, 'Chapter', '11', true)
+  await d.findByText('Vol. 2 Ch. 11 is already a chapter. Saving merges the two.')
+}, { args: { chapters: [chapters[11]] } })
+export const CannotMergeIntoAnEditedChapter = modalStory('Edit chapter', async (d, { userEvent }) => {
+  await setField(d, userEvent, 'Chapter', '6', true)
+  await d.findByText("Vol. 1 Ch. 6 is already a chapter, and this one can't be merged into it.")
+  await isDisabled(d, 'button', 'Save')
+}, { args: { seriesChapters: chapters.map((c) => (c.number === 6 ? { ...c, editedAt: '2026-10-18T12:00:00Z' } : c)) } })
+export const RestartedVolume = modalStory('Renumber chapters', async (d, ctx) => {
+  await setField(d, ctx.userEvent, 'Start numbering at', '41')
+  await d.findByText('Ch. 1–4 becomes Ch. 41–44')
+  await saveAndClose(d, ctx)
+}, { args: { chapters: secondVolume } })
+export const SetTheVolume = modalStory('Renumber chapters', async (d, ctx) => {
+  await clickRole(d, ctx.userEvent, 'checkbox', 'Set the volume')
+  await setField(d, ctx.userEvent, 'Volume', '5')
+  await saveAndClose(d, ctx)
+}, { args: { chapters: secondVolume } })
+export const MixedSelection = modalStory('Renumber chapters', async (d, { userEvent }) => {
+  await setField(d, userEvent, 'Start numbering at', '41')
+  await d.findByText('1 chapter has no number to move.')
+}, { args: { chapters: mixed } })
+export const VolumeEntriesOnly = modalStory('Set volume', async (d, { userEvent }) => {
+  await clickRole(d, userEvent, 'checkbox', 'Set the volume')
+  await d.findByText('A chapter with no number or title needs a volume.')
+  await setField(d, userEvent, 'Volume', '5')
+  await d.findByText('Two of these chapters would end up as the same chapter.')
+  await isDisabled(d, 'button', 'Save')
+}, { args: { chapters: volumeEntries } })
+export const NumberTaken = modalStory('Renumber chapters', async (d, { args, userEvent }) => {
+  await setField(d, userEvent, 'Start numbering at', '41')
+  await clickBtn(d, userEvent, 'Save')
+  await seeText(d, 'Ch. 41 is already a chapter of this series')
+  await new Promise((r) => setTimeout(r, 400))
+  await expect([...document.querySelectorAll('.maki-toast')].filter((t) => t.textContent?.includes('Ch. 41 is already'))).toHaveLength(0)
+  const save = await d.findByRole('button', { name: 'Save' })
+  await waitFor(() => { expect(save).toBeEnabled(); expect(args.onClose).not.toHaveBeenCalled() })
+}, { args: { chapters: secondVolume }, parameters: { msw: seriesMsw(failApi('put', '/chapter/renumber', 409, 'Ch. 41 is already a chapter of this series', 'error.chapter.numberTaken')) } })
+export const NoNumberNeedsATitle = modalStory('Edit chapter', async (d, { userEvent }) => {
+  await setField(d, userEvent, 'Title', undefined, true)
+  await d.findByText('A chapter with no number or volume needs a title.')
+  await isDisabled(d, 'button', 'Save')
+}, { args: { chapters: [{ ...chapters[4], number: null, volume: null, title: 'Extra' }] } })

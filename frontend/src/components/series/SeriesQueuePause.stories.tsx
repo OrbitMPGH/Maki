@@ -1,92 +1,55 @@
+import type { ReactNode } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor, within } from 'storybook/test'
+import { expect, fn, waitFor } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { Menu } from '@mantine/core'
-import { api } from '../../../.storybook/mocks/api'
+import { api, getJson, spyJson } from '../../../.storybook/mocks/api'
 import { noPause, pausedSeriesAndDisk } from '../../../.storybook/mocks/operations/queue'
+import { bodyOf, calledWith, clickBtn, clickRole, noRole, seeRole } from '../../../.storybook/storyHelpers'
 import { SeriesPausedButton, SeriesPauseMenuItem } from './SeriesQueuePause'
 
-const meta = {
-  component: SeriesPausedButton,
-  tags: ['ai-generated'],
-  parameters: { layout: 'padded' },
-  args: { seriesId: 9 },
-} satisfies Meta<typeof SeriesPausedButton>
-
+const meta = { component: SeriesPausedButton, tags: ['ai-generated'], parameters: { layout: 'padded' }, args: { seriesId: 9 } } satisfies Meta<typeof SeriesPausedButton>
 export default meta
 type Story = StoryObj<typeof meta>
 
-const onResume = fn()
-const onPause = fn()
+const [onResume, onPause] = [fn(), fn()]
+const renderMenu = (extra?: ReactNode) => () => (
+  <Menu opened>
+    <Menu.Target><button type="button">Download options</button></Menu.Target>
+    <Menu.Dropdown>{extra}<SeriesPauseMenuItem seriesId={9} /></Menu.Dropdown>
+  </Menu>
+)
 
 export const Paused: Story = {
   parameters: {
     msw: [
-      http.get(api('/queue/pause'), () => HttpResponse.json(pausedSeriesAndDisk)),
-      http.delete(api('/queue/pause/series/:id'), ({ params }) => {
-        onResume(Number(params.id))
-        return HttpResponse.json(noPause)
-      }),
+      getJson('/queue/pause', pausedSeriesAndDisk),
+      http.delete(api('/queue/pause/series/:id'), ({ params }) => { onResume(Number(params.id)); return HttpResponse.json(noPause) }),
     ],
   },
   beforeEach: () => onResume.mockClear(),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Resume downloads' }))
-    await waitFor(() => expect(onResume).toHaveBeenCalledWith(9))
+    await clickBtn(canvas, userEvent, 'Resume downloads')
+    await calledWith(onResume, 9)
     await waitFor(() => expect(canvas.queryByRole('button', { name: 'Resume downloads' })).toBeNull())
   },
 }
-
 export const Running: Story = {
-  play: async ({ canvas }) => {
-    await new Promise((resolve) => setTimeout(resolve, 200))
-    await expect(canvas.queryByRole('button', { name: 'Resume downloads' })).toBeNull()
-  },
+  play: async ({ canvas }) => { await new Promise((r) => setTimeout(r, 200)); await noRole(canvas, 'button', 'Resume downloads') },
 }
-
 export const ReaderSeesNoMenuItem: Story = {
-  parameters: { auth: 'reader' },
-  render: () => (
-    <Menu opened>
-      <Menu.Target>
-        <button type="button">Download options</button>
-      </Menu.Target>
-      <Menu.Dropdown>
-        <Menu.Item>Next 10 chapters</Menu.Item>
-        <SeriesPauseMenuItem seriesId={9} />
-      </Menu.Dropdown>
-    </Menu>
-  ),
+  parameters: { auth: 'reader' }, render: renderMenu(<Menu.Item>Next 10 chapters</Menu.Item>),
   play: async ({ canvasElement }) => {
-    const body = within(canvasElement.ownerDocument.body)
-    await expect(await body.findByRole('menuitem', { name: 'Next 10 chapters' })).toBeVisible()
-    await expect(body.queryByRole('menuitem', { name: 'Pause downloads for this series' })).toBeNull()
+    const body = bodyOf(canvasElement)
+    await seeRole(body, 'menuitem', 'Next 10 chapters')
+    await noRole(body, 'menuitem', 'Pause downloads for this series')
   },
 }
-
 export const MenuItemPauses: Story = {
-  parameters: {
-    msw: [
-      http.put(api('/queue/pause/series'), async ({ request }) => {
-        onPause(await request.json())
-        return HttpResponse.json(pausedSeriesAndDisk)
-      }),
-    ],
-  },
-  beforeEach: () => onPause.mockClear(),
-  render: () => (
-    <Menu opened>
-      <Menu.Target>
-        <button type="button">Download options</button>
-      </Menu.Target>
-      <Menu.Dropdown>
-        <SeriesPauseMenuItem seriesId={9} />
-      </Menu.Dropdown>
-    </Menu>
-  ),
+  parameters: { msw: [spyJson('put', '/queue/pause/series', (body) => onPause(body), pausedSeriesAndDisk)] },
+  beforeEach: () => onPause.mockClear(), render: renderMenu(),
   play: async ({ canvasElement, userEvent }) => {
-    const body = within(canvasElement.ownerDocument.body)
-    await userEvent.click(await body.findByRole('menuitem', { name: 'Pause downloads for this series' }))
-    await waitFor(() => expect(onPause).toHaveBeenCalledWith({ seriesId: 9 }))
+    await clickRole(bodyOf(canvasElement), userEvent, 'menuitem', 'Pause downloads for this series')
+    await calledWith(onPause, { seriesId: 9 })
   },
 }

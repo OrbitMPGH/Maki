@@ -10,59 +10,21 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Services;
 
-/// <param name="FileCount">Files the import registered.</param>
-/// <param name="BuiltCount">CBZs Maki built from other formats, which undo removes.</param>
-/// <param name="LinkPending">The series is still waiting on its source match or file link.</param>
-/// <param name="SeriesGone">The series was deleted since, so there is nothing left to undo.</param>
-/// <param name="DiskPending">Undone, but part of the disk half failed; undoing again retries it.</param>
-public record ImportBatchFolderDto(
-    int Id,
-    string OriginalFolderName,
-    string FolderName,
-    int? SeriesId,
-    string SeriesTitle,
-    bool CreatedSeries,
-    string FolderAction,
-    int FileCount,
-    int BuiltCount,
-    DateTime? UndoneAt,
-    bool LinkPending,
-    bool SeriesGone,
-    bool DiskPending);
+public record ImportBatchFolderDto(int Id, string OriginalFolderName, string FolderName, int? SeriesId,
+    string SeriesTitle, bool CreatedSeries, string FolderAction, int FileCount, int BuiltCount, DateTime? UndoneAt,
+    bool LinkPending, bool SeriesGone, bool DiskPending);
 
 public record ImportBatchDto(string BatchId, int RootFolderId, DateTime CreatedAt, IReadOnlyList<ImportBatchFolderDto> Folders);
 
-/// <param name="Error">Localized reason the folder was not undone.</param>
-/// <param name="Warnings">Localized notes on a folder that was undone but not completely put back.</param>
 public record ImportUndoOutcome(
     int Id, string FolderName, bool Undone, string? Error, IReadOnlyList<string>? Warnings = null);
 
-/// <summary>
-/// Undoes a library import folder by folder, from what <see cref="ImportBatchFolder"/> recorded:
-/// the registered rows go, a series the import created goes, CBZs Maki built are removed only while
-/// the original they came from is still there, and the folder moves back to its old name. A file the
-/// user had before the import is never deleted.
-/// <para>
-/// A series the import created is removed only when nothing was downloaded into it and nobody read
-/// it since; otherwise the undo is refused and says why. Its deferred source match and file link are
-/// cancelled first, under the same flags the worker reads, so the undo never races the link stage.
-/// </para>
-/// </summary>
-public class LibraryImportUndoService(
-    MakiDbContext db,
-    SourceMatchQueue matchQueue,
-    CoverService coverService,
-    StatsEventService stats,
-    ReaderArchiveCache archives,
-    MangaBakaLocalStore mangaBakaStore,
-    ILocalizer localizer,
-    ICurrentUser currentUser,
-    ILogger<LibraryImportUndoService> logger)
+public class LibraryImportUndoService(MakiDbContext db, SourceMatchQueue matchQueue, CoverService coverService,
+    StatsEventService stats, ReaderArchiveCache archives, MangaBakaLocalStore mangaBakaStore, ILocalizer localizer,
+    ICurrentUser currentUser, ILogger<LibraryImportUndoService> logger)
 {
-    /// <summary>How long an import stays undoable; <c>HousekeepingJob</c> prunes older records.</summary>
     public const int RetentionDays = 30;
 
-    /// <summary>How long an undo waits for a source match already in flight before giving up.</summary>
     internal static TimeSpan MatchWait { get; set; } = TimeSpan.FromSeconds(30);
 
     private const int MaxBatches = 20;
@@ -76,13 +38,11 @@ public class LibraryImportUndoService(
                 .OrderByDescending(r => r.CreatedAt)
                 .ThenByDescending(r => r.Id)
                 .ToListAsync(ct))
-            .Where(r => CanSeeRoot(r.RootFolderId))
-            .ToList();
+            .Where(r => CanSeeRoot(r.RootFolderId)).ToList();
 
         var seriesIds = rows.Select(r => r.SeriesId).OfType<int>().Distinct().ToList();
         var series = await db.Series
-            .IgnoreQueryFilters()
-            .Where(s => seriesIds.Contains(s.Id))
+            .IgnoreQueryFilters().Where(s => seriesIds.Contains(s.Id))
             .Select(s => new { s.Id, Pending = s.SourceMatchPending || s.PendingImportLink != PendingImportLink.None })
             .ToDictionaryAsync(s => s.Id, s => s.Pending, ct);
 
@@ -108,24 +68,14 @@ public class LibraryImportUndoService(
             .ToList();
     }
 
-    /// <summary>
-    /// Every folder of the batch not undone yet, plus any whose disk half is still pending, or null
-    /// when the caller can see none of it. One folder failing does not stop the rest. A folder whose
-    /// series was removed since has nothing to undo and is left out, as the list shows it.
-    /// </summary>
     public async Task<List<ImportUndoOutcome>?> UndoBatchAsync(string batchId, CancellationToken ct)
     {
         var rows = (await db.ImportBatchFolders
-                .AsNoTracking()
-                .Where(r => r.BatchId == batchId)
+                .AsNoTracking().Where(r => r.BatchId == batchId)
                 .Select(r => new { r.Id, r.RootFolderId, r.SeriesId, r.UndoneAt, r.OriginalFolderName, r.OperationsJson })
                 .ToListAsync(ct))
-            .Where(r => CanSeeRoot(r.RootFolderId))
-            .ToList();
-        if (rows.Count == 0)
-        {
-            return null;
-        }
+            .Where(r => CanSeeRoot(r.RootFolderId)).ToList();
+        if (rows.Count == 0) return null;
 
         var seriesIds = rows.Select(r => r.SeriesId).OfType<int>().Distinct().ToList();
         var existing = (await db.Series.IgnoreQueryFilters()
@@ -158,19 +108,12 @@ public class LibraryImportUndoService(
         return outcomes;
     }
 
-    /// <summary>Null when there is no such record the caller can see.</summary>
     public async Task<ImportUndoOutcome?> UndoFolderAsync(int id, CancellationToken ct)
     {
         var row = await db.ImportBatchFolders.FirstOrDefaultAsync(r => r.Id == id, ct);
-        if (row is null || !CanSeeRoot(row.RootFolderId))
-        {
-            return null;
-        }
+        if (row is null || !CanSeeRoot(row.RootFolderId)) return null;
 
-        try
-        {
-            return await UndoAsync(row, ct);
-        }
+        try { return await UndoAsync(row, ct); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogWarning(ex, "Undoing the import of '{Folder}' failed", row.OriginalFolderName);
@@ -184,46 +127,31 @@ public class LibraryImportUndoService(
     {
         var operations = ImportOperations.Parse(row.OperationsJson);
         if (row.UndoneAt is not null)
-        {
             return operations.DiskPending
                 ? await RetryDiskAsync(row, operations, ct)
                 : Refused(row, "error.libraryImport.undoAlreadyDone");
-        }
 
         var root = await db.RootFolders.AsNoTracking().FirstOrDefaultAsync(r => r.Id == row.RootFolderId, ct);
-        if (root is null || !Directory.Exists(root.Path))
-        {
-            return Refused(row, "error.libraryImport.rootUnavailable");
-        }
+        if (root is null || !Directory.Exists(root.Path)) return Refused(row, "error.libraryImport.rootUnavailable");
 
         var series = row.SeriesId is { } seriesId
             ? await db.Series.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(s => s.Id == seriesId, ct)
             : null;
-        if (series is null)
-        {
-            return Refused(row, "error.libraryImport.undoSeriesGone");
-        }
+        if (series is null) return Refused(row, "error.libraryImport.undoSeriesGone");
 
         // Removing a series is what DeleteSeries guards; the person who ran the import may take back
         // what they added without it.
         if (row.CreatedSeries && !currentUser.Has(MakiPermission.DeleteSeries) &&
             (row.UserId is null || row.UserId != currentUser.UserId))
-        {
             return Refused(row, "error.libraryImport.undoNeedsDeleteSeries");
-        }
 
         // The import needed ArchiveSeries to take the series out of the archive; putting it back needs it too.
         if (!row.CreatedSeries && operations.PreviousArchivedAt is not null && series.ArchivedAt is null &&
             !currentUser.Has(MakiPermission.ArchiveSeries))
-        {
             return Refused(row, "error.libraryImport.undoNeedsArchiveSeries");
-        }
 
         var registered = operations.RegisteredFileIds.ToHashSet();
-        if (await RefusalAsync(row, series.Id, registered, ct) is { } early)
-        {
-            return Refused(row, early);
-        }
+        if (await RefusalAsync(row, series.Id, registered, ct) is { } early) return Refused(row, early);
 
         // The deferred stages first. Clearing the flags the worker reads means a match or link
         // still queued finds nothing to do; a match already running is waited out, since it holds
@@ -238,10 +166,7 @@ public class LibraryImportUndoService(
             // A run registered after the clear reads the cleared flag and matches nothing. One that
             // was already registered may have read the flag first and done the match itself.
             matchMayHaveRun = !matchQueue.MatchInProgress(series.Id).IsCompleted;
-            try
-            {
-                await matchQueue.MatchInProgress(series.Id).WaitAsync(MatchWait, ct);
-            }
+            try { await matchQueue.MatchInProgress(series.Id).WaitAsync(MatchWait, ct); }
             catch (TimeoutException)
             {
                 await RestorePendingAsync(series.Id, before, matchRunning: true);
@@ -259,9 +184,7 @@ public class LibraryImportUndoService(
             }
 
             if (!await db.Series.IgnoreQueryFilters().AnyAsync(s => s.Id == series.Id, ct))
-            {
                 return Refused(row, "error.libraryImport.undoSeriesGone");
-            }
 
             if (await RefusalAsync(row, series.Id, registered, ct) is { } late)
             {
@@ -305,14 +228,11 @@ public class LibraryImportUndoService(
 
                 chapter.ChapterFileId = null;
                 if (operations.PreviousFileRemovedAt.TryGetValue(chapter.Id, out var removedAt))
-                {
                     chapter.FileRemovedAt = removedAt;
-                }
             }
 
             var files = await db.ChapterFiles
-                .Where(f => f.SeriesId == series.Id && registered.Contains(f.Id))
-                .ToListAsync(ct);
+                .Where(f => f.SeriesId == series.Id && registered.Contains(f.Id)).ToListAsync(ct);
             db.ChapterFiles.RemoveRange(files);
 
             var seriesKey = SeriesIdentity.For(tracked);
@@ -327,10 +247,7 @@ public class LibraryImportUndoService(
             else
             {
                 tracked.PendingImportLink = PendingImportLink.None;
-                if (operations.PreviousSeriesFolderName is { } previousFolder)
-                {
-                    tracked.FolderName = previousFolder;
-                }
+                if (operations.PreviousSeriesFolderName is { } previousFolder) tracked.FolderName = previousFolder;
 
                 if (operations.PreviousRootFolderId is { } previousRoot)
                 {
@@ -354,9 +271,7 @@ public class LibraryImportUndoService(
             // A metadata refresh may have rewritten the cover since; its hash goes before the record does.
             if (operations.WroteCover && coverService.LibraryCoverHash(series.Id) is { } coverHash &&
                 !operations.CoverHashes.Contains(coverHash, StringComparer.OrdinalIgnoreCase))
-            {
                 operations.CoverHashes.Add(coverHash);
-            }
 
             row.UndoneAt = DateTime.UtcNow;
             operations.DiskPending = true;
@@ -365,9 +280,7 @@ public class LibraryImportUndoService(
             committed = true;
 
             foreach (var file in files)
-            {
                 archives.Invalidate(file.Id);
-            }
 
             if (row.CreatedSeries)
             {
@@ -391,37 +304,23 @@ public class LibraryImportUndoService(
             // Nothing was committed, so the series is as it was: give it back what the import owes it.
             logger.LogWarning(ex, "Undoing the import of '{Folder}' failed before anything changed", row.OriginalFolderName);
             db.ChangeTracker.Clear();
-            try
-            {
-                await RestorePendingAsync(series.Id, before, matchRunning: false, matchMayHaveRun);
-            }
+            try { await RestorePendingAsync(series.Id, before, matchRunning: false, matchMayHaveRun); }
             catch (Exception restoreEx)
             {
                 logger.LogError(restoreEx, "Could not restore the pending match and link of series {SeriesId}", series.Id);
             }
 
-            if (ex is OperationCanceledException)
-            {
-                throw;
-            }
+            if (ex is OperationCanceledException) throw;
 
             return Refused(row, "error.libraryImport.undoFailed");
         }
     }
 
-    /// <summary>
-    /// The disk half of an undo whose database half is done, again: a folder that could not be moved
-    /// back the first time (a file locked by another program, a share that dropped) can be once the
-    /// cause is gone.
-    /// </summary>
     private async Task<ImportUndoOutcome> RetryDiskAsync(
         ImportBatchFolder row, ImportOperations operations, CancellationToken ct)
     {
         var root = await db.RootFolders.AsNoTracking().FirstOrDefaultAsync(r => r.Id == row.RootFolderId, ct);
-        if (root is null || !Directory.Exists(root.Path))
-        {
-            return Refused(row, "error.libraryImport.rootUnavailable");
-        }
+        if (root is null || !Directory.Exists(root.Path)) return Refused(row, "error.libraryImport.rootUnavailable");
 
         using var folderNameLock = await SeriesLocks.FolderNamesAsync(ct);
         var targetDir = LibraryPaths.ResolveNoLinks(root.Path, row.FolderName);
@@ -441,10 +340,6 @@ public class LibraryImportUndoService(
         return new ImportUndoOutcome(row.Id, row.OriginalFolderName, true, null, warnings.Count > 0 ? warnings : null);
     }
 
-    /// <summary>
-    /// Loose files the import gathered out of the root go back there, and the folder it made for
-    /// them goes once that empties it. A file whose root name is taken stays and is reported.
-    /// </summary>
     private bool ReturnGathered(
         ImportBatchFolder row, ImportOperations operations, string rootPath, string sourceDir, List<string> warnings)
     {
@@ -475,9 +370,7 @@ public class LibraryImportUndoService(
         try
         {
             if (complete && Directory.Exists(sourceDir) && !Directory.EnumerateFileSystemEntries(sourceDir).Any())
-            {
                 Directory.Delete(sourceDir, recursive: false);
-            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -499,26 +392,17 @@ public class LibraryImportUndoService(
         }
     }
 
-    /// <summary>
-    /// Why the undo cannot put the folder back as it was, or null: the folder is gone, its old name
-    /// is taken on disk or by another series (a keep-new-standard series need not have its folder on
-    /// disk yet), or the series' files were renamed since, so the recorded names are stale.
-    /// </summary>
     private async Task<string?> FolderProblemAsync(
         ImportBatchFolder row, ImportOperations operations, int seriesId, IReadOnlySet<int> registered,
         string? targetDir, string? sourceDir, CancellationToken ct)
     {
         if (targetDir is null || sourceDir is null || !Directory.Exists(targetDir))
-        {
             return "error.libraryImport.undoFolderGone";
-        }
 
         var moves = operations.FolderAction is ImportFolderAction.Rename or ImportFolderAction.Merge;
         if (operations.FolderAction == ImportFolderAction.Rename &&
             !LibraryPaths.IsSameDirectory(sourceDir, targetDir) && Directory.Exists(sourceDir))
-        {
             return "error.libraryImport.undoFolderTaken";
-        }
 
         if (moves && (await SeriesCreationService.SeriesFoldersInRootAsync(db, row.RootFolderId, seriesId, ct))
                 .Contains(row.OriginalFolderName))
@@ -537,43 +421,22 @@ public class LibraryImportUndoService(
         return renamed ? "error.libraryImport.undoFilesRenamed" : null;
     }
 
-    /// <summary>
-    /// Why the folder cannot be undone right now, or null. A download since the import would leave
-    /// the series with files undo did not register, or move them with the folder; a reader's progress
-    /// is history that removing the series would cascade away.
-    /// </summary>
     private async Task<string?> RefusalAsync(
         ImportBatchFolder row, int seriesId, IReadOnlySet<int> registered, CancellationToken ct)
     {
         if (await SeriesLocks.InFlight(db.DownloadQueue).AnyAsync(q => q.SeriesId == seriesId, ct))
-        {
             return "error.libraryImport.undoDownloading";
-        }
 
         var fileIds = await db.ChapterFiles.Where(f => f.SeriesId == seriesId).Select(f => f.Id).ToListAsync(ct);
-        if (fileIds.Any(id => !registered.Contains(id)))
-        {
-            return "error.libraryImport.undoDownloadedSince";
-        }
+        if (fileIds.Any(id => !registered.Contains(id))) return "error.libraryImport.undoDownloadedSince";
 
         if (row.CreatedSeries &&
             await db.ChapterProgress.IgnoreQueryFilters().AnyAsync(p => p.SeriesId == seriesId, ct))
-        {
             return "error.libraryImport.undoHasProgress";
-        }
 
         return null;
     }
 
-    /// <summary>
-    /// Cancels what the import still owes the series. For a series the import created that is the
-    /// source match as well as the link; a series already in the library keeps any match it was
-    /// waiting on before the import.
-    /// <para>
-    /// Each flag is tested and cleared in one update, so what comes back is exactly what was
-    /// cleared, even when a re-match was flagged after the undo first read the series.
-    /// </para>
-    /// </summary>
     private async Task<(bool MatchPending, PendingImportLink Link)> StopPendingAsync(
         int seriesId, bool created, CancellationToken ct)
     {
@@ -593,31 +456,17 @@ public class LibraryImportUndoService(
         return (matchPending, link);
     }
 
-    /// <summary>
-    /// Puts back what this undo cleared after it was refused, and queues it again. Only what
-    /// <paramref name="before"/> says this undo cleared is written: an undo that overlapped another
-    /// one cleared nothing, and writing its empty snapshot would wipe the flags the other just put back.
-    /// A match that ran while the undo waited is not repeated: the series then only owes its link.
-    /// Only a run that was already registered when the flag was cleared can have done it
-    /// (<paramref name="matchMayHaveRun"/>), and then the mappings it saved are what tells; otherwise
-    /// the flag goes back, so a re-match still queued for a series that has mappings is not lost.
-    /// </summary>
     private async Task RestorePendingAsync(
         int seriesId, (bool MatchPending, PendingImportLink Link) before, bool matchRunning,
         bool matchMayHaveRun = false)
     {
-        if (before is (false, PendingImportLink.None))
-        {
-            return;
-        }
+        if (before is (false, PendingImportLink.None)) return;
 
         var none = CancellationToken.None;
         var query = db.Series.IgnoreQueryFilters().Where(s => s.Id == seriesId);
         // The link marker first, so a match queued below always finds it and routes the link.
         if (before.Link != PendingImportLink.None)
-        {
             await query.ExecuteUpdateAsync(u => u.SetProperty(s => s.PendingImportLink, before.Link), none);
-        }
 
         if (matchRunning)
         {
@@ -626,9 +475,7 @@ public class LibraryImportUndoService(
             // the marker under the match. A run that read the cleared marker before this put it back
             // gets a successor, which waits for it and then routes the link or matches again.
             if (before.MatchPending)
-            {
                 await query.ExecuteUpdateAsync(u => u.SetProperty(s => s.SourceMatchPending, true), none);
-            }
 
             matchQueue.Enqueue(seriesId, SourceMatchLane.Background);
             return;
@@ -645,22 +492,12 @@ public class LibraryImportUndoService(
         // Whoever flagged a still-pending match queued it; its end routes the link.
         if (before.Link != PendingImportLink.None &&
             !await query.Select(s => s.SourceMatchPending).FirstOrDefaultAsync(none))
-        {
             matchQueue.EnqueueLink(seriesId);
-        }
     }
 
-    /// <summary>
-    /// Whether the original a built CBZ came from is still whole: re-read, it still holds every page
-    /// the build read. Only then is the CBZ a second copy that undo may delete. A record without
-    /// pages (a nested archive) can only be matched by its entry, which still has to be there.
-    /// </summary>
     internal static bool OriginalIntact(ImportBuiltFile built, string originalPath)
     {
-        if (built.Kind is null || built.Pages is null)
-        {
-            return false;
-        }
+        if (built.Kind is null || built.Pages is null) return false;
 
         if (built.Kind == "looseImages")
         {
@@ -670,34 +507,16 @@ public class LibraryImportUndoService(
                    built.Pages.All(page => File.Exists(Path.Combine(originalPath, page)));
         }
 
-        if (!File.Exists(originalPath))
-        {
-            return false;
-        }
+        if (!File.Exists(originalPath)) return false;
 
         var found = ComicSourceScanner.Scan(originalPath);
         if (built.Entry is not null)
-        {
             return found.Any(s => string.Equals(s.Entry, built.Entry, StringComparison.Ordinal));
-        }
 
         return built.Pages.Count > 0 && found.Any(s =>
             s.Entry is null && built.Pages.All(s.Pages.ToHashSet(StringComparer.Ordinal).Contains));
     }
 
-    /// <summary>
-    /// The disk half: removes the CBZs Maki built, puts a mislabelled original back under its name,
-    /// removes the cover the import wrote, and moves the folder (or a merge's files) back. A built
-    /// file whose original is gone or no longer whole is kept, since it is then the only copy, and so
-    /// is one the user replaced since.
-    /// Returns false when something failed that a retry may fix; the reasons are in
-    /// <paramref name="warnings"/>. By now the database no longer refers to any of these files.
-    /// <para>
-    /// Every step can be repeated: a retry finds the folder under whichever name it has now, a
-    /// rebuilt original still set aside is put back even when its CBZ is already gone, and the folder
-    /// is not moved while anything inside it still failed, so a retry still finds what is left.
-    /// </para>
-    /// </summary>
     private bool RestoreDisk(
         ImportBatchFolder row, ImportOperations operations, string rootPath, string targetDir, string sourceDir,
         bool oldNameOwned, List<string> warnings)
@@ -718,10 +537,7 @@ public class LibraryImportUndoService(
             var original = rebuilt
                 ? built.Aside is null ? null : LibraryPaths.ResolveNoLinks(rootPath, Path.Combine(folderName, built.Aside))
                 : LibraryPaths.ResolveNoLinks(rootPath, Path.Combine(folderName, built.Source));
-            if (target is null)
-            {
-                continue;
-            }
+            if (target is null) continue;
 
             if (!File.Exists(target))
             {
@@ -757,10 +573,7 @@ public class LibraryImportUndoService(
                     // One rename over the CBZ, so there is no moment with neither file under the name.
                     File.Move(original, target, overwrite: true);
                 }
-                else
-                {
-                    File.Delete(target);
-                }
+                else File.Delete(target);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -781,13 +594,8 @@ public class LibraryImportUndoService(
                 if (File.Exists(cover))
                 {
                     if (operations.CoverHashes.Contains(CoverService.Sha256Of(cover), StringComparer.OrdinalIgnoreCase))
-                    {
                         File.Delete(cover);
-                    }
-                    else
-                    {
-                        warnings.Add(localizer.Get("error.libraryImport.undoKeptCover"));
-                    }
+                    else warnings.Add(localizer.Get("error.libraryImport.undoKeptCover"));
                 }
 
                 operations.WroteCover = false;
@@ -805,9 +613,7 @@ public class LibraryImportUndoService(
         {
             // Moving the folder now would leave what failed under a name a retry no longer looks in.
             if (operations.FolderAction is ImportFolderAction.Rename or ImportFolderAction.Merge && !movedBack)
-            {
                 warnings.Add(folderNotMoved);
-            }
 
             return false;
         }
@@ -842,10 +648,7 @@ public class LibraryImportUndoService(
                 {
                     var from = LibraryPaths.ResolveNoLinks(rootPath, Path.Combine(row.FolderName, moved));
                     var to = LibraryPaths.ResolveNoLinks(rootPath, Path.Combine(row.OriginalFolderName, moved));
-                    if (to is not null && File.Exists(to) && (from is null || !File.Exists(from)))
-                    {
-                        continue;
-                    }
+                    if (to is not null && File.Exists(to) && (from is null || !File.Exists(from))) continue;
 
                     if (from is null || to is null || !File.Exists(from) || File.Exists(to))
                     {
@@ -867,9 +670,7 @@ public class LibraryImportUndoService(
         }
 
         if (complete && operations.Gathered.Count > 0)
-        {
             complete = ReturnGathered(row, operations, rootPath, sourceDir, warnings);
-        }
 
         return complete;
 
@@ -895,14 +696,10 @@ public class LibraryImportUndoService(
     private bool CanSeeRoot(int rootFolderId) =>
         currentUser.AllRootFolders || currentUser.RootFolderIds.Contains(rootFolderId);
 
-    /// <summary>Of <paramref name="linked"/>, the chapters no source lists, nobody edited and no reader has touched.</summary>
     private async Task<HashSet<int>> BuiltFromFilesAsync(List<Chapter> linked, CancellationToken ct)
     {
         var ids = linked.Select(c => c.Id).ToList();
-        if (ids.Count == 0)
-        {
-            return [];
-        }
+        if (ids.Count == 0) return [];
 
         return (await db.Chapters.IgnoreQueryFilters()
                 .Where(c => ids.Contains(c.Id) && c.EditedAt == null &&

@@ -1,66 +1,41 @@
 import { useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query'
-import { ApiError, api } from './client'
+import { ApiError, api, apiPost, apiPut, qs } from './client'
+import { useApiMutation, useApiQuery } from './queryHelpers'
 import type { RabbitHole } from './rabbitHole'
 
 export interface FeedbackState {
-  mangaBakaId: number
-  suppression: 'none' | 'hidden' | 'dismissed'
-  exposure: string[]
-  dismissedUntilUtc: string | null
-  revision: number
-  title: string | null
-  sentiment: 'none' | 'liked' | 'disliked'
-  coverUrl: string | null
-  genres: string[] | null
-  updatedAtUtc: string | null
+  mangaBakaId: number; suppression: 'none' | 'hidden' | 'dismissed'; exposure: string[]
+  dismissedUntilUtc: string | null; revision: number; title: string | null
+  sentiment: 'none' | 'liked' | 'disliked'; coverUrl: string | null
+  genres: string[] | null; updatedAtUtc: string | null
 }
 
 export interface FeedbackActivity {
-  id: number
-  mangaBakaId: number
-  title: string | null
-  action: string
-  occurredAtUtc: string
-  stateRevision: number
-  dismissedUntilUtc: string | null
-  queueEffect: string
-  tasteEffect: string
-  coverUrl: string | null
+  id: number; mangaBakaId: number; title: string | null; action: string; occurredAtUtc: string
+  stateRevision: number; dismissedUntilUtc: string | null; queueEffect: string
+  tasteEffect: string; coverUrl: string | null
 }
 
 export interface FeedbackPage<T> {
-  items: T[]
-  nextCursor: number | null
-  feedbackRevision: number
-  signalRevision: number
+  items: T[]; nextCursor: number | null; feedbackRevision: number; signalRevision: number
 }
 
-/** One thing the titles a reader pushed down have in common. Display only; see TasteAvoidanceService. */
 export interface AvoidanceLabel {
-  label: string
-  kind: 'tag' | 'genre'
-  support: number
-  share: number
-  /** The same share of the reader's own shelf. A chip only appears when it is well below `share`. */
-  positiveShare: number
-  positiveSupport: number
-  shelfCount: number
+  label: string; kind: 'tag' | 'genre'; support: number; share: number
+  positiveShare: number; positiveSupport: number; shelfCount: number
   examples: { mangaBakaId: number; title: string }[]
 }
 
 export interface FeedbackLabData {
   capabilities: {
-    feedback: boolean; signalOverrides: boolean; labUi: boolean; personalAddWeighting: boolean
-    animeSignals: boolean
+    feedback: boolean; signalOverrides: boolean; labUi: boolean; personalAddWeighting: boolean; animeSignals: boolean
   }
   versions: { feedbackRevision: number; signalRevision: number }
   rankingMode: 'semantic' | 'fallback'
   summary: {
     visibleShelf: number; personalAdds: number; ratedSources: number; readSources: number
     excluded: number; hidden: number; dismissed: number; exposed: number; liked: number; disliked: number
-    pushingDown: number
-    /** Fully incognito series, left off the shelf count. Absent from an older server. */
-    incognito?: number
+    pushingDown: number; incognito?: number
   }
   avoids: AvoidanceLabel[]
   sources: {
@@ -68,62 +43,33 @@ export interface FeedbackLabData {
     coverUrl: string | null; genres: string[]; isRead: boolean; excluded: boolean
   }[]
   activity: FeedbackPage<FeedbackActivity>
-  /** The shelf series weighing most in the recommendations, then the ones below neutral. */
   steering?: SteeringSeed[]
-  /** What became of series added from a recommendation. Null under three such adds. */
   recommendationAdds?: RecommendationAdds | null
 }
 
 export interface SteeringSeed {
-  mangaBakaId: number
-  title: string
-  coverUrl: string | null
-  /** 1.0 is neutral. */
-  weight: number
-  source: 'rating' | 'sofar' | 'liked' | 'finished' | 'read' | 'added'
-  /** The rating, or the chapters read, behind the weight. */
-  value: number | null
+  mangaBakaId: number; title: string; coverUrl: string | null; weight: number
+  source: 'rating' | 'sofar' | 'liked' | 'finished' | 'read' | 'added'; value: number | null
 }
 
 export interface RecommendationAdds {
-  added: number
-  started: number
-  finished: number
+  added: number; started: number; finished: number
   waiting: { seriesId: number; title: string; coverUrl: string | null }[]
 }
 
 export interface FeedbackMutation {
-  changed: boolean
-  eventId: number | null
-  state: FeedbackState
-  feedbackRevision: number
-  signalRevision: number
-  queueEffect: string
-  tasteEffect: string
-  feedbackEffect: string
-  /** A hide or thumbs down took the title off the caller's shortlist. */
-  shortlistRemoved: boolean
+  changed: boolean; eventId: number | null; state: FeedbackState
+  feedbackRevision: number; signalRevision: number
+  queueEffect: string; tasteEffect: string; feedbackEffect: string; shortlistRemoved: boolean
 }
 
 export interface FranchiseFeedbackResult {
-  changed: number
-  titles: { mangaBakaId: number; title: string | null }[]
-  feedbackRevision: number
-  skipped?: number
-  shortlistRemoved: boolean
+  changed: number; titles: { mangaBakaId: number; title: string | null }[]
+  feedbackRevision: number; skipped?: number; shortlistRemoved: boolean
 }
 
-export interface SignalOverrideState {
-  mangaBakaId: number
-  ignoreAsSeed: boolean
-  revision: number
-}
-
-export interface SignalOverrideMutation {
-  changed: boolean
-  state: SignalOverrideState
-  signalRevision: number
-}
+export interface SignalOverrideState { mangaBakaId: number; ignoreAsSeed: boolean; revision: number }
+export interface SignalOverrideMutation { changed: boolean; state: SignalOverrideState; signalRevision: number }
 
 const affectedKeys = [
   'feedback-lab', 'feedback-states', 'feedback-state', 'feedback-activity', 'signal-overrides',
@@ -132,9 +78,6 @@ const affectedKeys = [
   'taste-insights', 'taste-profile', 'series-related', 'series-similar', 'home',
   'anime-signals', 'custom-rail-items', 'shortlist-ids', 'shortlist', 'rabbit-hole', 'discover-weekly',
 ]
-// The shortlist is here because a hide or thumbs down, and an add, delete the entry on the server.
-// Discover Weekly refetches rather than dropping the title optimistically: only a hide or dismiss
-// takes a pick out of a week, and the read is a stored list, not a scan.
 const stateKeys = [
   'feedback-lab', 'feedback-states', 'feedback-state', 'feedback-activity', 'signal-overrides',
   'shortlist-ids', 'shortlist', 'discover-weekly',
@@ -144,22 +87,16 @@ const outputKeys = [
   'discover-cohort', 'discover-rails', 'discover-feed', 'discover-genres',
   'taste-insights', 'series-related', 'series-similar', 'custom-rail-items', 'rabbit-hole',
 ]
-const restoresTitle = (action: string) =>
-  action === 'clear-suppression' || action === 'clear-exposure' || action === 'clear-sentiment'
+const RESTORE_ACTIONS = new Set(['clear-suppression', 'clear-exposure', 'clear-sentiment'])
+const REMOVE_ACTIONS = new Set(['hide', 'dismiss', 'mark-exposed', 'like', 'dislike'])
+const SENTIMENT_MAP: Record<string, FeedbackState['sentiment']> = {
+  like: 'liked',
+  dislike: 'disliked',
+  'clear-sentiment': 'none',
+}
 const pendingOptimistic = new Map<number, string>()
 const pendingStateOptimistic = new Map<number, string>()
 
-function optimisticSentimentFor(action: string): FeedbackState['sentiment'] | null {
-  if (action === 'like') return 'liked'
-  if (action === 'dislike') return 'disliked'
-  if (action === 'clear-sentiment') return 'none'
-  return null
-}
-
-/**
- * A "Where next" answer without one title: its lanes drop it (and a lane left empty goes, which
- * takes its chip), and the mixed row, whose picks hold the card under `item`, drops it too.
- */
 function withoutHopPick(value: unknown, id: number): unknown {
   const hole = value as RabbitHole | undefined
   if (!hole || !Array.isArray(hole.lanes) || !Array.isArray(hole.mixed)) return value
@@ -167,17 +104,13 @@ function withoutHopPick(value: unknown, id: number): unknown {
   if (!hole.mixed.some((p) => isIt(p.item)) && !hole.lanes.some((l) => l.items.some(isIt))) return value
   return {
     ...hole,
-    lanes: hole.lanes
-      .map((l) => ({ ...l, items: l.items.filter((item) => !isIt(item)) }))
-      .filter((l) => l.items.length > 0),
+    lanes: hole.lanes.map((l) => ({ ...l, items: l.items.filter((i) => !isIt(i)) })).filter((l) => l.items.length > 0),
     mixed: hole.mixed.filter((p) => !isIt(p.item)),
   }
 }
 
-/** One cached answer without a title, in whichever shape its query holds. */
-function withoutPick(queryKey: readonly unknown[], value: unknown, id: number): unknown {
-  return queryKey[0] === 'rabbit-hole' ? withoutHopPick(value, id) : withoutTitle(value, id)
-}
+const withoutPick = (queryKey: readonly unknown[], value: unknown, id: number): unknown =>
+  queryKey[0] === 'rabbit-hole' ? withoutHopPick(value, id) : withoutTitle(value, id)
 
 function withoutTitle(value: unknown, id: number): unknown {
   if (Array.isArray(value)) {
@@ -194,122 +127,97 @@ function withoutTitle(value: unknown, id: number): unknown {
     }
     return changed ? next : value
   }
-  if (value && typeof value === 'object') {
-    const obj = value as Record<string, unknown>
-    if (Array.isArray(obj.pages)) {
-      const restart = obj.pages.findLastIndex(
-        (page) => page && typeof page === 'object' && (page as Record<string, unknown>).restartRequired === true,
-      )
-      const activeStart = restart > 0 ? restart : 0
-      let removedSimilar = 0
-      let anyPageChanged = false
-      const pages = obj.pages.map((page, index) => {
-        if (index < activeStart) return page
-        if (page && typeof page === 'object' && Array.isArray((page as Record<string, unknown>).similar)) {
-          const before = ((page as Record<string, unknown>).similar as unknown[]).length
-          const nextPage = withoutTitle(page, id) as Record<string, unknown>
-          if (nextPage === page) return page
-          anyPageChanged = true
-          const after = (nextPage.similar as unknown[]).length
-          removedSimilar += before - after
-          return nextPage
-        }
-        const nextPage = withoutTitle(page, id)
-        if (nextPage !== page) anyPageChanged = true
-        return nextPage
-      })
-      if (!anyPageChanged) return value
-      const adjustedPages = removedSimilar > 0
-        ? pages.map((page, index) =>
-            index >= activeStart &&
-            page &&
-            typeof page === 'object' &&
-            typeof (page as Record<string, unknown>).totalSimilar === 'number'
-              ? {
-                  ...(page as Record<string, unknown>),
-                  totalSimilar: Math.max(0, ((page as Record<string, unknown>).totalSimilar as number) - removedSimilar),
-                }
-              : page,
-          )
-        : pages
-      return { ...obj, pages: adjustedPages }
-    }
-    let changed = false
-    const nextObj: Record<string, unknown> = {}
-    for (const [key, item] of Object.entries(obj)) {
-      const updated = withoutTitle(item, id)
-      if (updated !== item) changed = true
-      nextObj[key] = updated
-    }
-    return changed ? nextObj : value
+  if (!value || typeof value !== 'object') return value
+  const obj = value as Record<string, unknown>
+  if (Array.isArray(obj.pages)) {
+    const restart = obj.pages.findLastIndex(
+      (p) => p && typeof p === 'object' && (p as Record<string, unknown>).restartRequired === true,
+    )
+    const activeStart = restart > 0 ? restart : 0
+    let removedSimilar = 0
+    let anyPageChanged = false
+    const pages = obj.pages.map((page, idx) => {
+      if (idx < activeStart) return page
+      const rec = page && typeof page === 'object' ? (page as Record<string, unknown>) : null
+      const before = rec && Array.isArray(rec.similar) ? rec.similar.length : -1
+      const nextPage = withoutTitle(page, id)
+      if (nextPage === page) return page
+      anyPageChanged = true
+      if (before >= 0) removedSimilar += before - ((nextPage as Record<string, unknown>).similar as unknown[]).length
+      return nextPage
+    })
+    if (!anyPageChanged) return value
+    const adjustedPages = removedSimilar > 0
+      ? pages.map((p, idx) =>
+          idx >= activeStart && p && typeof p === 'object' && typeof (p as Record<string, unknown>).totalSimilar === 'number'
+            ? { ...(p as Record<string, unknown>), totalSimilar: Math.max(0, ((p as Record<string, unknown>).totalSimilar as number) - removedSimilar) }
+            : p,
+        )
+      : pages
+    return { ...obj, pages: adjustedPages }
   }
-  return value
+  let changed = false
+  const nextObj: Record<string, unknown> = {}
+  for (const [k, item] of Object.entries(obj)) {
+    const updated = withoutTitle(item, id)
+    if (updated !== item) changed = true
+    nextObj[k] = updated
+  }
+  return changed ? nextObj : value
 }
 
-export function useFeedbackLab() {
-  return useQuery({ queryKey: ['feedback-lab'], queryFn: () => api<FeedbackLabData>('/recommendations/feedback-lab') })
+async function fetchFeedbackState(id: number): Promise<FeedbackState | null> {
+  try {
+    return await api<FeedbackState>(`/recommendations/feedback/${id}`)
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null
+    throw error
+  }
 }
 
-export function useFeedbackStates(cursor?: number, sort?: 'recent' | 'title') {
-  return useQuery({
+export const useFeedbackLab = () => useApiQuery<FeedbackLabData>(['feedback-lab'], '/recommendations/feedback-lab')
+
+export const useFeedbackStates = (cursor?: number, sort?: 'recent' | 'title') =>
+  useQuery({
     queryKey: ['feedback-states', cursor, sort],
-    queryFn: ({ signal }) => api<FeedbackPage<FeedbackState>>(
-      `/recommendations/feedback?limit=100${cursor ? `&cursor=${cursor}` : ''}${sort ? `&sort=${sort}` : ''}`, { signal }),
+    queryFn: ({ signal }) =>
+      api<FeedbackPage<FeedbackState>>(`/recommendations/feedback${qs({ limit: 100, cursor: cursor || undefined, sort })}`, { signal }),
   })
-}
 
-export function useFeedbackState(id: number) {
-  return useQuery({
-    queryKey: ['feedback-state', id], enabled: Number.isSafeInteger(id) && id > 0,
-    queryFn: async () => {
-      try { return await api<FeedbackState>(`/recommendations/feedback/${id}`) }
-      catch (error) {
-        if (error instanceof ApiError && error.status === 404) return null
-        throw error
-      }
-    },
+export const useFeedbackState = (id: number) =>
+  useQuery({
+    queryKey: ['feedback-state', id],
+    enabled: Number.isSafeInteger(id) && id > 0,
+    queryFn: () => fetchFeedbackState(id),
   })
-}
 
-/** The revision a feedback write has to quote, read fresh so a title with earlier feedback does not 409. */
 export async function currentFeedbackRevision(client: QueryClient, id: number): Promise<number> {
   const state = await client.fetchQuery({
     queryKey: ['feedback-state', id],
     staleTime: 0,
-    queryFn: async () => {
-      try { return await api<FeedbackState>(`/recommendations/feedback/${id}`) }
-      catch (error) {
-        if (error instanceof ApiError && error.status === 404) return null
-        throw error
-      }
-    },
+    queryFn: () => fetchFeedbackState(id),
   })
   return state?.revision ?? 0
 }
 
-export function useFeedbackActivity(cursor?: number) {
-  return useQuery({
+export const useFeedbackActivity = (cursor?: number) =>
+  useQuery({
     queryKey: ['feedback-activity', cursor],
-    queryFn: ({ signal }) => api<FeedbackPage<FeedbackActivity>>(`/recommendations/feedback/activity?limit=40${cursor ? `&cursor=${cursor}` : ''}`, { signal }),
+    queryFn: ({ signal }) =>
+      api<FeedbackPage<FeedbackActivity>>(`/recommendations/feedback/activity${qs({ limit: 40, cursor: cursor || undefined })}`, { signal }),
   })
-}
 
-export function useSignalOverrides() {
-  return useQuery({ queryKey: ['signal-overrides'], queryFn: () => api<SignalOverrideState[]>('/recommendations/signal-overrides') })
-}
+export const useSignalOverrides = () =>
+  useApiQuery<SignalOverrideState[]>(['signal-overrides'], '/recommendations/signal-overrides')
 
 /**
- * `lazy` refetches only the feedback state the user is looking at and marks every rail, feed and
- * taste query stale for its next mount. A thumb, hide or dismiss already removes the title
- * optimistically, and refetching every mounted rail and each loaded page of the recommendations feed per click is
- * expensive on the server. Undo, franchise hides, signal overrides and the clear-suppression,
- * clear-exposure and clear-sentiment actions use `full`, because a title coming back cannot be predicted client-side.
+ * `lazy` refetches only feedback state and marks rails/feeds stale for next mount (optimistic patch already updated them).
+ * `full` refetches everything because restored titles cannot be predicted client-side.
  */
 function useRefreshRecommendations() {
   const client = useQueryClient()
   return (scope: 'full' | 'lazy' = 'full') => {
-    // Trim only inactive multi-page feeds so returning to Discover later refetches 1 page instead
-    // of up to 25, while an actively scrolled feed keeps its loaded pages on Undo or franchise hide.
+    // Trim inactive multi-page feeds so returning to Discover refetches 1 page instead of up to 25.
     for (const query of client.getQueryCache().findAll({ queryKey: ['recommendations'], type: 'inactive' })) {
       const data = query.state.data as InfiniteData<unknown> | undefined
       if (data && Array.isArray(data.pages) && data.pages.length > 1) {
@@ -332,49 +240,33 @@ export function useMutateFeedback() {
   const refresh = useRefreshRecommendations()
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, action, medium, expectedRevision, clientMutationId }: {
+    mutationFn: ({ id, ...body }: {
       id: number; action: string; medium?: string; expectedRevision: number; clientMutationId: string
-    }) => api<FeedbackMutation>(`/recommendations/feedback/${id}`, {
-      method: 'PUT', body: JSON.stringify({ action, medium, expectedRevision, clientMutationId }),
-    }),
-    onMutate: async (command) => {
-      const nextSentiment = optimisticSentimentFor(command.action)
-      let stateSnapshot:
-        | { prev: FeedbackState | null | undefined; stored: FeedbackState | null | undefined }
-        | null = null
+    }) => apiPut<FeedbackMutation>(`/recommendations/feedback/${id}`, body),
+    onMutate: async (cmd) => {
+      const nextSentiment = SENTIMENT_MAP[cmd.action] ?? null
+      let stateSnapshot: { prev: FeedbackState | null | undefined; stored: FeedbackState | null | undefined } | null = null
       if (nextSentiment !== null) {
-        pendingStateOptimistic.set(command.id, command.clientMutationId)
-        await client.cancelQueries({ queryKey: ['feedback-state', command.id] })
-        const prev = client.getQueryData<FeedbackState | null>(['feedback-state', command.id])
+        pendingStateOptimistic.set(cmd.id, cmd.clientMutationId)
+        await client.cancelQueries({ queryKey: ['feedback-state', cmd.id] })
+        const prev = client.getQueryData<FeedbackState | null>(['feedback-state', cmd.id])
         const optimistic: FeedbackState = prev
-          ? {
-              ...prev,
-              sentiment: nextSentiment,
-              suppression: nextSentiment === 'disliked' ? 'hidden' : prev.suppression,
-            }
+          ? { ...prev, sentiment: nextSentiment, suppression: nextSentiment === 'disliked' ? 'hidden' : prev.suppression }
           : {
-              mangaBakaId: command.id,
-              suppression: nextSentiment === 'disliked' ? 'hidden' : 'none',
-              exposure: [],
-              dismissedUntilUtc: null,
-              revision: command.expectedRevision,
-              title: null,
-              sentiment: nextSentiment,
-              coverUrl: null,
-              genres: null,
-              updatedAtUtc: null,
+              mangaBakaId: cmd.id, suppression: nextSentiment === 'disliked' ? 'hidden' : 'none', exposure: [],
+              dismissedUntilUtc: null, revision: cmd.expectedRevision, title: null, sentiment: nextSentiment,
+              coverUrl: null, genres: null, updatedAtUtc: null,
             }
-        const stored = client.setQueryData<FeedbackState | null>(['feedback-state', command.id], optimistic)
-        stateSnapshot = { prev, stored }
+        stateSnapshot = { prev, stored: client.setQueryData<FeedbackState | null>(['feedback-state', cmd.id], optimistic) }
       }
 
       const snapshots: [readonly unknown[], unknown, unknown][] = []
-      if (['hide', 'dismiss', 'mark-exposed', 'like', 'dislike'].includes(command.action)) {
-        pendingOptimistic.set(command.id, command.clientMutationId)
+      if (REMOVE_ACTIONS.has(cmd.action)) {
+        pendingOptimistic.set(cmd.id, cmd.clientMutationId)
         for (const key of outputKeys) {
           await client.cancelQueries({ queryKey: [key] })
           for (const [queryKey, value] of client.getQueriesData({ queryKey: [key] })) {
-            const optimistic = withoutPick(queryKey, value, command.id)
+            const optimistic = withoutPick(queryKey, value, cmd.id)
             if (optimistic === value) continue
             client.setQueryData(queryKey, optimistic)
             snapshots.push([queryKey, value, client.getQueryData(queryKey)])
@@ -383,20 +275,17 @@ export function useMutateFeedback() {
       }
       return { snapshots, stateSnapshot }
     },
-    onError: (_error, command, context) => {
-      if (context?.stateSnapshot && pendingStateOptimistic.get(command.id) === command.clientMutationId) {
-        pendingStateOptimistic.delete(command.id)
-        if (client.getQueryData(['feedback-state', command.id]) === context.stateSnapshot.stored) {
-          if (context.stateSnapshot.prev === undefined) {
-            client.removeQueries({ queryKey: ['feedback-state', command.id], exact: true })
-          } else {
-            client.setQueryData(['feedback-state', command.id], context.stateSnapshot.prev)
-          }
+    onError: (_err, cmd, ctx) => {
+      if (ctx?.stateSnapshot && pendingStateOptimistic.get(cmd.id) === cmd.clientMutationId) {
+        pendingStateOptimistic.delete(cmd.id)
+        if (client.getQueryData(['feedback-state', cmd.id]) === ctx.stateSnapshot.stored) {
+          if (ctx.stateSnapshot.prev === undefined) client.removeQueries({ queryKey: ['feedback-state', cmd.id], exact: true })
+          else client.setQueryData(['feedback-state', cmd.id], ctx.stateSnapshot.prev)
         }
       }
-      if (pendingOptimistic.get(command.id) === command.clientMutationId) {
-        pendingOptimistic.delete(command.id)
-        for (const [queryKey, value, optimistic] of context?.snapshots ?? []) {
+      if (pendingOptimistic.get(cmd.id) === cmd.clientMutationId) {
+        pendingOptimistic.delete(cmd.id)
+        for (const [queryKey, value, optimistic] of ctx?.snapshots ?? []) {
           if (client.getQueryData(queryKey) !== optimistic) continue
           let restored = value
           for (const pendingId of pendingOptimistic.keys()) restored = withoutPick(queryKey, restored, pendingId)
@@ -405,60 +294,41 @@ export function useMutateFeedback() {
       }
       refresh('lazy')
     },
-    onSuccess: (result, command) => {
-      if (pendingStateOptimistic.get(command.id) === command.clientMutationId) {
-        pendingStateOptimistic.delete(command.id)
-      }
-      client.setQueryData(['feedback-state', command.id], result.state)
-      if (pendingOptimistic.get(command.id) === command.clientMutationId) pendingOptimistic.delete(command.id)
-      refresh(restoresTitle(command.action) ? 'full' : 'lazy')
+    onSuccess: (result, cmd) => {
+      if (pendingStateOptimistic.get(cmd.id) === cmd.clientMutationId) pendingStateOptimistic.delete(cmd.id)
+      client.setQueryData(['feedback-state', cmd.id], result.state)
+      if (pendingOptimistic.get(cmd.id) === cmd.clientMutationId) pendingOptimistic.delete(cmd.id)
+      refresh(RESTORE_ACTIONS.has(cmd.action) ? 'full' : 'lazy')
     },
     meta: { silent: true },
   })
 }
 
-/**
- * One suppression applied to every member of a title's franchise. No optimistic removal: the
- * members are not known until the server answers, and the refresh below is what takes them off the
- * rails.
- */
 export function useMutateFranchiseFeedback() {
   const refresh = useRefreshRecommendations()
-  return useMutation({
-    mutationFn: ({ id, action, clientMutationId }: {
-      id: number; action: 'hide' | 'dismiss'; clientMutationId: string
-    }) => api<FranchiseFeedbackResult>(`/recommendations/feedback/${id}/franchise`, {
-      method: 'POST', body: JSON.stringify({ action, clientMutationId }),
-    }),
-    onSuccess: () => refresh(),
-    meta: { silent: true },
-  })
+  return useApiMutation(
+    ({ id, ...body }: { id: number; action: 'hide' | 'dismiss'; clientMutationId: string }) =>
+      apiPost<FranchiseFeedbackResult>(`/recommendations/feedback/${id}/franchise`, body),
+    { onSuccess: () => refresh(), meta: { silent: true } },
+  )
 }
 
 export function useUndoFeedback() {
   const refresh = useRefreshRecommendations()
-  return useMutation({
-    mutationFn: ({ eventId, expectedRevision, clientMutationId }: {
-      eventId: number; expectedRevision: number; clientMutationId: string
-    }) => api<FeedbackMutation>(`/recommendations/feedback/events/${eventId}/undo`, {
-      method: 'POST', body: JSON.stringify({ expectedRevision, clientMutationId }),
-    }),
-    onSuccess: () => refresh(),
-    meta: { silent: true },
-  })
+  return useApiMutation(
+    ({ eventId, ...body }: { eventId: number; expectedRevision: number; clientMutationId: string }) =>
+      apiPost<FeedbackMutation>(`/recommendations/feedback/events/${eventId}/undo`, body),
+    { onSuccess: () => refresh(), meta: { silent: true } },
+  )
 }
 
 export function useMutateSignalOverride() {
   const refresh = useRefreshRecommendations()
-  return useMutation({
-    mutationFn: ({ id, ignoreAsSeed, expectedRevision, clientMutationId }: {
-      id: number; ignoreAsSeed: boolean; expectedRevision: number; clientMutationId: string
-    }) => api<SignalOverrideMutation>(`/recommendations/signal-overrides/${id}`, {
-      method: 'PUT', body: JSON.stringify({ ignoreAsSeed, expectedRevision, clientMutationId }),
-    }),
-    onSuccess: () => refresh(),
-    meta: { silent: true },
-  })
+  return useApiMutation(
+    ({ id, ...body }: { id: number; ignoreAsSeed: boolean; expectedRevision: number; clientMutationId: string }) =>
+      apiPut<SignalOverrideMutation>(`/recommendations/signal-overrides/${id}`, body),
+    { onSuccess: () => refresh(), meta: { silent: true } },
+  )
 }
 
 export { affectedKeys }

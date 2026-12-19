@@ -5,17 +5,8 @@ import { useLabel } from '../../i18n-context'
 import { monthName } from '../../format'
 import { RANGE_OPTIONS, type RangePreset } from './StatsRange'
 
-/** The window picker: presets, and the year and month drill-down when Year is picked. */
 export function RangeControl({
-  preset,
-  onPresetChange,
-  year,
-  onYearChange,
-  month,
-  onMonthChange,
-  yearOptions,
-  size = 'sm',
-  pending = false,
+  preset, onPresetChange, year, onYearChange, month, onMonthChange, yearOptions, size = 'sm', pending = false,
 }: {
   preset: RangePreset
   onPresetChange: (preset: RangePreset) => void
@@ -37,13 +28,12 @@ export function RangeControl({
           size={size}
           value={preset}
           onChange={(v) => onPresetChange(v as RangePreset)}
-          data={RANGE_OPTIONS.map((option) => ({
-            value: option.value,
-            // theme.css swaps in the short form on a phone; the full one stays the accessible name.
+          data={RANGE_OPTIONS.map((o) => ({
+            value: o.value,
             label: (
               <>
-                <span className="stats-range-full">{label(option.label)}</span>
-                <span className="stats-range-short" aria-hidden>{label(option.short)}</span>
+                <span className="stats-range-full">{label(o.label)}</span>
+                <span className="stats-range-short" aria-hidden>{label(o.short)}</span>
               </>
             ),
           }))}
@@ -52,19 +42,9 @@ export function RangeControl({
       </div>
       {preset === 'year' && (
         <>
+          <Select data={yearOptions} value={String(year)} onChange={(v) => v && onYearChange(Number(v))} w={100} size={size} aria-label={t`Year`} />
           <Select
-            data={yearOptions}
-            value={String(year)}
-            onChange={(v) => v && onYearChange(Number(v))}
-            w={100}
-            size={size}
-            aria-label={t`Year`}
-          />
-          <Select
-            data={[
-              { value: 'all', label: t`Whole year` },
-              ...Array.from({ length: 12 }, (_, i) => ({ value: String(i + 1), label: monthName(i + 1) })),
-            ]}
+            data={[{ value: 'all', label: t`Whole year` }, ...Array.from({ length: 12 }, (_, i) => ({ value: String(i + 1), label: monthName(i + 1) }))]}
             value={month === null ? 'all' : String(month)}
             onChange={(v) => onMonthChange(v === null || v === 'all' ? null : Number(v))}
             w={140}

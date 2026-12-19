@@ -1,83 +1,51 @@
 import { useEffect, useRef } from 'react'
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, currentSession } from './client'
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
+import { api, apiPost, currentSession } from './client'
+import { useApiQuery } from './queryHelpers'
 import type { RecommendationItem } from './hooks'
 
-/** Why a pick was chosen. The client words it; the server only says which kind and what it can name. */
 export interface WeeklyReason {
   key: 'feel' | 'coread' | 'theme' | 'readers' | 'shelf'
-  /** The story tag a `theme` reason names. */
-  term: string | null
-  /** One of the reader's own titles the reason names, when one is still visible to them. */
-  title: string | null
-  titleId: string | null
+  term: string | null; title: string | null; titleId: string | null
 }
 
 export interface WeeklyPick {
-  position: number
-  item: RecommendationItem
-  /** The work's format (manga, manhwa, ...), when the catalogue has one. */
-  type: string | null
-  authors: string[]
-  genres: string[]
-  reason: WeeklyReason | null
+  position: number; item: RecommendationItem; type: string | null
+  authors: string[]; genres: string[]; reason: WeeklyReason | null
 }
 
 export type WeeklyState = 'Ready' | 'InsufficientSignals' | 'CatalogueUnavailable' | 'NoMatches' | 'Missing'
 
 export interface WeeklyIssue {
-  /** The Monday shown, yyyy-MM-dd. */
-  week: string
-  currentWeek: string
-  isCurrent: boolean
-  /** When the next week starts, as a UTC instant. */
-  nextRefreshUtc: string
-  state: WeeklyState
-  generatedAtUtc: string | null
-  picks: WeeklyPick[]
-  earlierWeek: string | null
-  laterWeek: string | null
+  week: string; currentWeek: string; isCurrent: boolean; nextRefreshUtc: string
+  state: WeeklyState; generatedAtUtc: string | null; picks: WeeklyPick[]
+  earlierWeek: string | null; laterWeek: string | null
 }
 
 export interface WeeklyHistoryEntry {
-  week: string
-  count: number
-  ids: number[]
+  week: string; count: number; ids: number[]
   thumbs: { providerId: string; thumbUrl: string | null; thumbHash: string | null }[]
 }
 
-interface WeeklyHistoryPage {
-  weeks: WeeklyHistoryEntry[]
-  nextCursor: string | null
-}
+interface WeeklyHistoryPage { weeks: WeeklyHistoryEntry[]; nextCursor: string | null }
 
-/** One key for both placements, so Home and Discover always show the same week the same way. */
 export const discoverWeeklyKey = (week: string | null) => ['discover-weekly', week ?? 'current'] as const
 
-/** How often an open page checks whether the next week has started. */
-const CHECK_MS = 60 * 1000
+const CHECK_MS = 60_000
+const STALE_MS = 10 * 60_000
 
-/**
- * A week of Discover Weekly. `week` null is the current one. Refetches when the window regains
- * focus or the connection returns (a laptop waking on a Monday), and once the next week starts.
- */
 export function useDiscoverWeekly(week: string | null, enabled = true) {
   const client = useQueryClient()
-  const query = useQuery({
-    queryKey: discoverWeeklyKey(week),
-    queryFn: () => api<WeeklyIssue>(week ? `/recommendations/weekly/${week}` : '/recommendations/weekly'),
-    enabled,
-    staleTime: 10 * 60 * 1000,
-    refetchOnWindowFocus: week === null,
-    refetchOnReconnect: week === null,
-  })
+  const query = useApiQuery<WeeklyIssue>(
+    discoverWeeklyKey(week),
+    week ? `/recommendations/weekly/${week}` : '/recommendations/weekly',
+    { enabled, staleTime: STALE_MS, refetchOnWindowFocus: week === null, refetchOnReconnect: week === null },
+  )
   const next = query.data?.isCurrent ? query.data.nextRefreshUtc : null
   useEffect(() => {
-    if (!next) return
-    const due = Date.parse(next)
+    const due = next ? Date.parse(next) : NaN
     if (!Number.isFinite(due)) return
-    // A long timeout drifts or never fires across sleep, so the deadline is checked every minute
-    // and whenever the tab comes back, and the week is fetched again once it has passed.
+    // Poll every minute + on tab return because a single long setTimeout drifts across sleep.
     const check = () => {
       if (Date.now() >= due) void client.invalidateQueries({ queryKey: ['discover-weekly'] })
     }
@@ -91,36 +59,28 @@ export function useDiscoverWeekly(week: string | null, enabled = true) {
   return query
 }
 
-/** Earlier weeks for the Previous weeks menu, newest first, a page at a time. */
 export function useDiscoverWeeklyHistory(enabled: boolean) {
   return useInfiniteQuery({
     queryKey: ['discover-weekly', 'history'],
     queryFn: ({ pageParam }) =>
-      api<WeeklyHistoryPage>(
-        `/recommendations/weekly/history${pageParam ? `?cursor=${encodeURIComponent(pageParam)}` : ''}`,
-      ),
+      api<WeeklyHistoryPage>(`/recommendations/weekly/history${pageParam ? `?cursor=${encodeURIComponent(pageParam)}` : ''}`),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
     enabled,
-    staleTime: 10 * 60 * 1000,
+    staleTime: STALE_MS,
   })
 }
 
-/** At least this share of a card on screen... */
 const SEEN_RATIO = 0.5
-/** ...for this long counts as seen. */
 const SEEN_MS = 1000
-/** Ids are sent in batches, at most this many, and at most this often. */
 const BATCH_MAX = 100
 const FLUSH_MS = 5000
 
 const pending = new Set<number>()
 const sent = new Set<number>()
 let flushTimer: number | undefined
-/** The sign-in the queued ids were seen under. Another account on this tab starts from nothing. */
 let queuedSession = currentSession()
 
-/** Forgets everything seen under an earlier sign-in, so it is never sent as somebody else's. */
 function sameSession(): boolean {
   const session = currentSession()
   if (session === queuedSession) return true
@@ -138,9 +98,7 @@ function flush() {
     pending.delete(id)
     sent.add(id)
   }
-  void api('/recommendations/weekly/impressions', { method: 'POST', body: JSON.stringify({ ids }) }).catch(() => {
-    // A lost batch only means Discover Weekly may offer one of these titles; nothing to tell anyone.
-  })
+  void apiPost('/recommendations/weekly/impressions', { ids }).catch(() => {})
   if (pending.size > 0) flushTimer = window.setTimeout(flush, FLUSH_MS)
 }
 
@@ -151,10 +109,12 @@ function queue(id: number) {
   flushTimer ??= window.setTimeout(flush, FLUSH_MS)
 }
 
+const watched = new Map<Element, { id: number; timer: number | undefined }>()
+let observer: IntersectionObserver | null = null
+
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'hidden') return
-    // A card on screen when the tab went away was not seen for its second.
     for (const w of watched.values()) {
       if (w.timer !== undefined) window.clearTimeout(w.timer)
       w.timer = undefined
@@ -163,17 +123,15 @@ if (typeof document !== 'undefined') {
   })
 }
 
-interface Watched {
-  id: number
-  timer: number | undefined
+function unwatch(el: Element) {
+  const w = watched.get(el)
+  if (w?.timer !== undefined) window.clearTimeout(w.timer)
+  watched.delete(el)
+  observer?.unobserve(el)
 }
 
-const watched = new Map<Element, Watched>()
-let observer: IntersectionObserver | null = null
-
-/** One observer for every card: Discover mounts a few hundred at once. */
 function sharedObserver(): IntersectionObserver {
-  observer ??= new IntersectionObserver(
+  return (observer ??= new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
         const w = watched.get(entry.target)
@@ -192,29 +150,14 @@ function sharedObserver(): IntersectionObserver {
       }
     },
     { threshold: [0, SEEN_RATIO] },
-  )
-  return observer
+  ))
 }
 
-function unwatch(el: Element) {
-  const w = watched.get(el)
-  if (w?.timer !== undefined) window.clearTimeout(w.timer)
-  watched.delete(el)
-  observer?.unobserve(el)
-}
-
-/**
- * Records a discovery card the reader actually saw: at least half on screen for a second while the
- * tab is visible. Prefetched and offscreen cards never count. Kept separate from feedback on the
- * server, and used only so Discover Weekly does not offer a title the reader just scrolled past.
- * Returns a ref for the card's root element.
- */
 export function useSeenCard<T extends Element>(providerId: string | undefined, enabled = true) {
   const ref = useRef<T | null>(null)
   useEffect(() => {
     const el = ref.current
     const id = Number(providerId)
-    // Another account on this tab has seen nothing yet, whatever the previous one saw.
     sameSession()
     if (!enabled || !el || !Number.isSafeInteger(id) || id <= 0 || sent.has(id) || typeof IntersectionObserver === 'undefined') {
       return

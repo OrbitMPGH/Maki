@@ -1,14 +1,9 @@
-﻿using System;
-using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
     public partial class SeriesRequestEdits : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<DateTime>(
@@ -49,32 +44,5 @@ namespace Maki.Data.Migrations
                 onDelete: ReferentialAction.SetNull);
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropForeignKey(
-                name: "FK_SeriesRequests_AspNetUsers_EditedByUserId",
-                table: "SeriesRequests");
-
-            migrationBuilder.DropIndex(
-                name: "IX_SeriesRequests_EditedByUserId",
-                table: "SeriesRequests");
-
-            migrationBuilder.DropColumn(
-                name: "EditedAt",
-                table: "SeriesRequests");
-
-            migrationBuilder.DropColumn(
-                name: "EditedByUserId",
-                table: "SeriesRequests");
-
-            migrationBuilder.DropColumn(
-                name: "OriginalChapterEnd",
-                table: "SeriesRequests");
-
-            migrationBuilder.DropColumn(
-                name: "OriginalChapterStart",
-                table: "SeriesRequests");
-        }
     }
 }

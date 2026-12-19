@@ -31,13 +31,18 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { TAB_CHUNKS, useWarmSettingsTabs } from './settings/tabChunks'
 import AccountTabSection from './settings/tabs/AccountTabSection'
 
+const NEW_TAB = 'new'
+const NEW_TAB_LABEL = msg({ message: 'New', context: 'recently added setting' })
+
+interface NewCard {
+  jumpTo: SettingsEntry
+  nested: SettingsEntry[]
+}
+
 const SettingsEntrySection = memo(function SettingsEntrySection({ entry }: { entry: SettingsEntry }) {
   const renderLabel = useLabel()
   const chunk = TAB_CHUNKS[entry.tab]
-  if (!chunk) {
-    return <AccountTabSection id={entry.id} />
-  }
-  // A cold tab still shows each card's heading above a card-shaped block, not a bare bar.
+  if (!chunk) return <AccountTabSection id={entry.id} />
   return (
     <Suspense
       fallback={
@@ -54,20 +59,6 @@ const SettingsEntrySection = memo(function SettingsEntrySection({ entry }: { ent
   )
 })
 
-const NEW_TAB = 'new'
-const NEW_TAB_LABEL = msg({ message: 'New', context: 'recently added setting' })
-
-interface NewCard {
-  /** The entry the card's link jumps to: the card itself, or its first new control. */
-  jumpTo: SettingsEntry
-  /** New controls that sit inside an editor or a row of the card, named under its title. */
-  nested: SettingsEntry[]
-}
-
-/**
- * The cards the New tab shows. A new control inside an older card brings that card along, once,
- * and its link jumps to the control rather than the card's top.
- */
 function newSettingCards(visible: SettingsEntry[], newIds: ReadonlySet<string>) {
   const cards = new Map<string, NewCard>()
   for (const entry of visible) {
@@ -81,10 +72,6 @@ function newSettingCards(visible: SettingsEntry[], newIds: ReadonlySet<string>) 
   return cards
 }
 
-/**
- * A card on the New tab that is there only for new controls inside it: just those controls, and
- * the names of any that are inside an editor or a row rather than on the card itself.
- */
 function NewSettingFocus({ nested, children }: { nested: SettingsEntry[]; children: ReactNode }) {
   const { i18n } = useLingui()
   const renderLabel = useLabel()
@@ -104,7 +91,6 @@ function NewSettingFocus({ nested, children }: { nested: SettingsEntry[]; childr
   )
 }
 
-/** Where a card on the New tab normally lives, as a link that goes there. */
 function NewSettingHome({ card, jumpTo }: { card: SettingsEntry; jumpTo: SettingsEntry }) {
   const renderLabel = useLabel()
   const home = SETTINGS_TABS.find((x) => x.key === card.tab)
@@ -121,36 +107,21 @@ function NewSettingHome({ card, jumpTo }: { card: SettingsEntry; jumpTo: Setting
 export default function SettingsPage() {
   const { t } = useLingui()
   const renderLabel = useLabel()
-  const { me } = useAuth()
-  const isAdmin = me?.isAdmin ?? false
+  const isAdmin = useAuth().me?.isAdmin ?? false
   const [searchParams, setSearchParams] = useSearchParams()
   const completeSetup = useCompleteSetup()
   const readerUsedPending = useReaderUsed().isPending
   const visible = useVisibleSettingsEntries()
   const newIds = useNewSettingIds(visible)
   const newCards = useMemo(() => newSettingCards(visible, newIds), [visible, newIds])
-  const realTabs = useMemo(
-    () => SETTINGS_TABS.filter((t) => visible.some((e) => e.tab === t.key)),
-    [visible],
-  )
+  const realTabs = useMemo(() => SETTINGS_TABS.filter((tab) => visible.some((e) => e.tab === tab.key)), [visible])
   const tabs = useMemo(
     () => (newCards.size > 0 ? [{ key: NEW_TAB, label: NEW_TAB_LABEL }, ...realTabs] : realTabs),
     [newCards, realTabs],
   )
   const fallbackTab = realTabs[0]?.key ?? 'account'
 
-  // The tab lives in the URL rather than in state so a deep link from the command palette lands on
-  // the right one, and so the panel holding the target card is mounted by the time the scroll effect
-  // below runs. A visible `s` decides the tab on its own, so a link with a stale `tab` still lands.
-  const rawTarget = searchParams.get('s')
-  const target = rawTarget ? (SETTINGS_ENTRY_ALIASES[rawTarget] ?? rawTarget) : null
-  const targetTab = target ? visible.find((e) => e.id === target)?.tab : undefined
-  const rawTab = searchParams.get('tab')
-  const requested = targetTab ?? (rawTab ? (SETTINGS_TAB_ALIASES[rawTab] ?? rawTab) : null)
-  const activeTab = tabs.some((t) => t.key === requested) ? requested! : fallbackTab
-
-  const resolveTab = (search: string) => {
-    const params = new URLSearchParams(search)
+  const resolveTab = (params: URLSearchParams) => {
     const s = params.get('s')
     const sTarget = s ? (SETTINGS_ENTRY_ALIASES[s] ?? s) : null
     const fromTarget = sTarget ? visible.find((e) => e.id === sTarget)?.tab : undefined
@@ -158,14 +129,15 @@ export default function SettingsPage() {
     const want = fromTarget ?? (tabParam ? (SETTINGS_TAB_ALIASES[tabParam] ?? tabParam) : null)
     return tabs.some((x) => x.key === want) ? want! : fallbackTab
   }
+
+  const rawTarget = searchParams.get('s')
+  const target = rawTarget ? (SETTINGS_ENTRY_ALIASES[rawTarget] ?? rawTarget) : null
+  const activeTab = resolveTab(searchParams)
   const tabEntries = useMemo(
-    () =>
-      activeTab === NEW_TAB
-        ? visible.filter((e) => newCards.has(e.id))
-        : visible.filter((e) => e.tab === activeTab && !e.within),
+    () => (activeTab === NEW_TAB ? visible.filter((e) => newCards.has(e.id)) : visible.filter((e) => e.tab === activeTab && !e.within)),
     [visible, activeTab, newCards],
   )
-  // The tab rail scrolls sideways on a phone; the open tab is brought into view, not left off the edge.
+
   const tabListRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const list = tabListRef.current
@@ -175,8 +147,6 @@ export default function SettingsPage() {
     list.scrollTo({ left: list.scrollLeft + offset - (list.clientWidth - tab.offsetWidth) / 2, behavior: scrollBehavior() })
   }, [activeTab])
 
-  // Panels unmount on a tab change (`keepMounted={false}`), which used to drop half-typed edits
-  // without a word. Cards report through SettingsSection; a switch away from unsaved edits asks first.
   const unsaved = useRef(new Set<string>())
   const [unsavedCount, setUnsavedCount] = useState(0)
   const reportUnsaved = useCallback((id: string, dirty: boolean) => {
@@ -185,15 +155,12 @@ export default function SettingsPage() {
     setUnsavedCount(unsaved.current.size)
   }, [])
   const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null)
-  const switchTab = (value: string) => setSearchParams({ tab: value })
 
-  // Any navigation that leaves the page or lands on another tab (sidebar, command palette, Back)
-  // goes through the same prompt as the tab strip.
   useLeaveGuard(
     (next: LeaveTarget) => {
       if (unsaved.current.size === 0) return false
       if (next.pathname !== window.location.pathname) return true
-      return resolveTab(next.search) !== activeTab
+      return resolveTab(new URLSearchParams(next.search)) !== activeTab
     },
     (proceed) => setPendingLeave(() => proceed),
   )
@@ -205,47 +172,42 @@ export default function SettingsPage() {
     return () => window.removeEventListener('beforeunload', warn)
   }, [unsavedCount])
 
-  // Kavita read sync stays hidden until the reader-used answer arrives, so a cold deep link to it
-  // waits rather than being consumed while it still resolves to no tab.
+  // Wait for reader-used before consuming a deep link to kavita-sync, which is hidden until then.
   const awaitingTarget = target === 'kavita-sync' && readerUsedPending
   const pendingFlashCleanup = useRef<(() => void) | null>(null)
-
   useEffect(() => () => pendingFlashCleanup.current?.(), [])
 
   useEffect(() => {
     if (!target || awaitingTarget) return
     pendingFlashCleanup.current?.()
     pendingFlashCleanup.current = null
-    // Consumed immediately, so picking the same entry twice in a row flashes it twice. This also
-    // re-runs the effect with no target, which is why nothing below is torn down on cleanup: the
-    // scroll and the flash have to outlive the render that clears the parameter.
+    // Consume `s` immediately so re-selecting the same entry flashes again; cleanup lives in the ref so it outlives this render.
     setSearchParams(
       (current) => {
         const next = new URLSearchParams(current)
         next.delete('s')
-        // Pins the tab the target resolved to, which may differ from the link's own `tab`.
         next.set('tab', activeTab)
         return next
       },
       { replace: true },
     )
 
-    // A control inside an editor or a row has no anchor of its own; its card does.
     const within = visible.find((e) => e.id === target)?.within
     const locate = () =>
       document.getElementById(`setting-${target}`) ?? (within ? document.getElementById(`setting-${within}`) : null)
-    // A card showing one of its drill pages goes back to its rows first, so the target's row is
-    // there by the time it is looked up.
     document.dispatchEvent(new CustomEvent(SETTINGS_TARGET_EVENT, { detail: target }))
-    // Cards above the target fill in as their queries resolve (the source table, the indexer list),
-    // which pushes it down after the first scroll lands. Re-anchoring twice costs nothing and is
-    // what makes a deep link arrive at the card rather than somewhere above it.
     const show = () => locate()?.scrollIntoView({ block: 'center', behavior: scrollBehavior() })
 
     let flashed = false
     let flashedEl: HTMLElement | null = null
     let cleanupListeners: (() => void) | null = null
-    let removeTimer: number | undefined
+    const timers: number[] = []
+    const after = (fn: () => void, ms: number) => {
+      const id = window.setTimeout(fn, ms)
+      timers.push(id)
+      return id
+    }
+
     const triggerFlash = () => {
       if (flashed) return
       flashed = true
@@ -257,13 +219,13 @@ export default function SettingsPage() {
       el.classList.remove('settings-flash')
       void el.offsetWidth
       el.classList.add('settings-flash')
-      removeTimer = window.setTimeout(() => {
+      after(() => {
         el.classList.remove('settings-flash')
         flashedEl = null
       }, 2200)
     }
 
-    const startTimer = window.setTimeout(() => {
+    after(() => {
       const el = locate()
       if (!el) return
       const behavior = scrollBehavior()
@@ -272,37 +234,31 @@ export default function SettingsPage() {
         triggerFlash()
         return
       }
-      // Wait for smooth scrolling to land before flashing, so the highlight doesn't burn out while off-screen.
       const scroller = pageScroller() ?? window
       let scrolled = false
       let settleTimer: number | undefined
-      const onScrollEnd = () => triggerFlash()
       const stopScroll = onPageScroll(() => {
         scrolled = true
         window.clearTimeout(settleTimer)
         settleTimer = window.setTimeout(triggerFlash, 180)
       })
-      scroller.addEventListener('scrollend', onScrollEnd, { once: true })
-      const idleCheck = window.setTimeout(() => {
-        if (!scrolled) triggerFlash()
-      }, 120)
+      scroller.addEventListener('scrollend', triggerFlash, { once: true })
+      const idleCheck = window.setTimeout(() => { if (!scrolled) triggerFlash() }, 120)
       const maxFallback = window.setTimeout(triggerFlash, 900)
       cleanupListeners = () => {
-        scroller.removeEventListener('scrollend', onScrollEnd)
+        scroller.removeEventListener('scrollend', triggerFlash)
         stopScroll()
         window.clearTimeout(settleTimer)
         window.clearTimeout(idleCheck)
         window.clearTimeout(maxFallback)
       }
     }, 0)
-    const reanchor1 = window.setTimeout(show, 400)
-    const reanchor2 = window.setTimeout(show, 1000)
+    // Re-anchor as async cards above the target settle into layout.
+    after(show, 400)
+    after(show, 1000)
 
     pendingFlashCleanup.current = () => {
-      window.clearTimeout(startTimer)
-      window.clearTimeout(reanchor1)
-      window.clearTimeout(reanchor2)
-      window.clearTimeout(removeTimer)
+      for (const id of timers) window.clearTimeout(id)
       flashedEl?.classList.remove('settings-flash')
       flashedEl = null
       cleanupListeners?.()
@@ -320,11 +276,7 @@ export default function SettingsPage() {
         title={t`Settings`}
         actions={
           isAdmin && (
-            <Button
-              variant="default"
-              loading={completeSetup.isPending}
-              onClick={() => completeSetup.mutate(false)}
-            >
+            <Button variant="default" loading={completeSetup.isPending} onClick={() => completeSetup.mutate(false)}>
               <Trans>Run setup guide</Trans>
             </Button>
           )
@@ -336,16 +288,12 @@ export default function SettingsPage() {
         className="tab-stage"
         data-tab-switched={tabSwitched || undefined}
         classNames={{ list: 'series-tabs page-tabs', tab: 'series-tab' }}
-        onChange={(value) => {
-          if (value && value !== activeTab) switchTab(value)
-        }}
+        onChange={(value) => { if (value && value !== activeTab) setSearchParams({ tab: value }) }}
         keepMounted={false}
       >
         <Tabs.List ref={tabListRef}>
           {tabs.map((tab) => (
-            <Tabs.Tab key={tab.key} value={tab.key}>
-              {renderLabel(tab.label)}
-            </Tabs.Tab>
+            <Tabs.Tab key={tab.key} value={tab.key}>{renderLabel(tab.label)}</Tabs.Tab>
           ))}
         </Tabs.List>
 

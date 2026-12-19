@@ -3,9 +3,7 @@ import type { PageSection } from '../../api/hooks'
 import { countChanges, moveSection, reconcileLayout, type LayoutConfig } from './pageLayout'
 
 export interface LayoutDraft {
-  /** The draft in page order, reconciled against the rails that exist right now. */
   sections: PageSection[]
-  /** Where editing started, reconciled the same way. */
   baseline: PageSection[]
   changes: number
   set: (sections: PageSection[]) => void
@@ -13,13 +11,6 @@ export interface LayoutDraft {
   move: (from: number, to: number) => void
 }
 
-/**
- * The layout being edited, held by the page so it can draw its own sections in the draft's order
- * and fetch for the sections the draft shows. Captured once when editing starts: rail mutations
- * invalidate the saved layout, and re-syncing mid-edit would throw the draft away.
- *
- * @param saved The saved layout, or undefined while it (or the rails list) is still loading.
- */
 export function useLayoutDraft({
   editing,
   saved,

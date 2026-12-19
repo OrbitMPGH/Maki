@@ -3,13 +3,7 @@ using System.Xml.Serialization;
 
 namespace Maki.Core.ComicInfo;
 
-/// <summary>
-/// The anansi-project ComicInfo.xml schema (v2.0), limited to the fields Kavita reads.
-/// Serialized into the root of every CBZ. Fields Maki never writes itself are still
-/// declared, and anything else an imported file carries (Characters, Teams) lands in
-/// <see cref="Unmodelled"/>, so rewriting its ComicInfo.xml round-trips all of it. Declaration order
-/// does not matter: <see cref="ComicInfoBuilder.Serialize"/> puts the elements in schema order.
-/// </summary>
+// ComicInfo.xml v2.0 schema. Declaration order doesn't matter; ComicInfoBuilder.Serialize orders elements.
 [XmlRoot("ComicInfo")]
 public class ComicInfo
 {
@@ -17,13 +11,8 @@ public class ComicInfo
     public string? Series { get; set; }
     public string? LocalizedSeries { get; set; }
     public string? Number { get; set; }
-
-    [XmlElement("Volume")]
-    public string? VolumeSerialized { get; set; }
-
-    [XmlElement("Count")]
-    public string? CountSerialized { get; set; }
-
+    [XmlElement("Volume")] public string? VolumeSerialized { get; set; }
+    [XmlElement("Count")] public string? CountSerialized { get; set; }
     public string? AlternateSeries { get; set; }
     public string? AlternateNumber { get; set; }
     public string? AlternateCount { get; set; }
@@ -55,14 +44,7 @@ public class ComicInfo
     public string? ScanInformation { get; set; }
     public string? GTIN { get; set; }
     public string? PageCount { get; set; }
-
-    [XmlArray("Pages")]
-    [XmlArrayItem("Page")]
-    public List<ComicPageInfo>? Pages { get; set; }
-
-    [XmlAnyElement]
-    public XmlElement[]? Unmodelled { get; set; }
-
-    [XmlAnyAttribute]
-    public XmlAttribute[]? UnmodelledAttributes { get; set; }
+    [XmlArray("Pages"), XmlArrayItem("Page")] public List<ComicPageInfo>? Pages { get; set; }
+    [XmlAnyElement] public XmlElement[]? Unmodelled { get; set; }
+    [XmlAnyAttribute] public XmlAttribute[]? UnmodelledAttributes { get; set; }
 }

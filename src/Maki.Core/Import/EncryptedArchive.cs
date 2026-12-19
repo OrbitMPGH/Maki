@@ -1,10 +1,6 @@
 namespace Maki.Core.Import;
 
-/// <summary>
-/// Native 7-Zip found a password-protected archive. <see cref="InvalidDataException"/> is sealed and
-/// callers catch exactly that type, so the exception carries a marker in <see cref="Exception.Data"/>
-/// that <see cref="Is"/> reads instead of matching its English message.
-/// </summary>
+// Marks sealed InvalidDataException via Exception.Data so callers check Is() instead of English messages.
 internal static class EncryptedArchive
 {
     private const string MarkerKey = "Maki.EncryptedArchive";

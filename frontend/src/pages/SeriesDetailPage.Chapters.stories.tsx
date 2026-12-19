@@ -1,85 +1,72 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
-import { http } from 'msw'
-import { api, failWith } from '../../.storybook/mocks/api'
+import { getFail } from '../../.storybook/mocks/api'
 import { chaptersFor, scenarios, seriesMsw } from '../../.storybook/mocks/series'
+import { bodyOf, clickBtn, clickRole, dialogOf, noText, route, seeRole, seeText } from '../../.storybook/storyHelpers'
 import SeriesDetailPage from './SeriesDetailPage'
 
-const at = (id: number, query = '') => ({ router: { path: '/series/:id', initialEntries: [`/series/${id}${query}`] } })
-const body = (canvasElement: HTMLElement) => within(canvasElement.ownerDocument.body)
+const at = (id: number, query = '') => route('/series/:id', [`/series/${id}${query}`])
 
 const meta = {
   title: 'Pages/SeriesDetailPage/Chapters',
   component: SeriesDetailPage,
   tags: ['ai-generated'],
-  parameters: { layout: 'fullscreen', ...at(1), msw: seriesMsw() },
+  parameters: { layout: 'fullscreen', ...at(1, '?tab=chapters'), msw: seriesMsw() },
 } satisfies Meta<typeof SeriesDetailPage>
 
 export default meta
 type Story = StoryObj<typeof meta>
 
 export const ChaptersTab: Story = {
-  parameters: at(1, '?tab=chapters'),
   play: async ({ canvas, userEvent }) => {
-    await expect(await canvas.findByRole('heading', { name: 'Chapters' })).toBeVisible()
+    await seeRole(canvas, 'heading', 'Chapters')
     await userEvent.type(await canvas.findByRole('textbox', { name: 'Search chapters' }), '52')
     await waitFor(() => expect(canvas.getAllByText(/52/).length).toBeGreaterThan(0))
   },
 }
 
 export const ChaptersLoadFailed: Story = {
-  parameters: {
-    ...at(1, '?tab=chapters'),
-    msw: seriesMsw(http.get(api('/chapter'), () => failWith(500, 'The database is busy'))),
-  },
+  parameters: { msw: seriesMsw(getFail('/chapter', 500, 'The database is busy')) },
   play: async ({ canvas }) => {
-    // The hero's chapter map reads the same failed list and can say so too, depending on the
-    // progress view an earlier story left behind, so the reason is looked for in this callout.
     await waitFor(() => {
       const title = canvas.getByText("Couldn't load the chapters")
       expect(title).toBeVisible()
       expect(within(title.closest<HTMLElement>('.callout')!).getByText('The database is busy')).toBeVisible()
     })
-    await expect(canvas.queryByText('No chapters known.')).toBeNull()
+    await noText(canvas, 'No chapters known.')
   },
 }
 
-/** "Show in Chapters" on a chapter the saved filter hides clears the filter for this visit only. */
 export const ShowInChaptersKeepsTheSavedFilter: Story = {
+  parameters: at(1),
   beforeEach: () => {
     localStorage.setItem('series-chapter-filter', 'downloaded')
     localStorage.setItem('hero-progress-view', 'map')
-    return () => {
-      localStorage.removeItem('series-chapter-filter')
-      localStorage.removeItem('hero-progress-view')
-    }
+    return () => { localStorage.removeItem('series-chapter-filter'); localStorage.removeItem('hero-progress-view') }
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    const map = await canvas.findByRole('group', { name: /^Chapters 1 to 142/ })
-    await userEvent.click(await within(map).findByRole('button', { name: /^Chapter 140, wanted/ }))
-    const popover = await body(canvasElement).findByRole('dialog', { name: /^Chapter 140, wanted/ })
-    await userEvent.click(within(popover).getByRole('button', { name: 'Show in Chapters' }))
+    const map = within(await canvas.findByRole('group', { name: /^Chapters 1 to 142/ }))
+    await clickBtn(map, userEvent, /^Chapter 140, wanted/)
+    await clickBtn(await dialogOf(/^Chapter 140, wanted/, canvasElement), userEvent, 'Show in Chapters')
     await expect((await canvas.findAllByText(/Ch\. 140\b/, undefined, { timeout: 5000 }))[0]).toBeVisible()
     await expect(localStorage.getItem('series-chapter-filter')).toBe('downloaded')
   },
 }
 
 export const ChapterFilterMissing: Story = {
-  parameters: at(1, '?tab=chapters'),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('radio', { name: /^Not downloaded/ }))
+    await clickRole(canvas, userEvent, 'radio', /^Not downloaded/)
     await expect((await canvas.findAllByText(/Ch\. 17\b/))[0]).toBeVisible()
   },
 }
 
 export const ChapterColumnsHidden: Story = {
-  parameters: at(1, '?tab=chapters'),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await expect(await canvas.findByRole('columnheader', { name: /^Source/ })).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: 'Sort and columns' }))
-    const picker = body(canvasElement)
-    await userEvent.click(await picker.findByRole('checkbox', { name: 'Source' }))
-    await userEvent.click(picker.getByRole('checkbox', { name: 'Released' }))
+    await seeRole(canvas, 'columnheader', /^Source/)
+    await clickBtn(canvas, userEvent, 'Sort and columns')
+    const picker = bodyOf(canvasElement)
+    await clickRole(picker, userEvent, 'checkbox', 'Source')
+    await clickRole(picker, userEvent, 'checkbox', 'Released')
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(canvas.queryByRole('columnheader', { name: /^Source/ })).toBeNull())
     await expect(canvas.queryByRole('columnheader', { name: /^Released/ })).toBeNull()
@@ -88,63 +75,54 @@ export const ChapterColumnsHidden: Story = {
 }
 
 export const ChapterSortedByReleaseDate: Story = {
-  parameters: at(1, '?tab=chapters'),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Sort and columns' }))
-    await userEvent.click(await body(canvasElement).findByRole('radio', { name: 'Release date' }))
+    await clickBtn(canvas, userEvent, 'Sort and columns')
+    await clickRole(bodyOf(canvasElement), userEvent, 'radio', 'Release date')
     await userEvent.keyboard('{Escape}')
-    await userEvent.click(await canvas.findByRole('button', { name: 'Sort newest release first' }))
+    await clickBtn(canvas, userEvent, 'Sort newest release first')
     const newest = Math.max(...chaptersFor(1, scenarios[1].shape).map((c) => c.number ?? 0))
     await waitFor(() => expect(canvas.getAllByRole('row')[1]).toHaveTextContent(new RegExp(`Ch\\. ${newest}(?![\\d.])`)))
   },
 }
 
 export const ChaptersGroupedByVolume: Story = {
-  parameters: at(1, '?tab=chapters'),
   play: async ({ canvas, userEvent }) => {
-    const header = await canvas.findByRole('button', { name: 'Collapse Volume 1' })
-    await expect(header).toBeVisible()
+    const header = await seeRole(canvas, 'button', 'Collapse Volume 1')
     await expect(canvas.getByRole('button', { name: 'Collapse Volume 2' })).toBeVisible()
     await userEvent.click(header)
     await waitFor(() => expect(canvas.getByRole('button', { name: 'Expand Volume 1' })).toHaveAttribute('aria-expanded', 'false'))
-    await expect(canvas.queryByText('Chapter 2')).toBeNull()
+    await noText(canvas, 'Chapter 2')
   },
 }
 
 export const ChaptersUngroupedByRelease: Story = {
-  parameters: at(1, '?tab=chapters'),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await expect(await canvas.findByRole('button', { name: 'Collapse Volume 1' })).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: 'Sort and columns' }))
-    const picker = body(canvasElement)
-    await userEvent.click(await picker.findByRole('radio', { name: 'Release date' }))
+    await seeRole(canvas, 'button', 'Collapse Volume 1')
+    await clickBtn(canvas, userEvent, 'Sort and columns')
+    const picker = bodyOf(canvasElement)
+    await clickRole(picker, userEvent, 'radio', 'Release date')
     await waitFor(() => expect(canvas.queryByRole('button', { name: /^Collapse Volume / })).toBeNull())
-    await expect(await picker.findByText(/grouping is off while sorting by release date/)).toBeVisible()
+    await seeText(picker, /grouping is off while sorting by release date/)
   },
 }
 
 export const ChaptersGroupingOff: Story = {
-  parameters: at(1, '?tab=chapters'),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await expect(await canvas.findByRole('button', { name: 'Collapse Volume 1' })).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: 'Sort and columns' }))
-    await userEvent.click(await body(canvasElement).findByRole('switch', { name: 'Group by volume' }))
+    await seeRole(canvas, 'button', 'Collapse Volume 1')
+    await clickBtn(canvas, userEvent, 'Sort and columns')
+    await clickRole(bodyOf(canvasElement), userEvent, 'switch', 'Group by volume')
     await waitFor(() => expect(canvas.queryByRole('button', { name: /^Collapse Volume / })).toBeNull())
   },
 }
 
 export const VolumeShiftRangeAcrossGroups: Story = {
-  parameters: at(1, '?tab=chapters'),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Select' }))
+    await clickBtn(canvas, userEvent, 'Select')
     const rows = await canvas.findAllByRole('row', { selected: false })
-    const first = rows.find((r) => /Ch\. 8(?![\d.])/.test(r.textContent ?? ''))!
-    const last = rows.find((r) => /Ch\. 11(?![\d.])/.test(r.textContent ?? ''))!
-    await userEvent.click(first)
+    await userEvent.click(rows.find((r) => /Ch\. 8(?![\d.])/.test(r.textContent ?? ''))!)
     await userEvent.keyboard('{Shift>}')
-    await userEvent.click(last)
+    await userEvent.click(rows.find((r) => /Ch\. 11(?![\d.])/.test(r.textContent ?? ''))!)
     await userEvent.keyboard('{/Shift}')
-    // 8, 9, 10, the 10.5 special and 11: the range runs through the Vol. 2 header.
     await waitFor(() => expect(canvas.getByText(/^\d+ selected$/).textContent).toBe('5 selected'))
   },
 }

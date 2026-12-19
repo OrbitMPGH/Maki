@@ -1,12 +1,3 @@
-using System.Globalization;
-using System.Net;
-using System.Text.Json;
-using Maki.Core.Http;
-using Maki.Core.Parsing;
-using Maki.Core.Sources;
-using Maki.Sources.Common;
-using Microsoft.Extensions.Logging;
-
 namespace Maki.Sources.Olympus;
 
 /// <summary>

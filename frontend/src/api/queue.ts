@@ -1,24 +1,13 @@
-import { msg } from '@lingui/core/macro'
-import { t as now } from '@lingui/core/macro'
-import { chapterLabel, formatTimeSpent } from '../format'
+import { msg, t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
+import { chapterLabel, formatTimeSpent } from '../format'
 import type { QueueItemDto, QueueOrigin, QueuePauseDto } from './types'
 import { upgradeReasonLabel } from './upgrades'
 
 const QUEUE_ORIGINS: QueueOrigin[] = [
-  'unknown',
-  'manual',
-  'smartdownload',
-  'monitorrefresh',
-  'requestapproval',
-  'healthrepair',
-  'upgrade',
+  'unknown', 'manual', 'smartdownload', 'monitorrefresh', 'requestapproval', 'healthrepair', 'upgrade',
 ]
 
-/**
- * Why a scraper row waiting in the queue is held back, when it is held rather than wrong: `paused`
- * for a pause on everything, its source or its series, `disk` while its root folder is low on space.
- */
 export function queueHold(
   pause: QueuePauseDto | undefined,
   item: Pick<QueueItemDto, 'sourceName' | 'seriesId' | 'rootFolderId'>,
@@ -28,37 +17,24 @@ export function queueHold(
     pause.all !== null ||
     pause.sources.some((s) => s.sourceName === item.sourceName) ||
     (pause.series ?? []).some((s) => s.seriesId === item.seriesId)
-  ) {
-    return 'paused'
-  }
-  if ((pause.diskHolds ?? []).some((h) => h.rootFolderId === item.rootFolderId)) return 'disk'
-  return null
+  ) return 'paused'
+  return (pause.diskHolds ?? []).some((h) => h.rootFolderId === item.rootFolderId) ? 'disk' : null
 }
 
-/** True when a scraper row waiting in the queue is held back by a pause or a low disk rather than by anything wrong with it. */
-export function isHeldByPause(
+export const isHeldByPause = (
   pause: QueuePauseDto | undefined,
   item: Pick<QueueItemDto, 'sourceName' | 'seriesId' | 'rootFolderId'>,
-): boolean {
-  return queueHold(pause, item) !== null
-}
+): boolean => queueHold(pause, item) !== null
 
-/** Whether this series' own pause is on, as opposed to one on everything or on a source. */
-export function isSeriesPaused(pause: QueuePauseDto | undefined, seriesId: number): boolean {
-  return (pause?.series ?? []).some((s) => s.seriesId === seriesId)
-}
+export const isSeriesPaused = (pause: QueuePauseDto | undefined, seriesId: number): boolean =>
+  (pause?.series ?? []).some((s) => s.seriesId === seriesId)
 
-/**
- * "About 40m left". Rounded harder the further out it is, because the estimate is rough and a
- * figure to the minute two hours out would claim more than it knows.
- */
 export function queueEtaText(seconds: number): string {
   if (seconds < 60) return now`Less than a minute left`
   const span = queueEtaSpan(seconds)
   return now`About ${span} left`
 }
 
-/** The rounded span alone, "40m" or "2h 15m", for a figure that is already labelled as time left. */
 export function queueEtaSpan(seconds: number): string {
   if (seconds < 60) return formatTimeSpent(seconds)
   const minutes = seconds / 60
@@ -66,32 +42,10 @@ export function queueEtaSpan(seconds: number): string {
   return formatTimeSpent(Math.max(step, Math.round(minutes / step) * step) * 60)
 }
 
-/** A newer server can send an origin this build has no case for; treat it as 'unknown' rather than crash. */
-export function queueOriginOrUnknown(value: string): QueueOrigin {
-  return (QUEUE_ORIGINS as string[]).includes(value) ? (value as QueueOrigin) : 'unknown'
-}
+export const queueOriginOrUnknown = (value: string): QueueOrigin =>
+  (QUEUE_ORIGINS as string[]).includes(value) ? (value as QueueOrigin) : 'unknown'
 
-/**
- * What a queue row says, worded here rather than by the server.
- *
- * A queue update is broadcast over SignalR to every connected client at once, and those clients do
- * not share a language, so the server sends the parts and each client puts them together. That is
- * the same call the plan makes for chapter labels and failure reasons alike, and it is why
- * `QueueItemDto` carries `chapterNumber`, `errorKey` and the rest instead of two sentences.
- */
-
-/**
- * Reasons Maki itself worded, keyed by the `error.download.*` name the server stores on the row.
- *
- * Descriptors, not strings: this table is built once when the module loads, and a rendered string
- * would be stuck in whichever language was active then. Rendered at the call site instead.
- *
- * The same English also lives in `locales/en/server.po` under these same keys, and both copies are
- * live: the queue row is worded here, while the failure notification and the inbox entry are worded
- * on the server, where the row is a `select` inside a longer sentence. Two catalogues are two
- * Weblate components, so the duplicate costs a translator one extra entry and nothing else. Change
- * one and change the other.
- */
+// Keep error.download.* keys in sync with locales/en/server.po (checked by check-conventions.mjs).
 const ERROR_LABELS: Record<string, MessageDescriptor> = {
   'error.download.noPages': msg`The source returned no pages`,
   'error.download.approvedSourceNoPages': msg`The approved source no longer has these pages`,
@@ -162,10 +116,6 @@ const ERROR_LABELS: Record<string, MessageDescriptor> = {
   'error.upgrades.volumeGuard': msg`Held back for review, {file}: {reason}`,
 }
 
-/**
- * Wording for a reason picked from a list of failed rows. The rows' own wording is for one row and
- * fills in its parameters (a source, a file); a group has no single value for them.
- */
 const REASON_GROUP_LABELS: Record<string, MessageDescriptor> = {
   'error.download.rateLimited': msg`Rate limited`,
   'error.torrentImport.copyFailed': msg`Could not import a file`,
@@ -175,57 +125,34 @@ const REASON_GROUP_LABELS: Record<string, MessageDescriptor> = {
   'error.upgrades.volumeGuard': msg`Held back for review`,
 }
 
-/** A failure key as a short label for a filter list. A key this build has no wording for shows as itself. */
 export function queueFailureKeyLabel(key: string, render: (m: MessageDescriptor) => string): string {
   const label = REASON_GROUP_LABELS[key] ?? ERROR_LABELS[key]
   return label ? render(label) : key
 }
 
-/**
- * What names a row: the release title for a torrent grab, the chapter's own title for a one-shot,
- * otherwise the volume and chapter numbers.
- *
- * Numbers arrive as strings and are not reformatted. They are identifiers, and a chapter written
- * "12,5" would no longer match the one on disk.
- */
 export function queueItemLabel(item: QueueItemDto): string {
   if (item.releaseTitle) return item.releaseTitle
   if (item.chapterNumber === null) return item.chapterTitle ?? now`One-shot`
-  const chapter = item.chapterNumber
-  return chapterLabel(chapter, item.chapterVolume)
+  return chapterLabel(item.chapterNumber, item.chapterVolume)
 }
 
-/**
- * Why the row stopped, or null when it has not.
- *
- * A row with no `errorKey` carries text Maki did not write: a scraper's or a torrent client's own
- * words, or English from before the queue was keyed. Both are shown as they arrived, because
- * translating somebody else's error would mean parsing it first.
- */
 export function queueErrorMessage(
   item: QueueItemDto,
   render: (m: MessageDescriptor) => string,
 ): string | null {
   if (!item.errorKey) return item.errorMessage
   const label = ERROR_LABELS[item.errorKey]
-  // A key this build has no case for: newer server, older page. Its own English is on the row only
-  // when it was never keyed, so there is nothing better to show than nothing.
   if (!label) return item.errorMessage
-  let reason: string
-  if (!item.errorParams) {
-    reason = render(label)
-  } else {
-    const values =
-      item.errorKey === 'error.upgrades.volumeGuard'
-        ? { ...item.errorParams, reason: upgradeReasonLabel(render, String(item.errorParams.reason ?? '')) }
-        : item.errorParams
-    reason = render({ ...label, values })
-  }
+  const values = !item.errorParams
+    ? undefined
+    : item.errorKey === 'error.upgrades.volumeGuard'
+      ? { ...item.errorParams, reason: upgradeReasonLabel(render, String(item.errorParams.reason ?? '')) }
+      : item.errorParams
+  const reason = values ? render({ ...label, values }) : render(label)
   const detail = item.errorMessage
   return detail ? render({ ...WITH_DETAIL, values: { reason, detail } }) : reason
 }
 
-/** A keyed reason followed by what the source or the error itself said, which is never translated. */
 const WITH_DETAIL = msg({
   message: `{reason}: {detail}`,
   comment: `{reason} is one of the download failure reasons above, already translated. {detail} is

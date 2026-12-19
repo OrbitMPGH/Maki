@@ -1,5 +1,3 @@
-using System.Collections.Concurrent;
-using System.IO.Compression;
 using Maki.Core.Reading;
 using Maki.Core.Storage;
 using SharpCompress.Archives;
@@ -7,41 +5,22 @@ using SharpCompress.Common;
 
 namespace Maki.Core.Import;
 
-/// <summary>
-/// Turns a <see cref="ComicSource"/> into a CBZ in the library. Nothing is ever removed from where
-/// it came: a torrent keeps seeding, and an import folder is the user's own copy.
-/// </summary>
+/// <summary>Turns a <see cref="ComicSource"/> into a CBZ in the library without removing the source.</summary>
 public static class ComicSourceConverter
 {
-    /// <summary>Zip entries are separated with "/" by spec; a RAR written on Windows is not.</summary>
-    private const char Backslash = (char)92;
-
-    /// <summary>
-    /// How many archives are decompressed at once, whatever the import's own concurrency. Each open
-    /// LZMA or RAR decoder holds a window the size of the archive's dictionary: eight solid 7z files
-    /// with a 256 MB dictionary measured 2,061 MB of heap repacked together.
-    /// </summary>
+    // Cap concurrent managed repacks: each LZMA/RAR decoder holds a dictionary window on the ArrayPool.
     internal const int MaxConcurrentRepacks = 2;
 
     private static readonly BlockingCollection<(Action Work, TaskCompletionSource Done)> RepackQueue = new();
-
     private static int _repackLanesStarted;
 
-    /// <summary>
-    /// Runs <paramref name="work"/> on one of <see cref="MaxConcurrentRepacks"/> long-lived threads and
-    /// waits for it. A semaphore alone is not enough: SharpCompress rents the window from the shared
-    /// array pool, which parks a returned array in the returning thread's own slot, so eight pool
-    /// threads taking turns two at a time still kept eight windows (2 GB) for up to a minute. On
-    /// fixed threads the pool hands the same two back.
-    /// </summary>
+    // Runs on fixed threads so ArrayPool reuses the same two dictionary slots instead of retaining one per pool thread.
     internal static void RunOnRepackLane(Action work)
     {
         if (Interlocked.Exchange(ref _repackLanesStarted, 1) == 0)
         {
             for (var i = 0; i < MaxConcurrentRepacks; i++)
-            {
                 new Thread(RepackLane) { IsBackground = true, Name = "Maki archive repack" }.Start();
-            }
         }
 
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -58,29 +37,18 @@ public static class ComicSourceConverter
                 work();
                 done.SetResult();
             }
-            catch (Exception ex)
-            {
-                done.SetException(ex);
-            }
+            catch (Exception ex) { done.SetException(ex); }
         }
     }
 
-    /// <summary>
-    /// Writes <paramref name="source"/> to <paramref name="targetPath"/>, hardlinking instead of
-    /// copying where the bytes can be shared. Returns how the file got there.
-    /// </summary>
     public static FilePlacement Materialize(
         ComicSource source, string targetPath, bool useHardlinks = true, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
         Directory.CreateDirectory(Path.GetDirectoryName(targetPath)!);
 
-        // A zip already is a CBZ container, so the file itself is what goes in the library and the
-        // only thing that changes is the name it goes in under.
         if (source.IsReadyToPlace)
-        {
             return FileLinker.Place(source.Path, targetPath, useHardlinks);
-        }
 
         if (source.Entry is null && IsSameFile(source.Path, targetPath))
         {
@@ -92,73 +60,40 @@ public static class ComicSourceConverter
         return FilePlacement.Copied;
     }
 
-    /// <summary>
-    /// Rebuilds a 7z, RAR or tar shipped under a ".cbz" name into a real CBZ under that name.
-    /// Returns false when the file already is a zip, or is nothing this can name. Every reader in
-    /// Maki opens a CBZ as a zip, so such a file links and then reads as having no pages.
-    /// </summary>
     public static bool RepackMislabelled(string cbzPath, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        if (ComicExtensionOf(cbzPath) is null)
-        {
-            return false;
-        }
+        if (ComicExtensionOf(cbzPath) is null) return false;
 
-        var source = new ComicSource(
-            Path.GetFileName(cbzPath), ComicSourceKind.Repack, cbzPath, new FileInfo(cbzPath).Length, []);
+        var source = new ComicSource(Path.GetFileName(cbzPath), ComicSourceKind.Repack, cbzPath, new FileInfo(cbzPath).Length, []);
         RepackOverOwnName(source, cbzPath, ct);
         return true;
     }
 
-    /// <summary>
-    /// The original keeps its bytes under the extension that says what it is (".cb7", ".cbr",
-    /// ".cbt"), and its name goes to the CBZ built from it. Put back if the build fails.
-    /// </summary>
+    // Moves the mislabelled original aside under its true extension and restores it if repacking fails.
     private static void RepackOverOwnName(ComicSource source, string targetPath, CancellationToken ct)
     {
         var aside = AsideFor(source.Path)
             ?? throw new InvalidDataException($"{Path.GetFileName(source.Path)} is not an archive that can be repacked");
-        if (File.Exists(aside))
-        {
-            throw new IOException($"{Path.GetFileName(aside)} already exists");
-        }
+        if (File.Exists(aside)) throw new IOException($"{Path.GetFileName(aside)} already exists");
 
         File.Move(source.Path, aside);
-        try
-        {
-            Pack(source with { Path = aside }, targetPath, ct);
-        }
+        try { Pack(source with { Path = aside }, targetPath, ct); }
         catch
         {
-            if (!File.Exists(source.Path))
-            {
-                File.Move(aside, source.Path);
-            }
-
+            if (!File.Exists(source.Path)) File.Move(aside, source.Path);
             throw;
         }
     }
 
-    /// <summary>
-    /// Where <see cref="Materialize"/> moves a mislabelled original before building the CBZ under its
-    /// name, or null when it is nothing that can be repacked. Read without touching the file, so an
-    /// import plan can name it in advance.
-    /// </summary>
     public static string? AsideFor(string path) =>
         ComicExtensionOf(path) is { } extension ? Path.ChangeExtension(path, extension) : null;
 
-    /// <summary>
-    /// Off the leading bytes where there are any; an old-style tar has none, so SharpCompress's
-    /// own autodetect, the one the scanner read it with, decides the rest.
-    /// </summary>
     private static string? ComicExtensionOf(string path)
     {
         var format = ArchiveSignature.Detect(path);
         if (format != ArchiveSignature.Format.Unknown)
-        {
             return ArchiveSignature.ComicExtension(format);
-        }
 
         try
         {
@@ -171,24 +106,15 @@ public static class ComicSourceConverter
                 _ => null
             };
         }
-        catch
-        {
-            return null;
-        }
+        catch { return null; }
     }
 
     public static bool IsSameFile(string a, string b) =>
         string.Equals(Path.GetFullPath(a), Path.GetFullPath(b),
             OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-                ? StringComparison.OrdinalIgnoreCase
-                : StringComparison.Ordinal);
+                ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
-    /// <summary>
-    /// Page names are carried over exactly, never renumbered: a compilation's chapter markers live
-    /// in them ("... - c049 (v05) - p113 ...jpg") and renaming the pages would throw away the only
-    /// record of which chapters the file holds. Images are stored uncompressed, as Maki's own
-    /// downloads are — they are already compressed formats.
-    /// </summary>
+    // Preserves page names (compilation chapter markers live in them) and stores images uncompressed.
     private static void Pack(ComicSource source, string targetPath, CancellationToken ct)
     {
         var partialPath = targetPath + ".partial";
@@ -200,26 +126,20 @@ public static class ComicSourceConverter
             if (source.Kind == ComicSourceKind.LooseImages)
             {
                 using var archive = ZipFile.Open(partialPath, ZipArchiveMode.Create);
-                foreach (var file in Directory
-                             .GetFiles(source.Path)
+                foreach (var file in Directory.GetFiles(source.Path)
                              .Where(CbzReader.IsImage)
                              .OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
                 {
                     ct.ThrowIfCancellationRequested();
-                    archive.CreateEntryFromFile(
-                        file, Path.GetFileName(file), CompressionLevel.NoCompression);
+                    archive.CreateEntryFromFile(file, Path.GetFileName(file), CompressionLevel.NoCompression);
                 }
             }
             else
             {
-                // A nested archive has to come out to its own file first: SharpCompress reads
-                // from a stream, and the RAR reader needs one it can seek. Prefer native 7-Zip
-                // for 7z/RAR outer archives so their dictionary stays out of Maki's managed heap.
                 var readFrom = source.Path;
                 if (source.Entry is not null)
                 {
-                    if (SevenZipExtractor.TryExtractSingleEntry(
-                            source.Path, source.Entry, targetPath, ct, out var extracted))
+                    if (SevenZipExtractor.TryExtractSingleEntry(source.Path, source.Entry, targetPath, ct, out var extracted))
                     {
                         scratchWorkspace = extracted;
                         readFrom = extracted.ExtractedFilePath;
@@ -231,9 +151,6 @@ public static class ComicSourceConverter
                     }
                 }
 
-                // Prefer native 7-Zip for large compressed 7z and RAR archives; small archives,
-                // stored RARs, plain zip slices and tars stay in-process, and any archive native
-                // 7-Zip cannot handle falls back to SharpCompress.
                 if (!SevenZipExtractor.TryRepackImages(readFrom, partialPath, source.Slice, targetPath, ct))
                 {
                     using var archive = ZipFile.Open(partialPath, ZipArchiveMode.Create);
@@ -245,20 +162,12 @@ public static class ComicSourceConverter
         }
         catch
         {
-            if (File.Exists(partialPath))
-            {
-                File.Delete(partialPath);
-            }
-
+            if (File.Exists(partialPath)) File.Delete(partialPath);
             throw;
         }
         finally
         {
-            if (scratch is not null && File.Exists(scratch))
-            {
-                File.Delete(scratch);
-            }
-
+            if (scratch is not null && File.Exists(scratch)) File.Delete(scratch);
             scratchWorkspace?.Dispose();
         }
     }
@@ -266,54 +175,47 @@ public static class ComicSourceConverter
     private static void CopyImages(string archivePath, ZipArchive target, string? slice = null, CancellationToken ct = default)
     {
         using var source = ArchiveFactory.OpenArchive(archivePath);
-        // Bounded as page conversion bounds the same untrusted input: a few MB of crafted archive
-        // otherwise expanded into the series folder until the library volume was full.
         long expanded = 0;
 
-        // A solid archive shares one compression window across its entries, so reaching the tenth
-        // means decompressing the nine before it. Picking entries out of one by hand is quadratic
-        // at best and unsupported at worst; the forward-only reader walks it once instead. Entries
-        // then arrive in stored order rather than sorted, which the reader sorts by name anyway.
+        // Solid archives share one compression window, so walk once via forward-only reader instead of random access.
         if (source.IsSolid)
         {
             using var reader = source.ExtractAllEntries();
             while (reader.MoveToNextEntry())
             {
                 ct.ThrowIfCancellationRequested();
-                if (reader.Entry.IsDirectory || reader.Entry.Key is not { Length: > 0 } solidKey ||
-                    !CbzReader.IsImage(solidKey) || !InSlice(solidKey, slice))
-                {
+                if (reader.Entry.IsDirectory || reader.Entry.Key is not { Length: > 0 } key ||
+                    !CbzReader.IsImage(key) || !InSlice(key, slice))
                     continue;
-                }
 
-                using var writingSolid = Entry(target, WithoutSlice(solidKey, slice));
-                using var readingSolid = reader.OpenEntryStream();
-                CopyCapped(readingSolid, writingSolid, ArchiveHealthAnalyzer.MaxEntryBytes, ref expanded);
+                using var reading = reader.OpenEntryStream();
+                WriteEntry(target, key, slice, reading, ref expanded);
             }
 
             return;
         }
 
         foreach (var entry in source.Entries
-                     .Where(e => !e.IsDirectory && e.Key is { Length: > 0 } key && CbzReader.IsImage(key)
-                                 && InSlice(key, slice))
+                     .Where(e => !e.IsDirectory && e.Key is { Length: > 0 } key && CbzReader.IsImage(key) && InSlice(key, slice))
                      .OrderBy(e => e.Key, StringComparer.OrdinalIgnoreCase))
         {
             ct.ThrowIfCancellationRequested();
-            using var writing = Entry(target, WithoutSlice(entry.Key!, slice));
             using var reading = entry.OpenEntryStream();
-            CopyCapped(reading, writing, ArchiveHealthAnalyzer.MaxEntryBytes, ref expanded);
+            WriteEntry(target, entry.Key!, slice, reading, ref expanded);
         }
     }
 
-    /// <summary>
-    /// Copies one entry, throwing <see cref="InvalidDataException"/> (the comic then reads as unreadable)
-    /// once it passes <paramref name="entryCap"/> or the archive's running total passes
-    /// <see cref="ArchiveHealthAnalyzer.MaxExpandedBytes"/>.
-    /// </summary>
+    private static void WriteEntry(ZipArchive target, string key, string? slice, Stream reading, ref long expanded)
+    {
+        var normalized = key.Replace('\\', '/');
+        var name = slice is null ? normalized : normalized[slice.Length..];
+        using var writing = target.CreateEntry(name, CompressionLevel.NoCompression).Open();
+        CopyCapped(reading, writing, ArchiveHealthAnalyzer.MaxEntryBytes, ref expanded);
+    }
+
     internal static void CopyCapped(Stream from, Stream to, long entryCap, ref long expanded)
     {
-        var buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(81920);
+        var buffer = ArrayPool<byte>.Shared.Rent(81920);
         try
         {
             long copied = 0;
@@ -323,38 +225,21 @@ public static class ComicSourceConverter
                 copied += read;
                 expanded += read;
                 if (copied > entryCap || expanded > ArchiveHealthAnalyzer.MaxExpandedBytes)
-                {
                     throw new InvalidDataException("The archive expands past the import's size limit.");
-                }
-
                 to.Write(buffer, 0, read);
             }
         }
-        finally
-        {
-            System.Buffers.ArrayPool<byte>.Shared.Return(buffer);
-        }
+        finally { ArrayPool<byte>.Shared.Return(buffer); }
     }
 
-    /// <summary>Whether a page belongs to the volume folder <paramref name="slice"/> names; any page when null.</summary>
     private static bool InSlice(string key, string? slice) =>
-        slice is null || key.Replace(Backslash, '/').StartsWith(slice, StringComparison.Ordinal);
-
-    /// <summary>The page's name inside its volume: the volume folder is the file now, so it is not repeated.</summary>
-    private static string WithoutSlice(string key, string? slice) =>
-        slice is null ? key : key.Replace(Backslash, '/')[slice.Length..];
-
-    private static Stream Entry(ZipArchive target, string key) =>
-        target.CreateEntry(key.Replace(Backslash, '/'), CompressionLevel.NoCompression).Open();
+        slice is null || key.Replace('\\', '/').StartsWith(slice, StringComparison.Ordinal);
 
     private static string ExtractToTemp(string archivePath, string entryName)
     {
-        var scratch = Path.Combine(
-            Path.GetTempPath(), $"maki-import-{Guid.NewGuid():N}{Path.GetExtension(entryName)}");
-
+        var scratch = Path.Combine(Path.GetTempPath(), $"maki-import-{Guid.NewGuid():N}{Path.GetExtension(entryName)}");
         using var source = ArchiveFactory.OpenArchive(archivePath);
-        var entry = source.Entries.FirstOrDefault(
-            e => string.Equals(e.Key, entryName, StringComparison.Ordinal))
+        var entry = source.Entries.FirstOrDefault(e => string.Equals(e.Key, entryName, StringComparison.Ordinal))
             ?? throw new FileNotFoundException($"'{entryName}' is no longer in {Path.GetFileName(archivePath)}");
 
         try

@@ -6,23 +6,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Services;
 
-public enum SeriesMoveFailure
-{
-    None,
-    NotFound,
-    BadRequest,
-    Conflict,
-    ServerError,
-}
+public enum SeriesMoveFailure { None, NotFound, BadRequest, Conflict, ServerError }
 
-/// <summary>What a series move did, or why it refused. <c>ErrorKey</c> and <c>Args</c> name a server catalogue message.</summary>
-public sealed record SeriesMoveResult(
-    SeriesMoveFailure Failure,
-    string? ErrorKey = null,
-    object? Args = null,
-    Series? Series = null,
-    string? FromPath = null,
-    string? ToPath = null)
+public sealed record SeriesMoveResult(SeriesMoveFailure Failure, string? ErrorKey = null, object? Args = null,
+    Series? Series = null, string? FromPath = null, string? ToPath = null)
 {
     public static readonly SeriesMoveResult NotFound = new(SeriesMoveFailure.NotFound);
 
@@ -35,25 +22,8 @@ public sealed record SeriesMoveResult(
     public static SeriesMoveResult ServerError(string key, object? args = null) => new(SeriesMoveFailure.ServerError, key, args);
 }
 
-/// <summary>
-/// Relocates a series to a different root folder: repoints <see cref="Series.RootFolderId"/> and,
-/// when <c>moveFiles</c> is true, moves the on-disk folder too (same <see cref="Series.FolderName"/>,
-/// so every <see cref="ChapterFile.RelativePath"/> stays valid unchanged). Either way, re-triggers a
-/// Kavita scan of both the old location (so Kavita notices the files are gone) and the new one (so
-/// it picks them back up). A file move is refused while a download for this series is in flight,
-/// since it writes into the old folder mid-move otherwise; a DB-only repoint isn't, since nothing on
-/// disk is touched.
-/// <para>
-/// Shared by <c>POST series/{id}/move</c> and the queued bulk move, so both refuse and roll back the
-/// same way. The destination must be one of the caller's root folders (<see cref="ICurrentUser"/>).
-/// </para>
-/// </summary>
-public class SeriesMoveService(
-    MakiDbContext db,
-    ICurrentUser currentUser,
-    KavitaScanService kavitaScans,
-    ILogger logger,
-    ReaderArchiveCache? archives = null)
+public class SeriesMoveService(MakiDbContext db, ICurrentUser currentUser, KavitaScanService kavitaScans,
+    ILogger logger, ReaderArchiveCache? archives = null)
 {
     public async Task<SeriesMoveResult> MoveAsync(int id, int rootFolderId, bool moveFiles, CancellationToken ct)
     {
@@ -67,41 +37,21 @@ public class SeriesMoveService(
         {
             var entry = db.Entry(series);
             await entry.ReloadAsync(ct);
-            if (entry.State == EntityState.Detached)
-            {
-                series = null;
-            }
-            else
-            {
-                await entry.Reference(s => s.RootFolder).LoadAsync(ct);
-            }
+            if (entry.State == EntityState.Detached) series = null;
+            else await entry.Reference(s => s.RootFolder).LoadAsync(ct);
         }
 
-        if (series is null)
-        {
-            return SeriesMoveResult.NotFound;
-        }
+        if (series is null) return SeriesMoveResult.NotFound;
 
-        if (series.RootFolder is null)
-        {
-            return SeriesMoveResult.Fail("error.series.noRootFolder");
-        }
+        if (series.RootFolder is null) return SeriesMoveResult.Fail("error.series.noRootFolder");
 
-        if (rootFolderId == series.RootFolderId)
-        {
-            return SeriesMoveResult.Fail("error.series.alreadyInRootFolder");
-        }
+        if (rootFolderId == series.RootFolderId) return SeriesMoveResult.Fail("error.series.alreadyInRootFolder");
 
         var destination = await db.RootFolders.FindAsync([rootFolderId], ct);
-        if (destination is null)
-        {
-            return SeriesMoveResult.Fail("error.series.rootFolderNotFound");
-        }
+        if (destination is null) return SeriesMoveResult.Fail("error.series.rootFolderNotFound");
 
         if (!currentUser.AllRootFolders && !currentUser.RootFolderIds.Contains(rootFolderId))
-        {
             return SeriesMoveResult.Fail("error.series.rootFolderNotFound");
-        }
 
         // Every folder the series has files in moves with it, or the stored paths of a
         // keep-new-standard import's original folder would point into the old root.
@@ -136,10 +86,7 @@ public class SeriesMoveService(
             {
                 createdDirs.Add(dir);
                 var parent = Path.GetDirectoryName(dir);
-                if (string.IsNullOrEmpty(parent) || parent == dir)
-                {
-                    break;
-                }
+                if (string.IsNullOrEmpty(parent) || parent == dir) break;
 
                 dir = parent;
             }
@@ -154,14 +101,8 @@ public class SeriesMoveService(
                 var (from, to, isDirectory) = undo[i];
                 try
                 {
-                    if (isDirectory)
-                    {
-                        MoveDirectory(to, from);
-                    }
-                    else
-                    {
-                        System.IO.File.Move(to, from);
-                    }
+                    if (isDirectory) MoveDirectory(to, from);
+                    else System.IO.File.Move(to, from);
                 }
                 catch (Exception rollbackEx)
                 {
@@ -175,9 +116,7 @@ public class SeriesMoveService(
                 try
                 {
                     if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any())
-                    {
                         Directory.Delete(dir, recursive: false);
-                    }
                 }
                 catch (Exception rollbackEx)
                 {
@@ -189,9 +128,7 @@ public class SeriesMoveService(
         if (moveFiles)
         {
             if (await HasActiveDownloadAsync(id, ct))
-            {
                 return SeriesMoveResult.Conflict("error.series.activeDownloadMove");
-            }
 
             var trackedPaths = await db.ChapterFiles.Where(f => f.SeriesId == id)
                 .Select(f => f.RelativePath).ToListAsync(ct);
@@ -223,10 +160,7 @@ public class SeriesMoveService(
             foreach (var (folder, index) in folders.Select((f, i) => (f, i)))
             {
                 var source = Path.Combine(series.RootFolder.Path, folder);
-                if (!Directory.Exists(source))
-                {
-                    continue;
-                }
+                if (!Directory.Exists(source)) continue;
 
                 try
                 {
@@ -244,9 +178,7 @@ public class SeriesMoveService(
                         if (LibraryPaths.ResolveNoLinks(series.RootFolder.Path, key) is not { } from
                             || LibraryPaths.ResolveNoLinks(destination.Path, key) is not { } to
                             || !System.IO.File.Exists(from))
-                        {
                             continue;
-                        }
 
                         CreateDirectoryTracked(Path.GetDirectoryName(to)!);
                         System.IO.File.Move(from, to);
@@ -332,10 +264,7 @@ public class SeriesMoveService(
         {
             try
             {
-                if (!Directory.EnumerateFileSystemEntries(emptied).Any())
-                {
-                    Directory.Delete(emptied, recursive: false);
-                }
+                if (!Directory.EnumerateFileSystemEntries(emptied).Any()) Directory.Delete(emptied, recursive: false);
             }
             catch (Exception ex)
             {
@@ -358,11 +287,6 @@ public class SeriesMoveService(
             q.Status != QueueStatus.Completed && q.Status != QueueStatus.Failed &&
             q.Status != QueueStatus.Cancelled && q.Status != QueueStatus.Waiting, ct);
 
-    /// <summary>
-    /// <see cref="Directory.Move"/> only works within one volume — root folders routinely live on
-    /// different mounts/drives, so fall back to a recursive copy + delete when the direct move
-    /// fails (cross-device rename).
-    /// </summary>
     private static void MoveDirectory(string source, string destination)
     {
         try
@@ -375,25 +299,16 @@ public class SeriesMoveService(
             // Likely cross-volume; fall through to copy+delete.
         }
 
-        try
-        {
-            CopyDirectory(source, destination);
-        }
+        try { CopyDirectory(source, destination); }
         catch
         {
             // The source is untouched until the copy completes, so a half-written copy can go.
-            if (Directory.Exists(destination))
-            {
-                Directory.Delete(destination, recursive: true);
-            }
+            if (Directory.Exists(destination)) Directory.Delete(destination, recursive: true);
 
             throw;
         }
 
-        try
-        {
-            Directory.Delete(source, recursive: true);
-        }
+        try { Directory.Delete(source, recursive: true); }
         catch
         {
             // Some of the source is already gone. The copy is complete, so restore what is missing
@@ -411,16 +326,11 @@ public class SeriesMoveService(
         foreach (var file in Directory.GetFiles(copy))
         {
             var target = Path.Combine(original, Path.GetFileName(file));
-            if (!System.IO.File.Exists(target))
-            {
-                System.IO.File.Copy(file, target);
-            }
+            if (!System.IO.File.Exists(target)) System.IO.File.Copy(file, target);
         }
 
         foreach (var dir in Directory.GetDirectories(copy))
-        {
             RestoreMissing(dir, Path.Combine(original, Path.GetFileName(dir)));
-        }
     }
 
     private static void RefuseLink(string path)

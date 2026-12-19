@@ -1,6 +1,3 @@
-﻿using System;
-using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
@@ -18,7 +15,6 @@ namespace Maki.Data.Migrations
     /// </summary>
     public partial class AddReaderProgress : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AlterColumn<int>(
@@ -115,28 +111,5 @@ namespace Maki.Data.Migrations
                 unique: true);
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropTable(
-                name: "ChapterProgress");
-
-            migrationBuilder.DropTable(
-                name: "SeriesScrobbleStates");
-
-            migrationBuilder.DropIndex(
-                name: "IX_ReadingStates_NativeSeries",
-                table: "ReadingStates");
-
-            migrationBuilder.AlterColumn<int>(
-                name: "KavitaSeriesId",
-                table: "ReadingStates",
-                type: "INTEGER",
-                nullable: false,
-                defaultValue: 0,
-                oldClrType: typeof(int),
-                oldType: "INTEGER",
-                oldNullable: true);
-        }
     }
 }

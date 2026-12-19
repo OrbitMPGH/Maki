@@ -1,11 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
-import { http, HttpResponse } from 'msw'
+import type { HttpHandler } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
+import { getFail, getHang, getJson } from '../../../.storybook/mocks/api'
+import * as d from '../../../.storybook/mocks/settings/data'
 import {
-  customSourceInfos, customSourcesList, sourcePriority, sources,
-} from '../../../.storybook/mocks/settings/data'
+  bodyOf, clickBtn, clickRole, isChecked, isDisabled, isEnabled, noRole, phoneViewport, seeRole, seeText,
+  type ClickUser, type Scope,
+} from '../../../.storybook/storyHelpers'
 import { ManageSourcesModal } from './ManageSourcesModal'
 
 const meta = {
@@ -17,273 +19,152 @@ const meta = {
 
 export default meta
 type Story = StoryObj<typeof meta>
+type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
 
-async function openDialog(canvasElement: HTMLElement) {
-  const body = within(canvasElement.ownerDocument.body)
-  const dialog = await body.findByRole('dialog')
-  await waitFor(() => expect(dialog).toBeVisible())
-  return within(dialog)
+const msw = (...h: HttpHandler[]) => ({ parameters: { msw: settingsMsw(...h) } })
+async function openModal(el: HTMLElement) {
+  const dlg = await bodyOf(el).findByRole('dialog')
+  await waitFor(() => expect(dlg).toBeVisible())
+  return within(dlg)
 }
-
-export const Catalogue: Story = {
-  play: async ({ canvasElement }) => {
-    const dialog = await openDialog(canvasElement)
-    await waitFor(() => expect(dialog.getByRole('switch', { name: 'Enable MangaDex' })).toBeChecked())
-    await waitFor(() => expect(dialog.getByRole('switch', { name: 'Enable Weeb Central' })).not.toBeChecked())
-    await expect(await dialog.findByText('No changes yet')).toBeVisible()
-    await waitFor(() => expect(dialog.getByRole('button', { name: 'Save changes' })).toBeDisabled())
-  },
+const modal = (fnPlay: (dlg: Scope, ctx: PlayCtx) => Promise<unknown>, extra?: Omit<Story, 'play'>): Story => ({
+  ...extra,
+  play: async (ctx) => { await fnPlay(await openModal(ctx.canvasElement), ctx) },
+})
+async function openAddMenu(dlg: Scope, el: HTMLElement, u: ClickUser, item: string) {
+  const body = bodyOf(el)
+  await clickBtn(dlg, u, 'Add source')
+  await clickRole(body, u, 'menuitem', item)
+  return body
 }
-
-export const SuwayomiProvider: Story = {
-  args: { initialProvider: 'suwayomi' },
-  play: async ({ canvasElement }) => {
-    const dialog = await openDialog(canvasElement)
-    await expect(await dialog.findByText('Multi Archive')).toBeVisible()
-    await expect(dialog.queryByRole('switch', { name: 'Enable MangaDex' })).toBeNull()
-    await expect(await dialog.findByText('Several languages, pick one')).toBeVisible()
-  },
+async function testThenEnableSave(body: Scope, u: ClickUser) {
+  await isDisabled(body, 'button', 'Save')
+  await clickBtn(body, u, 'Test')
+  await seeText(body, 'Every check passed')
+  await isEnabled(body, 'button', 'Save')
 }
-
-export const SearchNarrowsTheList: Story = {
-  play: async ({ canvasElement, userEvent }) => {
-    const dialog = await openDialog(canvasElement)
-    await dialog.findByRole('switch', { name: 'Enable MangaDex' })
-    await userEvent.type(await dialog.findByRole('textbox', { name: 'Search sources' }), 'comick')
-    await waitFor(() => expect(dialog.queryByRole('switch', { name: 'Enable MangaDex' })).toBeNull())
-    await expect(await dialog.findByRole('switch', { name: 'Enable Comick' })).toBeInTheDocument()
-  },
-}
-
-export const SearchWithNoMatches: Story = {
-  play: async ({ canvasElement, userEvent }) => {
-    const dialog = await openDialog(canvasElement)
-    await dialog.findByRole('switch', { name: 'Enable MangaDex' })
-    await userEvent.type(await dialog.findByRole('textbox', { name: 'Search sources' }), 'zzzz')
-    await expect(await dialog.findByText('No sources match')).toBeVisible()
-  },
-}
-
-export const TurnASourceOn: Story = {
-  play: async ({ canvasElement, userEvent }) => {
-    const dialog = await openDialog(canvasElement)
-    await userEvent.click(await dialog.findByRole('switch', { name: 'Enable Weeb Central' }))
-    await expect(await dialog.findByText(/1 turned on/)).toBeVisible()
-    await waitFor(() => expect(dialog.getByRole('button', { name: 'Save changes' })).toBeEnabled())
-  },
-}
-
-export const TurnASourceOff: Story = {
-  play: async ({ canvasElement, userEvent }) => {
-    const dialog = await openDialog(canvasElement)
-    await userEvent.click(await dialog.findByRole('switch', { name: 'Enable Comick' }))
-    await expect(await dialog.findByText(/1 turned off/)).toBeVisible()
-  },
-}
-
-export const SaveChanges: Story = {
-  play: async ({ args, canvasElement, userEvent }) => {
-    const dialog = await openDialog(canvasElement)
-    await userEvent.click(await dialog.findByRole('switch', { name: 'Enable Weeb Central' }))
-    await userEvent.click(await dialog.findByRole('button', { name: 'Save changes' }))
-    await waitFor(() => expect(args.onClose).toHaveBeenCalled())
-  },
-}
-
-export const DiscardPromptOnCancel: Story = {
-  play: async ({ canvasElement, userEvent }) => {
-    const dialog = await openDialog(canvasElement)
-    await userEvent.click(await dialog.findByRole('switch', { name: 'Enable Weeb Central' }))
-    await userEvent.click(await dialog.findByRole('button', { name: 'Cancel' }))
-    await expect(await within(canvasElement.ownerDocument.body).findByText('Discard changes?')).toBeVisible()
-  },
-}
-
-export const CancelWithoutChangesClosesStraightAway: Story = {
-  play: async ({ args, canvasElement, userEvent }) => {
-    const dialog = await openDialog(canvasElement)
-    await userEvent.click(await dialog.findByRole('button', { name: 'Cancel' }))
-    await waitFor(() => expect(args.onClose).toHaveBeenCalled())
-  },
-}
-
-export const ResetToDefaults: Story = {
-  play: async ({ canvasElement, userEvent }) => {
-    const dialog = await openDialog(canvasElement)
-    await dialog.findByRole('switch', { name: 'Enable MangaDex' })
-    await userEvent.click(await dialog.findByRole('button', { name: 'Reset to defaults' }))
-    await expect(await dialog.findByText(/turned (on|off)|Order changed/)).toBeVisible()
-  },
-}
-
-export const FilterByState: Story = {
-  play: async ({ canvasElement, userEvent }) => {
-    const dialog = await openDialog(canvasElement)
-    await dialog.findByRole('switch', { name: 'Enable MangaDex' })
-    await userEvent.click(await dialog.findByRole('button', { name: /^Disabled\s*\d+$/ }))
-    await waitFor(() => expect(dialog.queryByRole('switch', { name: 'Enable MangaDex' })).toBeNull())
-    await expect(await dialog.findByRole('switch', { name: 'Enable Weeb Central' })).toBeInTheDocument()
-  },
-}
-
-export const PriorityRailMoveDown: Story = {
-  play: async ({ canvasElement, userEvent }) => {
-    const dialog = await openDialog(canvasElement)
-    await userEvent.click(await dialog.findByRole('button', { name: 'Move MangaDex down' }))
-    await expect(await dialog.findByText('Order changed')).toBeVisible()
-  },
-}
-
-export const PhoneLayoutSwitchesPane: Story = {
-  parameters: { viewport: { defaultViewport: 'mobile1' } },
-  globals: { viewport: { value: 'mobile1', isRotated: false } },
-  play: async ({ canvasElement, userEvent }) => {
-    const dialog = await openDialog(canvasElement)
-    // The pane resets to the catalogue once the lists seed, so wait for them before switching.
-    await dialog.findByRole('switch', { name: 'Enable MangaDex' })
-    await userEvent.click(await dialog.findByRole('tab', { name: 'Priority' }))
-    await expect(await dialog.findByRole('button', { name: 'Move MangaDex down' })).toBeInTheDocument()
-  },
-}
-
-export const NothingEnabled: Story = {
-  parameters: {
-    msw: settingsMsw(
-      http.get(api('/settings/sources/priority'), () =>
-        HttpResponse.json({ ...sourcePriority, disabled: sourcePriority.order }),
-      ),
-      http.get(api('/search/sources'), () => HttpResponse.json(sources.map((s) => ({ ...s, enabled: false })))),
-    ),
-  },
-  play: async ({ canvasElement }) => {
-    const dialog = await openDialog(canvasElement)
-    await expect(await dialog.findByText('Nothing enabled')).toBeVisible()
-  },
-}
-
-export const Loading: Story = {
-  parameters: { msw: settingsMsw(http.get(api('/search/sources'), () => neverResolve())) },
-  play: async ({ canvasElement }) => {
-    const dialog = await openDialog(canvasElement)
-    await waitFor(() => expect(dialog.getByRole('button', { name: 'Save changes' })).toBeDisabled())
-  },
-}
-
-export const SourcesFailedToLoad: Story = {
-  parameters: { msw: settingsMsw(http.get(api('/search/sources'), () => failWith(500))) },
-  play: async ({ canvasElement }) => {
-    const dialog = await openDialog(canvasElement)
-    await waitFor(() => expect(dialog.getByRole('button', { name: 'Save changes' })).toBeDisabled())
-  },
-}
-
-const withCustomSources = () => settingsMsw(
-  http.get(api('/search/sources'), () => HttpResponse.json([...sources, ...customSourceInfos])),
-  http.get(api('/settings/sources/priority'), () =>
-    HttpResponse.json({ ...sourcePriority, order: [...sourcePriority.order, 'custom-quietpen', 'custom-later'] }),
-  ),
-  http.get(api('/custom-sources'), () => HttpResponse.json(customSourcesList)),
+const withCustomSources = () => msw(
+  getJson('/search/sources', [...d.sources, ...d.customSourceInfos]),
+  getJson('/settings/sources/priority', { ...d.sourcePriority, order: [...d.sourcePriority.order, 'custom-quietpen', 'custom-later'] }),
+  getJson('/custom-sources', d.customSourcesList),
 )
 
-export const CustomSources: Story = {
-  parameters: { msw: withCustomSources() },
-  play: async ({ canvasElement }) => {
-    const dialog = await openDialog(canvasElement)
-    await expect(await dialog.findByRole('switch', { name: 'Enable Quiet Pen' })).toBeInTheDocument()
-    await expect(await dialog.findByText('Link by URL')).toBeVisible()
-    await expect(await dialog.findByText('Not working')).toBeVisible()
-    await expect(await dialog.findByRole('button', { name: 'More for Quiet Pen' })).toBeVisible()
-  },
-}
-
-export const CustomSourceProviderFilter: Story = {
-  args: { initialProvider: 'custom' },
-  parameters: { msw: withCustomSources() },
-  play: async ({ canvasElement }) => {
-    const dialog = await openDialog(canvasElement)
-    await expect(await dialog.findByRole('switch', { name: 'Enable Quiet Pen' })).toBeInTheDocument()
-    await expect(dialog.queryByRole('switch', { name: 'Enable MangaDex' })).toBeNull()
-  },
-}
-
-export const ImportACustomSource: Story = {
-  play: async ({ canvasElement, userEvent }) => {
-    const body = within(canvasElement.ownerDocument.body)
-    const dialog = await openDialog(canvasElement)
-    await userEvent.click(await dialog.findByRole('button', { name: 'Add source' }))
-    await userEvent.click(await body.findByRole('menuitem', { name: 'Import definition' }))
-    const editor = await body.findByRole('textbox', { name: 'Definition' })
-    await userEvent.click(editor)
-    await userEvent.paste(JSON.stringify(customSourcesList[0].definition))
-    await waitFor(() => expect(body.getByRole('button', { name: 'Save' })).toBeDisabled())
-    await userEvent.click(await body.findByRole('button', { name: 'Test' }))
-    await expect(await body.findByText('Every check passed')).toBeVisible()
-    await waitFor(() => expect(body.getByRole('button', { name: 'Save' })).toBeEnabled())
-  },
-}
-
-export const SetUpASite: Story = {
-  play: async ({ canvasElement, userEvent }) => {
-    const body = within(canvasElement.ownerDocument.body)
-    const dialog = await openDialog(canvasElement)
-    await userEvent.click(await dialog.findByRole('button', { name: 'Add source' }))
-    await userEvent.click(await body.findByRole('menuitem', { name: 'Set up a site' }))
-    await userEvent.type(await body.findByRole('textbox', { name: 'Series page' }), 'https://quietpen.example/series/blue/')
-    await userEvent.type(body.getByRole('textbox', { name: /Chapter page/ }), 'https://quietpen.example/blue-chapter-2/')
-    await userEvent.click(body.getByRole('button', { name: 'Read the site' }))
-    await expect(await body.findByText('Read Blue Hour directly.')).toBeVisible()
-    await userEvent.click(body.getByRole('button', { name: 'Continue' }))
-    await expect(await body.findByText('Ch. 2')).toBeVisible()
-    await userEvent.click(body.getByRole('button', { name: 'Continue' }))
-    await expect(await body.findByText('40 pages on the sample chapter.')).toBeVisible()
-    await userEvent.click(body.getByRole('button', { name: 'Continue' }))
-    await userEvent.click(await body.findByRole('button', { name: 'Find search' }))
-    await expect(await body.findByRole('radio', { name: /Use the site's search/ })).toBeChecked()
-    await userEvent.click(body.getByRole('button', { name: 'Continue' }))
-    await waitFor(() => expect(body.getByRole('button', { name: 'Save' })).toBeDisabled())
-    await userEvent.click(body.getByRole('button', { name: 'Test' }))
-    await expect(await body.findByText('Every check passed')).toBeVisible()
-    await waitFor(() => expect(body.getByRole('button', { name: 'Save' })).toBeEnabled())
-  },
-}
-
-export const Repositories: Story = {
-  play: async ({ canvasElement, userEvent }) => {
-    const body = within(canvasElement.ownerDocument.body)
-    const dialog = await openDialog(canvasElement)
-    await userEvent.click(await dialog.findByRole('button', { name: 'Add source' }))
-    await userEvent.click(await body.findByRole('menuitem', { name: 'Repositories' }))
-    await expect(await body.findByText('Quiet sources')).toBeVisible()
-    await expect(body.getByRole('button', { name: 'Install' })).toBeVisible()
-    await expect(body.getByRole('button', { name: 'Replace with repository version' })).toBeVisible()
-    await expect(body.getByText('Needs a newer Maki')).toBeVisible()
-    await userEvent.click(body.getByRole('button', { name: 'Update to version 2' }))
-    await expect(await body.findByText('Version 1 to 2. These parts of the definition change:')).toBeVisible()
-    await userEvent.click(body.getByRole('button', { name: 'Apply update' }))
-    await waitFor(() => expect(body.queryByRole('button', { name: 'Apply update' })).toBeNull())
-  },
-}
-
-export const ReaderSeesNoAddButton: Story = {
-  parameters: { auth: 'reader' },
-  play: async ({ canvasElement }) => {
-    const dialog = await openDialog(canvasElement)
-    await dialog.findByRole('switch', { name: 'Enable MangaDex' })
-    await expect(dialog.queryByRole('button', { name: 'Add source' })).toBeNull()
-  },
-}
-
-export const Closed: Story = {
-  args: { opened: false },
-}
-
-export const ScanlationGroupsFromTheMangaDexRow: Story = {
-  play: async ({ canvasElement, userEvent }) => {
-    const dialog = await openDialog(canvasElement)
-    await userEvent.click(await dialog.findByRole('button', { name: 'Scanlation groups for MangaDex' }))
-    const body = within(canvasElement.ownerDocument.body)
-    await expect(await body.findByText('Preferred groups')).toBeVisible()
-    await expect(await body.findByText('Tidewater Scans')).toBeVisible()
-    await expect(dialog.queryByRole('button', { name: 'Scanlation groups for Comick' })).toBeNull()
-  },
-}
+export const Catalogue = modal(async (dlg) => {
+  await isChecked(dlg, 'switch', 'Enable MangaDex')
+  await isChecked(dlg, 'switch', 'Enable Weeb Central', false)
+  await seeText(dlg, 'No changes yet')
+  await isDisabled(dlg, 'button', 'Save changes')
+})
+export const SuwayomiProvider = modal(async (dlg) => {
+  await seeText(dlg, 'Multi Archive', 'Several languages, pick one')
+  await noRole(dlg, 'switch', 'Enable MangaDex')
+}, { args: { initialProvider: 'suwayomi' } })
+export const SearchNarrowsTheList = modal(async (dlg, { userEvent }) => {
+  await dlg.findByRole('switch', { name: 'Enable MangaDex' })
+  await userEvent.type(await dlg.findByRole('textbox', { name: 'Search sources' }), 'comick')
+  await waitFor(() => expect(dlg.queryByRole('switch', { name: 'Enable MangaDex' })).toBeNull())
+  await expect(await dlg.findByRole('switch', { name: 'Enable Comick' })).toBeInTheDocument()
+})
+export const SearchWithNoMatches = modal(async (dlg, { userEvent }) => {
+  await dlg.findByRole('switch', { name: 'Enable MangaDex' })
+  await userEvent.type(await dlg.findByRole('textbox', { name: 'Search sources' }), 'zzzz')
+  await seeText(dlg, 'No sources match')
+})
+export const TurnASourceOn = modal(async (dlg, { userEvent }) => {
+  await clickRole(dlg, userEvent, 'switch', 'Enable Weeb Central')
+  await seeText(dlg, /1 turned on/)
+  await isEnabled(dlg, 'button', 'Save changes')
+})
+export const TurnASourceOff = modal(async (dlg, { userEvent }) => {
+  await clickRole(dlg, userEvent, 'switch', 'Enable Comick')
+  await seeText(dlg, /1 turned off/)
+})
+export const SaveChanges = modal(async (dlg, { args, userEvent }) => {
+  await clickRole(dlg, userEvent, 'switch', 'Enable Weeb Central')
+  await clickBtn(dlg, userEvent, 'Save changes')
+  await waitFor(() => expect(args.onClose).toHaveBeenCalled())
+})
+export const DiscardPromptOnCancel = modal(async (dlg, { canvasElement, userEvent }) => {
+  await clickRole(dlg, userEvent, 'switch', 'Enable Weeb Central')
+  await clickBtn(dlg, userEvent, 'Cancel')
+  await seeText(bodyOf(canvasElement), 'Discard changes?')
+})
+export const CancelWithoutChangesClosesStraightAway = modal(async (dlg, { args, userEvent }) => {
+  await clickBtn(dlg, userEvent, 'Cancel')
+  await waitFor(() => expect(args.onClose).toHaveBeenCalled())
+})
+export const ResetToDefaults = modal(async (dlg, { userEvent }) => {
+  await dlg.findByRole('switch', { name: 'Enable MangaDex' })
+  await clickBtn(dlg, userEvent, 'Reset to defaults')
+  await seeText(dlg, /turned (on|off)|Order changed/)
+})
+export const FilterByState = modal(async (dlg, { userEvent }) => {
+  await dlg.findByRole('switch', { name: 'Enable MangaDex' })
+  await clickBtn(dlg, userEvent, /^Disabled\s*\d+$/)
+  await waitFor(() => expect(dlg.queryByRole('switch', { name: 'Enable MangaDex' })).toBeNull())
+  await expect(await dlg.findByRole('switch', { name: 'Enable Weeb Central' })).toBeInTheDocument()
+})
+export const PriorityRailMoveDown = modal(async (dlg, { userEvent }) => {
+  await clickBtn(dlg, userEvent, 'Move MangaDex down')
+  await seeText(dlg, 'Order changed')
+})
+export const PhoneLayoutSwitchesPane = modal(async (dlg, { userEvent }) => {
+  await dlg.findByRole('switch', { name: 'Enable MangaDex' })
+  await clickRole(dlg, userEvent, 'tab', 'Priority')
+  await expect(await dlg.findByRole('button', { name: 'Move MangaDex down' })).toBeInTheDocument()
+}, phoneViewport)
+export const NothingEnabled = modal((dlg) => seeText(dlg, 'Nothing enabled'), msw(
+  getJson('/settings/sources/priority', { ...d.sourcePriority, disabled: d.sourcePriority.order }),
+  getJson('/search/sources', d.sources.map((s) => ({ ...s, enabled: false }))),
+))
+export const Loading = modal((dlg) => isDisabled(dlg, 'button', 'Save changes'), msw(getHang('/search/sources')))
+export const SourcesFailedToLoad = modal((dlg) => isDisabled(dlg, 'button', 'Save changes'), msw(getFail('/search/sources')))
+export const CustomSources = modal(async (dlg) => {
+  await expect(await dlg.findByRole('switch', { name: 'Enable Quiet Pen' })).toBeInTheDocument()
+  await seeText(dlg, 'Link by URL', 'Not working')
+  await seeRole(dlg, 'button', 'More for Quiet Pen')
+}, withCustomSources())
+export const CustomSourceProviderFilter = modal(async (dlg) => {
+  await expect(await dlg.findByRole('switch', { name: 'Enable Quiet Pen' })).toBeInTheDocument()
+  await noRole(dlg, 'switch', 'Enable MangaDex')
+}, { args: { initialProvider: 'custom' }, ...withCustomSources() })
+export const ImportACustomSource = modal(async (dlg, { canvasElement, userEvent }) => {
+  const body = await openAddMenu(dlg, canvasElement, userEvent, 'Import definition')
+  await userEvent.click(await body.findByRole('textbox', { name: 'Definition' }))
+  await userEvent.paste(JSON.stringify(d.customSourcesList[0].definition))
+  await testThenEnableSave(body, userEvent)
+})
+export const SetUpASite = modal(async (dlg, { canvasElement, userEvent }) => {
+  const body = await openAddMenu(dlg, canvasElement, userEvent, 'Set up a site')
+  await userEvent.type(await body.findByRole('textbox', { name: 'Series page' }), 'https://quietpen.example/series/blue/')
+  await userEvent.type(body.getByRole('textbox', { name: /Chapter page/ }), 'https://quietpen.example/blue-chapter-2/')
+  await clickBtn(body, userEvent, 'Read the site')
+  for (const expected of ['Read Blue Hour directly.', 'Ch. 2', '40 pages on the sample chapter.']) {
+    await seeText(body, expected)
+    await clickBtn(body, userEvent, 'Continue')
+  }
+  await clickBtn(body, userEvent, 'Find search')
+  await isChecked(body, 'radio', /Use the site's search/)
+  await clickBtn(body, userEvent, 'Continue')
+  await testThenEnableSave(body, userEvent)
+})
+export const Repositories = modal(async (dlg, { canvasElement, userEvent }) => {
+  const body = await openAddMenu(dlg, canvasElement, userEvent, 'Repositories')
+  await seeText(body, 'Quiet sources', 'Needs a newer Maki')
+  await seeRole(body, 'button', 'Install')
+  await seeRole(body, 'button', 'Replace with repository version')
+  await clickBtn(body, userEvent, 'Update to version 2')
+  await seeText(body, 'Version 1 to 2. These parts of the definition change:')
+  await clickBtn(body, userEvent, 'Apply update')
+  await waitFor(() => expect(body.queryByRole('button', { name: 'Apply update' })).toBeNull())
+})
+export const ReaderSeesNoAddButton = modal(async (dlg) => {
+  await dlg.findByRole('switch', { name: 'Enable MangaDex' })
+  await noRole(dlg, 'button', 'Add source')
+}, { parameters: { auth: 'reader' } })
+export const Closed: Story = { args: { opened: false } }
+export const ScanlationGroupsFromTheMangaDexRow = modal(async (dlg, { canvasElement, userEvent }) => {
+  await clickBtn(dlg, userEvent, 'Scanlation groups for MangaDex')
+  await seeText(bodyOf(canvasElement), 'Preferred groups', 'Tidewater Scans')
+  await noRole(dlg, 'button', 'Scanlation groups for Comick')
+})

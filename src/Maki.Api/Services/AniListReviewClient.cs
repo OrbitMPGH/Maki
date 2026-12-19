@@ -6,19 +6,12 @@ using System.Text.RegularExpressions;
 
 namespace Maki.Api.Services;
 
-/// <summary>
-/// The most upvoted AniList reviews for a series, from AniList's public GraphQL API (no token).
-/// Looks the series up by AniList id, or by MAL id when that is all the caller has, since AniList
-/// indexes both. Same contract as <see cref="MalReviewClient"/>: null is a failed fetch, an empty
-/// list is a series nobody reviewed (or one AniList doesn't know), and only successes are cached.
-/// </summary>
 public partial class AniListReviewClient(IHttpClientFactory httpClientFactory, ILogger<AniListReviewClient> logger)
 {
     public const string HttpClientName = "anilist-reviews";
-
     private const int MaxReviews = 3;
 
-    // A few spares, because a review that is all spoiler blocks cleans down to nothing.
+    // Fetch 6 spares because spoiler-only reviews clean down to empty.
     private const string Query = """
         query ($id: Int, $idMal: Int) {
           Media(id: $id, idMal: $idMal, type: MANGA) {
@@ -33,26 +26,11 @@ public partial class AniListReviewClient(IHttpClientFactory httpClientFactory, I
 
     internal int DropExpired() => _cache.DropExpired();
 
-    public async Task<IReadOnlyList<MangaReview>?> GetReviewsAsync(int? aniListId, int? malId, CancellationToken ct = default)
+    public Task<IReadOnlyList<MangaReview>?> GetReviewsAsync(int? aniListId, int? malId, CancellationToken ct = default)
     {
-        if (aniListId is null && malId is null)
-        {
-            return [];
-        }
-
+        if (aniListId is null && malId is null) return Task.FromResult<IReadOnlyList<MangaReview>?>([]);
         var key = aniListId is int al ? $"al:{al}" : $"mal:{malId}";
-        if (_cache.TryGet(key, out var cached))
-        {
-            return cached;
-        }
-
-        var reviews = await FetchAsync(aniListId, malId, ct);
-        if (reviews is not null)
-        {
-            _cache.Set(key, reviews);
-        }
-
-        return reviews;
+        return _cache.GetOrFetchAsync(key, () => FetchAsync(aniListId, malId, ct));
     }
 
     private async Task<IReadOnlyList<MangaReview>?> FetchAsync(int? aniListId, int? malId, CancellationToken ct)
@@ -60,30 +38,23 @@ public partial class AniListReviewClient(IHttpClientFactory httpClientFactory, I
         var variables = aniListId is int al
             ? new Dictionary<string, int> { ["id"] = al }
             : new Dictionary<string, int> { ["idMal"] = malId!.Value };
-
         try
         {
             var client = httpClientFactory.CreateClient(HttpClientName);
             using var response = await client.PostAsJsonAsync(string.Empty, new { query = Query, variables }, ct);
             var body = await response.Content.ReadAsStringAsync(ct);
 
-            // AniList answers an unknown id with a 404 and `"Media": null`. That is "no reviews",
-            // not an outage.
+            // Unknown id returns 404 with "Media":null -> empty, not outage.
             if (response.StatusCode == HttpStatusCode.NotFound && body.Contains("\"Media\":null", StringComparison.Ordinal))
-            {
                 return [];
-            }
-
             if (!response.IsSuccessStatusCode)
             {
                 logger.LogWarning("AniList reviews for {Key} returned {Status}", aniListId ?? malId, (int)response.StatusCode);
                 return null;
             }
-
             return ParseReviews(body);
         }
-        catch (Exception ex) when (ex is HttpRequestException or JsonException ||
-                                   (ex is TaskCanceledException && !ct.IsCancellationRequested))
+        catch (Exception ex) when (ex is HttpRequestException or JsonException || (ex is TaskCanceledException && !ct.IsCancellationRequested))
         {
             logger.LogWarning(ex, "Fetching AniList reviews for {Key} failed", aniListId ?? malId);
             return null;
@@ -93,63 +64,35 @@ public partial class AniListReviewClient(IHttpClientFactory httpClientFactory, I
     internal static List<MangaReview> ParseReviews(string json)
     {
         using var doc = JsonDocument.Parse(json);
-        var reviews = new List<MangaReview>();
+        List<MangaReview> reviews = [];
         if (!doc.RootElement.TryGetProperty("data", out var data) ||
             !data.TryGetProperty("Media", out var media) || media.ValueKind != JsonValueKind.Object ||
             !media.TryGetProperty("reviews", out var page) || page.ValueKind != JsonValueKind.Object ||
             !page.TryGetProperty("nodes", out var nodes) || nodes.ValueKind != JsonValueKind.Array)
-        {
             return reviews;
-        }
 
         foreach (var node in nodes.EnumerateArray())
         {
-            if (reviews.Count >= MaxReviews)
-            {
-                break;
-            }
-
-            var title = String(node, "summary")?.Trim();
-            var text = CleanBody(String(node, "body") ?? string.Empty);
-
-            // Authors often open the body with the headline as a heading; it is shown as the title.
+            if (reviews.Count >= MaxReviews) break;
+            var title = ReviewText.JsonString(node, "summary")?.Trim();
+            var text = CleanBody(ReviewText.JsonString(node, "body") ?? string.Empty);
             if (title is { Length: > 0 } && text.StartsWith(title, StringComparison.OrdinalIgnoreCase))
-            {
                 text = text[title.Length..].TrimStart();
-            }
+            if (string.IsNullOrWhiteSpace(text)) continue;
 
-            if (string.IsNullOrWhiteSpace(text))
-            {
-                continue;
-            }
-
-            double? score = Int(node, "score") is int s and > 0 ? s / 10.0 : null;
-            var date = Int(node, "createdAt") is int unix
-                ? DateTimeOffset.FromUnixTimeSeconds(unix).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-                : null;
+            double? score = ReviewText.JsonInt(node, "score") is int s and > 0 ? s / 10.0 : null;
+            var date = ReviewText.JsonInt(node, "createdAt") is int unix
+                ? DateTimeOffset.FromUnixTimeSeconds(unix).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null;
             var author = node.TryGetProperty("user", out var user) && user.ValueKind == JsonValueKind.Object
-                ? String(user, "name")
-                : null;
+                ? ReviewText.JsonString(user, "name") : null;
 
             reviews.Add(new MangaReview(
-                author,
-                score,
-                ReviewText.Truncate(text),
-                String(node, "siteUrl"),
-                date,
-                [],
-                ReviewSource.AniList,
-                title,
-                Int(node, "rating")));
+                author, score, ReviewText.Truncate(text), ReviewText.JsonString(node, "siteUrl"),
+                date, [], ReviewSource.AniList, title, ReviewText.JsonInt(node, "rating")));
         }
-
         return reviews;
     }
 
-    /// <summary>
-    /// AniList's review markdown reduced to plain prose: spoilers and embedded media dropped,
-    /// formatting marks and HTML tags stripped, entities decoded.
-    /// </summary>
     internal static string CleanBody(string body)
     {
         var text = SpoilerRegex().Replace(body, string.Empty);
@@ -168,46 +111,16 @@ public partial class AniListReviewClient(IHttpClientFactory httpClientFactory, I
         return BlankLinesRegex().Replace(text, "\n\n").Trim();
     }
 
-    private static string? String(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-
-    private static int? Int(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var i) ? i : null;
-
-    [GeneratedRegex(@"~!.*?!~", RegexOptions.Singleline)]
-    private static partial Regex SpoilerRegex();
-
-    // img(url), img220(url), img50%(url), webm(url), youtube(id)
-    [GeneratedRegex(@"\b(?:img|webm|youtube)\d*%?\s*\([^)]*\)", RegexOptions.IgnoreCase)]
-    private static partial Regex EmbedRegex();
-
-    [GeneratedRegex(@"<br\s*/?>", RegexOptions.IgnoreCase)]
-    private static partial Regex LineBreakTagRegex();
-
-    [GeneratedRegex(@"<[^>\n]+>")]
-    private static partial Regex HtmlTagRegex();
-
-    [GeneratedRegex(@"\[([^\]\n]*)\]\([^)\s]*\)")]
-    private static partial Regex LinkRegex();
-
-    [GeneratedRegex(@"^[ \t]*(?:[-_*][ \t]*){3,}$", RegexOptions.Multiline)]
-    private static partial Regex RuleLineRegex();
-
-    [GeneratedRegex(@"^[ \t]*#{1,6}[ \t]*", RegexOptions.Multiline)]
-    private static partial Regex HeadingRegex();
-
-    [GeneratedRegex(@"^[ \t]*>[ \t]?", RegexOptions.Multiline)]
-    private static partial Regex QuoteRegex();
-
-    [GeneratedRegex(@"\*{2,}|_{2,}|~~")]
-    private static partial Regex StrongRegex();
-
-    [GeneratedRegex(@"(?<![\w*])[*_](?=\S)([^*_\n]+?)(?<=\S)[*_](?![\w*])")]
-    private static partial Regex ItalicRegex();
-
-    [GeneratedRegex(@"[ \t]+\r?\n|\r\n")]
-    private static partial Regex TrailingSpaceRegex();
-
-    [GeneratedRegex(@"\n{3,}")]
-    private static partial Regex BlankLinesRegex();
+    [GeneratedRegex(@"~!.*?!~", RegexOptions.Singleline)] private static partial Regex SpoilerRegex();
+    [GeneratedRegex(@"\b(?:img|webm|youtube)\d*%?\s*\([^)]*\)", RegexOptions.IgnoreCase)] private static partial Regex EmbedRegex();
+    [GeneratedRegex(@"<br\s*/?>", RegexOptions.IgnoreCase)] private static partial Regex LineBreakTagRegex();
+    [GeneratedRegex(@"<[^>\n]+>")] private static partial Regex HtmlTagRegex();
+    [GeneratedRegex(@"\[([^\]\n]*)\]\([^)\s]*\)")] private static partial Regex LinkRegex();
+    [GeneratedRegex(@"^[ \t]*(?:[-_*][ \t]*){3,}$", RegexOptions.Multiline)] private static partial Regex RuleLineRegex();
+    [GeneratedRegex(@"^[ \t]*#{1,6}[ \t]*", RegexOptions.Multiline)] private static partial Regex HeadingRegex();
+    [GeneratedRegex(@"^[ \t]*>[ \t]?", RegexOptions.Multiline)] private static partial Regex QuoteRegex();
+    [GeneratedRegex(@"\*{2,}|_{2,}|~~")] private static partial Regex StrongRegex();
+    [GeneratedRegex(@"(?<![\w*])[*_](?=\S)([^*_\n]+?)(?<=\S)[*_](?![\w*])")] private static partial Regex ItalicRegex();
+    [GeneratedRegex(@"[ \t]+\r?\n|\r\n")] private static partial Regex TrailingSpaceRegex();
+    [GeneratedRegex(@"\n{3,}")] private static partial Regex BlankLinesRegex();
 }

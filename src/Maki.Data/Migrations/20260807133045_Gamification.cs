@@ -1,14 +1,10 @@
-﻿using System;
-using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20260807133045_Gamification")]
     public partial class Gamification : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateTable(
@@ -76,14 +72,5 @@ namespace Maki.Data.Migrations
                 columns: new[] { "UserId", "UnlockedAt" });
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropTable(
-                name: "ReadingGoals");
-
-            migrationBuilder.DropTable(
-                name: "UserAchievements");
-        }
     }
 }

@@ -17,13 +17,7 @@ import { retryableLazy } from '../lib/retryableLazy'
 import { RangeControl } from './stats/RangeControl'
 import { StatsRail } from './stats/StatsRail'
 import { StatsSection } from './stats/StatsSection'
-import {
-  calendarRange,
-  previousRange,
-  rangeLabel,
-  resolveRange,
-  type RangePreset,
-} from './stats/StatsRange'
+import { calendarRange, previousRange, rangeLabel, resolveRange, type RangePreset } from './stats/StatsRange'
 import { STATS_SECTIONS, type StatsSectionKey } from './stats/sectionList'
 import ReadingSection from './stats/sections/ReadingSection'
 import type { StatsSectionProps } from './stats/sections/types'
@@ -33,10 +27,7 @@ const TasteSection = retryableLazy(() => import('./stats/sections/TasteSection')
 const HabitsSection = retryableLazy(() => import('./stats/sections/HabitsSection'))
 const LibrarySection = retryableLazy(() => import('./stats/sections/LibrarySection'))
 const ProgressSection = retryableLazy(() => import('./stats/sections/ProgressSection'))
-
-const LazyRewindIntro = retryableLazy(() =>
-  import('./rewind/RewindIntro').then((m) => ({ default: m.RewindIntro })),
-)
+const LazyRewindIntro = retryableLazy(() => import('./rewind/RewindIntro').then((m) => ({ default: m.RewindIntro })))
 
 const SECTION_COMPONENTS: Record<StatsSectionKey, ComponentType<StatsSectionProps>> = {
   reading: ReadingSection,
@@ -46,37 +37,29 @@ const SECTION_COMPONENTS: Record<StatsSectionKey, ComponentType<StatsSectionProp
   library: LibrarySection,
   progress: ProgressSection,
 }
+const WINDOWED_SECTIONS = new Set<StatsSectionKey>(['reading', 'rhythm', 'taste'])
+const PICKER_SHOWN_KEY = 'maki.stats.reader-picker'
 
-/**
- * Defers mounting below-the-fold Stats sections until they near the viewport or idle slices
- * catch up, so opening Stats only pays for the visible Reading section on the first frame.
- */
-function DeferredStatsSection({
-  index,
-  children,
-}: {
-  index: number
-  children: ReactNode
-}) {
+function DeferredStatsSection({ index, children }: { index: number; children: ReactNode }) {
   const [ready, setReady] = useState(index === 0)
   const hostRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (ready) return
     const el = hostRef.current
-    let observer: IntersectionObserver | null = null
-    if (el && typeof IntersectionObserver !== 'undefined') {
-      observer = new IntersectionObserver(
-        (entries) => {
-          if (entries.some((e) => e.isIntersecting)) {
-            setReady(true)
-            observer?.disconnect()
-          }
-        },
-        { rootMargin: '300px 0px' },
-      )
-      observer.observe(el)
-    }
+    const observer =
+      el && typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              if (entries.some((e) => e.isIntersecting)) {
+                setReady(true)
+                observer?.disconnect()
+              }
+            },
+            { rootMargin: '300px 0px' },
+          )
+        : null
+    if (el) observer?.observe(el)
     const timer = window.setTimeout(() => setReady(true), 1200 + index * 250)
     return () => {
       observer?.disconnect()
@@ -91,51 +74,28 @@ function DeferredStatsSection({
       </div>
     )
   }
-
   return <Suspense fallback={<Skeleton h={260} radius="md" />}>{children}</Suspense>
 }
 
-const PICKER_SHOWN_KEY = 'maki.stats.reader-picker'
-
-function readPickerShown(): boolean {
-  try {
-    return localStorage.getItem(PICKER_SHOWN_KEY) === '1'
-  } catch {
-    return false
-  }
-}
-
-function writePickerShown(shown: boolean) {
-  try {
-    if (shown) localStorage.setItem(PICKER_SHOWN_KEY, '1')
-    else localStorage.removeItem(PICKER_SHOWN_KEY)
-  } catch {
-    // Storage can be unavailable; the picker then arrives without a held place, as before.
-  }
-}
-
-/**
- * The Stats page shell: who is being looked at, which window, and the Rewind launcher. Each
- * section fetches its own data; Library is the one that is not per-reader.
- */
 export default function StatsPage() {
   const { t, i18n } = useLingui()
   const renderLabel = useLabel()
   const currentYear = new Date().getFullYear()
-
   const { me } = useAuth()
   const isAdmin = me?.isAdmin ?? false
   const usersQuery = useUsers(isAdmin)
   const users = usersQuery.data
   const showPicker = isAdmin && !!users && users.length > 1
-  // Whether this browser last saw more than one reader, so the picker's place is held while the
-  // list loads instead of Play Rewind sliding over when it lands.
-  const [pickerLastTime] = useState(() => readPickerShown())
+  const [pickerLastTime] = useState(() => {
+    try { return localStorage.getItem(PICKER_SHOWN_KEY) === '1' } catch { return false }
+  })
   useEffect(() => {
-    if (users) writePickerShown(showPicker)
+    if (!users) return
+    try {
+      if (showPicker) localStorage.setItem(PICKER_SHOWN_KEY, '1')
+      else localStorage.removeItem(PICKER_SHOWN_KEY)
+    } catch { /* storage unavailable */ }
   }, [users, showPicker])
-  // undefined means "me", which is what every endpoint defaults to. Only an admin can set it, and
-  // the server re-checks that. This picker is cosmetic like every other permission check here.
   const [viewUserId, setViewUserId] = useState<number | undefined>(undefined)
 
   const { data: years } = useActivityYears(viewUserId)
@@ -145,21 +105,12 @@ export default function StatsPage() {
   const [preset, setPreset] = useState<RangePreset>('30d')
   const [year, setYear] = useState(currentYear)
   const [month, setMonth] = useState<number | null>(null)
-
-  const range = useMemo(
-    () => resolveRange(preset, year, month, earliestYear),
-    [preset, year, month, earliestYear],
-  )
+  const range = useMemo(() => resolveRange(preset, year, month, earliestYear), [preset, year, month, earliestYear])
   const previous = useMemo(() => previousRange(preset, range), [preset, range])
   // rangeLabel reads the catalogue when it runs, so the locale has to be a dependency.
-  const windowLabel = useMemo(
-    () => rangeLabel(preset, year, month),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [preset, year, month, i18n.locale],
-  )
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const windowLabel = useMemo(() => rangeLabel(preset, year, month), [preset, year, month, i18n.locale])
 
-  // Rewind plays a calendar year, never the page's range: "the last 90 days" is not a retrospective.
-  // It follows the year drill-down when that is what is on screen, and the current year otherwise.
   const [introOpen, setIntroOpen] = useState(false)
   const rewindYear = preset === 'year' ? year : currentYear
   const rewindRange = useMemo(() => calendarRange(rewindYear, null), [rewindYear])
@@ -169,45 +120,38 @@ export default function StatsPage() {
     isFetching: rewindLoading,
     isError: rewindError,
     refetch: refetchRewind,
-  } = useActivityStats(
-    rewindRange.from,
-    rewindRange.to,
-    viewUserId,
-    introOpen || (preset === 'year' && month === null),
-  )
-  // The query keeps the previous year's or reader's numbers as placeholder: never this Rewind's.
+  } = useActivityStats(rewindRange.from, rewindRange.to, viewUserId, introOpen || (preset === 'year' && month === null))
+  // Placeholder belongs to the previous year or reader, never this Rewind.
   const rewindStats = rewindPlaceholder ? undefined : rewindData
-
   const rewindVisible = introOpen && !rewindError && Boolean(rewindStats)
-
+  const totals = rewindStats?.totals
   const canPlayRewind =
     years !== undefined
       ? years.includes(rewindYear)
-      : rewindStats !== undefined &&
-        (rewindStats.totals.chaptersRead > 0 ||
-          rewindStats.totals.volumesRead > 0 ||
-          rewindStats.totals.readingSeconds > 0 ||
-          rewindStats.totals.chaptersDownloaded > 0 ||
-          rewindStats.totals.seriesAdded > 0 ||
-          rewindStats.totals.seriesRemoved > 0)
+      : totals !== undefined &&
+        [totals.chaptersRead, totals.volumesRead, totals.readingSeconds, totals.chaptersDownloaded, totals.seriesAdded, totals.seriesRemoved].some(
+          (n) => n > 0,
+        )
 
-  // Subscribe to the active window's queries (deduplicated with Reading/Rhythm/Taste sections) so
-  // switching ranges dims stale data smoothly instead of looking frozen until the new payload lands.
+  // Mirror section queries so switching ranges dims stale panels smoothly until fresh data arrives.
   const activityQuery = useActivityStats(range.from, range.to, viewUserId)
-  const insightsQuery = useStatsInsights(
-    range.from,
-    range.to,
-    viewUserId,
-    !!activityQuery.data?.readTrackingAvailable,
-  )
+  const insightsQuery = useStatsInsights(range.from, range.to, viewUserId, !!activityQuery.data?.readTrackingAvailable)
   const rangeStale = activityQuery.isPlaceholderData || insightsQuery.isPlaceholderData
 
   const sectionProps: StatsSectionProps = { userId: viewUserId, range, previous, preset, windowLabel }
-  const scopes: Partial<Record<StatsSectionKey, string>> = {
-    habits: t`All time`,
-    library: t`Whole library`,
+  const scopes: Partial<Record<StatsSectionKey, string>> = { habits: t`All time`, library: t`Whole library` }
+
+  async function openRewind() {
+    setIntroOpen(true)
+    if (rewindStats && !rewindError) return
+    const result = await refetchRewind()
+    if (!result.isError) return
+    setIntroOpen(false)
+    // Without real data of its own, the global query toast already reports the failure.
+    if (result.data !== undefined && !result.isPlaceholderData) {
+      notifications.show({ color: 'var(--danger)', message: errorText(result.error) })
+    }
   }
-  const windowedSections = new Set<StatsSectionKey>(['reading', 'rhythm', 'taste'])
 
   return (
     <SurfaceFrame width="full" pageStyle="editorial">
@@ -220,11 +164,7 @@ export default function StatsPage() {
       >
         {() =>
           rewindVisible && rewindStats ? (
-            <LazyRewindIntro
-              stats={rewindStats}
-              label={String(rewindYear)}
-              onClose={() => setIntroOpen(false)}
-            />
+            <LazyRewindIntro stats={rewindStats} label={String(rewindYear)} onClose={() => setIntroOpen(false)} />
           ) : null
         }
       </LazyOverlay>
@@ -250,22 +190,10 @@ export default function StatsPage() {
                 aria-label={t`Reader`}
               />
             )}
-            {/* Written in the second person, so it only plays for the signed-in reader's own year. */}
             {viewUserId === undefined && (
               <Button
                 leftSection={<IconPlayerPlay size={16} />}
-                onClick={async () => {
-                  setIntroOpen(true)
-                  if (rewindStats && !rewindError) return
-                  const result = await refetchRewind()
-                  if (!result.isError) return
-                  setIntroOpen(false)
-                  // With no data of its own (a placeholder from another year counts as none) the app's
-                  // query toast already reports the failure.
-                  if (result.data !== undefined && !result.isPlaceholderData) {
-                    notifications.show({ color: 'var(--danger)', message: errorText(result.error) })
-                  }
-                }}
+                onClick={openRewind}
                 disabled={!canPlayRewind}
                 loading={introOpen && rewindLoading && !rewindStats}
                 title={t`Play the ${rewindYear} retrospective`}
@@ -303,7 +231,7 @@ export default function StatsPage() {
               icon={s.icon}
               title={renderLabel(s.label)}
               scope={scopes[s.key]}
-              stale={rangeStale && windowedSections.has(s.key)}
+              stale={rangeStale && WINDOWED_SECTIONS.has(s.key)}
             >
               {s.key === 'reading' ? (
                 <Section {...sectionProps} />

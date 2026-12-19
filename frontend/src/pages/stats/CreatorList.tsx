@@ -6,40 +6,21 @@ import type { CreatorReturnDto } from '../../api/stats'
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean)
   if (parts.length === 0) return '?'
-  const first = parts[0][0]
-  const last = parts.length > 1 ? parts[parts.length - 1][0] : ''
-  return (first + last).toUpperCase()
+  return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase()
 }
 
-/** Creators the reader keeps coming back to: an initials avatar, their name, what they did, and how many series. */
 export function CreatorList({ creators, max = 8 }: { creators: CreatorReturnDto[]; max?: number }) {
-  const shown = creators.slice(0, max)
   return (
     <ul className="stats-rows">
-      {shown.map((creator) => {
+      {creators.slice(0, max).map((creator) => {
         const kind = creator.story && creator.art ? 'both' : creator.story ? 'story' : creator.art ? 'art' : 'none'
         return (
           <li className="stats-row" key={creator.name}>
-            <div
-              className="stats-avatar"
-              aria-hidden
-              style={{
-                width: 36,
-                height: 36,
-                fontWeight: 700,
-                fontSize: 13,
-                color: 'var(--ink-2)',
-              }}
-            >
+            <div className="stats-avatar" aria-hidden style={{ width: 36, height: 36, fontWeight: 700, fontSize: 13, color: 'var(--ink-2)' }}>
               {initials(creator.name)}
             </div>
             <div style={{ minWidth: 0 }}>
-              <Text
-                component={Link}
-                to={`/creator/${encodeURIComponent(creator.name)}`}
-                className="stats-row-title"
-                style={{ display: 'block' }}
-              >
+              <Text component={Link} to={`/creator/${encodeURIComponent(creator.name)}`} className="stats-row-title" style={{ display: 'block' }}>
                 {creator.name}
               </Text>
               <span className="stats-row-sub">

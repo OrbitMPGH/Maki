@@ -1,249 +1,166 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
+import { api, getFail, getHang, getJson, getRoutes, neverResolve, postJson } from '../../.storybook/mocks/api'
 import { metadataSettings } from '../../.storybook/mocks/shared'
-import {
-  discoverPage,
-  resetTabState,
-  tasteProfileEmpty,
-} from '../../.storybook/mocks/discover'
+import { discoverPage, resetTabState, tasteProfileEmpty } from '../../.storybook/mocks/discover'
 import { shortlistEntries, shortlistMock } from '../../.storybook/mocks/shortlist'
 import { pastTheClaimWindow, toastsSaying } from '../../.storybook/mocks/toasts'
+import { bodyOf, clickBtn, clickRole, dialogOf, isDisabled, noRole, rolePlay, route, seeRole, seeRoles, seeText, textPlay, type ClickUser, type Scope } from '../../.storybook/storyHelpers'
 import DiscoverPage from './DiscoverPage'
 
-const route = (initial: string) => ({ path: '/discover/:tab?', initialEntries: [initial] })
-
+const at = (url: string) => route('/discover/:tab?', [url])
 const meta = {
-  component: DiscoverPage,
-  tags: ['ai-generated'],
-  beforeEach: resetTabState,
-  parameters: { layout: 'fullscreen', router: route('/discover'), msw: discoverPage() },
+  component: DiscoverPage, tags: ['ai-generated'], beforeEach: resetTabState,
+  parameters: { layout: 'fullscreen', ...at('/discover'), msw: discoverPage() },
 } satisfies Meta<typeof DiscoverPage>
-
 export default meta
 type Story = StoryObj<typeof meta>
 
 const nothingPersonal = [
-  http.get(api('/recommendations/discover/recent'), () => HttpResponse.json(null)),
-  http.get(api('/recommendations/discover/side-interests'), () => HttpResponse.json([])),
-  http.post(api('/recommendations/discover/cohort'), () => HttpResponse.json(null)),
-  http.get(api('/recommendations/discover/following'), () => HttpResponse.json({ creators: [] })),
-  http.get(api('/recommendations/taste-profile'), () => HttpResponse.json(tasteProfileEmpty)),
+  ...getRoutes({
+    '/recommendations/discover/recent': null,
+    '/recommendations/discover/side-interests': [],
+    '/recommendations/discover/following': { creators: [] },
+    '/recommendations/taste-profile': tasteProfileEmpty,
+  }),
+  postJson('/recommendations/discover/cohort', null),
 ]
-
-export const Browse: Story = {
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('heading', { name: 'Trending this week' })).toBeVisible()
-    await expect(await canvas.findByRole('heading', { name: 'Readers like you also finished' })).toBeVisible()
-    await expect(await canvas.findByRole('heading', { name: 'New from creators you follow' })).toBeVisible()
-  },
+const waitExpand = (el: HTMLElement) => waitFor(() => {
+  const view = el.querySelector<HTMLElement>('section.rail-expand')
+  if (!view) throw new Error('Show more view not open')
+  return view
+})
+async function openShowMore(canvas: Scope, el: HTMLElement, user: ClickUser) {
+  await user.click((await canvas.findAllByRole('button', { name: 'Show more' }))[0])
+  return waitExpand(el)
 }
 
+export const Browse: Story = {
+  play: async ({ canvas }) => { await seeRoles(canvas, 'heading', 'Trending this week', 'Readers like you also finished', 'New from creators you follow') },
+}
 export const BrowseLoading: Story = {
   parameters: {
     msw: discoverPage(
-      http.get(api('/recommendations/discover'), () => neverResolve()),
-      http.get(api('/recommendations/discover/recent'), () => neverResolve()),
-      http.get(api('/recommendations/discover/side-interests'), () => neverResolve()),
-      http.get(api('/recommendations/discover/genres'), () => neverResolve()),
-      http.post(api('/recommendations/discover/cohort'), () => neverResolve()),
-      http.get(api('/recommendations/discover/following'), () => neverResolve()),
+      ...['/recommendations/discover', '/recommendations/discover/recent', '/recommendations/discover/side-interests', '/recommendations/discover/genres', '/recommendations/discover/following'].map(getHang),
+      http.post(api('/recommendations/discover/cohort'), neverResolve),
     ),
   },
 }
-
 export const BrowseError: Story = {
-  parameters: {
-    msw: discoverPage(http.get(api('/recommendations/discover'), () => failWith(500, 'The catalogue query timed out'))),
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Catalogue unavailable')).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Try again' })).toBeVisible()
-  },
+  parameters: { msw: discoverPage(getFail('/recommendations/discover', 500, 'The catalogue query timed out')) },
+  play: async ({ canvas }) => { await seeText(canvas, 'Catalogue unavailable'); await seeRole(canvas, 'button', 'Try again') },
 }
-
 export const NoLocalDatabase: Story = {
   parameters: {
     msw: discoverPage(
-      http.get(api('/settings/metadata'), () => HttpResponse.json({ ...metadataSettings, dumpPresent: false })),
-      http.get(api('/recommendations/discover'), () =>
-        failWith(400, 'The local MangaBaka database is not installed.', 'error.metadata.noDump'),
-      ),
-      http.get(api('/recommendations/discover/genres'), () => HttpResponse.json([])),
+      getJson('/settings/metadata', { ...metadataSettings, dumpPresent: false }),
+      getFail('/recommendations/discover', 400, 'The local MangaBaka database is not installed.', 'error.metadata.noDump'),
+      getJson('/recommendations/discover/genres', []),
       ...nothingPersonal,
     ),
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Catalogue unavailable')).toBeVisible()
-    // The Callout says it; the global query toast stays quiet.
+    await seeText(canvas, 'Catalogue unavailable')
     await pastTheClaimWindow()
     await expect(toastsSaying('The local MangaBaka database is not installed.')).toHaveLength(0)
   },
 }
-
 export const BrowseEmptyCatalogue: Story = {
-  parameters: {
-    msw: discoverPage(
-      http.get(api('/recommendations/discover'), () => HttpResponse.json([])),
-      http.get(api('/recommendations/discover/genres'), () => HttpResponse.json([])),
-      ...nothingPersonal,
-    ),
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Nothing to browse yet')).toBeVisible()
-  },
+  parameters: { msw: discoverPage(...getRoutes({ '/recommendations/discover': [], '/recommendations/discover/genres': [] }), ...nothingPersonal) },
+  play: textPlay('Nothing to browse yet'),
 }
-
-export const BrowseNewReader: Story = {
-  parameters: { msw: discoverPage(...nothingPersonal) },
-}
-
-export const BrowseReader: Story = {
-  parameters: { auth: 'reader' },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('heading', { name: 'Trending this week' })).toBeVisible()
-  },
-}
-
+export const BrowseNewReader: Story = { parameters: { msw: discoverPage(...nothingPersonal) } }
+export const BrowseReader: Story = { parameters: { auth: 'reader' }, play: rolePlay('heading', 'Trending this week') }
 export const DetailModal: Story = {
   play: async ({ canvas, canvasElement }) => {
-    const cards = await canvas.findAllByRole('button', { name: /^View and add / })
-    cards[0].click()
-    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
-    await expect(await within(dialog).findByText('Synopsis')).toBeVisible()
+    ;(await canvas.findAllByRole('button', { name: /^View and add / }))[0].click()
+    await seeText(await dialogOf(undefined, canvasElement), 'Synopsis')
   },
 }
-
-/** Opens the first rail's Show more and returns its view. */
-async function openShowMore(canvas: ReturnType<typeof within>, canvasElement: HTMLElement, click: (el: Element) => Promise<void>) {
-  await click((await canvas.findAllByRole('button', { name: 'Show more' }))[0])
-  return waitFor(() => {
-    const view = canvasElement.querySelector<HTMLElement>('section.rail-expand')
-    if (!view) throw new Error('Show more view not open')
-    return view
-  })
-}
-
 export const ExpandedRail: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    // Drawn in place of the sections, not as a dialog: the page's tabs give way to it.
-    const view = await openShowMore(canvas, canvasElement, (el) => userEvent.click(el))
+    const view = within(await openShowMore(canvas, canvasElement, userEvent))
     await waitFor(() => expect(canvas.queryByRole('tab', { name: 'Recommended' })).toBeNull())
-    await expect(await within(view).findByRole('toolbar', { name: 'Filters' })).toBeVisible()
-    await userEvent.click(await within(view).findByRole('button', { name: 'More filter actions' }))
-    const body = within(canvasElement.ownerDocument.body)
-    await expect(await body.findByRole('menuitem', { name: 'Hidden everywhere (2)' })).toBeVisible()
+    await seeRole(view, 'toolbar', 'Filters')
+    await clickBtn(view, userEvent, 'More filter actions')
+    await seeRole(bodyOf(canvasElement), 'menuitem', 'Hidden everywhere (2)')
   },
 }
-
-/** Its back link brings the sections and the tabs back. */
 export const ExpandedRailBack: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    const view = await openShowMore(canvas, canvasElement, (el) => userEvent.click(el))
+    const view = await openShowMore(canvas, canvasElement, userEvent)
     await userEvent.click(within(view).getByRole('button', { name: 'Discover' }))
-    await expect(await canvas.findByRole('tab', { name: 'Recommended' })).toBeVisible()
+    await seeRole(canvas, 'tab', 'Recommended')
     await expect(view).not.toBeInTheDocument()
   },
 }
-
-/** A cohort filter with zero matches returns null from the API and must render the empty state without looping. */
 export const EmptyFilteredCohort: Story = {
   parameters: {
-    msw: discoverPage(
-      http.post(api('/recommendations/discover/cohort'), async ({ request }) => {
-        const body = (await request.json()) as { filters?: { statuses?: string[] } }
-        if (body.filters?.statuses?.length) return HttpResponse.json(null)
-        return undefined
-      }),
-    ),
+    msw: discoverPage(http.post(api('/recommendations/discover/cohort'), async ({ request }) => {
+      const body = (await request.json()) as { filters?: { statuses?: string[] } }
+      return body.filters?.statuses?.length ? HttpResponse.json(null) : undefined
+    })),
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    const heading = await canvas.findByRole('heading', { name: 'Readers like you also finished' })
-    const section = heading.closest('section')!
-    await userEvent.click(await within(section).findByRole('button', { name: 'Show more' }))
-    const view = await waitFor(() => {
-      const el = canvasElement.querySelector<HTMLElement>('section.rail-expand')
-      if (!el) throw new Error('Show more view not open')
-      return el
-    })
-    const body = within(canvasElement.ownerDocument.body)
-    await userEvent.click(await within(view).findByRole('button', { name: /^Status/ }))
-    await userEvent.click(await body.findByRole('button', { name: 'Completed' }))
-    await expect(await within(view).findByText('No matches')).toBeVisible()
+    const section = (await canvas.findByRole('heading', { name: 'Readers like you also finished' })).closest('section')!
+    await clickBtn(within(section), userEvent, 'Show more')
+    const view = within(await waitExpand(canvasElement))
+    await clickBtn(view, userEvent, /^Status/)
+    await clickBtn(bodyOf(canvasElement), userEvent, 'Completed')
+    await seeText(view, 'No matches')
   },
 }
-
-/**
- * A card opened from "Show more" opens the detail modal over the view. Browser Back steps the
- * card's trail, then closes the card, then the "Show more" view, each in turn.
- */
 export const DetailOverExpandedRail: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    const body = within(canvasElement.ownerDocument.body)
+    const body = bodyOf(canvasElement)
     const history = canvasElement.ownerDocument.defaultView!.history
-    const view = await openShowMore(canvas, canvasElement, (el) => userEvent.click(el))
+    const view = await openShowMore(canvas, canvasElement, userEvent)
     await userEvent.click((await within(view).findAllByRole('button', { name: /^View and add / }))[0])
     const detail = await body.findByRole('dialog')
-    await userEvent.click(await within(detail).findByRole('button', { name: 'Where next' }))
-    const section = await within(detail).findByRole('region', { name: 'Where next' })
+    const dScope = within(detail)
+    await clickBtn(dScope, userEvent, 'Where next')
+    const section = await dScope.findByRole('region', { name: 'Where next' })
     await userEvent.click((await within(section).findAllByRole('button', { name: /^View and add / }))[0])
-    const trail = await within(detail).findByRole('navigation', { name: 'Trail' })
-    await waitFor(() =>
-      expect(within(trail).getByRole('button', { name: /^Stop 2:/ })).toHaveAttribute('aria-current', 'step'),
-    )
-
+    const trail = within(await dScope.findByRole('navigation', { name: 'Trail' }))
+    await waitFor(() => expect(trail.getByRole('button', { name: /^Stop 2:/ })).toHaveAttribute('aria-current', 'step'))
     history.back()
-    await waitFor(() =>
-      expect(within(trail).getByRole('button', { name: /^Stop 1:/ })).toHaveAttribute('aria-current', 'step'),
-    )
+    await waitFor(() => expect(trail.getByRole('button', { name: /^Stop 1:/ })).toHaveAttribute('aria-current', 'step'))
     await expect(body.getByRole('dialog')).toBe(detail)
-
     history.back()
     await waitFor(() => expect(body.queryAllByRole('dialog')).toHaveLength(0))
     await expect(view).toBeVisible()
-
     history.back()
     await waitFor(() => expect(view).not.toBeInTheDocument())
-    await expect(await canvas.findByRole('tab', { name: 'Recommended' })).toBeVisible()
+    await seeRole(canvas, 'tab', 'Recommended')
   },
 }
-
 export const EditLayout: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'More options' }))
-    const body = within(canvasElement.ownerDocument.body)
-    await userEvent.click(await body.findByRole('menuitem', { name: 'Edit layout' }))
-    await waitFor(() => expect(canvas.getByRole('tab', { name: 'Recommended' })).toBeDisabled())
+    await clickBtn(canvas, userEvent, 'More options')
+    await clickRole(bodyOf(canvasElement), userEvent, 'menuitem', 'Edit layout')
+    await isDisabled(canvas, 'tab', 'Recommended')
   },
 }
-
 export const Recommended: Story = {
-  parameters: { router: route('/discover/recommended') },
+  parameters: at('/discover/recommended'),
   play: async ({ canvas }) => {
-    const similarTab = await canvas.findByRole('tab', { name: /Because of what you collect/ })
-    await expect(similarTab).toHaveAttribute('aria-selected', 'true')
-    await expect(await canvas.findByRole('tab', { name: /Related to your library/ })).toBeVisible()
-    // Page 2 auto-loads as the sentinel enters the viewport, with no Show more button.
-    await expect(await canvas.findByText('All 9 picks shown')).toBeVisible()
-    await expect(canvas.queryByRole('button', { name: 'Show more' })).toBeNull()
+    await expect(await canvas.findByRole('tab', { name: /Because of what you collect/ })).toHaveAttribute('aria-selected', 'true')
+    await seeRole(canvas, 'tab', /Related to your library/)
+    await seeText(canvas, 'All 9 picks shown')
+    await noRole(canvas, 'button', 'Show more')
   },
 }
-
 export const YourTaste: Story = {
-  parameters: { router: route('/discover/taste') },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('How you read', {}, { timeout: 8000 })).toBeVisible()
-  },
+  parameters: at('/discover/taste'),
+  play: async ({ canvas }) => { await expect(await canvas.findByText('How you read', {}, { timeout: 8000 })).toBeVisible() },
 }
-
 const shortlistTab = shortlistMock(shortlistEntries)
-
 export const Shortlist: Story = {
   beforeEach: () => shortlistTab.reset(),
-  parameters: { router: route('/discover/shortlist'), msw: discoverPage(...shortlistTab.handlers) },
+  parameters: { ...at('/discover/shortlist'), msw: discoverPage(...shortlistTab.handlers) },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('heading', { name: 'Changed since you saved them' })).toBeVisible()
+    await seeRole(canvas, 'heading', 'Changed since you saved them')
     await expect(await canvas.findByRole('tab', { name: /^Shortlist/ })).toHaveAttribute('aria-selected', 'true')
   },
 }

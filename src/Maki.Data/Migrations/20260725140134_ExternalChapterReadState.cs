@@ -1,14 +1,10 @@
-﻿using System;
-using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20260725140134_ExternalChapterReadState")]
     public partial class ExternalChapterReadState : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<bool>(
@@ -35,16 +31,5 @@ namespace Maki.Data.Migrations
                 """);
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropColumn(
-                name: "External",
-                table: "ChapterProgress");
-
-            migrationBuilder.DropColumn(
-                name: "UnreadAt",
-                table: "ChapterProgress");
-        }
     }
 }

@@ -1,56 +1,76 @@
-using System.Globalization;
-using System.Text.Json;
-
 namespace Maki.Sources.Common;
 
-/// <summary>
-/// Readers for fields an upstream API may send as either a JSON string or a JSON number (an id,
-/// a chapter number, a page order). A strict <c>GetString</c>/<c>GetInt32</c> turns a harmless
-/// type change into an exception that fails the whole search, list or chapter.
-/// </summary>
+// Readers for upstream JSON fields that may arrive as either strings or numbers.
 internal static class JsonRead
 {
-    /// <summary>The string, or the number's literal text; null for anything else.</summary>
-    public static string? Text(JsonElement element) => element.ValueKind switch
+    public static string? Text(JsonElement el) => el.ValueKind switch
     {
-        JsonValueKind.String => element.GetString(),
-        JsonValueKind.Number => element.GetRawText(),
+        JsonValueKind.String => el.GetString(),
+        JsonValueKind.Number => el.GetRawText(),
         _ => null
     };
 
-    /// <summary>An integer from a number (whole or "3.0") or a numeric string; null when it is neither.</summary>
-    public static int? Int(JsonElement element)
+    public static int? Int(JsonElement el) => el.ValueKind switch
     {
-        switch (element.ValueKind)
-        {
-            case JsonValueKind.Number:
-                if (element.TryGetInt32(out var whole))
-                {
-                    return whole;
-                }
+        JsonValueKind.Number when el.TryGetInt32(out var whole) => whole,
+        JsonValueKind.Number when el.TryGetDouble(out var real) && real == Math.Truncate(real)
+            && real is >= int.MinValue and <= int.MaxValue => (int)real,
+        JsonValueKind.String when int.TryParse(el.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) => parsed,
+        _ => null
+    };
 
-                return element.TryGetDouble(out var real) && real == Math.Truncate(real) &&
-                       real is >= int.MinValue and <= int.MaxValue
-                    ? (int)real
-                    : null;
-            case JsonValueKind.String:
-                return int.TryParse(element.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
-                    ? parsed
-                    : null;
-            default:
-                return null;
-        }
+    public static long? Long(JsonElement el) => el.ValueKind switch
+    {
+        JsonValueKind.Number when el.TryGetInt64(out var whole) => whole,
+        JsonValueKind.String when long.TryParse(el.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) => parsed,
+        _ => null
+    };
+
+    public static string? Property(JsonElement el, string name) =>
+        el.ValueKind == JsonValueKind.Object && el.TryGetProperty(name, out var v) ? Text(v) : null;
+
+    public static string? Property(JsonElement el, string a, string b) => Property(el, a) ?? Property(el, b);
+
+    public static string? Str(JsonElement el, string name) =>
+        el.ValueKind == JsonValueKind.Object && el.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    public static string? Str(JsonElement el, string a, string b) => Str(el, a) ?? Str(el, b);
+
+    public static string? NonEmpty(JsonElement el, string name) => SourceHelp.NonEmpty(Str(el, name));
+
+    public static int? Int(JsonElement el, string name) =>
+        el.ValueKind == JsonValueKind.Object && el.TryGetProperty(name, out var v) ? Int(v) : null;
+
+    public static long? Long(JsonElement el, string name) =>
+        el.ValueKind == JsonValueKind.Object && el.TryGetProperty(name, out var v) ? Long(v) : null;
+
+    public static bool? Bool(JsonElement el, string name) =>
+        el.ValueKind == JsonValueKind.Object && el.TryGetProperty(name, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False
+            ? v.GetBoolean()
+            : null;
+
+    public static JsonElement? Obj(JsonElement el, string name) =>
+        el.ValueKind == JsonValueKind.Object && el.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Object ? v : null;
+
+    public static JsonElement? Arr(JsonElement el, string name) =>
+        el.ValueKind == JsonValueKind.Object && el.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array ? v : null;
+
+    public static DateTime? Date(JsonElement el, string name) =>
+        Str(el, name) is { } s && DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var dt)
+            ? dt
+            : null;
+
+    public static DateTimeOffset? DateOffset(JsonElement el, string name) =>
+        Str(el, name) is { } s && DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var dto)
+            ? dto
+            : null;
+
+    public static JsonElement Parse(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.Clone();
     }
 
-    /// <summary>A property of an object as <see cref="Text"/>; null when the element is not an object or lacks it.</summary>
-    public static string? Property(JsonElement element, string name) =>
-        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) ? Text(value) : null;
-
-    /// <summary>Fetches a JSON document through the client and returns a root that outlives the parse.</summary>
-    public static async Task<JsonElement> GetAsync(HttpClient client, string path, CancellationToken ct)
-    {
-        var body = await client.GetStringAsync(path, ct);
-        using var document = JsonDocument.Parse(body);
-        return document.RootElement.Clone();
-    }
+    public static async Task<JsonElement> GetAsync(HttpClient client, string path, CancellationToken ct) =>
+        Parse(await client.GetStringAsync(path, ct));
 }

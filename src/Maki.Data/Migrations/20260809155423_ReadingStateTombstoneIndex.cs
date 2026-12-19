@@ -1,13 +1,10 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20260809155423_ReadingStateTombstoneIndex")]
     public partial class ReadingStateTombstoneIndex : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateIndex(
@@ -17,12 +14,5 @@ namespace Maki.Data.Migrations
                 filter: "\"SeriesId\" IS NULL AND \"KavitaSeriesId\" IS NULL");
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropIndex(
-                name: "IX_ReadingStates_Tombstones",
-                table: "ReadingStates");
-        }
     }
 }

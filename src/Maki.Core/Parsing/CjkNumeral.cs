@@ -1,37 +1,21 @@
 namespace Maki.Core.Parsing;
 
-/// <summary>
-/// Reads a Chinese or Japanese numeral written in characters (一, 十二, 一百零五, 两千), as file names
-/// use them in "第十二话" and "全一册". Positional runs such as 一〇五 read digit by digit.
-/// </summary>
+/// <summary>Parses Chinese/Japanese character numerals (一, 十二, 一百零五, positional 一〇五).</summary>
 public static class CjkNumeral
 {
-    /// <summary>Every character a numeral may use, for building patterns.</summary>
     public const string Characters = "〇零一二两兩三四五六七八九十百千";
 
     public static int? Parse(string text)
     {
-        if (string.IsNullOrEmpty(text) || text.Length > 12)
-        {
-            return null;
-        }
+        if (string.IsNullOrEmpty(text) || text.Length > 12) return null;
 
         if (!text.Any(c => Unit(c) is not null))
         {
-            // Nine digits always fit an int.
-            if (text.Length > 9)
-            {
-                return null;
-            }
-
+            if (text.Length > 9) return null;
             var positional = 0;
             foreach (var c in text)
             {
-                if (Digit(c) is not { } d)
-                {
-                    return null;
-                }
-
+                if (Digit(c) is not { } d) return null;
                 positional = positional * 10 + d;
             }
 
@@ -45,20 +29,12 @@ public static class CjkNumeral
         {
             if (Digit(c) is { } digit)
             {
-                if (pending is not null && digit != 0)
-                {
-                    return null;
-                }
-
+                if (pending is not null && digit != 0) return null;
                 pending = digit == 0 ? pending : digit;
                 continue;
             }
 
-            if (Unit(c) is not { } unit || unit >= lastUnit)
-            {
-                return null;
-            }
-
+            if (Unit(c) is not { } unit || unit >= lastUnit) return null;
             total += (pending ?? 1) * unit;
             pending = null;
             lastUnit = unit;
@@ -69,24 +45,14 @@ public static class CjkNumeral
 
     private static int? Digit(char c) => c switch
     {
-        '〇' or '零' => 0,
-        '一' => 1,
-        '二' or '两' or '兩' => 2,
-        '三' => 3,
-        '四' => 4,
-        '五' => 5,
-        '六' => 6,
-        '七' => 7,
-        '八' => 8,
-        '九' => 9,
+        '〇' or '零' => 0, '一' => 1, '二' or '两' or '兩' => 2, '三' => 3, '四' => 4,
+        '五' => 5, '六' => 6, '七' => 7, '八' => 8, '九' => 9,
         _ => null,
     };
 
     private static int? Unit(char c) => c switch
     {
-        '十' => 10,
-        '百' => 100,
-        '千' => 1000,
+        '十' => 10, '百' => 100, '千' => 1000,
         _ => null,
     };
 }

@@ -1,13 +1,10 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20260927221054_SeriesRequestPendingUnique")]
     public partial class SeriesRequestPendingUnique : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             // Two identical pending requests are only noise, but the index below refuses the second
@@ -49,10 +46,5 @@ namespace Maki.Data.Migrations
                 """);
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.Sql("DROP INDEX IF EXISTS IX_SeriesRequests_Pending_Identity;");
-        }
     }
 }

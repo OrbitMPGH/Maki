@@ -2,11 +2,6 @@ using static Maki.Metadata.SnapshotFile;
 
 namespace Maki.Metadata.Embedding;
 
-/// <summary>
-/// Everything a <see cref="VectorIndex"/> is built from except what is cheap to read live (the tag
-/// vocabulary and, when the dump has no prebuilt <c>maki_franchise</c> table, the franchise
-/// components), as <see cref="VectorIndexCache"/> either scans it or reads it back from a snapshot.
-/// </summary>
 internal sealed record VectorIndexParts(
     Column<long> Ids,
     Column<byte> Data,
@@ -23,12 +18,6 @@ internal sealed record VectorIndexParts(
     IReadOnlyDictionary<string, int[]>? TagVocab = null,
     IReadOnlyDictionary<string, int[]>? TagSubtrees = null);
 
-/// <summary>
-/// The built search vector index on disk (<see cref="SnapshotFile"/>), so a reload after an idle
-/// unload skips joining ~128k vector rows to the dump and parsing their JSON. The key
-/// <see cref="VectorIndexCache"/> writes it under covers the dump file, the vector database's
-/// content version, the model and this build.
-/// </summary>
 internal static class VectorIndexSnapshot
 {
     internal const ulong SnapshotMagic = 0x3358444E4B49414D; // "MAKINDX3"
@@ -93,9 +82,7 @@ internal static class VectorIndexSnapshot
         }
 
         if ((parts.TagVocab is { Count: > 0 }) || (parts.TagSubtrees is { Count: > 0 }))
-        {
             WriteTagVocab(writer, parts.TagVocab, parts.TagSubtrees);
-        }
     }
 
     internal static void WriteTagVocab(
@@ -110,19 +97,12 @@ internal static class VectorIndexSnapshot
     private static void WriteIntArrayMap(BinaryWriter writer, IReadOnlyDictionary<string, int[]>? map)
     {
         writer.Write(map?.Count ?? 0);
-        if (map is null)
-        {
-            return;
-        }
-
+        if (map is null) return;
         foreach (var (name, ids) in map)
         {
             writer.Write(name);
             writer.Write(ids.Length);
-            for (var i = 0; i < ids.Length; i++)
-            {
-                writer.Write(ids[i]);
-            }
+            for (var i = 0; i < ids.Length; i++) writer.Write(ids[i]);
         }
     }
 
@@ -131,37 +111,18 @@ internal static class VectorIndexSnapshot
         var payloadEnd = reader.BaseStream.Length - sizeof(ulong);
         var count = ReadCount(reader);
         var remaining = payloadEnd - reader.BaseStream.Position;
-        if (count < 0 || remaining < 0 || count > remaining / (1 + sizeof(int)))
-        {
-            return null;
-        }
-
+        if (count < 0 || remaining < 0 || count > remaining / (1 + sizeof(int))) return null;
         var map = new Dictionary<string, int[]>(count, StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < count; i++)
         {
-            if (reader.BaseStream.Position >= payloadEnd)
-            {
-                return null;
-            }
-
+            if (reader.BaseStream.Position >= payloadEnd) return null;
             var name = reader.ReadString();
-            if (reader.BaseStream.Position + sizeof(int) > payloadEnd)
-            {
-                return null;
-            }
-
+            if (reader.BaseStream.Position + sizeof(int) > payloadEnd) return null;
             var len = ReadCount(reader);
             remaining = payloadEnd - reader.BaseStream.Position;
-            if (len < 0 || remaining < 0 || (long)len * sizeof(int) > remaining)
-            {
-                return null;
-            }
-
+            if (len < 0 || remaining < 0 || (long)len * sizeof(int) > remaining) return null;
             var ids = new int[len];
-            for (var j = 0; j < len; j++)
-            {
-                ids[j] = reader.ReadInt32();
-            }
+            for (var j = 0; j < len; j++) ids[j] = reader.ReadInt32();
 
             map[name] = ids;
         }
@@ -169,7 +130,6 @@ internal static class VectorIndexSnapshot
         return map;
     }
 
-    /// <summary>The parts stored under <paramref name="key"/>, or null when there are none.</summary>
     public static VectorIndexParts? TryRead(string path, string key) => Load(path, SnapshotMagic, key, reader =>
     {
         var rows = reader.ReadInt32();
@@ -194,11 +154,7 @@ internal static class VectorIndexSnapshot
         var statusIds = Vocabulary(reader, r => r.ReadByte());
         var genreIds = Vocabulary(reader, r => r.ReadInt32());
         var authorsMap = NameMap.ReadFrom(reader);
-        if (authorsMap is null)
-        {
-            return null;
-        }
-
+        if (authorsMap is null) return null;
         var contentRatingIds = Vocabulary(reader, r => r.ReadByte());
         TasteLayer? taste = null;
         if (reader.ReadBoolean())
@@ -208,9 +164,7 @@ internal static class VectorIndexSnapshot
             var tasteData = ReadArray<sbyte>(reader);
             var tasteScales = ReadArray<float>(reader);
             if (tasteDimensions <= 0 || slots.Length != rows || tasteData.Length != (long)tasteScales.Length * tasteDimensions)
-            {
                 return null;
-            }
 
             taste = new TasteLayer(slots, tasteData, tasteScales, tasteDimensions);
         }
@@ -223,9 +177,7 @@ internal static class VectorIndexSnapshot
             var feelData = ReadArray<sbyte>(reader);
             var feelScales = ReadArray<float>(reader);
             if (feelDimensions <= 0 || slots.Length != rows || feelData.Length != (long)feelScales.Length * feelDimensions)
-            {
                 return null;
-            }
 
             feel = new TasteLayer(slots, feelData, feelScales, feelDimensions);
         }
@@ -234,10 +186,7 @@ internal static class VectorIndexSnapshot
         if (reader.ReadBoolean())
         {
             franchise = ReadArray<int>(reader);
-            if (franchise.Length != rows)
-            {
-                return null;
-            }
+            if (franchise.Length != rows) return null;
         }
 
         IReadOnlyDictionary<string, int[]>? tagVocab = null;
@@ -245,16 +194,9 @@ internal static class VectorIndexSnapshot
         if (reader.BaseStream.Position < reader.BaseStream.Length - sizeof(ulong))
         {
             tagVocab = ReadIntArrayMap(reader);
-            if (tagVocab is null)
-            {
-                return null;
-            }
-
+            if (tagVocab is null) return null;
             tagSubtrees = ReadIntArrayMap(reader);
-            if (tagSubtrees is null)
-            {
-                return null;
-            }
+            if (tagSubtrees is null) return null;
         }
 
         if (ids.Length != rows || scales.Length != rows || years.Length != rows || ratings.Length != rows
@@ -284,7 +226,6 @@ internal static class VectorIndexSnapshot
     private static JaggedInts Jagged(BinaryReader reader) =>
         JaggedInts.FromParts(ReadArray<int>(reader), ReadArray<int>(reader));
 
-    /// <summary>In the dictionary's own order, so a reloaded vocabulary enumerates as the built one did.</summary>
     internal static void Vocabulary<T>(BinaryWriter writer, Dictionary<string, T> vocabulary, Action<BinaryWriter, T> write)
     {
         writer.Write(vocabulary.Count);

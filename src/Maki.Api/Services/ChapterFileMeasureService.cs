@@ -11,15 +11,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Services;
 
-/// <summary>
-/// Measures every <c>ChapterFile</c> that has never been measured, then runs the upscale check on
-/// measured files that have not had it, within <see cref="UpscaleCheckBudget"/> per run so new files are
-/// never held up behind a whole library. Read only, so the reader cache stays valid.
-/// <para>
-/// Background work: each file waits while an artifact build, a headless browser or upscaling is
-/// active, and is dropped from the page cache once read unless a reader opened it recently.
-/// </para>
-/// </summary>
 public class ChapterFileMeasureService(
     MakiDbContext db, ChapterFileQualityService quality, ILogger<ChapterFileMeasureService> logger,
     ArtifactBuildGate? buildGate = null, HeadlessBrowserLauncher? browsers = null,
@@ -30,11 +21,6 @@ public class ChapterFileMeasureService(
 
     private static readonly SemaphoreSlim Gate = new(1);
 
-    /// <summary>
-    /// Process-wide, so the collect two minutes after a run outlives the scoped service. The upscale
-    /// detector's pools are replaced only then, so closely spaced runs during a bulk download keep
-    /// their buffers.
-    /// </summary>
     private static readonly DeferredCollect Collect = new(ReleaseMemory);
 
     internal static void ReleaseMemory()
@@ -44,24 +30,17 @@ public class ChapterFileMeasureService(
     }
 
     internal TimeSpan DelayBetweenFiles { get; set; } = TimeSpan.FromMilliseconds(100);
-
     internal TimeSpan QuietPoll { get; set; } = TimeSpan.FromSeconds(2);
-
     internal Action<string> DropCache { get; init; } = PageCache.DropAfterScan;
 
     internal Func<int> ResolveBrowserIdleMinutes { get; set; } = static () =>
         BrowserIdleShutdownJob.Resolve(Environment.GetEnvironmentVariable(BrowserIdleShutdownJob.IdleMinutesVariable));
 
-    /// <summary>How long one run spends on upscale checks; the job's next run carries on from there.</summary>
     internal TimeSpan UpscaleCheckBudget { get; set; } = TimeSpan.FromMinutes(10);
 
-    /// <returns>false when a pass is already running, so this call did nothing.</returns>
     public async Task<bool> RunAsync(CancellationToken ct)
     {
-        if (!await Gate.WaitAsync(0, ct))
-        {
-            return false;
-        }
+        if (!await Gate.WaitAsync(0, ct)) return false;
 
         var measured = 0;
         var skipped = 0;
@@ -80,13 +59,8 @@ public class ChapterFileMeasureService(
                     .Where(f => f.MeasuredAtUtc == null && f.Id > lastId &&
                                 !db.Series.IgnoreQueryFilters().Any(s =>
                                     s.Id == f.SeriesId && s.PendingImportLink != PendingImportLink.None))
-                    .OrderBy(f => f.Id)
-                    .Take(BatchSize)
-                    .ToListAsync(ct);
-                if (batch.Count == 0)
-                {
-                    break;
-                }
+                    .OrderBy(f => f.Id).Take(BatchSize).ToListAsync(ct);
+                if (batch.Count == 0) break;
 
                 lastId = batch[^1].Id;
 
@@ -101,8 +75,7 @@ public class ChapterFileMeasureService(
                         .Where(c => c.ChapterFileId != null && fileIds.Contains(c.ChapterFileId.Value))
                         .Include(c => c.SourceLinks).ThenInclude(l => l.SourceMapping)
                         .ToListAsync(ct))
-                    .GroupBy(c => c.ChapterFileId!.Value)
-                    .ToDictionary(g => g.Key, g => g.OrderBy(c => c.Id).First());
+                    .GroupBy(c => c.ChapterFileId!.Value).ToDictionary(g => g.Key, g => g.OrderBy(c => c.Id).First());
 
                 foreach (var file in batch)
                 {
@@ -119,10 +92,7 @@ public class ChapterFileMeasureService(
 
                     await WaitForQuietAsync(ct);
                     var (kind, group) = quality.ResolveProvenance(file, chapterByFile.GetValueOrDefault(file.Id));
-                    try
-                    {
-                        quality.Stamp(file, path, kind, group, SampleSize, ct, headerBuffer);
-                    }
+                    try { quality.Stamp(file, path, kind, group, SampleSize, ct, headerBuffer); }
                     finally
                     {
                         DropScanned(path);
@@ -134,8 +104,7 @@ public class ChapterFileMeasureService(
                         .Where(f => f.Id == file.Id && f.RelativePath == file.RelativePath && f.MeasuredAtUtc == null &&
                                     f.Size == file.Size && f.OriginalImageFormat == file.OriginalImageFormat)
                         .ExecuteUpdateAsync(set => set
-                            .SetProperty(f => f.Tier, file.Tier)
-                            .SetProperty(f => f.Group, file.Group)
+                            .SetProperty(f => f.Tier, file.Tier).SetProperty(f => f.Group, file.Group)
                             .SetProperty(f => f.PageCount, file.PageCount)
                             .SetProperty(f => f.MedianWidth, file.MedianWidth)
                             .SetProperty(f => f.MedianHeight, file.MedianHeight)
@@ -160,10 +129,7 @@ public class ChapterFileMeasureService(
                         db.ChangeTracker.Clear();
                     }
 
-                    if (DelayBetweenFiles > TimeSpan.Zero)
-                    {
-                        await Task.Delay(DelayBetweenFiles, ct);
-                    }
+                    if (DelayBetweenFiles > TimeSpan.Zero) await Task.Delay(DelayBetweenFiles, ct);
                 }
             }
 
@@ -177,10 +143,7 @@ public class ChapterFileMeasureService(
         finally
         {
             ArrayPool<byte>.Shared.Return(headerBuffer);
-            if (measured > 0 || checkedFiles > 0)
-            {
-                Collect.Worked();
-            }
+            if (measured > 0 || checkedFiles > 0) Collect.Worked();
 
             Collect.Idle();
             Gate.Release();
@@ -201,11 +164,6 @@ public class ChapterFileMeasureService(
         return true;
     }
 
-    /// <summary>
-    /// Measured files that have not had the upscale check get it, until <see cref="UpscaleCheckBudget"/>
-    /// runs out. A verdict reaches the file's own source samples (<see cref="OwnSamplesAsync"/>), and an
-    /// upscaled one drops the score-based upgrade rejections recorded against the file's old width.
-    /// </summary>
     private async Task<int> CheckUpscaleAsync(CancellationToken ct)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -217,13 +175,8 @@ public class ChapterFileMeasureService(
                 .Where(f => f.MeasuredAtUtc != null && f.UpscaleCheckedAtUtc == null && f.Id > lastId &&
                             !db.Series.IgnoreQueryFilters().Any(s =>
                                 s.Id == f.SeriesId && s.PendingImportLink != PendingImportLink.None))
-                .OrderBy(f => f.Id)
-                .Take(BatchSize)
-                .ToListAsync(ct);
-            if (batch.Count == 0)
-            {
-                break;
-            }
+                .OrderBy(f => f.Id).Take(BatchSize).ToListAsync(ct);
+            if (batch.Count == 0) break;
 
             lastId = batch[^1].Id;
             var seriesIds = batch.Select(f => f.SeriesId).Distinct().ToList();
@@ -235,25 +188,16 @@ public class ChapterFileMeasureService(
             foreach (var file in batch)
             {
                 ct.ThrowIfCancellationRequested();
-                if (clock.Elapsed >= UpscaleCheckBudget)
-                {
-                    break;
-                }
+                if (clock.Elapsed >= UpscaleCheckBudget) break;
 
                 // Page conversion may have swapped the bytes since the batch was read; the check must
                 // never read Maki's own re-encode as the copy that was acquired.
-                if (!await UnchangedAsync(file, ct))
-                {
-                    continue;
-                }
+                if (!await UnchangedAsync(file, ct)) continue;
 
                 var path = roots.TryGetValue(file.SeriesId, out var root)
                     ? LibraryPaths.Resolve(root, file.RelativePath)
                     : null;
-                if (path is null)
-                {
-                    continue;
-                }
+                if (path is null) continue;
 
                 var reads = file.OriginalImageFormat is null && UpscaleDetector.Judges(file.MedianWidth);
                 if (reads)
@@ -265,32 +209,17 @@ public class ChapterFileMeasureService(
                 }
 
                 bool stamped;
-                try
-                {
-                    stamped = await quality.StampUpscaleAsync(file, path, ct);
-                }
+                try { stamped = await quality.StampUpscaleAsync(file, path, ct); }
                 finally
                 {
-                    if (reads)
-                    {
-                        DropScanned(path);
-                    }
+                    if (reads) DropScanned(path);
                 }
 
-                if (!stamped)
-                {
-                    continue;
-                }
+                if (!stamped) continue;
 
-                if (await SaveUpscaleAsync(file))
-                {
-                    done++;
-                }
+                if (await SaveUpscaleAsync(file)) done++;
 
-                if (DelayBetweenFiles > TimeSpan.Zero)
-                {
-                    await Task.Delay(DelayBetweenFiles, ct);
-                }
+                if (DelayBetweenFiles > TimeSpan.Zero) await Task.Delay(DelayBetweenFiles, ct);
             }
         }
 
@@ -299,33 +228,19 @@ public class ChapterFileMeasureService(
 
     private bool BrowserBlocking => browsers is { Running: > 0 } && ResolveBrowserIdleMinutes() > 0;
 
-    /// <summary>
-    /// Waits while an artifact build, a headless browser or upscaling is active, as page conversion
-    /// does, so the measure pass never stacks its reads and decodes on top of them.
-    /// </summary>
     internal async Task WaitForQuietAsync(CancellationToken ct)
     {
         while (buildGate is { IsIdle: false } || BrowserBlocking ||
                upscaleQueue is { HasForegroundWork: true } or { HasBackground: true } or { IsWorking: true })
         {
-            if (buildGate is { IsIdle: false })
-            {
-                await buildGate.WaitUntilIdleAsync(ct);
-            }
-            else
-            {
-                await Task.Delay(QuietPoll, ct);
-            }
+            if (buildGate is { IsIdle: false }) await buildGate.WaitUntilIdleAsync(ct);
+            else await Task.Delay(QuietPoll, ct);
         }
     }
 
-    /// <summary>The file's pages leave the page cache unless a reader opened it recently.</summary>
     private void DropScanned(string path)
     {
-        if (archives?.ReadWithin(path, PageConversionService.ReadingQuiet) != true)
-        {
-            DropCache(path);
-        }
+        if (archives?.ReadWithin(path, PageConversionService.ReadingQuiet) != true) DropCache(path);
     }
 
     private Task<bool> UnchangedAsync(ChapterFile file, CancellationToken ct) =>
@@ -333,7 +248,6 @@ public class ChapterFileMeasureService(
             f.Id == file.Id && f.RelativePath == file.RelativePath && f.MeasuredAtUtc == file.MeasuredAtUtc &&
             f.Size == file.Size && f.OriginalImageFormat == file.OriginalImageFormat && f.UpscaleCheckedAtUtc == null, ct);
 
-    /// <summary>The file's stamp, its samples and the dropped rejections, in one transaction.</summary>
     private async Task<bool> SaveUpscaleAsync(ChapterFile file)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(CancellationToken.None);
@@ -346,15 +260,10 @@ public class ChapterFileMeasureService(
             .ExecuteUpdateAsync(set => set
                 .SetProperty(f => f.UpscaleFactor, file.UpscaleFactor)
                 .SetProperty(f => f.UpscaleCheckedAtUtc, file.UpscaleCheckedAtUtc), CancellationToken.None);
-        if (updated == 0)
-        {
-            return false;
-        }
+        if (updated == 0) return false;
 
         var chapterIds = await db.Chapters.IgnoreQueryFilters()
-            .Where(c => c.ChapterFileId == file.Id)
-            .Select(c => c.Id)
-            .ToListAsync(CancellationToken.None);
+            .Where(c => c.ChapterFileId == file.Id).Select(c => c.Id).ToListAsync(CancellationToken.None);
         if (file.UpscaleFactor is { } factor)
         {
             var samples = await OwnSamplesAsync(file, chapterIds);
@@ -378,19 +287,11 @@ public class ChapterFileMeasureService(
         return true;
     }
 
-    /// <summary>
-    /// The samples this file itself produced: from a mapping of the file's own source (compared
-    /// case-insensitively, as the measure pass does), for one of its chapters, recorded from the file
-    /// on disk or its download rather than a probe, and with the file's own page count, size and
-    /// dimensions. Another upload of the same source at the same width is left alone.
-    /// </summary>
     private async Task<List<int>> OwnSamplesAsync(ChapterFile file, List<int> chapterIds)
     {
         if (chapterIds.Count == 0 || file.PageCount is not { } pages || file.MedianWidth is not { } width ||
             file.MedianHeight is not { } height)
-        {
             return [];
-        }
 
         var size = file.QualitySize;
         var candidates = await db.SourceQualitySamples.IgnoreQueryFilters().AsNoTracking()
@@ -405,7 +306,6 @@ public class ChapterFileMeasureService(
             .Select(c => c.Id)];
     }
 
-    /// <summary>Unmeasured rows under a root folder that is present; an unmounted share counts nothing.</summary>
     public static async Task<int> CountPendingAsync(MakiDbContext db, CancellationToken ct)
     {
         var byRoot = await db.ChapterFiles.IgnoreQueryFilters()

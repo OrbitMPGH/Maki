@@ -7,31 +7,13 @@ using Quartz;
 
 namespace Maki.Api.Services;
 
-/// <summary>Live progress of the post-match split-chapter fold check for one series.</summary>
-/// <param name="Phase">"counting", "comparing", "folding", or "done".</param>
-public sealed record FoldCheckSnapshot(
-    bool Running,
-    string Phase,
-    int Counted,
-    int Hashed,
-    int Folded,
-    DateTime StartedAtUtc,
-    DateTime? FinishedAtUtc);
+public sealed record FoldCheckSnapshot(bool Running, string Phase, int Counted, int Hashed, int Folded,
+    DateTime StartedAtUtc, DateTime? FinishedAtUtc);
 
-/// <summary>
-/// The fold check for one series, right after it is matched: counts the pages its split floors wait
-/// on, hashes the pages the merges those counts nominate wait on, and folds what the pages confirm,
-/// instead of leaving that to the two-hourly job. Smart Download
-/// waits for it like it waits for the source scout (<see cref="SmartDownloadJob.WaitsForMeasurementAsync"/>),
-/// so the first batch already knows which part rows are part of a whole and which source is best for it.
-/// A check never holds a series past <see cref="Deadline"/>: whatever is still open then (a failing
-/// source) downloads as it would without folds, and the job picks it up later.
-/// </summary>
 public sealed class ChapterFoldChecks(IServiceScopeFactory scopes, ILogger<ChapterFoldChecks> logger)
 {
     public static readonly TimeSpan Deadline = TimeSpan.FromMinutes(15);
 
-    /// <summary>Chapters counted, and chapters hashed, per round; rounds repeat while they make progress.</summary>
     public const int ChaptersPerRound = 40;
 
     private readonly ConcurrentDictionary<int, byte> _running = new();
@@ -44,10 +26,6 @@ public sealed class ChapterFoldChecks(IServiceScopeFactory scopes, ILogger<Chapt
 
     public FoldCheckSnapshot? Snapshot(int seriesId) => _snapshots.GetValueOrDefault(seriesId);
 
-    /// <summary>
-    /// Holds Smart for a series whose check starts once its match sync is saved, so a Smart tick between
-    /// that save and <see cref="Start"/> cannot queue the parts. <see cref="Forget"/> lets go without one.
-    /// </summary>
     public void Expect(int seriesId) => _expected.TryAdd(seriesId, 0);
 
     public void Forget(int seriesId) => _expected.TryRemove(seriesId, out _);
@@ -74,10 +52,7 @@ public sealed class ChapterFoldChecks(IServiceScopeFactory scopes, ILogger<Chapt
     private async Task RunAsync(int seriesId)
     {
         using var deadline = new CancellationTokenSource(Deadline);
-        try
-        {
-            await CheckAsync(seriesId, deadline.Token);
-        }
+        try { await CheckAsync(seriesId, deadline.Token); }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested)
         {
             logger.LogInformation("The fold check of series {SeriesId} ran out of time; the rest waits for the page hash job", seriesId);
@@ -106,7 +81,6 @@ public sealed class ChapterFoldChecks(IServiceScopeFactory scopes, ILogger<Chapt
         }
     }
 
-    /// <summary>The check itself, awaited; also what tests call.</summary>
     internal async Task CheckAsync(int seriesId, CancellationToken ct)
     {
         // Each round folds what it settled, so a slow source (one browser page per chapter) holds back
@@ -137,10 +111,7 @@ public sealed class ChapterFoldChecks(IServiceScopeFactory scopes, ILogger<Chapt
 
             UpdateSnapshot(seriesId, s => s with { Phase = "folding" });
             await FoldAsync(seriesId, ct);
-            if (progress == 0)
-            {
-                break;
-            }
+            if (progress == 0) break;
         }
     }
 
@@ -163,9 +134,7 @@ public sealed class ChapterFoldChecks(IServiceScopeFactory scopes, ILogger<Chapt
             var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
             if (await db.Series.AnyAsync(s => s.Id == seriesId && s.MonitorNewItems == NewChapterMonitorMode.Smart) &&
                 scope.ServiceProvider.GetService<ISchedulerFactory>() is { } schedulers)
-            {
                 await SmartDownloadJob.TriggerAsync(schedulers, logger);
-            }
         }
         catch (Exception ex)
         {

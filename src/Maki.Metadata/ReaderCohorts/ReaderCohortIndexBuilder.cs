@@ -1,23 +1,11 @@
 using System.Runtime.CompilerServices;
 using Maki.Metadata.Catalogue;
-using Microsoft.Data.Sqlite;
 using SQLitePCL;
 
 namespace Maki.Metadata.ReaderCohorts;
 
-/// <summary>
-/// The single copy of the fold from loose rows into <see cref="ReaderCohortIndex"/>'s CSR. Kept
-/// apart from the cache for the same reason <c>PairGraphBuilder</c> is: the tests build an index
-/// without going near a file, and two copies of a layout are two chances for them to disagree.
-/// </summary>
 public static class ReaderCohortIndexBuilder
 {
-    /// <param name="globalRows">One per series, over every reader.</param>
-    /// <param name="cohortRows">
-    /// Zero or more per series. A row naming a cohort outside <paramref name="cohortReaders"/> is
-    /// dropped rather than trusted, since it would index past the end of the weight array on the
-    /// serving side.
-    /// </param>
     public static ReaderCohortIndex Build(
         IReadOnlyList<(long Id, int Completions, int Raters, float? Mean)> globalRows,
         IReadOnlyList<(long Id, int Cohort, int Completions, int Raters, float? Mean)> cohortRows,
@@ -40,17 +28,11 @@ public static class ReaderCohortIndexBuilder
         // admit. Neither table is a subset of the other. Slots follow id order, so the index finds
         // one by binary search; nothing reading it depends on the order slots are visited in.
         var union = new HashSet<long>(globalRows.Count + 64);
-        foreach (var row in globalRows)
-        {
-            union.Add(row.Id);
-        }
+        foreach (var row in globalRows) union.Add(row.Id);
 
         foreach (var row in cohortRows)
         {
-            if (row.Cohort >= 0 && row.Cohort < cohortReaders.Length)
-            {
-                union.Add(row.Id);
-            }
+            if (row.Cohort >= 0 && row.Cohort < cohortReaders.Length) union.Add(row.Id);
         }
 
         var ids = union.ToArray();
@@ -93,11 +75,7 @@ public static class ReaderCohortIndexBuilder
         var cursor = new int[count];
         foreach (var (id, cohort, completions, raters, mean) in cohortRows)
         {
-            if (cohort < 0 || cohort >= cohortReaders.Length)
-            {
-                continue;
-            }
-
+            if (cohort < 0 || cohort >= cohortReaders.Length) continue;
             var slot = Array.BinarySearch(ids, id);
             var at = offsets[slot] + cursor[slot]++;
             entryCohort[at] = (byte)cohort;
@@ -112,12 +90,6 @@ public static class ReaderCohortIndexBuilder
             cohortReaders, completionP99, generatedAt);
     }
 
-    /// <summary>
-    /// Reads each source once into native column buffers and streams exact
-    /// <see cref="ReaderCohortIndex.WriteTo"/> layout straight into <paramref name="writer"/>,
-    /// avoiding Large Object Heap allocations and repeated SQLite scans. Returns false when
-    /// <paramref name="globalRows"/> yields no rows.
-    /// </summary>
     internal static bool WriteSnapshotStreamed(
         BinaryWriter writer,
         IEnumerable<(long Id, int Completions, int Raters, float? Mean)> globalRows,
@@ -148,11 +120,7 @@ public static class ReaderCohortIndexBuilder
             gMean.Add(mean is { } m && m > 0 ? m : 0);
         }
 
-        if (gIds.Count == 0)
-        {
-            return false;
-        }
-
+        if (gIds.Count == 0) return false;
         using var cIds = new NativeList<long>(32_768);
         using var cCohort = new NativeList<byte>(32_768);
         using var cCompletions = new NativeList<int>(32_768);
@@ -161,11 +129,7 @@ public static class ReaderCohortIndexBuilder
 
         foreach (var (id, cohort, completions, raters, mean) in cohortRows)
         {
-            if (cohort < 0 || cohort >= cohortReaders.Length)
-            {
-                continue;
-            }
-
+            if (cohort < 0 || cohort >= cohortReaders.Length) continue;
             union.TryAdd(id, 0);
             cIds.Add(id);
             cCohort.Add((byte)cohort);
@@ -280,11 +244,6 @@ public static class ReaderCohortIndexBuilder
         return true;
     }
 
-    /// <summary>
-    /// Reads <c>item_global</c> and <c>cohort_item</c> directly via <c>SQLitePCL.raw</c> into
-    /// native buffers with dense id remapping (zero binary searches, zero LOH allocations) and
-    /// writes the exact <see cref="ReaderCohortIndex.WriteTo"/> layout into <paramref name="writer"/>.
-    /// </summary>
     internal static bool WriteSnapshotStreamedFromSqlite(
         BinaryWriter writer,
         SqliteConnection conn,
@@ -323,10 +282,7 @@ public static class ReaderCohortIndexBuilder
                 var mean = raw.sqlite3_column_type(gStmt, 3) == raw.SQLITE_NULL
                     ? 0f
                     : (float)raw.sqlite3_column_double(gStmt, 3);
-                if (!(mean > 0f))
-                {
-                    mean = 0f;
-                }
+                if (!(mean > 0f)) mean = 0f;
 
                 var dense = idMap.GetOrAddDense(id, out var added);
                 if (added)
@@ -346,17 +302,10 @@ public static class ReaderCohortIndexBuilder
             }
         }
 
-        if (!hasGlobal)
-        {
-            return false;
-        }
-
+        if (!hasGlobal) return false;
         var globalCount = denseIds.Count;
         using var degrees = new NativeList<int>(Math.Max(globalCount, 16_384));
-        for (var i = 0; i < globalCount; i++)
-        {
-            degrees.Add(0);
-        }
+        for (var i = 0; i < globalCount; i++) degrees.Add(0);
 
         using var cDense = new NativeList<int>(65_536);
         using var cCohort = new NativeList<byte>(65_536);
@@ -371,11 +320,7 @@ public static class ReaderCohortIndexBuilder
             {
                 ct.ThrowIfCancellationRequested();
                 var cohort = raw.sqlite3_column_int(cStmt, 1);
-                if (cohort < 0 || cohort >= cohortReaders.Length)
-                {
-                    continue;
-                }
-
+                if (cohort < 0 || cohort >= cohortReaders.Length) continue;
                 var id = raw.sqlite3_column_int64(cStmt, 0);
                 var dense = idMap.GetOrAddDense(id, out var added);
                 if (added)
@@ -401,10 +346,7 @@ public static class ReaderCohortIndexBuilder
         var count = denseIds.Count;
         using var orderBuf = NativeBuffer.Alloc((long)count * sizeof(int));
         var order = orderBuf.AsSpan<int>(count);
-        for (var i = 0; i < count; i++)
-        {
-            order[i] = i;
-        }
+        for (var i = 0; i < count; i++) order[i] = i;
 
         unsafe
         {
@@ -416,10 +358,7 @@ public static class ReaderCohortIndexBuilder
         {
             var sortedIds = sortedIdsBuf.AsSpan<long>(count);
             var rawIds = denseIds.AsSpan();
-            for (var slot = 0; slot < count; slot++)
-            {
-                sortedIds[slot] = rawIds[order[slot]];
-            }
+            for (var slot = 0; slot < count; slot++) sortedIds[slot] = rawIds[order[slot]];
 
             SnapshotFile.WriteArray(writer, (ReadOnlySpan<long>)sortedIds);
         }

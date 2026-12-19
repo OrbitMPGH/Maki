@@ -1,13 +1,10 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
-
 #nullable disable
 
 namespace Maki.Data.Migrations
 {
-    /// <inheritdoc />
+    [DbContext(typeof(MakiDbContext)), Migration("20260921070341_AnimeSignalRetryMalLookups")]
     public partial class AnimeSignalRetryMalLookups : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             // MalTracker.RelatedMangaAsync used to call MAL's own related_manga field, which always
@@ -18,10 +15,5 @@ namespace Maki.Data.Migrations
                 "WHERE Service = 'mal' AND MalMangaId IS NULL AND AniListMangaId IS NULL");
         }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-
-        }
     }
 }
