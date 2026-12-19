@@ -273,6 +273,11 @@ builds some on the old version first.
       no semantic search or recommendations until an admin presses Build in settings, which is
       hours on a CPU. On the upgraded instance the log then shows the prebuilt index installing a
       few minutes after startup.
+- [ ] **8.6** If a recommendation installer tag, format version, or whole-shelf ranking changed
+      since the previous tag (for example Wave 2's `ease-table-v2-latest`, `page-share-feel-v2-latest`,
+      and `page-share-v2-latest`), publish the matching full-population (`reserveSpec=none`)
+      artifacts with `./distribution/publish-graph.ps1 -Publish` **before** cutting the release tag
+      so upgraded installs pull the matched bundle instead of running on stale local tables.
 
 ## 9. Release-specific
 

@@ -84,7 +84,9 @@ public static class EaseScorer
         EaseTable table,
         IReadOnlyCollection<long> seedIds,
         IReadOnlyDictionary<long, double>? seedWeights,
-        EaseTuning tuning)
+        EaseTuning tuning,
+        Func<long, bool>? isEligible = null,
+        Embedding.ChannelNormAudit.RawMax? rawMax = null)
     {
         if (seedIds.Count == 0 || table.ItemCount == 0)
         {
@@ -134,9 +136,36 @@ public static class EaseScorer
             }
 
             var max = 0.0;
+            var globalMax = 0.0;
+            var globalMaxId = -1L;
             for (var i = 0; i < scores.TouchedCount; i++)
             {
-                max = Math.Max(max, scores.Get(scores.TouchedAt(i)));
+                var item = scores.TouchedAt(i);
+                var value = scores.Get(item);
+                var id = table.ItemIdAt(item);
+                if (rawMax is not null && value > globalMax)
+                {
+                    globalMax = value;
+                    globalMaxId = id;
+                }
+
+                if (isEligible is not null && !isEligible(id))
+                {
+                    continue;
+                }
+
+                if (value > max)
+                {
+                    max = value;
+                }
+            }
+
+            if (rawMax is not null)
+            {
+                rawMax.GlobalMax = globalMax;
+                rawMax.GlobalMaxId = globalMaxId;
+                rawMax.EligibleMax = max;
+                rawMax.Divisor = max;
             }
 
             if (max <= 0)
@@ -148,7 +177,8 @@ public static class EaseScorer
             for (var i = 0; i < scores.TouchedCount; i++)
             {
                 var item = scores.TouchedAt(i);
-                scores.Set(item, Math.Max(-1, scores.Get(item) / max));
+                var scaled = scores.Get(item) / max;
+                scores.Set(item, isEligible is not null ? Math.Clamp(scaled, -1.0, 1.0) : Math.Max(-1, scaled));
             }
 
             return scores;

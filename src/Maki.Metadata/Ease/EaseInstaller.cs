@@ -72,10 +72,18 @@ public class EaseInstaller(
     /// <summary>The schema this build reads. A newer artifact is refused rather than half-read.</summary>
     public const int SupportedSchemaVersion = 1;
 
-    public const int SupportedFormatVersion = 1;
+    /// <summary>
+    /// Format 1 is completion-only; format 2 adds mixed-status tables (for example
+    /// <c>COMPLETED,CURRENT=0.5</c>) that require Wave 2 caption gating (<see cref="EaseTable.CompletionOnly"/>).
+    /// Older builds only accept format 1, so they refuse a format 2 table even if pointed at one.
+    /// </summary>
+    public const int SupportedFormatVersion = 2;
 
-    /// <summary>A moving tag, so the manifest URL stays the same across republishes.</summary>
-    public const string ReleaseTag = "ease-table-latest";
+    /// <summary>
+    /// Moving tag for Wave 2+ EASE tables. Separate from <c>ease-table-latest</c> so older builds
+    /// without <see cref="EaseTable.CompletionOnly"/> keep polling the completion-only table.
+    /// </summary>
+    public const string ReleaseTag = "ease-table-v2-latest";
 
     public string DefaultManifestUrl =>
         $"https://github.com/OrbitMPGH/Maki/releases/download/{ReleaseTag}/manifest.json";

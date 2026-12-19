@@ -104,6 +104,7 @@ var foldCount = 0;
 var reserveSpec = "none";
 (string Salt, int Bps)? reserveParsed = null;
 string? bundleVersion = null;
+string[] buildStatuses = ["COMPLETED"];
 
 for (var i = 0; i < args.Length; i++)
 {
@@ -176,6 +177,21 @@ for (var i = 0; i < args.Length; i++)
             break;
         case "--bundle-version":
             bundleVersion = args[++i];
+            break;
+        case "--statuses":
+            buildStatuses = args[++i]
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(s => s.ToUpperInvariant())
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+            var allowedStatuses = new HashSet<string>(StringComparer.Ordinal)
+                { "COMPLETED", "CURRENT", "REPEATING", "PAUSED", "PLANNING", "DROPPED" };
+            if (buildStatuses.Length == 0 || buildStatuses.Any(s => !allowedStatuses.Contains(s)))
+            {
+                Console.WriteLine($"error: --statuses must be a comma-separated subset of COMPLETED,CURRENT,REPEATING,PAUSED,PLANNING,DROPPED, not '{args[i]}'.");
+                return 2;
+            }
+
             break;
         default:
             Console.WriteLine($"error: unknown argument '{args[i]}'");
@@ -727,9 +743,12 @@ int Build()
     var crossRef = Seeds.CrossReference(dumpPath);
     Console.WriteLine($"cross-ref: {crossRef.Count} AniList ids map to MangaBaka series");
 
-    // Only COMPLETED counts, and only series the dump knows: an edge to an id the rest of Maki
-    // cannot resolve is dead weight in the index.
-    var byUser = work.CompletedByUser(crossRef);
+    // Default COMPLETED only; --statuses can include CURRENT for experimental Feel v11 training pairs.
+    var byUser = work.EntriesByUser(crossRef, buildStatuses);
+    if (buildStatuses.Length != 1 || buildStatuses[0] != "COMPLETED")
+    {
+        Console.WriteLine($"statuses : {string.Join(",", buildStatuses)}");
+    }
     if (foldCount > 0)
     {
         foreach (var user in byUser.Keys.Where(u => UserFold.Of(u, foldCount) == foldOut).ToList())
@@ -928,7 +947,8 @@ int Build()
     var trainedOn = foldCount == 0
         ? "all"
         : string.Join(',', Enumerable.Range(0, foldCount).Where(f => f != foldOut));
-    work.WriteMatrix(survivors.Select(i => rows[i]), users, trainedOn, reserveSpec);
+    var statusesLabel = string.Join(',', buildStatuses);
+    work.WriteMatrix(survivors.Select(i => rows[i]), users, trainedOn, reserveSpec, statusesLabel);
     Console.WriteLine($"done in {clock.Elapsed.TotalSeconds:F0}s. Next: export");
     return 0;
 
@@ -996,6 +1016,7 @@ int Export()
                 ('userCount', (SELECT value FROM w.meta WHERE key = 'buildUsers')),
                 ('trainingFold', COALESCE((SELECT value FROM w.meta WHERE key = 'buildFold'), 'all')),
                 ('reserveSpec', COALESCE((SELECT value FROM w.meta WHERE key = 'buildReserve'), 'none')),
+                ('statuses', COALESCE((SELECT value FROM w.meta WHERE key = 'buildStatuses'), 'COMPLETED')),
                 ('source', 'anilist-lists')
             """;
         meta.Parameters.AddWithValue("$at", DateTime.UtcNow.ToString("O"));
@@ -1511,12 +1532,19 @@ internal sealed class Work : IDisposable
         tx.Commit();
     }
 
-    /// <summary>Completed series per user, already mapped into MangaBaka ids.</summary>
-    public Dictionary<int, List<long>> CompletedByUser(Dictionary<long, long> crossRef)
+    /// <summary>Series per user matching the requested statuses, already mapped into MangaBaka ids.</summary>
+    public Dictionary<int, List<long>> EntriesByUser(Dictionary<long, long> crossRef, string[] statuses)
     {
         var byUser = new Dictionary<int, List<long>>();
+        var seenByUser = statuses.Length > 1 ? new Dictionary<int, HashSet<long>>() : null;
         using var cmd = _conn.CreateCommand();
-        cmd.CommandText = "SELECT user_id, media_id FROM user_entry WHERE status = 'COMPLETED'";
+        var placeholders = string.Join(", ", statuses.Select((_, idx) => $"$s{idx}"));
+        cmd.CommandText = $"SELECT user_id, media_id FROM user_entry WHERE status IN ({placeholders})";
+        for (var idx = 0; idx < statuses.Length; idx++)
+        {
+            cmd.Parameters.AddWithValue($"$s{idx}", statuses[idx]);
+        }
+
         cmd.CommandTimeout = 600;
 
         using var reader = cmd.ExecuteReader();
@@ -1528,6 +1556,19 @@ internal sealed class Work : IDisposable
             }
 
             var userId = (int)reader.GetInt64(0);
+            if (seenByUser is not null)
+            {
+                if (!seenByUser.TryGetValue(userId, out var seen))
+                {
+                    seenByUser[userId] = seen = [];
+                }
+
+                if (!seen.Add(mangaBakaId))
+                {
+                    continue;
+                }
+            }
+
             if (!byUser.TryGetValue(userId, out var list))
             {
                 byUser[userId] = list = [];
@@ -1539,7 +1580,12 @@ internal sealed class Work : IDisposable
         return byUser;
     }
 
-    public void WriteMatrix(IEnumerable<(long A, long B, int Support, double Strength)> rows, int users, string trainedOn, string reserveSpec = "none")
+    public void WriteMatrix(
+        IEnumerable<(long A, long B, int Support, double Strength)> rows,
+        int users,
+        string trainedOn,
+        string reserveSpec = "none",
+        string statuses = "COMPLETED")
     {
         using var tx = _conn.BeginTransaction();
         Run(_conn, tx, "DELETE FROM cooccurrence;");
@@ -1568,12 +1614,13 @@ internal sealed class Work : IDisposable
         {
             meta.Transaction = tx;
             meta.CommandText = """
-                INSERT INTO meta (key, value) VALUES ('buildUsers', $u), ('buildFold', $f), ('buildReserve', $r)
+                INSERT INTO meta (key, value) VALUES ('buildUsers', $u), ('buildFold', $f), ('buildReserve', $r), ('buildStatuses', $s)
                 ON CONFLICT (key) DO UPDATE SET value = excluded.value
                 """;
             meta.Parameters.AddWithValue("$u", users.ToString(CultureInfo.InvariantCulture));
             meta.Parameters.AddWithValue("$f", trainedOn);
             meta.Parameters.AddWithValue("$r", reserveSpec);
+            meta.Parameters.AddWithValue("$s", statuses);
             meta.ExecuteNonQuery();
         }
 

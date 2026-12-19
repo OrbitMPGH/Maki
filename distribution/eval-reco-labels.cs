@@ -699,9 +699,10 @@ if (mode == "library" && syntheticPath is null && !File.Exists(workPath))
     return 2;
 }
 
+var isLibrary = mode == "library";
 var variants = variantArgs.Count > 0
-    ? variantArgs.Select(Variants.Parse).ToList()
-    : [Variants.Parse("nocrowd"), Variants.Parse("default")];
+    ? variantArgs.Select(spec => Variants.Parse(spec, isLibrary)).ToList()
+    : [Variants.Parse("nocrowd", isLibrary), Variants.Parse("default", isLibrary)];
 
 if (labelKind == "judged" && variants.Find(v => v.Baseline is not null) is { } control)
 {
@@ -2612,10 +2613,15 @@ async Task<ResultRow> Score(Variant variant)
             var ratios = ch.IneligibleMaxRatios.Order().ToList();
             double Pct(double q) => ratios.Count == 0 ? 1.0 : ratios[Math.Clamp((int)((ratios.Count - 1) * q), 0, ratios.Count - 1)];
             var meanRatio = ratios.Count == 0 ? 1.0 : ratios.Average();
+            var rawRatios = ch.RawIneligibleMaxRatios.OrderBy(x => x).ToList();
+            double RawPct(double q) => rawRatios.Count == 0 ? 1.0 : rawRatios[Math.Clamp((int)((rawRatios.Count - 1) * q), 0, rawRatios.Count - 1)];
+            var rawMeanRatio = rawRatios.Count == 0 ? 1.0 : rawRatios.Average();
             Console.WriteLine(
                 $"    {ch.Name,-6} : active={ch.ActiveRequests,4}  maxInelig={ch.MaxIneligibleRequests,4} ({100.0 * ch.MaxIneligibleRequests / act,5:F1}%; " +
+                $"raw={ch.RawMaxIneligibleRequests,4}/{100.0 * ch.RawMaxIneligibleRequests / act,5:F1}%, zeroElig={ch.RawPositiveZeroEligibleRequests}; " +
                 $"excl={ch.MaxExcludedRequests}, filt={ch.MaxFilteredRequests}, unidx={ch.MaxUnindexedRequests})  " +
                 $"ratio[p10/p50/mean]={Pct(0.10):F2}/{Pct(0.50):F2}/{meanRatio:F2}  " +
+                $"rawRatio[p50/mean]={RawPct(0.50):F2}/{rawMeanRatio:F2}  " +
                 $"injChanged={ch.InjectedChangedRequests}/{ch.ActiveRequests} ({100.0 * ch.InjectedChangedRequests / act:F1}%)  " +
                 $"baseInj={ch.BaselineInjectedTotal / (double)act:F2}/req  eligInj={ch.EligibleNormInjectedTotal / (double)act:F2}/req  " +
                 $"+{ch.InjectedAddedTotal / (double)act:F2}/-{ch.InjectedRemovedTotal / (double)act:F2}");
@@ -2628,10 +2634,20 @@ async Task<ResultRow> Score(Variant variant)
                 ["maxExcludedRequests"] = ch.MaxExcludedRequests,
                 ["maxFilteredRequests"] = ch.MaxFilteredRequests,
                 ["maxUnindexedRequests"] = ch.MaxUnindexedRequests,
+                ["rawMaxIneligibleRequests"] = ch.RawMaxIneligibleRequests,
+                ["rawMaxIneligiblePct"] = Math.Round(100.0 * ch.RawMaxIneligibleRequests / act, 2),
+                ["rawPositiveZeroEligibleRequests"] = ch.RawPositiveZeroEligibleRequests,
+                ["rawMaxExcludedRequests"] = ch.RawMaxExcludedRequests,
+                ["rawMaxFilteredRequests"] = ch.RawMaxFilteredRequests,
+                ["rawMaxUnindexedRequests"] = ch.RawMaxUnindexedRequests,
                 ["ineligibleRatioP10"] = Math.Round(Pct(0.10), 4),
                 ["ineligibleRatioP25"] = Math.Round(Pct(0.25), 4),
                 ["ineligibleRatioP50"] = Math.Round(Pct(0.50), 4),
                 ["ineligibleRatioMean"] = Math.Round(meanRatio, 4),
+                ["rawIneligibleRatioP10"] = Math.Round(RawPct(0.10), 4),
+                ["rawIneligibleRatioP25"] = Math.Round(RawPct(0.25), 4),
+                ["rawIneligibleRatioP50"] = Math.Round(RawPct(0.50), 4),
+                ["rawIneligibleRatioMean"] = Math.Round(rawMeanRatio, 4),
                 ["injectedChangedRequests"] = ch.InjectedChangedRequests,
                 ["injectedChangedPct"] = Math.Round(100.0 * ch.InjectedChangedRequests / act, 2),
                 ["baselineInjectedTotal"] = ch.BaselineInjectedTotal,
@@ -4547,10 +4563,13 @@ void ReportNext()
             $"{Pct(MeanOf(c["onshelf"])),9}");
     }
 
-    var own = NextScorer.OwnLists(next!, index, requests, pageSize);
-    Console.WriteLine(
-        $"{"(readers' own lists)",-24}{Pct(own.Known),8}{Pct(own.House),8}{"-",8}{"-",8}{Pct(own.Above),8}" +
-        $"{Pct(own.Anime),8}{"-",9}{Pct(own.Top1k),8}{Pct(own.Overlap),9}{"-",9}");
+    if (!buildPages && requests.All(r => r.Positives.Count > 0))
+    {
+        var own = NextScorer.OwnLists(next!, index, requests, pageSize);
+        Console.WriteLine(
+            $"{"(readers' own lists)",-24}{Pct(own.Known),8}{Pct(own.House),8}{"-",8}{"-",8}{Pct(own.Above),8}" +
+            $"{Pct(own.Anime),8}{"-",9}{Pct(own.Top1k),8}{Pct(own.Overlap),9}{"-",9}");
+    }
 
     Console.WriteLine();
     Console.WriteLine("  Both tables are taken on the list as the app would show it: titles the reader is reading,");
@@ -6537,7 +6556,7 @@ file static class Variants
         name.Split(':', 2)[0].ToLowerInvariant()
             is not ("noease" or "rail" or "railtaste" or "railcontent" or "textonly" or "popular" or "random" or "recency");
 
-    public static Variant Parse(string spec)
+    public static Variant Parse(string spec, bool isLibrary = false)
     {
         var (name, overrides) = spec.Split(':', 2) is [var n, var rest] ? (n, rest) : (spec, string.Empty);
         var lower = name.ToLowerInvariant();
@@ -6564,9 +6583,19 @@ file static class Variants
         var taste = lower == "notaste" || textOnly
             ? TasteVectorTuning.Default with { Weight = 0 }
             : TasteVectorTuning.Default;
+        // Whole-shelf library runs (including --app-parity and --build-pages) default to the
+        // shipped Wave 2 PersonalShelf blend, matching RecommendationService. Pass `legacyblend`
+        // (or explicit overrides) to compare against the pre-Wave-2 weights.
+        var isRail = lower is "rail" or "railtaste" or "railcontent";
         var weights = textOnly
             ? new EmbeddingMath.Weights() with { Genre = 0, Tag = 0, Author = 0, Quality = 0, Avoid = 0 }
-            : (EmbeddingMath.Weights?)null;
+            : lower == "personalshelf"
+                ? EmbeddingMath.Weights.PersonalShelf
+                : lower == "legacyblend" || isRail
+                    ? EmbeddingMath.Weights.SeriesRail
+                    : isLibrary && baseline is null
+                        ? EmbeddingMath.Weights.PersonalShelf
+                        : (EmbeddingMath.Weights?)null;
         var diversity = 0.0;
         var scoreWeights = false;
         // What RecommendationService asks for. The path is filled in from the installed table once
@@ -6585,7 +6614,7 @@ file static class Variants
         // an override, which is the trap this file's header already records once.
         if (lower == "noavoid")
         {
-            weights = new EmbeddingMath.Weights() with { Avoid = 0 };
+            weights = (weights ?? new EmbeddingMath.Weights()) with { Avoid = 0 };
         }
 
         // What SimilarSeriesService asks for: the vote graph at its single-seed weight, co-read
@@ -6785,7 +6814,12 @@ file static class Variants
             }
             else if (key == "tasteweight")
             {
-                taste = taste with { Weight = double.Parse(value, CultureInfo.InvariantCulture) };
+                var tw = double.Parse(value, CultureInfo.InvariantCulture);
+                taste = taste with { Weight = tw };
+                if (weights is not null)
+                {
+                    weights = weights with { Taste = tw };
+                }
             }
             else if (key == "tastemissing")
             {
@@ -7030,6 +7064,15 @@ file static class Variants
             {
                 ease = ease with { MinInjectedScore = double.Parse(value, CultureInfo.InvariantCulture) };
             }
+            else if (key == "normeligible")
+            {
+                var ne = bool.Parse(value);
+                recommender = recommender with { NormalizeEligibleChannels = ne };
+                if (weights is not null)
+                {
+                    weights = weights with { NormalizeEligible = ne };
+                }
+            }
             else if (key.StartsWith("coread", StringComparison.Ordinal) && key.Length > 6)
             {
                 coReadTuning = ApplyCoRead(coReadTuning, key[6..], value);
@@ -7069,6 +7112,7 @@ file static class Variants
             // the channel would be worth if it always fired — not a way to switch it on.
             "graph" => w with { Graph = d },
             "coread" => w with { CoRead = d },
+            "taste" => w with { Taste = d },
             "distinct" => w with { Distinct = d },
             // The avoid channel's coefficient. Unlike graph and coread it is never set for you when
             // the channel has something to say: it ships at 0 and only a sweep turns it on.

@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Exports, validates and (optionally) publishes the crowd graphs Maki's recommendation engine
   reads, so users get each channel in a download instead of a fetch measured in days.
@@ -152,8 +152,8 @@ $profiles = @{
   }
   ease = [pscustomobject]@{
     Name       = "ease"
-    Label      = "Also-finished table"
-    Tag        = "ease-table-latest"
+    Label      = "Also-finished table (Wave 2)"
+    Tag        = "ease-table-v2-latest"
     Fetcher    = "build-ease-table.py"
     WorkingDb  = "coread-graph.db"
     ExportDb   = "ease-table.db"
@@ -162,30 +162,31 @@ $profiles = @{
     IsBuild    = $true
     IsPython   = $true
     DumpDb     = "mangabaka.full.db"
+    ExtraArgs  = @("--statuses", "COMPLETED,CURRENT=0.5")
     MinPairs   = 1000000
-    Notes      = "Item-item weights fitted (EASE) on AniList reading lists: how much finishing one series predicts finishing another, keyed by MangaBaka id, for Maki's personal recommendations. An aggregate only: no per-user row is included, the tooling refuses to publish a file that carries one, and it also refuses a fold-limited evaluation build. Assets on this tag are replaced in place, so the download URL is stable."
+    Notes      = "Item-item weights fitted (EASE, COMPLETED+CURRENT=0.5, formatVersion 2) on AniList reading lists, keyed by MangaBaka id, for Maki Wave 2+ personal recommendations. Separate tag from ease-table-latest so older builds keep the completion-only table. An aggregate only: no per-user row is included, the tooling refuses to publish a file that carries one, and it also refuses a fold-limited evaluation build. Assets on this tag are replaced in place, so the download URL is stable."
   }
   pageshare = [pscustomobject]@{
     Name       = "pageshare"
-    Label      = "Page-share table"
-    Tag        = "page-share-latest"
+    Label      = "Page-share table (Wave 2)"
+    Tag        = "page-share-v2-latest"
     Fetcher    = "build-page-share.py"
     WorkingDb  = ""
     ExportDb   = "page-share.db"
     PackOnly   = $true
     MinPairs   = 1000
-    Notes      = "How often each series lands on a reader's Recommended page, measured over the engine's own pages for AniList reading lists, keyed by MangaBaka id, for the page-share penalty in Maki's personal recommendations. An aggregate only: one share per series, no per-user row, and the tooling refuses a fold-limited evaluation build. Assets on this tag are replaced in place, so the download URL is stable."
+    Notes      = "How often each series lands on a reader's Recommended page under the Wave 2 text-engine blend, measured over the engine's own pages for AniList reading lists, keyed by MangaBaka id. Separate tag from page-share-latest so older builds keep their matching table. An aggregate only: one share per series, no per-user row, and the tooling refuses a fold-limited evaluation build. Assets on this tag are replaced in place, so the download URL is stable."
   }
   pagesharefeel = [pscustomobject]@{
     Name       = "pagesharefeel"
-    Label      = "Page-share table (feel vectors)"
-    Tag        = "page-share-feel-latest"
+    Label      = "Page-share table (Wave 2 feel vectors)"
+    Tag        = "page-share-feel-v2-latest"
     Fetcher    = "build-page-share.py"
     WorkingDb  = ""
     ExportDb   = "page-share-feel.db"
     PackOnly   = $true
     MinPairs   = 1000
-    Notes      = "How often each series lands on a reader's Recommended page, measured over the feel-vector engine's own pages for AniList reading lists, keyed by MangaBaka id, for the page-share penalty in Maki's personal recommendations when feel vectors are on. An aggregate only: one share per series, no per-user row, and the tooling refuses a fold-limited evaluation build. Assets on this tag are replaced in place, so the download URL is stable."
+    Notes      = "How often each series lands on a reader's Recommended page under the Wave 2 feel-vector blend, measured over the engine's own pages for AniList reading lists, keyed by MangaBaka id. Separate tag from page-share-feel-latest so older builds keep their matching table. An aggregate only: one share per series, no per-user row, and the tooling refuses a fold-limited evaluation build. Assets on this tag are replaced in place, so the download URL is stable."
   }
   cohorts = [pscustomobject]@{
     Name       = "cohorts"
@@ -290,6 +291,7 @@ foreach ($g in $selected) {
       if ($g.TasteDb) { $extra += "--taste"; $extra += (Join-Path $ArtifactsDir $g.TasteDb) }
       if ($g.EmbeddingsDb) { $extra += "--embeddings"; $extra += (Join-Path $ArtifactsDir $g.EmbeddingsDb) }
       if ($g.RecoDb) { $extra += "--reco"; $extra += (Join-Path $ArtifactsDir $g.RecoDb) }
+      if ($g.PSObject.Properties.Name -contains "ExtraArgs" -and $g.ExtraArgs) { $extra += $g.ExtraArgs }
       if ($g.IsPython) {
         # build-ease-table.py writes generatedAt, trainedReaders and trainingFold into its meta
         # table, which graph-artifact.cs then insists on.
