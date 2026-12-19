@@ -156,7 +156,7 @@ def woodbury_rows(X, lam, t):
         yield s, P, d
 
 
-def woodbury_asymmetric_rows(X, Y, lam, t):
+def woodbury_asymmetric_rows(X, Y, lam, t, row_chunk: int = 2048):
     """Exact zero-diagonal asymmetric EASE via Woodbury:
        min ||Y - X B||_F^2 + lam ||B||_F^2 s.t. diag(B) = 0.
        B = P X^T Y - P diag(gamma), where P = (lam I + X^T X)^-1,
@@ -192,8 +192,8 @@ def woodbury_asymmetric_rows(X, Y, lam, t):
         d[s:e] = (1.0 - np.einsum("ij,ij->j", Xs, KXs)) / lam
         b_diag[s:e] = np.einsum("ij,ij->j", KXs, Ys)
     gamma = b_diag / np.maximum(d, 1e-12)
-    for s in range(0, n, 2048):
-        e = min(n, s + 2048)
+    for s in range(0, n, row_chunk):
+        e = min(n, s + row_chunk)
         KXs_T = (K @ dense(X, s, e)).T  # (blk, m)
         B = np.empty((e - s, n), np.float32)
         for u in range(0, n, CHUNK):
@@ -332,6 +332,8 @@ def main():
             target_status_weight[sname] = wt
         if not target_status_weight:
             sys.exit("error: --target-statuses must name at least one status")
+    if target_status_weight is not None and a.solve == "direct":
+        sys.exit("error: --solve direct is not supported with --target-statuses; use auto or woodbury")
     if a.pop_ref is not None and (not np.isfinite(a.pop_ref) or a.pop_ref <= 0):
         sys.exit(f"error: --pop-ref must be finite and positive, not {a.pop_ref}")
     if not np.isfinite(a.pop_shrink) or a.pop_shrink < 0:
@@ -385,7 +387,7 @@ def main():
             floor[u] = mean - a.drop_below_mean
     dropped = 0
     uslot, mslot, U, I, V = {}, {}, [], [], []
-    UY, IY, VY = [], [], []
+    raw_y_rows = []
     marks = ",".join("?" * len(all_query_statuses))
     cur = g.execute(f"SELECT user_id, media_id, score, status FROM user_entry WHERE status IN ({marks})", all_query_statuses)
     while rows := cur.fetchmany(200_000):
@@ -409,12 +411,20 @@ def main():
                 I.append(ms)
                 V.append(status_weight[status])
             if in_y:
-                us = uslot.setdefault(u, len(uslot))
-                ms = mslot.setdefault(mb, len(mslot))
-                UY.append(us)
-                IY.append(ms)
-                VY.append(target_status_weight[status])
+                # Defer Y-only user filtering until uslot is finalized: users with no X entries have
+                # all-zero input rows and contribute nothing to X^T X or X^T Y.
+                raw_y_rows.append((u, mb, target_status_weight[status]))
     g.close()
+    UY, IY, VY = [], [], []
+    if target_status_weight is not None:
+        for u, mb, wt in raw_y_rows:
+            us = uslot.get(u)
+            if us is None:
+                continue
+            ms = mslot.setdefault(mb, len(mslot))
+            UY.append(us)
+            IY.append(ms)
+            VY.append(wt)
     U = np.asarray(U, np.int32)
     I = np.asarray(I, np.int32)
     ids = np.empty(len(mslot), np.int64)
@@ -433,16 +443,27 @@ def main():
         UY = np.asarray(UY, np.int32)
         IY = np.asarray(IY, np.int32)
         VY = np.asarray(VY, np.float32)
-        oy = np.lexsort((-VY, IY, UY))
-        UY, IY, VY = UY[oy], IY[oy], VY[oy]
-        fy = np.ones(len(UY), bool)
-        fy[1:] = (UY[1:] != UY[:-1]) | (IY[1:] != IY[:-1])
-        Y_mat = sp.csr_matrix((VY[fy], (UY[fy], IY[fy])), shape=(len(uslot), len(mslot)))
+        if len(UY) > 0:
+            oy = np.lexsort((-VY, IY, UY))
+            UY, IY, VY = UY[oy], IY[oy], VY[oy]
+            fy = np.ones(len(UY), bool)
+            fy[1:] = (UY[1:] != UY[:-1]) | (IY[1:] != IY[:-1])
+            Y_mat = sp.csr_matrix((VY[fy], (UY[fy], IY[fy])), shape=(len(uslot), len(mslot)))
+        else:
+            Y_mat = sp.csr_matrix((len(uslot), len(mslot)), dtype=np.float32)
         log(f"asymmetric target {'+'.join(target_status_weight)} rows {Y_mat.nnz:,}")
     log(f"{'+'.join(statuses)} rows {X.nnz:,} over {X.shape[1]:,} items ({time.time() - t:.0f}s)"
         + (f"; {dropped:,} scored under the reader's mean - {a.drop_below_mean:g} left out" if floor else ""))
 
+    is_completion_only = (
+        statuses == ["COMPLETED"]
+        and abs(status_weight["COMPLETED"] - 1.0) < 1e-9
+        and target_status_weight is None
+    )
+    count_label = "completers" if is_completion_only else "weighted interactions"
+
     counts = np.asarray(X.sum(0)).ravel()
+    y_counts = np.asarray(Y_mat.sum(0)).ravel() if Y_mat is not None else counts
     n = min(a.items, X.shape[1])
     if a.min_completers > 0:
         n = min(n, int((counts >= a.min_completers).sum()))
@@ -456,24 +477,30 @@ def main():
     m = X.shape[0]
     solver = "woodbury" if Y_mat is not None else (a.solve if a.solve != "auto" else ("woodbury" if m < n else "direct"))
     need = 4 * (m * m if solver == "woodbury" else n * n) / 2**30 + 1
-    log(f"universe {n:,} items (fewest completers {int(counts[top].min())}) holding {share:.1%} of completions; "
+    log(f"universe {n:,} items (fewest {count_label} {counts[top].min():g}) holding {share:.1%} of input mass; "
         f"{solver} solve over {m:,} readers needs about {need:.1f} GB")
     if need > a.max_gb:
         sys.exit(f"error: the {solver} solve needs about {need:.1f} GB, over --max-gb {a.max_gb:g}")
 
     completers = counts[top].astype(np.float64)
+    col_counts = y_counts[top].astype(np.float64)
     target_mask = None
     if a.target_items > 0 and a.target_items < n:
-        keep_t = np.argsort(-completers, kind="stable")[:a.target_items]
+        keep_t = np.argsort(-col_counts, kind="stable")[:a.target_items]
         target_mask = np.zeros(n, dtype=bool)
         target_mask[keep_t] = True
-        log(f"target mask: restricted to top {a.target_items:,} of {n:,} items (min count {completers[keep_t].min():.1f})")
+        log(f"target mask: restricted to top {a.target_items:,} of {n:,} items (min count {col_counts[keep_t].min():.1f})")
 
     scale = None
     if a.pop_damp > 0:
-        ref = float(a.pop_ref) if a.pop_ref is not None else float(np.median(completers))
+        pos_cols = col_counts[col_counts > 0]
+        ref = float(a.pop_ref) if a.pop_ref is not None else (float(np.median(pos_cols)) if len(pos_cols) > 0 else 1.0)
         k0 = max(0.0, float(a.pop_shrink))
-        scale = (((completers + k0) / (ref + k0)) ** -a.pop_damp).astype(np.float32)
+        # Target-only items have 0 X-count but positive Y-count; damping by col_counts (Y-count
+        # in asymmetric mode, X-count in symmetric mode) keeps them finite. Any zero-target column
+        # falls back to scale 1.0 rather than inf/NaN.
+        denom = np.where(col_counts + k0 > 0, col_counts + k0, ref + k0)
+        scale = ((denom / (ref + k0)) ** -a.pop_damp).astype(np.float32)
         if a.max_boost is not None:
             scale = np.minimum(np.float32(a.max_boost), scale)
         log(f"pop damp {a.pop_damp:g} (ref={ref:g}, shrink={k0:g}, clip={a.max_boost}): column scale {scale.min():.3f} to {scale.max():.3f}")
@@ -512,7 +539,10 @@ def main():
                 targets[at:at + len(blk) * k] = tid[idx].ravel()
                 weights[at:at + len(blk) * k] = vals.ravel()
     log(f"solve done ({time.time() - t:.0f}s)")
-    nonzero = weights != 0
+    if not np.all(np.isfinite(weights)):
+        bad = int(np.sum(~np.isfinite(weights)))
+        sys.exit(f"error: solver produced {bad:,} non-finite weights; refusing to overwrite {a.out}")
+    nonzero = np.isfinite(weights) & (weights != 0)
     seeds, targets, weights = seeds[nonzero], targets[nonzero], weights[nonzero]
     log(f"kept {len(weights):,} weights, {np.mean(weights < 0):.1%} negative")
 
@@ -533,9 +563,11 @@ def main():
     o.executemany("INSERT INTO weight VALUES (?, ?, ?)",
                   zip(seeds[order].tolist(), targets[order].tolist(), weights[order].astype(float).tolist()))
     trained_on = "all" if fold_n == 0 else ",".join(str(f) for f in range(fold_n) if f != fold_k)
+    # Format 1 is completion-only; format 2 covers mixed-status / asymmetric tables that require
+    # Wave 2 caption gating (EaseTable.CompletionOnly), so pre-Wave-2 installs refuse them.
     meta = {
         "schemaVersion": "1",
-        "formatVersion": "1",
+        "formatVersion": "1" if is_completion_only else "2",
         "generatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "itemCount": str(n),
         "weightCount": str(len(weights)),
@@ -563,8 +595,10 @@ def main():
         meta["minNeg"] = str(a.min_neg)
     if a.target_items > 0:
         meta["targetItems"] = str(a.target_items)
-    if a.target_statuses:
-        meta["targetStatuses"] = a.target_statuses
+    if target_status_weight is not None:
+        meta["targetStatuses"] = ",".join(
+            s if w == 1.0 else f"{s}={w:g}" for s, w in target_status_weight.items()
+        )
     o.executemany("INSERT INTO meta VALUES (?, ?)", meta.items())
     o.commit()
     o.execute("VACUUM")

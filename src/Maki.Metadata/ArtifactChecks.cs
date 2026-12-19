@@ -108,6 +108,24 @@ internal static class ArtifactChecks
         !string.IsNullOrWhiteSpace(reserveSpec)
         && !reserveSpec.Trim().Equals("none", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Returns true when a reading-list <c>meta.statuses</c> value is absent, blank, or strictly <c>COMPLETED</c>.</summary>
+    public static bool IsCompletionOnlyStatuses(string? statuses)
+    {
+        if (string.IsNullOrWhiteSpace(statuses))
+        {
+            return true;
+        }
+
+        var parts = statuses.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length != 1)
+        {
+            return false;
+        }
+
+        var name = parts[0].Split('=', 2)[0].Trim();
+        return name.Equals("COMPLETED", StringComparison.OrdinalIgnoreCase);
+    }
+
     public static ArtifactLineageInfo? ReadLineage(string dbPath)
     {
         if (!File.Exists(dbPath))

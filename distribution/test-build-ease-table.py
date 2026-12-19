@@ -15,6 +15,7 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
+import scipy.sparse as sp
 
 SCRIPT = Path(__file__).resolve().parent / "build-ease-table.py"
 
@@ -27,7 +28,7 @@ def load_module():
 
 
 def test_asymmetric_woodbury_matches_closed_form():
-    """Verify Woodbury solve for asymmetric targets matches direct (X^T X + lam I)^-1 (X^T Y) zero-diag."""
+    """Verify build-ease-table.py's woodbury_asymmetric_rows matches direct closed-form ridge."""
     rng = np.random.default_rng(42)
     n_users, n_items = 25, 12
     # Dense small binary/weighted matrices X (input) and Y (target)
@@ -44,29 +45,29 @@ def test_asymmetric_woodbury_matches_closed_form():
     B_ref = B0_ref - P_ref * gamma_ref[None, :]
     np.fill_diagonal(B_ref, 0.0)
 
-    # Woodbury formulation used in build-ease-table.py:
-    # P = (I - X^T (lam I + X X^T)^-1 X) / lam
-    K = X @ X.T + lam * np.eye(n_users)
-    L = np.linalg.cholesky(K)
-    # Solve K^-1 X and K^-1 Y via Cholesky
-    inv_K_X = np.linalg.solve(L.T, np.linalg.solve(L, X))
-    inv_K_Y = np.linalg.solve(L.T, np.linalg.solve(L, Y))
-    # diag(P) = (1 - sum_u X_uj (K^-1 X)_uj) / lam
-    diag_P = (1.0 - np.sum(X * inv_K_X, axis=0)) / lam
-    # B0 = P X^T Y = (X^T Y - X^T K^-1 X X^T Y) / lam = X^T (K^-1 Y)
-    # Wait: verify identity P X^T Y == X^T K^-1 Y!
-    # P X^T = (X^T X + lam I)^-1 X^T = X^T (X X^T + lam I)^-1 = X^T K^-1!
-    B0_wood = X.T @ inv_K_Y
-    assert np.max(np.abs(B0_wood - B0_ref)) < 1e-12
+    # Call the actual shipped float32 chunked solver with a small CHUNK to exercise chunk boundaries.
+    mod = load_module()
+    orig_chunk = mod.CHUNK
+    mod.CHUNK = 3
+    try:
+        B_shipped = np.zeros((n_items, n_items), dtype=np.float32)
+        chunk_count = 0
+        for s, blk in mod.woodbury_asymmetric_rows(
+            sp.csc_matrix(X.astype(np.float32)),
+            sp.csc_matrix(Y.astype(np.float32)),
+            lam,
+            0.0,
+            row_chunk=5,
+        ):
+            B_shipped[s:s + len(blk)] = blk
+            chunk_count += 1
+        assert chunk_count == 3, f"expected 3 row chunks with row_chunk=5 over 12 items, got {chunk_count}"
+    finally:
+        mod.CHUNK = orig_chunk
 
-    P_wood = (np.eye(n_items) - X.T @ inv_K_X) / lam
-    gamma_wood = np.diag(B0_wood) / diag_P
-    B_wood = B0_wood - P_wood * gamma_wood[None, :]
-    np.fill_diagonal(B_wood, 0.0)
-
-    max_diff = float(np.max(np.abs(B_wood - B_ref)))
-    assert max_diff < 1e-11, f"Woodbury asymmetric mismatch: max_diff={max_diff}"
-    assert np.max(np.abs(np.diag(B_wood))) == 0.0
+    max_diff = float(np.max(np.abs(B_shipped.astype(np.float64) - B_ref)))
+    assert max_diff < 1e-4, f"woodbury_asymmetric_rows mismatch: max_diff={max_diff}"
+    assert np.max(np.abs(np.diag(B_shipped))) == 0.0
 
 
 def build_synthetic_dbs(tmp: Path):
@@ -145,6 +146,7 @@ def test_cli_end_to_end_options():
         assert r.returncode == 0, r.stderr + r.stdout
         con = sqlite3.connect(out1)
         meta = dict(con.execute("SELECT key, value FROM meta").fetchall())
+        assert meta["formatVersion"] == "2", f"mixed-status EASE must be formatVersion 2, got {meta.get('formatVersion')}"
         assert meta["statuses"] == "COMPLETED,CURRENT=0.5"
         assert meta["targetStatuses"] == "COMPLETED,CURRENT=0.5,PLANNING=0.25"
         assert meta["popShrink"] == "5.0" or meta["popShrink"] == "5"
@@ -158,7 +160,7 @@ def test_cli_end_to_end_options():
         assert total > 0 and neg > 0
         con.close()
 
-        # 2) Parity control with --pop-ref
+        # 2) Parity control with --pop-ref (completion-only must remain formatVersion 1)
         out2 = tmp / "ease-ref.db"
         r2 = run_cli(
             "--work", str(work),
@@ -174,17 +176,64 @@ def test_cli_end_to_end_options():
         )
         assert r2.returncode == 0, r2.stderr + r2.stdout
         con = sqlite3.connect(out2)
+        meta2 = dict(con.execute("SELECT key, value FROM meta").fetchall())
+        assert meta2["formatVersion"] == "1", f"completion-only EASE must be formatVersion 1, got {meta2.get('formatVersion')}"
         distinct_targets = con.execute("SELECT COUNT(DISTINCT item_id) FROM weight").fetchone()[0]
         assert distinct_targets <= 10
         con.close()
 
-        # 3) Invalid numeric arguments must be rejected cleanly
+        # 2b) Target-only (PLANNING-only, 0 X-count) item with --pop-damp 0.35 and default --pop-shrink 0,
+        # plus a PLANNING-only reader (must not enter trainedReaders or cause inf/NaN).
+        con_d = sqlite3.connect(dump)
+        con_d.execute("INSERT INTO series VALUES (21, 21, 'active', 'manga', 210)")
+        con_d.commit()
+        con_d.close()
+        con_w = sqlite3.connect(work)
+        con_w.execute("INSERT INTO user VALUES (61, '2026-01-01T00:00:00Z')")
+        # User 61 has only PLANNING entries (zero X entries).
+        for m in (1, 2, 3, 21):
+            con_w.execute("INSERT INTO user_entry (user_id, media_id, status) VALUES (61, ?, 'PLANNING')", (m,))
+        # Item 21 appears ONLY in PLANNING for active users (zero COMPLETED entries).
+        for u in range(1, 15):
+            con_w.execute("INSERT INTO user_entry (user_id, media_id, status) VALUES (?, 21, 'PLANNING')", (u,))
+        con_w.commit()
+        con_w.close()
+
+        out_plan = tmp / "ease-plan-only.db"
+        rp = run_cli(
+            "--work", str(work),
+            "--dump", str(dump),
+            "--out", str(out_plan),
+            "--items", "30",
+            "--min-reader-entries", "3",
+            "--min-completers", "0",
+            "--top", "8",
+            "--lam", "10",
+            "--pop-damp", "0.35",
+            "--statuses", "COMPLETED",
+            "--target-statuses", "completed=1.0,planning=0.25",
+            "--exclude-reserve", "none",
+        )
+        assert rp.returncode == 0, rp.stderr + rp.stdout
+        con = sqlite3.connect(out_plan)
+        metap = dict(con.execute("SELECT key, value FROM meta").fetchall())
+        assert metap["formatVersion"] == "2"
+        assert metap["targetStatuses"] == "COMPLETED,PLANNING=0.25"
+        assert int(metap["trainedReaders"]) == 60, f"Y-only user 61 must not count as trained reader, got {metap['trainedReaders']}"
+        bad_p = con.execute("SELECT COUNT(*) FROM weight WHERE weight IS NULL OR weight = 0 OR ABS(weight) > 1e38").fetchone()[0]
+        assert bad_p == 0
+        plan_targets = con.execute("SELECT COUNT(*) FROM weight WHERE item_id = 21").fetchone()[0]
+        assert plan_targets > 0, "planning-only target item 21 should receive finite weights"
+        con.close()
+
+        # 3) Invalid arguments (including --solve direct with --target-statuses) must be rejected cleanly
         for bad_args in (
             ["--pop-shrink", "-1"],
             ["--max-boost", "0"],
             ["--min-neg", "-2"],
             ["--pop-ref", "0"],
             ["--statuses", "NOTASTATUS"],
+            ["--solve", "direct", "--target-statuses", "COMPLETED,PLANNING=0.25"],
         ):
             rb = run_cli("--work", str(work), "--dump", str(dump), "--out", str(tmp / "bad.db"), *bad_args)
             assert rb.returncode != 0, f"expected failure for {bad_args}"

@@ -317,16 +317,18 @@ public class RecommendationServiceEaseTests : IDisposable
     }
 
     [Fact]
-    public async Task Personal_recommendations_pass_PersonalShelf_channel_weights_on_the_fallback_path()
+    public async Task Personal_recommendations_pass_PersonalShelf_on_whole_shelf_and_null_on_explicit_seeds()
     {
         SeedLibrary(101, 202);
         var recommender = new CapturingRecommender([Pick(77)]);
+        var service = Service(recommender, new FakeAppSettings());
 
-        await Service(recommender, new FakeAppSettings())
-            .GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
+        await service.GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
+        await service.GetAsync(new RecommendationRequest(SeedIds: [101]), new TestCurrentUser(1));
 
-        var weights = Assert.Single(recommender.SeenChannelWeights);
-        Assert.Equal(EmbeddingMath.Weights.PersonalShelf, weights);
-        Assert.Equal(true, weights!.NormalizeEligible);
+        Assert.Equal(2, recommender.SeenChannelWeights.Count);
+        Assert.Equal(EmbeddingMath.Weights.PersonalShelf, recommender.SeenChannelWeights[0]);
+        Assert.Equal(true, recommender.SeenChannelWeights[0]!.NormalizeEligible);
+        Assert.Null(recommender.SeenChannelWeights[1]);
     }
 }

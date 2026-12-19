@@ -322,7 +322,7 @@ public class CoReadInstaller(
             {
             }
 
-            if (statuses is { Length: > 0 } && !statuses.Equals("COMPLETED", StringComparison.OrdinalIgnoreCase))
+            if (!ArtifactChecks.IsCompletionOnlyStatuses(statuses))
             {
                 throw new InvalidOperationException(
                     $"downloaded co-read graph was built from non-completion statuses ('{statuses}')");

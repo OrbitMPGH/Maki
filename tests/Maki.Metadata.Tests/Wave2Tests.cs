@@ -2,7 +2,9 @@ using Maki.Metadata.CoRead;
 using Maki.Metadata.Ease;
 using Maki.Metadata.Embedding;
 using Maki.Metadata.MangaBaka;
+using Maki.Metadata.PageShare;
 using Maki.Metadata.RecoGraph;
+using Maki.Metadata.Taste;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -290,6 +292,220 @@ public class Wave2Tests : SemanticRecommenderTestBase
         Assert.Equal(0.0, EmbeddingMath.Weights.PersonalShelf.Quality);
         Assert.Equal(2.30, EmbeddingMath.Weights.PersonalShelf.Taste);
         Assert.True(EmbeddingMath.Weights.PersonalShelf.NormalizeEligible);
+    }
+
+    [Fact]
+    public async Task NormAudit_records_zero_eligible_positive_requests_when_all_raw_positives_are_ineligible()
+    {
+        Add(1, "Seed 1", type: "manga");
+        Add(100, "Seed 2", type: "manga");
+        Add(2, "Excluded", type: "manhwa");
+        Add(3, "Eligible Manhwa", type: "manhwa");
+        WriteDump();
+
+        var store = Store();
+        var v1 = Unit(Enumerable.Range(0, Dim).Select(i => i == 0 ? 1f : 0f).ToArray());
+        var v2 = Unit(Enumerable.Range(0, Dim).Select(i => i == 0 ? 0.9f : i == 1 ? 0.4f : 0f).ToArray());
+        store.UpsertBatch([(1L, "h1", v1), (100L, "h100", v1), (2L, "h2", v2), (3L, "h3", v2)]);
+
+        // Only excluded title 2 has a positive EASE weight; eligible title 3 is negative.
+        var easePath = WriteEase((1L, 2L, 1.5f), (1L, 3L, -0.5f));
+        var rec = Recommender(
+            easePath: easePath,
+            easeTuning: EaseTuning.Default,
+            tuning: RecommenderTuning.Default with { NormalizeEligibleChannels = true });
+        var audit = new ChannelNormAudit();
+
+        await rec.GetSimilarPoolWithTraceAsync(
+            seedIds: [1L, 100L],
+            excludeIds: [2L],
+            limit: 10,
+            depth: 10,
+            filters: RecommendationFilters.None with { Types = ["manhwa"] },
+            funnel: null,
+            feel: false,
+            normAudit: audit);
+
+        Assert.Equal(1, audit.Ease.ActiveRequests);
+        Assert.Equal(1, audit.Ease.RawPositiveZeroEligibleRequests);
+        Assert.Equal(1, audit.Ease.RawMaxIneligibleRequests);
+        Assert.Equal(1, audit.Ease.RawMaxExcludedRequests);
+        Assert.Single(audit.Ease.RawIneligibleMaxRatios);
+        Assert.Equal(0.0, audit.Ease.RawIneligibleMaxRatios[0], 4);
+    }
+
+    [Fact]
+    public async Task Zeroed_TasteVectorTuning_disables_taste_even_with_PersonalShelf_weights()
+    {
+        Add(1, "Seed");
+        Add(2, "Candidate A");
+        Add(3, "Candidate B");
+        WriteDump();
+
+        var store = Store();
+        var v = Unit(Enumerable.Range(0, Dim).Select(i => i == 0 ? 1f : 0f).ToArray());
+        store.UpsertBatch([(1L, "h1", v), (2L, "h2", v), (3L, "h3", v)]);
+
+        // Give candidate 3 a strong taste vector alignment while keeping content vectors identical.
+        var tastePath = Path.Combine(_dir, "taste-zero-test.db");
+        using (var conn = new SqliteConnection($"Data Source={tastePath};Pooling=False"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE item_vectors (id INTEGER PRIMARY KEY, scale REAL NOT NULL, vec BLOB NOT NULL);
+                CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                INSERT INTO meta (key, value) VALUES ('schemaVersion', '1'), ('dimensions', '4'), ('trainingFold', 'all');
+                """;
+            cmd.ExecuteNonQuery();
+            void InsertVec(long id, sbyte[] vec)
+            {
+                using var ins = conn.CreateCommand();
+                ins.CommandText = "INSERT INTO item_vectors (id, scale, vec) VALUES ($id, 0.01, $v)";
+                ins.Parameters.AddWithValue("$id", id);
+                ins.Parameters.AddWithValue("$v", Array.ConvertAll(vec, b => unchecked((byte)b)));
+                ins.ExecuteNonQuery();
+            }
+
+            InsertVec(1, [100, 0, 0, 0]);
+            InsertVec(2, [0, 100, 0, 0]);
+            InsertVec(3, [100, 0, 0, 0]);
+        }
+
+        var dump = new MangaBakaDumpOptions(_dumpPath, _dir);
+        var tasteOpts = new TasteVectorOptions(tastePath, _dir);
+        SemanticRecommender BuildWithTaste(TasteVectorTuning tasteTuning) => new(
+            Options(),
+            dump,
+            new EmbeddingStore(Options()),
+            new VectorIndexCache(Options(), dump, NullLogger<VectorIndexCache>.Instance, tasteOptions: tasteOpts),
+            new RecoGraphCache(new RecoGraphOptions(Path.Combine(_dir, "absent-reco.db"), _dir), NullLogger<RecoGraphCache>.Instance),
+            RecoGraphTuning.Default,
+            new CoReadCache(new CoReadOptions(Path.Combine(_dir, "absent-coread.db"), _dir), NullLogger<CoReadCache>.Instance),
+            CoReadTuning.Default,
+            NullLogger<SemanticRecommender>.Instance,
+            tasteTuning: tasteTuning);
+
+        // Sanity check: with TasteVectorTuning.Weight > 0, candidate 3 gets positive Taste score.
+        var enabledFeatures = new List<EmbeddingMath.CandidateFeatures>();
+        await BuildWithTaste(TasteVectorTuning.Default).GetSimilarPoolAsync(
+            seedIds: [1L],
+            excludeIds: [],
+            limit: 5,
+            depth: 5,
+            weights: EmbeddingMath.Weights.PersonalShelf,
+            coGraph: false,
+            coRead: false,
+            taste: true,
+            ease: false,
+            features: enabledFeatures,
+            feel: false);
+        Assert.True(Assert.Single(enabledFeatures, f => f.Id == 3L).Taste > 0.5);
+
+        // With TasteVectorTuning.Weight == 0, Taste must stay off even though PersonalShelf.Taste == 2.30.
+        var disabledFeatures = new List<EmbeddingMath.CandidateFeatures>();
+        await BuildWithTaste(TasteVectorTuning.Default with { Weight = 0 }).GetSimilarPoolAsync(
+            seedIds: [1L],
+            excludeIds: [],
+            limit: 5,
+            depth: 5,
+            weights: EmbeddingMath.Weights.PersonalShelf,
+            coGraph: false,
+            coRead: false,
+            taste: true,
+            ease: false,
+            features: disabledFeatures,
+            feel: false);
+
+        Assert.NotEmpty(disabledFeatures);
+        Assert.All(disabledFeatures, f => Assert.Equal(0.0, f.Taste, 6));
+    }
+
+    [Fact]
+    public async Task EaseCache_preserves_CompletionOnly_on_both_streamed_snapshot_and_in_memory_paths()
+    {
+        foreach (var (label, statuses, targetStatuses, expected) in new (string, string, string?, bool)[]
+        {
+            ("comp", "COMPLETED", null, true),
+            ("mixed", "COMPLETED,CURRENT=0.5", null, false),
+            ("asym", "COMPLETED", "COMPLETED,PLANNING=0.25", false),
+        })
+        {
+            // Sorted rows -> streamed MKCEASE3 snapshot path (IsMapped == true).
+            var sortedPath = WriteEaseWithStatuses($"streamed-{label}.db", statuses, targetStatuses,
+                (1L, 10L, 0.5f), (2L, 10L, 0.25f));
+            var sortedCache = new EaseCache(new EaseOptions(sortedPath), NullLogger<EaseCache>.Instance);
+            var sortedTable = await sortedCache.GetAsync();
+            Assert.NotNull(sortedTable);
+            Assert.True(sortedTable!.IsMapped);
+            Assert.Equal(expected, sortedTable.CompletionOnly);
+
+            // Reload from the persisted MKCEASE3 snapshot to verify the byte survives disk roundtrip.
+            var reloadedCache = new EaseCache(new EaseOptions(sortedPath), NullLogger<EaseCache>.Instance);
+            var reloadedTable = await reloadedCache.GetAsync();
+            Assert.NotNull(reloadedTable);
+            Assert.Equal(expected, reloadedTable!.CompletionOnly);
+
+            // Unsorted rows -> in-memory fallback path (IsMapped == false).
+            var unsortedPath = Path.Combine(_dir, $"unsorted-{label}.db");
+            using (var conn = new SqliteConnection($"Data Source={unsortedPath};Pooling=False"))
+            {
+                conn.Open();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = """
+                    CREATE TABLE weight (seed_id INTEGER NOT NULL, item_id INTEGER NOT NULL, weight REAL NOT NULL);
+                    CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                    INSERT INTO meta (key, value) VALUES ('statuses', $st), ('trainingFold', 'all');
+                    INSERT INTO weight VALUES (2, 10, 0.25), (1, 10, 0.5);
+                    """;
+                cmd.Parameters.AddWithValue("$st", statuses);
+                cmd.ExecuteNonQuery();
+                if (targetStatuses is not null)
+                {
+                    using var tcmd = conn.CreateCommand();
+                    tcmd.CommandText = "INSERT INTO meta (key, value) VALUES ('targetStatuses', $ts)";
+                    tcmd.Parameters.AddWithValue("$ts", targetStatuses);
+                    tcmd.ExecuteNonQuery();
+                }
+            }
+
+            var unsortedCache = new EaseCache(new EaseOptions(unsortedPath), NullLogger<EaseCache>.Instance);
+            var unsortedTable = await unsortedCache.GetAsync();
+            await unsortedCache.SnapshotSavedForTest;
+            Assert.NotNull(unsortedTable);
+            Assert.False(unsortedTable!.IsMapped);
+            Assert.Equal(expected, unsortedTable.CompletionOnly);
+        }
+    }
+
+    [Fact]
+    public void Wave2_artifact_tags_and_EASE_format_version_protect_pre_Wave2_clients()
+    {
+        // Separate release tags keep v0.41.0 and older clients on their legacy completion-only EASE
+        // and pre-Wave-2 page-share tables.
+        Assert.Equal("ease-table-v2-latest", EaseInstaller.ReleaseTag);
+        Assert.Equal("page-share-v2-latest", PageShareInstaller.ReleaseTag);
+        Assert.Equal("page-share-feel-v2-latest", PageShareInstaller.FeelReleaseTag);
+        Assert.Equal(2, EaseInstaller.SupportedFormatVersion);
+
+        // Pre-Wave-2 clients (maxSupportedFormatVersion == 1) refuse a formatVersion 2 mixed-status
+        // EASE manifest and staged DB, while Wave 2 clients accept both format 1 and format 2.
+        Assert.True(ArtifactChecks.IsManifestFormatNewer(2, maxSupportedFormatVersion: 1));
+        Assert.False(ArtifactChecks.IsManifestFormatNewer(1, maxSupportedFormatVersion: 2));
+        Assert.False(ArtifactChecks.IsManifestFormatNewer(2, maxSupportedFormatVersion: 2));
+
+        var fmt2Path = WriteEaseWithStatuses("ease-fmt2.db", "COMPLETED,CURRENT=0.5", null, (1L, 2L, 0.8f));
+        using (var conn = new SqliteConnection($"Data Source={fmt2Path};Pooling=False"))
+        {
+            conn.Open();
+            using var upd = conn.CreateCommand();
+            upd.CommandText = "UPDATE meta SET value = '2' WHERE key = 'formatVersion'";
+            upd.ExecuteNonQuery();
+
+            Assert.Throws<InvalidOperationException>(() =>
+                ArtifactChecks.RequireCompatibleFormat(conn, maxSupportedFormatVersion: 1, "EASE table"));
+            ArtifactChecks.RequireCompatibleFormat(conn, EaseInstaller.SupportedFormatVersion, "EASE table");
+        }
     }
 
     private string WriteEaseWithStatuses(string fileName, string statuses, params (long Seed, long Target, float Weight)[] rows) =>

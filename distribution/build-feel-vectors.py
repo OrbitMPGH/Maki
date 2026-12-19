@@ -370,14 +370,19 @@ def load_pairs(co_path: Path, rc_path: Path, id_to_row: dict[int, int], max_deg:
     deg = Counter()
     training_fold = "no-coread"
     reserve_spec = "none"
+    coread_statuses = "none"
+    coread_sha256 = "none"
     trained_readers = 0
     if co_path.exists():
+        coread_sha256 = file_sha256_prefix(co_path)
         co = sqlite3.connect(f"file:{co_path}?mode=ro", uri=True)
         meta_rows = dict(co.execute("SELECT key, value FROM meta"))
         raw_fold = (meta_rows.get("trainingFold") or "").strip()
         training_fold = raw_fold if raw_fold else "all"
         raw_reserve = (meta_rows.get("reserveSpec") or "").strip()
         reserve_spec = raw_reserve if raw_reserve else "none"
+        raw_statuses = (meta_rows.get("statuses") or "").strip()
+        coread_statuses = raw_statuses if raw_statuses else "COMPLETED"
         trained_readers = int(meta_rows.get("userCount") or 0)
         for a, b, st in co.execute("SELECT a_id, b_id, strength FROM pair ORDER BY strength DESC"):
             ra, rb = id_to_row.get(a), id_to_row.get(b)
@@ -413,8 +418,8 @@ def load_pairs(co_path: Path, rc_path: Path, id_to_row: dict[int, int], max_deg:
         rw = rw / max(float(rw.mean()), 1e-6)
         w_parts.append(rw)
     pair_weights = np.concatenate(w_parts).astype(np.float32) if w_parts else np.ones(len(arr), dtype=np.float32)
-    log(f"Collected {len(arr):,} positive training pairs (max_deg={max_deg}, trainingFold={training_fold}, reserveSpec={reserve_spec}, readers={trained_readers})")
-    return arr, pair_weights, training_fold, reserve_spec, trained_readers
+    log(f"Collected {len(arr):,} positive training pairs (max_deg={max_deg}, trainingFold={training_fold}, reserveSpec={reserve_spec}, coreadStatuses={coread_statuses}, readers={trained_readers})")
+    return arr, pair_weights, training_fold, reserve_spec, trained_readers, coread_statuses, coread_sha256
 
 
 def build_neighbor_sets(pairs: np.ndarray) -> dict[int, set[int]]:
@@ -736,7 +741,9 @@ def main():
             )
 
     ids, id_to_row, X_arctic, F_extra = load_base_features(emb_path, dump_path, top_pubs_k=a.publishers)
-    pairs, pair_weights, training_fold, reserve_spec, trained_readers = load_pairs(co_path, rc_path, id_to_row, max_deg=a.max_deg)
+    pairs, pair_weights, training_fold, reserve_spec, trained_readers, coread_statuses, coread_sha256 = load_pairs(
+        co_path, rc_path, id_to_row, max_deg=a.max_deg
+    )
     active_weights = pair_weights if a.weight_by_support else None
     if a.exclude_reserve is not None:
         from user_partition import normalize_reserve_spec
@@ -766,6 +773,8 @@ def main():
             "dimensions": "256",
             "trainingFold": training_fold,
             "reserveSpec": reserve_spec,
+            "coreadStatuses": coread_statuses,
+            "coreadSha256": coread_sha256,
             "trainedReaders": str(trained_readers),
             "epochs": str(a.epochs),
             "temp": str(a.temp),
@@ -873,6 +882,8 @@ def main():
         "dimensions": "256",
         "trainingFold": training_fold,
         "reserveSpec": reserve_spec,
+        "coreadStatuses": coread_statuses,
+        "coreadSha256": coread_sha256,
         "trainedReaders": str(trained_readers),
         "modalities": ",".join(modality_names),
         "inputs": ",".join(input_digests),

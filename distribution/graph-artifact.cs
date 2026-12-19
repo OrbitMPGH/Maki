@@ -622,6 +622,18 @@ else if (isVectors)
         problems.Add("meta has no trainedReaders, so nothing records how many readers this learned from");
     }
 
+    if (isFeel)
+    {
+        var coreadStatuses = metaPresent ? Scalar("SELECT value FROM meta WHERE key = 'coreadStatuses'") : "";
+        if (!string.IsNullOrWhiteSpace(coreadStatuses)
+            && !coreadStatuses.Equals("none", StringComparison.OrdinalIgnoreCase)
+            && !IsCompletionOnlyStatuses(coreadStatuses))
+        {
+            problems.Add(
+                $"meta.coreadStatuses is '{coreadStatuses}', not 'COMPLETED': experimental mixed-status feel build");
+        }
+    }
+
     manifest["dimensions"] = dimensions;
     manifest["trainingFold"] = trainingFold;
     manifest["trainedReaders"] = trainedReaders;
@@ -690,13 +702,30 @@ else
     }
 
     var graphStatuses = metaPresent ? Scalar("SELECT value FROM meta WHERE key = 'statuses'") : "";
-    if (!string.IsNullOrWhiteSpace(graphStatuses) && !graphStatuses.Equals("COMPLETED", StringComparison.OrdinalIgnoreCase))
+    if (!IsCompletionOnlyStatuses(graphStatuses))
     {
         problems.Add(
             $"meta.statuses is '{graphStatuses}', not 'COMPLETED': shipped co-read backs completion-only captions");
     }
 
     manifest["userCount"] = users;
+}
+
+static bool IsCompletionOnlyStatuses(string? statuses)
+{
+    if (string.IsNullOrWhiteSpace(statuses))
+    {
+        return true;
+    }
+
+    var parts = statuses.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    if (parts.Length != 1)
+    {
+        return false;
+    }
+
+    var name = parts[0].Split('=', 2)[0].Trim();
+    return name.Equals("COMPLETED", StringComparison.OrdinalIgnoreCase);
 }
 
 if (problems.Count > 0)

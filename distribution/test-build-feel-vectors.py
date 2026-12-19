@@ -38,7 +38,7 @@ BUILDER = REPO / "distribution" / "build-feel-vectors.py"
 PACKER = REPO / "distribution" / "graph-artifact.cs"
 
 
-def write_synthetic_fixtures(root: Path, n_series: int = 220, training_fold: str = "all") -> dict[str, Path]:
+def write_synthetic_fixtures(root: Path, n_series: int = 220, training_fold: str = "all", coread_statuses: str | None = None) -> dict[str, Path]:
     root.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(20261207)
     ids = np.arange(1001, 1001 + n_series, dtype=np.int64)
@@ -101,10 +101,13 @@ def write_synthetic_fixtures(root: Path, n_series: int = 220, training_fold: str
             j = (i + step) % n_series
             pairs.append((int(ids[i]), int(ids[j]), float(1.0 / step)))
     con.executemany("INSERT INTO pair VALUES (?, ?, ?)", pairs)
-    con.executemany("INSERT INTO meta VALUES (?, ?)", [
+    co_meta = [
         ("trainingFold", training_fold),
         ("userCount", "1234"),
-    ])
+    ]
+    if coread_statuses is not None:
+        co_meta.append(("statuses", coread_statuses))
+    con.executemany("INSERT INTO meta VALUES (?, ?)", co_meta)
     con.commit()
     con.close()
 
@@ -197,7 +200,13 @@ def main() -> int:
             norms = np.linalg.norm(vecs, axis=1)
             if tables != {"item_vectors", "meta"}:
                 failures.append(f"arctic-default: unexpected tables {sorted(tables)}")
-            if meta.get("format") != "feel-vectors-v1" or meta.get("trainingFold") != "all" or meta.get("trainedReaders") != "1234":
+            if (
+                meta.get("format") != "feel-vectors-v1"
+                or meta.get("trainingFold") != "all"
+                or meta.get("trainedReaders") != "1234"
+                or meta.get("coreadStatuses") != "COMPLETED"
+                or not meta.get("coreadSha256")
+            ):
                 failures.append(f"arctic-default: unexpected meta {meta}")
             if len(ids) != 220 or not np.all(np.isfinite(vecs)) or np.max(np.abs(norms - 1.0)) > 0.06:
                 failures.append(f"arctic-default: bad vector norms min={norms.min():.3f} max={norms.max():.3f}")
@@ -227,6 +236,8 @@ def main() -> int:
             if (
                 meta.get("format") != "feel-vectors-v2-mm"
                 or meta.get("trainingFold") != "all"
+                or meta.get("coreadStatuses") != "COMPLETED"
+                or not meta.get("coreadSha256")
                 or meta.get("contentWeight") != "0.3"
                 or meta.get("coneShift") != "0.25"
                 or meta.get("modalities") != "qwen_text,cover_siglip,cover_vl,profiles_emb"
@@ -333,6 +344,41 @@ def main() -> int:
             _, meta, _, _ = read_feel_db(out_fold)
             if meta.get("trainingFold") != "1,2,3":
                 failures.append(f"fold-inheritance: expected trainingFold='1,2,3', got {meta.get('trainingFold')!r}")
+
+        # 6b. Wave 2 training flags (--mask-inbatch-neighbors + --weight-by-support) + mixed coreadStatuses refusal
+        fx_mixed = write_synthetic_fixtures(
+            scratch / "fx-mixed", n_series=220, training_fold="all", coread_statuses="COMPLETED,CURRENT"
+        )
+        out_flags = scratch / "feel-flags.db"
+        res = run_builder([
+            "--dump", str(fx_mixed["dump"]),
+            "--embeddings", str(fx_mixed["embeddings"]),
+            "--coread", str(fx_mixed["coread"]),
+            "--reco", str(fx_mixed["reco"]),
+            "--epochs", "2", "--batch-size", "32", "--seed", "42",
+            "--mask-inbatch-neighbors", "--weight-by-support",
+            "--out", str(out_flags),
+        ])
+        if res.returncode != 0:
+            failures.append(f"wave2-flags: exit {res.returncode}\n{res.stderr}\n{res.stdout}")
+        else:
+            _, meta, ids, vecs = read_feel_db(out_flags)
+            norms = np.linalg.norm(vecs, axis=1)
+            if (
+                meta.get("maskInbatchNeighbors") != "true"
+                or meta.get("weightBySupport") != "true"
+                or meta.get("coreadStatuses") != "COMPLETED,CURRENT"
+                or not meta.get("coreadSha256")
+            ):
+                failures.append(f"wave2-flags: unexpected meta {meta}")
+            if len(ids) != 220 or not np.all(np.isfinite(vecs)) or np.max(np.abs(norms - 1.0)) > 0.06:
+                failures.append(f"wave2-flags: bad vector norms min={norms.min():.3f} max={norms.max():.3f}")
+            pack_mixed = subprocess.run(
+                ["dotnet", "run", str(PACKER), "--", "feel", str(out_flags), str(scratch / "pack-mixed"), "50"],
+                capture_output=True, text=True, cwd=REPO,
+            )
+            if pack_mixed.returncode == 0 or "coreadStatuses" not in pack_mixed.stdout:
+                failures.append(f"pack-mixed-coread: expected refusal, got rc={pack_mixed.returncode} out={pack_mixed.stdout!r}")
 
         # 7. validation errors (assert specific stderr diagnostics)
         bad_cases = [

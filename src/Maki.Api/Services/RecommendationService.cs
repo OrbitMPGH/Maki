@@ -753,6 +753,14 @@ public class RecommendationService(
                 // expected to be familiar.
                 exclude.UnionWith(known);
 
+                // Automatic whole-shelf requests (empty SeedIds: Recommended tab, Discover Weekly
+                // whole-shelf ranking, unseeded custom rails) run the Wave 2 PersonalShelf blend.
+                // Explicitly seeded rails (recent activity, side interests, focus rails, seeded
+                // custom rails) stay on default weights until separately confirmed.
+                var channelWeights = request.SeedIds is not { Count: > 0 }
+                    ? EmbeddingMath.Weights.PersonalShelf
+                    : null;
+
                 // Prefer semantic ("feel") matches once the embedding index is built; fall back to
                 // the genre/tag/author scan while it's still populating (or empty).
                 if (semanticReady && semantic.SupportsCompactPool)
@@ -761,7 +769,7 @@ public class RecommendationService(
                         seeds, exclude, CalibrationLimit, poolSize, filters, request.Obscurity,
                         seedWeight.Count > 0 ? seedWeight : null,
                         avoided.Count > 0 ? avoided : null, request.Diversity,
-                        weights: EmbeddingMath.Weights.PersonalShelf,
+                        weights: channelWeights,
                         coGraph: coGraph, coRead: coRead, taste: tasteVectors, ease: ease,
                         demote: demote.Count > 0 ? demote : null, common: pageShare, lanes: lanes,
                         stampFranchises: true, feel: feelVectors ? null : false, ct: CancellationToken.None);
@@ -773,7 +781,7 @@ public class RecommendationService(
                         ? await semantic.GetSimilarAsync(seeds, exclude, CalibrationLimit, filters, request.Obscurity,
                             seedWeight.Count > 0 ? seedWeight : null,
                             avoided.Count > 0 ? avoided : null, request.Diversity,
-                            weights: EmbeddingMath.Weights.PersonalShelf,
+                            weights: channelWeights,
                             coGraph: coGraph, coRead: coRead, taste: tasteVectors, ease: ease,
                             demote: demote.Count > 0 ? demote : null, common: pageShare, lanes: lanes,
                             feel: feelVectors ? null : false, ct: CancellationToken.None)

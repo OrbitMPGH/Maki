@@ -68,14 +68,18 @@ public class PageShareInstaller(
 
     public const int SupportedFormatVersion = 1;
 
-    /// <summary>A moving tag, so the manifest URL stays the same across republishes.</summary>
-    public const string ReleaseTag = "page-share-latest";
+    /// <summary>
+    /// Moving tag for Wave 2+ text-engine page-share tables. Separate from <c>page-share-latest</c>
+    /// so pre-Wave-2 installs keep the table matching their ranking.
+    /// </summary>
+    public const string ReleaseTag = "page-share-v2-latest";
 
     /// <summary>
-    /// The feel engine's table (<see cref="PageShareOptions.Feel"/>). Its own tag, so installs that
-    /// predate feel vectors, which poll <see cref="ReleaseTag"/> and run the text engine, never get it.
+    /// Moving tag for Wave 2+ feel-engine page-share tables (<see cref="PageShareOptions.Feel"/>).
+    /// Separate from <c>page-share-feel-latest</c> so pre-Wave-2 installs keep the table matching
+    /// their ranking.
     /// </summary>
-    public const string FeelReleaseTag = "page-share-feel-latest";
+    public const string FeelReleaseTag = "page-share-feel-v2-latest";
 
     public string Tag => options.Feel ? FeelReleaseTag : ReleaseTag;
 

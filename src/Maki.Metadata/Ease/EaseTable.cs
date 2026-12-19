@@ -71,22 +71,8 @@ public sealed class EaseTable
     public bool CompletionOnly => _completionOnly;
 
     /// <summary>Returns true when <c>meta.statuses</c> is absent, blank, or strictly <c>COMPLETED</c>.</summary>
-    public static bool IsCompletionOnlyStatuses(string? statuses)
-    {
-        if (string.IsNullOrWhiteSpace(statuses))
-        {
-            return true;
-        }
-
-        var parts = statuses.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (parts.Length != 1)
-        {
-            return false;
-        }
-
-        var name = parts[0].Split('=', 2)[0].Trim();
-        return name.Equals("COMPLETED", StringComparison.OrdinalIgnoreCase);
-    }
+    public static bool IsCompletionOnlyStatuses(string? statuses) =>
+        ArtifactChecks.IsCompletionOnlyStatuses(statuses);
 
     internal bool IsMapped => _weights.IsMapped;
 

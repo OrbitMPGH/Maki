@@ -36,6 +36,7 @@ public sealed class ChannelNormAudit
         public int MaxFilteredRequests { get; set; }
         public int MaxUnindexedRequests { get; set; }
         public int RawMaxIneligibleRequests { get; set; }
+        public int RawPositiveZeroEligibleRequests { get; set; }
         public int RawMaxExcludedRequests { get; set; }
         public int RawMaxFilteredRequests { get; set; }
         public int RawMaxUnindexedRequests { get; set; }

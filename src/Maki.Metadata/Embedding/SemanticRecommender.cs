@@ -597,7 +597,7 @@ public class SemanticRecommender(
         }
 
         var (sides, keyOfRow) = LaneSides(
-            index, seedIds, seedWeights, _tuning, taste && ((weights?.Taste ?? 0) > 0 || _tasteTuning.Weight > 0), usedFeel);
+            index, seedIds, seedWeights, _tuning, taste && _tasteTuning.Weight > 0, usedFeel);
 
         var size = Math.Min(_tuning.LanesPage, whole.Picks.Count);
         if (sides.Count == 0 || size <= _tuning.LanesFrom)
@@ -897,10 +897,11 @@ public class SemanticRecommender(
             return (RankedRecommendationPool.Empty, index, useFeel);
         }
 
-        // Live only when an artifact is actually loaded and the weight is positive, exactly like the
-        // two crowd channels: a missing file leaves every result byte-identical to before this
-        // channel existed.
-        var tasteLive = taste && index.Taste is not null && (w.Taste > 0 || _tasteTuning.Weight > 0);
+        // Live only when an artifact is actually loaded and the tuning weight is positive, exactly
+        // like the two crowd channels: a missing file or a zeroed TasteVectorTuning.Weight leaves
+        // every result byte-identical to having the channel off (even when a surface preset carries
+        // its own Taste weight).
+        var tasteLive = taste && index.Taste is not null && _tasteTuning.Weight > 0;
         if (tasteLive && w.Taste <= 0)
         {
             w = w with { Taste = _tasteTuning.Weight };
@@ -4514,6 +4515,7 @@ public class SemanticRecommender(
     {
         if (!channelScores.HasScores)
         {
+            RecordZeroEligibleRawMax(stats, index, exclude, rawMax);
             return;
         }
 
@@ -4538,6 +4540,7 @@ public class SemanticRecommender(
     {
         if (!channelScores.HasScores)
         {
+            RecordZeroEligibleRawMax(stats, index, exclude, rawMax);
             return;
         }
 
@@ -4546,6 +4549,35 @@ public class SemanticRecommender(
         AuditChannelNormCore(
             stats, index, exclude, keptBits, preInjectInPoolBits, scores,
             table.ItemIdAt, minInjectedScore, maxInjected, baselineInjected, rawMax);
+    }
+
+    private static void RecordZeroEligibleRawMax(
+        ChannelNormAudit.ChannelStats stats,
+        VectorIndex index,
+        IReadOnlySet<long> exclude,
+        ChannelNormAudit.RawMax? rawMax)
+    {
+        if (rawMax is not { GlobalMax: > 0 })
+        {
+            return;
+        }
+
+        stats.ActiveRequests++;
+        stats.RawPositiveZeroEligibleRequests++;
+        stats.RawMaxIneligibleRequests++;
+        stats.RawIneligibleMaxRatios.Add(0.0);
+        if (!index.TryGetRow(rawMax.GlobalMaxId, out _))
+        {
+            stats.RawMaxUnindexedRequests++;
+        }
+        else if (exclude.Contains(rawMax.GlobalMaxId))
+        {
+            stats.RawMaxExcludedRequests++;
+        }
+        else
+        {
+            stats.RawMaxFilteredRequests++;
+        }
     }
 
     private static void AuditChannelNormCore(
