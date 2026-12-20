@@ -559,6 +559,7 @@ try
             client.Timeout = Timeout.InfiniteTimeSpan;
         })
         .ForSource(MadokamiSource.SourceName)
+        .AddHttpMessageHandler(() => new RequestTimeoutHandler(RateLimitedHttpClientExtensions.QueueTimeout))
         .AddHttpMessageHandler(() => new RateLimitingHandler(madokamiLimiter))
         .AddHttpMessageHandler(() => new RequestTimeoutHandler(TimeSpan.FromSeconds(60)))
         .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
