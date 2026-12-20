@@ -43,6 +43,7 @@ using Maki.Sources.MangaFire;
 using Maki.Sources.MangaKatana;
 using Maki.Sources.Mangakakalot;
 using Maki.Sources.Manhuagui;
+using Maki.Sources.Madokami;
 using Maki.Sources.MangaPill;
 using Maki.Sources.MangaPlus;
 using Maki.Sources.TCBScans;
@@ -527,7 +528,9 @@ try
                  // ManhwaWeb: separate JSON API host, no Cloudflare in front of it.
                  (ManhwaWebSource.HttpClientName, ManhwaWebSource.ApiUrl + "/", "manhwaweb"),
                  (MangaDeniziSource.HttpClientName, "https://mangadenizi.net", "mangadenizi"),
-                 (ComicWalkerSource.HttpClientName, "https://comic-walker.com/", "comicwalker")
+                 (ComicWalkerSource.HttpClientName, "https://comic-walker.com/", "comicwalker"),
+                 // Madokami: HTTP Basic auth on every request, archives downloaded whole.
+                 (MadokamiSource.HttpClientName, "https://manga.madokami.al/", MadokamiSource.SourceName)
              })
     {
         var limiter = RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2);
@@ -945,6 +948,12 @@ try
     builder.Services.AddSingleton<ISource, MangaFireSource>();
     builder.Services.AddSingleton<ISource, MangaPillSource>();
     builder.Services.AddSingleton<ISource, WeebCentralSource>();
+    builder.Services.AddSingleton<MadokamiSource>(sp => new MadokamiSource(
+        sp.GetRequiredService<IHttpClientFactory>(),
+        sp.GetRequiredService<IAppSettings>(),
+        sp.GetRequiredService<ILogger<MadokamiSource>>(),
+        Path.Combine(sp.GetRequiredService<AppPaths>().DownloadCacheDir, "madokami")));
+    builder.Services.AddSingleton<ISource>(sp => sp.GetRequiredService<MadokamiSource>());
     builder.Services.AddSingleton<ISource, MangaKatanaSource>();
     builder.Services.AddSingleton<ISource, MangakakalotSource>();
     builder.Services.AddSingleton<ISource, TopManhuaSource>();

@@ -212,7 +212,14 @@ public enum SourceCapabilities
     /// The download path checks the listing before fetching pages, so such a chapter waits for its unlock
     /// or moves to another source instead of failing on an empty page list.
     /// </summary>
-    ListsLockedChapters = 16
+    ListsLockedChapters = 16,
+
+    /// <summary>
+    /// Every request needs an account the admin enters in Settings. Such a source implements
+    /// <see cref="ILoginSource"/>, starts switched on only once its login is saved, and searches
+    /// nothing without one.
+    /// </summary>
+    NeedsLogin = 32
 }
 
 /// <summary>

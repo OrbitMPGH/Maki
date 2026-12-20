@@ -4176,6 +4176,8 @@ export interface SourceInfo {
   /** Set for a custom source an admin defined. */
   custom?: CustomSourceState | null
   needsFlareSolverr: boolean
+  /** Needs an account entered in Settings; starts switched off. */
+  needsLogin?: boolean
   /**
    * Whether this source honours a mapping's `languageFilter`, so the mappings card offers a
    * language picker. Not the same as "has more than one language": MANGA Plus publishes nine and
@@ -4559,9 +4561,9 @@ export function useDownloadClientKinds() {
   })
 }
 
-export type ConnectionName = 'indexer' | 'downloadclient' | 'kavita' | 'flaresolverr'
+export type ConnectionName = 'indexer' | 'downloadclient' | 'kavita' | 'flaresolverr' | 'madokami'
 
-/** `kavita`, `flaresolverr`, `downloadclient`, `suwayomi`, `sourceproxy`, or `indexer:{backend}`. */
+/** `kavita`, `flaresolverr`, `madokami`, `downloadclient`, `suwayomi`, `sourceproxy`, or `indexer:{backend}`. */
 export type ConnectionTestKey = Exclude<ConnectionName, 'indexer'> | 'suwayomi' | 'sourceproxy' | `indexer:${IndexerBackend}`
 
 /** The last Test of a connection, present only while the saved settings are the ones it tested. */

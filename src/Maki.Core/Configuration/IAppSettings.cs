@@ -111,6 +111,10 @@ public static class SettingKeys
     public const string SuwayomiAuthMode = "suwayomi.authmode";
     public const string SuwayomiUsername = "suwayomi.username";
     public const string SuwayomiPassword = "suwayomi.password";
+
+    /// <summary>The Madokami login, sent as HTTP Basic auth on every request to the site.</summary>
+    public const string MadokamiUsername = "madokami.username";
+    public const string MadokamiPassword = "madokami.password";
     /// <summary>
     /// JSON array of every source installed in Suwayomi at the last refresh (<c>SuwayomiStoredSource</c>).
     /// A snapshot, so the source registry is the same at startup whether Suwayomi is reachable or not.
