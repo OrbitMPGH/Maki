@@ -235,6 +235,9 @@ function SourceTags({ source, contentLabels, nameOfLanguage, proxied = false }: 
           <Trans>FlareSolverr</Trans>
         </span>
       )}
+      {source.needsLogin && (
+        <span className="source-tag" data-tone="kind"><Trans>Login</Trans></span>
+      )}
       {source.supportsLanguageFilter && (
         <span className="source-tag" data-tone="filter"><Trans>Language filter</Trans></span>
       )}

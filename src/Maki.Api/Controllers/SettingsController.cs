@@ -90,9 +90,11 @@ public class SettingsController(
     IScrobbleTokenStore? scrobbleTokens = null,
     MangaUpdatesTracker? mangaUpdates = null,
     KitsuTracker? kitsu = null,
-    ConnectionTestStore? connectionTests = null) : ControllerBase
+    ConnectionTestStore? connectionTests = null,
+    Maki.Sources.Madokami.MadokamiSource? madokami = null) : ControllerBase
 {
     public record FlareSolverrSettings(string? Url);
+    public record MadokamiSettings(string? Username, string? Password);
     public record IndexerConnection(string? Backend, string? Url, string? ApiKey);
     public record DownloadClientSettings(
         string? Kind, string? Url, string? Username, string? Password, string? Label, string? PathMapFrom, string? PathMapTo);
@@ -2309,6 +2311,79 @@ public class SettingsController(
             ? Ok(new { success = true })
             : StatusCode(StatusCodes.Status502BadGateway,
                 new { success = false, code = "error.settings.flaresolverrNoResponse", error = localizer.Get("error.settings.flaresolverrNoResponse") });
+    }
+
+    [Authorize(Policy = Policies.Admin)]
+    [HttpGet("madokami")]
+    public async Task<IActionResult> GetMadokami(CancellationToken ct) =>
+        Ok(new MadokamiSettings(
+            await settings.GetAsync(SettingKeys.MadokamiUsername, ct),
+            await settings.GetAsync(SettingKeys.MadokamiPassword, ct)));
+
+    [Authorize(Policy = Policies.Admin)]
+    [HttpPut("madokami")]
+    public async Task<IActionResult> SetMadokami([FromBody] MadokamiSettings request, CancellationToken ct)
+    {
+        var username = string.IsNullOrWhiteSpace(request.Username) ? null : request.Username.Trim();
+        var password = string.IsNullOrEmpty(request.Password) ? null : request.Password;
+        var hadLogin = !string.IsNullOrWhiteSpace(await settings.GetAsync(SettingKeys.MadokamiUsername, ct)) &&
+                       !string.IsNullOrEmpty(await settings.GetAsync(SettingKeys.MadokamiPassword, ct));
+        var values = new List<KeyValuePair<string, string?>>
+        {
+            new(SettingKeys.MadokamiUsername, username),
+            new(SettingKeys.MadokamiPassword, password)
+        };
+
+        // The first login is the admin's sign they want the source. A source-order save before it
+        // recorded it as off (it was off without a login), which would otherwise keep it off.
+        if (!hadLogin && username is not null && password is not null)
+        {
+            var disabled = SourceAvailability.Parse(await settings.GetAsync(SettingKeys.SourcesDisabled, ct));
+            if (disabled.RemoveAll(n => n.Equals(Maki.Sources.Madokami.MadokamiSource.SourceName, StringComparison.OrdinalIgnoreCase)) > 0)
+            {
+                values.Add(new(SettingKeys.SourcesDisabled, string.Join(',', disabled)));
+            }
+        }
+
+        await settings.SetManyAsync(values, ct);
+        return Ok(new MadokamiSettings(username, password));
+    }
+
+    [Authorize(Policy = Policies.Admin)]
+    [HttpPost("madokami/test")]
+    public async Task<IActionResult> TestMadokami([FromBody] MadokamiSettings request, CancellationToken ct)
+    {
+        var username = request.Username ?? await settings.GetAsync(SettingKeys.MadokamiUsername, ct);
+        var password = request.Password ?? await settings.GetAsync(SettingKeys.MadokamiPassword, ct);
+        if (string.IsNullOrWhiteSpace(username) || string.IsNullOrEmpty(password) || madokami is null)
+        {
+            return this.Fail(localizer, "error.settings.madokamiNotConfigured");
+        }
+
+        username = username.Trim();
+        string? code;
+        try
+        {
+            var status = await madokami.TestLoginAsync(username, password, ct);
+            code = status switch
+            {
+                System.Net.HttpStatusCode.OK => null,
+                System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden => "error.settings.madokamiLoginRefused",
+                _ => "error.settings.madokamiNoResponse"
+            };
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            // A proxy failure, a timeout or a rate-limit answer (RateLimitException) alike.
+            logger.LogWarning(ex, "Could not reach Madokami");
+            code = "error.settings.madokamiNoResponse";
+        }
+
+        await RecordTestAsync(ConnectionTestStore.Madokami, ConnectionTestStore.MadokamiFingerprint(username, password),
+            code is null, code, null, ct);
+        return code is null
+            ? Ok(new { success = true })
+            : StatusCode(StatusCodes.Status502BadGateway, new { success = false, code, error = localizer.Get(code) });
     }
 
     /// <param name="Url">The proxy, <c>http://host:port</c>; blank when none is set.</param>

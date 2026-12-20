@@ -43,6 +43,7 @@ using Maki.Sources.MangaFire;
 using Maki.Sources.MangaKatana;
 using Maki.Sources.Mangakakalot;
 using Maki.Sources.Manhuagui;
+using Maki.Sources.Madokami;
 using Maki.Sources.MangaPill;
 using Maki.Sources.MangaPlus;
 using Maki.Sources.TCBScans;
@@ -540,6 +541,29 @@ try
             .RateLimited(limiter, TimeSpan.FromSeconds(30));
     }
 
+    // Madokami: HTML pages through the usual 1 req/s client; archives through a second client on the
+    // same limiter that streams the body (RateLimited buffers it under a 30 s deadline), bounded by
+    // a headers deadline here and an idle deadline in the source.
+    var madokamiLimiter = RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2);
+    builder.Services.AddHttpClient(MadokamiSource.HttpClientName, client =>
+        {
+            client.BaseAddress = new Uri("https://manga.madokami.al/");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
+        })
+        .ForSource(MadokamiSource.SourceName)
+        .RateLimited(madokamiLimiter, TimeSpan.FromSeconds(30));
+    builder.Services.AddHttpClient(MadokamiSource.ArchiveHttpClientName, client =>
+        {
+            client.BaseAddress = new Uri("https://manga.madokami.al/");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
+            client.Timeout = Timeout.InfiniteTimeSpan;
+        })
+        .ForSource(MadokamiSource.SourceName)
+        .AddHttpMessageHandler(() => new RequestTimeoutHandler(RateLimitedHttpClientExtensions.QueueTimeout))
+        .AddHttpMessageHandler(() => new RateLimitingHandler(madokamiLimiter))
+        .AddHttpMessageHandler(() => new RequestTimeoutHandler(TimeSpan.FromSeconds(60)))
+        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+
     // MangaDenizi fetches its scrambled page images through this client (absolute URLs, so no
     // BaseAddress), at the same 1 req/s as its API client.
     var mangaDeniziImageLimiter = RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2);
@@ -945,6 +969,12 @@ try
     builder.Services.AddSingleton<ISource, MangaFireSource>();
     builder.Services.AddSingleton<ISource, MangaPillSource>();
     builder.Services.AddSingleton<ISource, WeebCentralSource>();
+    builder.Services.AddSingleton<MadokamiSource>(sp => new MadokamiSource(
+        sp.GetRequiredService<IHttpClientFactory>(),
+        sp.GetRequiredService<IAppSettings>(),
+        sp.GetRequiredService<ILogger<MadokamiSource>>(),
+        Path.Combine(sp.GetRequiredService<AppPaths>().DownloadCacheDir, "madokami")));
+    builder.Services.AddSingleton<ISource>(sp => sp.GetRequiredService<MadokamiSource>());
     builder.Services.AddSingleton<ISource, MangaKatanaSource>();
     builder.Services.AddSingleton<ISource, MangakakalotSource>();
     builder.Services.AddSingleton<ISource, TopManhuaSource>();

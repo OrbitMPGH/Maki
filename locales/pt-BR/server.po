@@ -3860,6 +3860,21 @@ msgstr "O proxy funciona, mas o FlareSolverr não conseguiu passar por ele"
 msgid "error.settings.flaresolverrNoResponse"
 msgstr "O FlareSolverr não respondeu"
 
+#. English: Enter a Madokami username and password
+#: src/Maki.Api/Controllers/SettingsController.cs
+msgid "error.settings.madokamiNotConfigured"
+msgstr ""
+
+#. English: Madokami refused this username and password
+#: src/Maki.Api/Controllers/SettingsController.cs
+msgid "error.settings.madokamiLoginRefused"
+msgstr ""
+
+#. English: Madokami did not respond
+#: src/Maki.Api/Controllers/SettingsController.cs
+msgid "error.settings.madokamiNoResponse"
+msgstr ""
+
 #. {language} is the code the caller sent, e.g. "xx".
 #. English: Maki has no volume or chapter words for the language "{language}"
 #: src/Maki.Api/Controllers/SettingsController.cs
