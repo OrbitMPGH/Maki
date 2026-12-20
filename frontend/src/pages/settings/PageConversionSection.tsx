@@ -3,7 +3,7 @@ import { Button, Divider, Group, Select, Skeleton, Stack, Text } from '@mantine/
 import { SettingsGroupTitle } from '../../components/settings/SettingsGroupTitle'
 import { IconPlayerPause, IconPlayerPlay, IconSettings } from '../../lib/icons'
 import { Link } from 'react-router-dom'
-import { notifications } from '../../lib/toast'
+import { okToast } from '../../lib/toast'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
 import { SettingsSection } from './SettingsSection'
@@ -12,51 +12,28 @@ import { formatBytes, formatDateTime, formatNumber } from '../../format'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { ListError, listState } from '../../components/ui/ListState'
 import {
-  usePageConversion,
-  usePausePageConversion,
-  useSavePageConversionParallel,
-  useStartPageConversion,
-  type PageConversionStatus,
+  usePageConversion, usePausePageConversion, useSavePageConversionParallel, useStartPageConversion, type PageConversionStatus,
 } from '../../api/pageConversion'
 
-/** Converts stored pages to WebP, AVIF or JPEG XL: the current choice, the pass over the existing library, and the way into the wizard that changes either. */
 export function PageConversionSection() {
   const { t } = useLingui()
   const statusQuery = usePageConversion()
   const status = statusQuery.data
   const phase = listState(statusQuery)
   const summarize = useSettingsSummary()
-
   return (
-    <SettingsSection
-      id="page-conversion"
-      title={<Trans>Page conversion</Trans>}
-    >
+    <SettingsSection id="page-conversion" title={<Trans>Page conversion</Trans>}>
       {phase === 'pending' && <PageConversionSkeleton />}
       {phase === 'offline' && <EmptyState compact title={t`Not available offline`} />}
-      {phase === 'error' && (
-        <ListError
-          title={t`Couldn't load page conversion`}
-          error={statusQuery.error}
-          onRetry={statusQuery.refetch}
-        />
-      )}
+      {phase === 'error' && (<ListError title={t`Couldn't load page conversion`} error={statusQuery.error} onRetry={statusQuery.refetch} />)}
       {status && (
         <Stack>
           <Group justify="space-between" wrap="wrap" gap="sm">
             <Stack gap={2}>
-              <SettingsGroupTitle>
-                <Trans>Current setting</Trans>
-              </SettingsGroupTitle>
+              <SettingsGroupTitle><Trans>Current setting</Trans></SettingsGroupTitle>
               <Text size="sm">{summarize(status.settings, status.library.ruleCount)}</Text>
-              {status.settings.format && status.settings.pngLossless && (
-                <Text size="xs" c="var(--ink-3)">
-                  <Trans>PNG pages are kept lossless.</Trans>
-                </Text>
-              )}
-              {status.settings.format && status.settings.splitHeight != null && (
-                <SplitLine height={status.settings.splitHeight} />
-              )}
+              {status.settings.format && status.settings.pngLossless && (<Text size="xs" c="var(--ink-3)"><Trans>PNG pages are kept lossless.</Trans></Text>)}
+              {status.settings.format && status.settings.splitHeight != null && (<SplitLine height={status.settings.splitHeight} />)}
               {status.settings.format && status.library.overrideSeries > 0 && (
                 <Text size="xs" c="var(--ink-3)">
                   <Plural
@@ -68,32 +45,12 @@ export function PageConversionSection() {
               )}
             </Stack>
             {status.settings.format ? (
-              <Button
-                component={Link}
-                to="/settings/page-conversion"
-                variant="default"
-                size="xs"
-                leftSection={<IconSettings size={16} />}
-              >
-                <Trans>Change settings</Trans>
-              </Button>
-            ) : (
-              <Button component={Link} to="/settings/page-conversion" size="xs" leftSection={<IconSettings size={16} />}>
-                <Trans>Set up conversion</Trans>
-              </Button>
-            )}
+              <Button component={Link} to="/settings/page-conversion" variant="default" size="xs" leftSection={<IconSettings size={16} />}><Trans>Change settings</Trans></Button>
+            ) : (<Button component={Link} to="/settings/page-conversion" size="xs" leftSection={<IconSettings size={16} />}><Trans>Set up conversion</Trans></Button>)}
           </Group>
-
-          {status.settings.format && (
-            <>
-              <Divider />
-              <NewDownloads queued={status.library.queuedFiles} />
-            </>
-          )}
-
+          {status.settings.format && (<> <Divider /> <NewDownloads queued={status.library.queuedFiles} /> </>)}
           <Divider />
           <LibraryPass status={status} />
-
           <Divider />
           <ParallelLimit parallel={status.parallel} />
         </Stack>
@@ -102,29 +59,18 @@ export function PageConversionSection() {
   )
 }
 
-/** The card's group titles with bars where the values go, while the status loads. */
 function PageConversionSkeleton() {
   return (
     <Stack className="delayed-fallback" aria-busy>
-      <Stack gap={6}>
-        <SettingsGroupTitle>
-          <Trans>Current setting</Trans>
-        </SettingsGroupTitle>
-        <Skeleton h={12} w={240} maw="100%" radius="sm" />
-      </Stack>
+      <Stack gap={6}><SettingsGroupTitle><Trans>Current setting</Trans></SettingsGroupTitle><Skeleton h={12} w={240} maw="100%" radius="sm" /></Stack>
       <Divider />
       <Stack gap={6}>
-        <SettingsGroupTitle>
-          <Trans>Existing library</Trans>
-        </SettingsGroupTitle>
+        <SettingsGroupTitle><Trans>Existing library</Trans></SettingsGroupTitle>
         <Skeleton h={12} w={220} maw="100%" radius="sm" />
         <Skeleton h={12} w={280} maw="100%" radius="sm" />
       </Stack>
       <Divider />
-      <Stack gap={6}>
-        <Skeleton h={12} w={160} radius="sm" />
-        <Skeleton h={36} w={200} radius="sm" />
-      </Stack>
+      <Stack gap={6}> <Skeleton h={12} w={160} radius="sm" /> <Skeleton h={36} w={200} radius="sm" /> </Stack>
     </Stack>
   )
 }
@@ -132,9 +78,7 @@ function PageConversionSkeleton() {
 function NewDownloads({ queued }: { queued: number }) {
   return (
     <Stack gap={2}>
-      <SettingsGroupTitle>
-        <Trans>New downloads</Trans>
-      </SettingsGroupTitle>
+      <SettingsGroupTitle><Trans>New downloads</Trans></SettingsGroupTitle>
       <Text size="sm" c="var(--ink-3)">
         {queued > 0 ? (
           <Plural
@@ -142,9 +86,7 @@ function NewDownloads({ queued }: { queued: number }) {
             one="# file waiting to be converted. A chapter someone is reading is converted once they stop."
             other="# files waiting to be converted. A chapter someone is reading is converted once they stop."
           />
-        ) : (
-          <Trans>Downloads and torrent imports are converted in the background once they finish.</Trans>
-        )}
+        ) : (<Trans>Downloads and torrent imports are converted in the background once they finish.</Trans>)}
       </Text>
     </Stack>
   )
@@ -160,37 +102,21 @@ function LibraryPass({ status }: { status: PageConversionStatus }) {
   const saved = formatBytes(library.savedBytes)
   const trash = formatBytes(library.trashBytes)
   const days = library.trashDays
-
   return (
     <Stack gap="xs">
       <Group justify="space-between" wrap="wrap" gap="sm">
-        <SettingsGroupTitle>
-          <Trans>Existing library</Trans>
-        </SettingsGroupTitle>
+        <SettingsGroupTitle><Trans>Existing library</Trans></SettingsGroupTitle>
         {pass.state === 'running' ? (
-          <Button
-            variant="default"
-            size="xs"
-            leftSection={<IconPlayerPause size={16} />}
-            loading={pause.isPending}
-            onClick={() => pause.mutate(undefined)}
-          >
-            <Trans>Pause</Trans>
-          </Button>
+          <Button variant="default" size="xs" leftSection={<IconPlayerPause size={16} />} loading={pause.isPending} onClick={() => pause.mutate(undefined)}><Trans>Pause</Trans></Button>
         ) : (
           <Button
-            variant="default"
-            size="xs"
-            leftSection={<IconPlayerPlay size={16} />}
-            disabled={off || pendingFiles === 0}
-            loading={start.isPending}
-            onClick={() => start.mutate(undefined)}
+            variant="default" size="xs" leftSection={<IconPlayerPlay size={16} />} disabled={off || pendingFiles === 0}
+            loading={start.isPending} onClick={() => start.mutate(undefined)}
           >
             {pass.state === 'paused' ? <Trans>Resume</Trans> : <Trans>Convert library</Trans>}
           </Button>
         )}
       </Group>
-
       <Text size="sm" c="var(--ink-3)">
         {pass.state === 'running' ? (
           <Plural
@@ -198,11 +124,7 @@ function LibraryPass({ status }: { status: PageConversionStatus }) {
             one="Converting, # file left to check."
             other="Converting, # files left to check."
           />
-        ) : pass.state === 'paused' ? (
-          <PausedLine hold={pass.hold} pending={pendingFiles} />
-        ) : pendingFiles === 0 ? (
-          <Trans>Every file has been checked.</Trans>
-        ) : off ? (
+        ) : pass.state === 'paused' ? (<PausedLine hold={pass.hold} pending={pendingFiles} />) : pendingFiles === 0 ? (<Trans>Every file has been checked.</Trans>) : off ? (
           <Plural
             value={pendingFiles}
             one="# file has not been checked. Choose a format to convert it."
@@ -216,15 +138,8 @@ function LibraryPass({ status }: { status: PageConversionStatus }) {
           />
         )}
       </Text>
-
-      {pass.currentFile && (
-        <Text size="xs" c="var(--ink-3)" truncate="end" title={pass.currentFile}>
-          {pass.currentFile}
-        </Text>
-      )}
-
+      {pass.currentFile && (<Text size="xs" c="var(--ink-3)" truncate="end" title={pass.currentFile}> {pass.currentFile} </Text>)}
       {totals && <PassTotals totals={totals} running={pass.state !== 'idle'} />}
-
       <Text size="sm" c="var(--ink-2)">
         <Plural
           value={convertedFiles}
@@ -249,11 +164,7 @@ function ParallelLimit({ parallel }: { parallel: PageConversionStatus['parallel'
   const { t } = useLingui()
   const save = useSavePageConversionParallel()
   const auto = parallel.default
-  const data = [
-    { value: 'auto', label: t`Automatic (${auto})` },
-    ...Array.from({ length: parallel.max }, (_, i) => ({ value: String(i + 1), label: String(i + 1) })),
-  ]
-
+  const data = [{ value: 'auto', label: t`Automatic (${auto})` }, ...Array.from({ length: parallel.max }, (_, i) => ({ value: String(i + 1), label: String(i + 1) })),]
   return (
     <Select
       styles={{ wrapper: { maxWidth: 200 } }}
@@ -264,7 +175,7 @@ function ParallelLimit({ parallel }: { parallel: PageConversionStatus['parallel'
       onChange={(value) =>
         value &&
         save.mutate(value === 'auto' ? null : Number(value), {
-          onSuccess: () => notifications.show({ message: now`Saved`, color: 'var(--ok)' }),
+          onSuccess: () => okToast(now`Saved`),
         })
       }
       disabled={save.isPending}
@@ -274,25 +185,13 @@ function ParallelLimit({ parallel }: { parallel: PageConversionStatus['parallel'
 }
 
 function PausedLine({ hold, pending }: { hold: PageConversionStatus['pass']['hold']; pending: number }) {
-  if (hold === 'lowDisk') {
-    return <Trans>Paused: converting the next file would leave less than 1 GB free on the library drive.</Trans>
-  }
-  if (hold === 'conversionOff') {
-    return <Trans>Paused because page conversion was switched off.</Trans>
-  }
-  if (hold === 'settingsChanged') {
-    return <Trans>Paused because the settings changed. Restart the pass to use them.</Trans>
-  }
+  if (hold === 'lowDisk') { return <Trans>Paused: converting the next file would leave less than 1 GB free on the library drive.</Trans> }
+  if (hold === 'conversionOff') { return <Trans>Paused because page conversion was switched off.</Trans> }
+  if (hold === 'settingsChanged') { return <Trans>Paused because the settings changed. Restart the pass to use them.</Trans> }
   return <Plural value={pending} one="Paused, # file left to check." other="Paused, # files left to check." />
 }
 
-function PassTotals({
-  totals,
-  running,
-}: {
-  totals: NonNullable<PageConversionStatus['pass']['totals']>
-  running: boolean
-}) {
+function PassTotals({ totals, running }:  { totals: NonNullable<PageConversionStatus['pass']['totals']>; running: boolean }) {
   const saved = formatBytes(totals.savedBytes)
   const { converted, unchanged, hardlinked, failed } = totals
   const finished = totals.finishedAtUtc ? formatDateTime(totals.finishedAtUtc) : null
@@ -309,9 +208,5 @@ function PassTotals({
 
 function SplitLine({ height }: { height: number }) {
   const pixels = formatNumber(height)
-  return (
-    <Text size="xs" c="var(--ink-3)">
-      <Trans>Pages taller than {pixels} px are split.</Trans>
-    </Text>
-  )
+  return <Text size="xs" c="var(--ink-3)"><Trans>Pages taller than {pixels} px are split.</Trans> </Text>
 }

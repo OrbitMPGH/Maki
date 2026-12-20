@@ -1,7 +1,6 @@
 namespace Maki.Metadata.RecoGraph;
 
-public sealed record RecoGraphTuning
-{
+public sealed record RecoGraphTuning {
     public static readonly RecoGraphTuning Default = new();
     public double Weight { get; init; } = 0.6;
     public const double SingleSeedWeight = 1.2;

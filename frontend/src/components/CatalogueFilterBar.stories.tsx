@@ -11,29 +11,23 @@ function Harness({ initial, menu }: { initial?: RecommendationFilters; menu?: bo
   const f = useCatalogueFilters(initial)
   return <CatalogueFilterBar slots={useCatalogueFilterSlots(f.controls, { creators: true })} isCustomized={f.isCustomized} onReset={f.reset} menu={menu} />
 }
-
 const meta = {
-  component: CatalogueFilterBar, tags: ['ai-generated'], beforeEach: resetTabState,
-  args: { slots: [], isCustomized: false, onReset: () => {} },
-  render: (args, { parameters }) => <Harness initial={parameters.initial as RecommendationFilters | undefined} menu={args.menu} />,
-  parameters: { layout: 'padded', msw: discoverPage() },
+  component: CatalogueFilterBar, tags: ['ai-generated'], beforeEach: resetTabState, args: { slots: [], isCustomized: false, onReset: () => {} },
+  render: (args, { parameters }) => <Harness initial={parameters.initial as RecommendationFilters | undefined} menu={args.menu} />, parameters: { layout: 'padded', msw: discoverPage() },
 } satisfies Meta<typeof CatalogueFilterBar>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => { await clickBtn(canvas, userEvent, 'Genres'); await seeText(bodyOf(canvasElement), 'Genres and tags') },
 }
 export const WithoutMenu: Story = {
-  args: { menu: false },
-  play: async ({ canvas }) => { await canvas.findByRole('button', { name: 'Genres' }); await noRole(canvas, 'button', 'More filter actions') },
+  args: { menu: false }, play: async ({ canvas }) => { await canvas.findByRole('button', { name: 'Genres' }); await noRole(canvas, 'button', 'More filter actions') },
 }
 export const WithActiveFilters: Story = {
   parameters: {
     initial: {
       types: ['manhwa'], statuses: ['releasing'], minRating: 70, minChapters: 20, maxChapters: 200, yearMin: 2018,
-      rules: [{ mode: 'all', terms: [{ kind: 'genre', name: 'Fantasy' }] }, { mode: 'none', terms: [{ kind: 'tag', name: 'Gore' }] }],
-      credits: [{ name: 'Studio Lark', role: 'studio' }],
+      rules: [{ mode: 'all', terms: [{ kind: 'genre', name: 'Fantasy' }] }, { mode: 'none', terms: [{ kind: 'tag', name: 'Gore' }] }], credits: [{ name: 'Studio Lark', role: 'studio' }],
     } satisfies RecommendationFilters,
   },
   play: async ({ canvas }) => { await seeText(canvas, 'Studio Lark', '7.0+'); await seeRole(canvas, 'button', 'Reset') },

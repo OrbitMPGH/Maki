@@ -5,26 +5,18 @@ import { errorChecks, groupedChecks, overview, runningScan, runningWork, sourceF
 import { bodyOf, clickBtn, clickRole, isDisabled, isEnabled, noText, phoneViewport, route, seeRole, seeRoles, seeText, textPlay, withAfterSignIn } from '../../.storybook/storyHelpers'
 import HealthPage from './HealthPage'
 
-const meta = {
-  component: HealthPage,
-  tags: ['ai-generated'],
-  decorators: [withAfterSignIn],
-  parameters: { layout: 'fullscreen', ...route('/health', ['/health']) },
-} satisfies Meta<typeof HealthPage>
+const meta = { component: HealthPage, tags: ['ai-generated'], decorators: [withAfterSignIn], parameters: { layout: 'fullscreen', ...route('/health', ['/health']) } } satisfies Meta<typeof HealthPage>
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 const withOverview = (over: Parameters<typeof overview>[0]) => getJson('/health', overview(over))
 const overviewParams = (over: Parameters<typeof overview>[0]) => ({ msw: [withOverview(over)] })
-
 export const Healthy: Story = {
   play: async ({ canvas }) => {
     await seeText(canvas, 'System checks', /Everything is passing/, 'Image cache and backups')
     await expect(await canvas.findByRole('link', { name: 'Health settings' })).toHaveAttribute('href', '/settings?tab=system&s=health')
   },
 }
-
 export const RunningWork: Story = {
   parameters: { msw: [getJson('/health/running', runningWork)] },
   play: async ({ canvas, userEvent }) => {
@@ -35,7 +27,6 @@ export const RunningWork: Story = {
     await isDisabled(canvas, 'button', /^Stopping/)
   },
 }
-
 export const RunningWorkOnPhone: Story = {
   parameters: { ...phoneViewport.parameters, msw: [getJson('/health/running', runningWork)] },
   globals: phoneViewport.globals,
@@ -47,14 +38,9 @@ export const RunningWorkOnPhone: Story = {
     await seeText(canvas, '1,204 of 5,318 files searched')
   },
 }
-
 export const NothingRunning: Story = {
-  play: async ({ canvas, canvasElement }) => {
-    await seeText(canvas, 'Running now')
-    await expect(canvasElement.querySelector('.health-running-row')).toBeNull()
-  },
+  play: async ({ canvas, canvasElement }) => { await seeText(canvas, 'Running now'); await expect(canvasElement.querySelector('.health-running-row')).toBeNull() },
 }
-
 export const ScheduledJobs: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await seeText(canvas, 'Scheduled jobs', 'Housekeeping')
@@ -69,7 +55,6 @@ export const ScheduledJobs: Story = {
     await seeText(bodyOf(canvasElement), 'Started Housekeeping')
   },
 }
-
 export const ScheduledJobsOnPhone: Story = {
   ...phoneViewport,
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -81,7 +66,6 @@ export const ScheduledJobsOnPhone: Story = {
     await seeText(bodyOf(canvasElement), 'Started Housekeeping')
   },
 }
-
 export const RunHeavyJobAsksFirst: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await clickBtn(canvas, userEvent, /^Show all \d+ jobs$/)
@@ -92,14 +76,12 @@ export const RunHeavyJobAsksFirst: Story = {
     await seeText(body, 'Started Build the search index')
   },
 }
-
 export const ShowPassingChecks: Story = {
   play: async ({ canvas, userEvent }) => {
     await clickRole(canvas, userEvent, 'switch', 'Show passing')
     await seeText(canvas, 'The database passed its integrity check', '/library/manga has 842 GB free (71%)')
   },
 }
-
 export const Warnings: Story = {
   parameters: overviewParams({ checks: warningChecks, openFindings: 4 }),
   play: async ({ canvas, canvasElement }) => {
@@ -107,7 +89,6 @@ export const Warnings: Story = {
     await expect(canvasElement.querySelectorAll('.health-attention')).toHaveLength(3)
   },
 }
-
 export const Errors: Story = {
   parameters: overviewParams({ checks: errorChecks, openFindings: 12 }),
   play: async ({ canvas, canvasElement }) => {
@@ -116,15 +97,10 @@ export const Errors: Story = {
     await expect(canvas.getByRole('button', { name: 'Acknowledge all issues' })).toBeVisible()
   },
 }
-
 export const AcknowledgeAWarning: Story = {
   parameters: overviewParams({ checks: warningChecks }),
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click((await canvas.findAllByRole('button', { name: 'Acknowledge' }))[0])
-    await seeText(canvas, 'System checks')
-  },
+  play: async ({ canvas, userEvent }) => { await userEvent.click((await canvas.findAllByRole('button', { name: 'Acknowledge' }))[0]); await seeText(canvas, 'System checks') },
 }
-
 export const GroupedWarnings: Story = {
   parameters: overviewParams({ checks: groupedChecks }),
   play: async ({ canvas, userEvent }) => {
@@ -135,11 +111,8 @@ export const GroupedWarnings: Story = {
     await seeText(canvas, 'Bluefin Boys is monitored but has no enabled sources')
   },
 }
-
 export const GroupedRowWithItsOwnStatus: Story = {
-  parameters: overviewParams({
-    checks: groupedChecks.map((c) => (c.id === 'legacy:mapping:3' ? { ...c, status: 'error', message: 'Under the Willow Gate was removed from Comick' } : c)),
-  }),
+  parameters: overviewParams({ checks: groupedChecks.map((c) => (c.id === 'legacy:mapping:3' ? { ...c, status: 'error', message: 'Under the Willow Gate was removed from Comick' } : c)) }),
   play: async ({ canvas, userEvent }) => {
     await clickBtn(canvas, userEvent, 'Show all 3 checks')
     const matching = (await canvas.findByText('Under the Willow Gate was removed from Comick')).closest('.health-check') as HTMLElement
@@ -150,7 +123,6 @@ export const GroupedRowWithItsOwnStatus: Story = {
     await expect(within(differing).getByText('Warning')).toBeVisible()
   },
 }
-
 export const SourceWithAffectedSeries: Story = {
   parameters: overviewParams({ checks: groupedChecks }),
   play: async ({ canvas, userEvent }) => {
@@ -159,12 +131,10 @@ export const SourceWithAffectedSeries: Story = {
     await isEnabled(canvas, 'button', 'Refresh')
   },
 }
-
 export const SourceRefreshing: Story = {
   parameters: { msw: [withOverview({ checks: groupedChecks }), getJson('/health/sources/:name', { ...sourceFailures, refreshing: true, done: 1, total: 3 })] },
   play: async ({ canvas }) => { await expect(await canvas.findByRole('button', { name: /Refreshing 1 of 3/ })).toHaveAttribute('data-loading') },
 }
-
 export const SourceRefreshStartsWithoutJump: Story = {
   parameters: { msw: [withOverview({ checks: groupedChecks }), getJson('/health/sources/:name', { ...sourceFailures, refreshing: true, done: 0, total: 0 })] },
   play: async ({ canvas }) => {
@@ -176,7 +146,6 @@ export const SourceRefreshStartsWithoutJump: Story = {
     await expect(button).not.toHaveAccessibleName(/3 of 3/)
   },
 }
-
 export const ScanRunning: Story = {
   parameters: overviewParams({ scans: [runningScan, verifyScan], openFindings: 2 }),
   play: async ({ canvas }) => {
@@ -184,7 +153,6 @@ export const ScanRunning: Story = {
     await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Cancel scan' })).toHaveLength(2))
   },
 }
-
 export const PartialScanError: Story = {
   parameters: overviewParams({ scans: [{ id: 9, status: 'partial', completed: 3100, total: 6200, verify: true, error: 'The scan stopped when /library/manhwa went offline' }] }),
   play: textPlay(/Last partial scan: The scan stopped/),
@@ -192,7 +160,6 @@ export const PartialScanError: Story = {
 export const NoChecksYet: Story = { parameters: overviewParams({ checks: [], files: 0 }), play: textPlay('No checks yet') }
 export const Loading: Story = { parameters: { msw: [getHang('/health')] } }
 export const LoadFailed: Story = { parameters: { msw: [getFail('/health', 500, 'The health monitor is not running')] }, play: textPlay('The health monitor is not running') }
-
 export const ScanMenu: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await clickBtn(canvas, userEvent, 'Scan files')
@@ -201,15 +168,10 @@ export const ScanMenu: Story = {
     await waitFor(() => expect(body.getByRole('menuitem', { name: /Verify/ })).toBeVisible())
   },
 }
-
 export const CacheFactsLoading: Story = {
   parameters: { msw: [getHang('/system/image-cache')] },
-  play: async ({ canvas, canvasElement }) => {
-    await seeText(canvas, 'Missing posters')
-    await expect(canvasElement.querySelectorAll('.health-fact-skeleton')).toHaveLength(3)
-  },
+  play: async ({ canvas, canvasElement }) => { await seeText(canvas, 'Missing posters'); await expect(canvasElement.querySelectorAll('.health-fact-skeleton')).toHaveLength(3) },
 }
-
 export const CacheFactsFailed: Story = {
   parameters: { msw: [getFail('/system/image-cache', 500, 'Cache folder is not readable')] },
   play: async ({ canvas }) => {
@@ -218,7 +180,6 @@ export const CacheFactsFailed: Story = {
     await expect(within(title.closest('[role="alert"]') as HTMLElement).getByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }
-
 export const RebuildImageCache: Story = {
   play: async ({ canvas, userEvent }) => {
     await seeText(canvas, 'Missing posters')

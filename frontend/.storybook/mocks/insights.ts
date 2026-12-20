@@ -11,13 +11,8 @@ import { importReady, scrobbleStatus } from './insights/scrobble'
 
 export * from './insights/stats'
 export * from './insights/scrobble'
-
 const rootFolders: RootFolder[] = [{ id: 1, path: '/library', freeSpace: 412_000_000_000, accessible: true }]
-const range = (request: Request) => {
-  const params = new URL(request.url).searchParams
-  return { from: params.get('from') ?? '2026-09-20', to: params.get('to') ?? '2026-10-19' }
-}
-
+const range = (request: Request) => { const params = new URL(request.url).searchParams; return { from: params.get('from') ?? '2026-09-20', to: params.get('to') ?? '2026-10-19' } }
 export const activityHandler = (kind: StatsKind = 'rich') =>
   http.get(api('/stats/activity'), ({ request }) => { const { from, to } = range(request); return HttpResponse.json(activityFor(from, to, kind)) })
 export const insightsHandler = (kind: StatsKind = 'rich') =>
@@ -29,26 +24,14 @@ export const libraryGrowthHandler = (kind: 'rich' | 'empty' = 'rich') =>
 export const yearsHandler = (years: number[] = [2024, 2025, 2026]) => getJson('/stats/years', years)
 export const progressSummaryHandler = (summary: ProgressSummary = progressSummaryRich) => getJson('/progress/summary', summary)
 export const usersHandler = () => getJson('/users', users)
-export const statsPageBase = (summary: ProgressSummary = progressSummaryRich): HttpHandler[] => [
-  progressSummaryHandler(summary), usersHandler(), getJson('/rootfolder', rootFolders),
-]
+export const statsPageBase = (summary: ProgressSummary = progressSummaryRich): HttpHandler[] => [progressSummaryHandler(summary), usersHandler(), getJson('/rootfolder', rootFolders)]
 export const statsHandlers = (kind: StatsKind): HttpHandler[] => [activityHandler(kind), insightsHandler(kind), standingHandler(kind)]
 export const scrobbleStatusHandler = (status: ScrobbleStatus = scrobbleStatus) => getJson('/scrobble/status', status)
-
 export const ratingImportHandlers = (state: RatingImportState = importReady): HttpHandler[] => [
-  postJson('/scrobble/import-ratings/:service/preview', { started: true }),
-  getJson('/scrobble/import-ratings/:service', state),
-  http.post(api('/scrobble/import-ratings/:service/apply'), async ({ request }) =>
-    HttpResponse.json({ applied: ((await request.json()) as { seriesIds: number[] }).seriesIds.length }),
-  ),
+  postJson('/scrobble/import-ratings/:service/preview', { started: true }), getJson('/scrobble/import-ratings/:service', state),
+  http.post(api('/scrobble/import-ratings/:service/apply'), async ({ request }) => HttpResponse.json({ applied: ((await request.json()) as { seriesIds: number[] }).seriesIds.length })),
 ]
-
-export const sectionProps: StatsSectionProps = {
-  range: { from: '2026-09-20', to: '2026-10-19' },
-  previous: { from: '2026-08-21', to: '2026-09-19' },
-  preset: '30d', windowLabel: 'the last 30 days',
-}
-
+export const sectionProps: StatsSectionProps = { range: { from: '2026-09-20', to: '2026-10-19' }, previous: { from: '2026-08-21', to: '2026-09-19' }, preset: '30d', windowLabel: 'the last 30 days' }
 export const scrobbleHandlers = (status: ScrobbleStatus = scrobbleStatus): HttpHandler[] => [
   scrobbleStatusHandler(status),
   postJson('/scrobble/sync', { message: 'Sync started.' }),
@@ -62,9 +45,7 @@ export const scrobbleHandlers = (status: ScrobbleStatus = scrobbleStatus): HttpH
     return HttpResponse.json({ service: String(params.service), reading: body.reading, ratings: body.ratings, anime: body.anime ?? null })
   }),
 ]
-
 let nextGoalId = 40
-
 export const insightsHandlers: HttpHandler[] = [
   yearsHandler(), activityHandler(), insightsHandler(), standingHandler(), libraryHandler(), libraryGrowthHandler(),
   ...getRoutes({ '/progress/achievements': achievements, '/progress/heatmap': heatmapDays, '/progress/leaderboard': leaderboard, '/rootfolder': rootFolders }),

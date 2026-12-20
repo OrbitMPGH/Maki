@@ -15,9 +15,7 @@ const meta = {
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = {}
-
 export const ClampsOnBlur: Story = {
   play: async ({ args, canvas, userEvent }) => {
     const field = await canvas.findByRole('textbox')
@@ -29,16 +27,7 @@ export const ClampsOnBlur: Story = {
     await waitFor(() => expect(field).toHaveValue('20'))
   },
 }
-
 export const EmptySnapsBack: Story = {
-  play: async ({ canvas, userEvent }) => {
-    const field = await canvas.findByRole('textbox')
-    await userEvent.clear(field)
-    await userEvent.tab()
-    await waitFor(() => expect(field).toHaveValue('5'))
-  },
+  play: async ({ canvas, userEvent }) => { const field = await canvas.findByRole('textbox'); await userEvent.clear(field); await userEvent.tab(); await waitFor(() => expect(field).toHaveValue('5')) },
 }
-
-export const ZeroMeansOff: Story = {
-  args: { value: 0, min: 0, label: 'Download timeout (minutes)', description: '0 means no limit.' },
-}
+export const ZeroMeansOff: Story = { args: { value: 0, min: 0, label: 'Download timeout (minutes)', description: '0 means no limit.' } }

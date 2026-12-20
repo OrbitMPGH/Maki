@@ -2,131 +2,73 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
   :root {
-    --ground: #f7f8fa; --panel: #fff; --panel-sunk: #f0f2f6;
-    --ink: #171a21; --ink-soft: #545b6b; --ink-faint: #858da0;
-    --line: #dfe3ea; --line-soft: #ebeef3;
-    --accent: #4f57c9; --accent-soft: #ecedfb;
-    --ok: #1c8a55; --ok-soft: #e4f4ec;
-    --bad: #b8402f; --bad-soft: #fbe9e6;
-    --kept: #8a6d1f; --kept-soft: #f7f0dd;
-    --f-ui: "IBM Plex Sans", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
-    --f-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+    --ground: #f7f8fa; --panel: #fff; --panel-sunk: #f0f2f6; --ink: #171a21; --ink-soft: #545b6b; --ink-faint: #858da0;
+    --line: #dfe3ea; --line-soft: #ebeef3; --accent: #4f57c9; --accent-soft: #ecedfb; --ok: #1c8a55; --ok-soft: #e4f4ec;
+    --bad: #b8402f; --bad-soft: #fbe9e6; --kept: #8a6d1f; --kept-soft: #f7f0dd;
+    --f-ui: "IBM Plex Sans", ui-sans-serif, system-ui, "Segoe UI", sans-serif; --f-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-      --ground: #101218; --panel: #171a22; --panel-sunk: #1e222c;
-      --ink: #e8eaf0; --ink-soft: #a4acbd; --ink-faint: #737c8e;
-      --line: #2a2f3b; --line-soft: #222732;
-      --accent: #8b92ef; --accent-soft: #23263a;
-      --ok: #4cc98a; --ok-soft: #16301f;
-      --bad: #f0806e; --bad-soft: #351c19;
-      --kept: #d6ac4e; --kept-soft: #2e2716;
+      --ground: #101218; --panel: #171a22; --panel-sunk: #1e222c; --ink: #e8eaf0; --ink-soft: #a4acbd; --ink-faint: #737c8e;
+      --line: #2a2f3b; --line-soft: #222732; --accent: #8b92ef; --accent-soft: #23263a; --ok: #4cc98a; --ok-soft: #16301f;
+      --bad: #f0806e; --bad-soft: #351c19; --kept: #d6ac4e; --kept-soft: #2e2716;
     }
   }
   :root[data-theme="dark"] {
-    --ground: #101218; --panel: #171a22; --panel-sunk: #1e222c;
-    --ink: #e8eaf0; --ink-soft: #a4acbd; --ink-faint: #737c8e;
-    --line: #2a2f3b; --line-soft: #222732;
-    --accent: #8b92ef; --accent-soft: #23263a;
-    --ok: #4cc98a; --ok-soft: #16301f;
-    --bad: #f0806e; --bad-soft: #351c19;
-    --kept: #d6ac4e; --kept-soft: #2e2716;
+    --ground: #101218; --panel: #171a22; --panel-sunk: #1e222c; --ink: #e8eaf0; --ink-soft: #a4acbd; --ink-faint: #737c8e;
+    --line: #2a2f3b; --line-soft: #222732; --accent: #8b92ef; --accent-soft: #23263a; --ok: #4cc98a; --ok-soft: #16301f;
+    --bad: #f0806e; --bad-soft: #351c19; --kept: #d6ac4e; --kept-soft: #2e2716;
   }
-
   * { box-sizing: border-box; }
   body { background: var(--ground); color: var(--ink); font: 15px/1.5 var(--f-ui); -webkit-font-smoothing: antialiased; }
   .wrap, .bar-inner, .rail { max-width: 1080px; margin: 0 auto; padding-inline: 20px; }
   .wrap { padding-block: 0 72px; }
-
-  header.bar {
-    position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20;
-    background: color-mix(in srgb, var(--ground) 92%, transparent);
-    backdrop-filter: blur(10px); border-bottom: 1px solid var(--line);
-  }
+  header.bar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; background: color-mix(in srgb, var(--ground) 92%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
   .bar-inner { padding-block: 14px; display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: baseline; }
   h1 { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
   .lede { color: var(--ink-soft); font-size: 13.5px; margin: 0; flex: 1 1 320px; min-width: 0; }
   .counts { display: flex; gap: 16px; font-variant-numeric: tabular-nums; font-size: 13px; color: var(--ink-soft); }
   .counts b { color: var(--ink); font-weight: 600; }
   .rail { padding-bottom: 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-
-  button.chip {
-    font: inherit; font-size: 13px; color: var(--ink-soft); background: var(--panel);
-    border: 1px solid var(--line); border-radius: 999px; padding: 5px 13px; cursor: pointer;
-  }
-  button.chip[aria-pressed="true"] {
-    background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-    color: var(--accent); font-weight: 500;
-  }
+  button.chip { font: inherit; font-size: 13px; color: var(--ink-soft); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 5px 13px; cursor: pointer; }
+  button.chip[aria-pressed="true"] { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--accent); font-weight: 500; }
   :is(button.chip, input, textarea, button):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  input.search {
-    font: inherit; font-size: 13px; flex: 1 1 200px; min-width: 0;
-    background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 7px; padding: 6px 11px;
-  }
+  input.search { font: inherit; font-size: 13px; flex: 1 1 200px; min-width: 0; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 7px; padding: 6px 11px; }
   .progress { height: 3px; background: var(--line-soft); overflow: hidden; }
   .progress > i { display: block; height: 100%; background: var(--accent); transition: width .25s ease; }
   @media (prefers-reduced-motion: reduce) { .progress > i { transition: none; } }
-
-  h2.file {
-    font: 500 12px var(--f-mono); color: var(--ink-faint); letter-spacing: 0.02em;
-    margin: 34px 0 10px; padding-bottom: 7px; border-bottom: 1px solid var(--line-soft); overflow-wrap: anywhere;
-  }
+  h2.file { font: 500 12px var(--f-mono); color: var(--ink-faint); letter-spacing: 0.02em; margin: 34px 0 10px; padding-bottom: 7px; border-bottom: 1px solid var(--line-soft); overflow-wrap: anywhere; }
   .stack { display: flex; flex-direction: column; gap: 10px; }
-
-  article {
-    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
-    padding: 13px 15px; display: flex; flex-direction: column; gap: 10px;
-  }
+  article { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 13px 15px; display: flex; flex-direction: column; gap: 10px; }
   article[data-verdict="ok"] { border-color: color-mix(in srgb, var(--ok) 42%, var(--line)); }
   article[data-verdict="bad"] { border-color: color-mix(in srgb, var(--bad) 48%, var(--line)); }
-
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 22px; }
   @media (max-width: 660px) { .pair { grid-template-columns: 1fr; } }
   .side { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
   .side > span { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--ink-faint); }
   .side > p { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
   .side.target > p { font-weight: 500; }
-
   .meta { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; border-top: 1px solid var(--line-soft); padding-top: 9px; }
-  code.key {
-    font: 11.5px var(--f-mono); color: var(--ink-faint); background: var(--panel-sunk);
-    border-radius: 5px; padding: 2px 7px; overflow-wrap: anywhere;
-  }
+  code.key { font: 11.5px var(--f-mono); color: var(--ink-faint); background: var(--panel-sunk); border-radius: 5px; padding: 2px 7px; overflow-wrap: anywhere; }
   .tag { font-size: 11px; border-radius: 5px; padding: 2px 7px; font-weight: 500; }
   .tag.kept { background: var(--kept-soft); color: var(--kept); }
   .tag.settled { background: var(--panel-sunk); color: var(--ink-faint); }
   .tag.note { background: var(--panel-sunk); color: var(--ink-soft); font-weight: 400; }
   .verdict { display: flex; gap: 6px; margin-left: auto; }
-
-  button.mark {
-    font: inherit; font-size: 12.5px; border-radius: 7px; padding: 4px 11px; cursor: pointer;
-    border: 1px solid var(--line); background: var(--panel); color: var(--ink-soft);
-  }
+  button.mark { font: inherit; font-size: 12.5px; border-radius: 7px; padding: 4px 11px; cursor: pointer; border: 1px solid var(--line); background: var(--panel); color: var(--ink-soft); }
   button.mark:hover { border-color: var(--ink-faint); }
   button.mark[aria-pressed="true"][data-mark="ok"] { background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 45%, transparent); color: var(--ok); font-weight: 600; }
   button.mark[aria-pressed="true"][data-mark="bad"] { background: var(--bad-soft); border-color: color-mix(in srgb, var(--bad) 50%, transparent); color: var(--bad); font-weight: 600; }
-
-  textarea.fix {
-    font: inherit; font-size: 14px; width: 100%; min-height: 62px; resize: vertical;
-    background: var(--panel-sunk); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
-  }
+  textarea.fix { font: inherit; font-size: 14px; width: 100%; min-height: 62px; resize: vertical; background: var(--panel-sunk); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
   textarea.fix::placeholder { color: var(--ink-faint); }
   .empty { text-align: center; color: var(--ink-faint); padding: 60px 0; }
   .saving { font-size: 12px; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
 </style>
-
 <header class="bar">
   <div class="bar-inner">
     <h1>Svenska</h1>
-    <p class="lede">
-      Machine translated, none of it confirmed. Mark what reads wrong and, where you can,
-      write what it should say. The source file above each group is the context that decides it.
-    </p>
-    <div class="counts">
-      <span><b id="c-done">0</b> reviewed</span>
-      <span><b id="c-bad">0</b> flagged</span>
-      <span><b id="c-all">0</b> total</span>
-    </div>
+    <p class="lede">Machine translated, none of it confirmed. Mark what reads wrong and, where you can, write what it should say. The source file above each group is the context that decides it.</p>
+    <div class="counts"><span><b id="c-done">0</b> reviewed</span><span><b id="c-bad">0</b> flagged</span><span><b id="c-all">0</b> total</span></div>
   </div>
   <div class="rail">
     <button class="chip" data-filter="all" aria-pressed="true">Everything</button>
@@ -138,132 +80,71 @@
   </div>
   <div class="progress"><i id="bar" style="width:0%"></i></div>
 </header>
-
 <main class="wrap" id="main"></main>
-
 <script>
-  const DATA = "__REVIEW_DATA__";
-  const { entries: ENTRIES, locale: LOCALE } = DATA;
-  const idOf = (e) => e.component + ":" + e.key;
-  const $ = (id) => document.getElementById(id);
-  const el = (tag, props, ...children) => {
-    const node = Object.assign(document.createElement(tag), props);
-    node.append(...children);
-    return node;
-  };
-
+  const { entries: ENTRIES, locale: LOCALE } = "__REVIEW_DATA__";
+  const idOf = (e) => e.component + ":" + e.key, $ = (id) => document.getElementById(id);
+  const el = (tag, props, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
   let verdicts = {}, filter = "all", query = "", db = null, timer = null;
-  const main = $("main"), saving = $("saving");
-  const docRef = () => db && db.doc("review/" + LOCALE);
-
+  const main = $("main"), saving = $("saving"), docRef = () => db && db.doc("review/" + LOCALE);
   function save() {
     if (!db) return;
-    saving.textContent = "Saving…";
-    clearTimeout(timer);
+    saving.textContent = "Saving…"; clearTimeout(timer);
     timer = setTimeout(async () => {
-      try {
-        await docRef().set({ verdicts, updatedAt: new Date().toISOString() });
-        saving.textContent = "Saved";
-      } catch (err) {
-        saving.textContent = err?.code === "invalid_argument" ? "Read only" : "Not saved";
-      }
+      try { await docRef().set({ verdicts, updatedAt: new Date().toISOString() }); saving.textContent = "Saved"; }
+      catch (err) { saving.textContent = err?.code === "invalid_argument" ? "Read only" : "Not saved"; }
     }, 450);
   }
-
-  function matches(e) {
+  const matches = (e) => {
     const v = verdicts[idOf(e)];
-    if (filter === "todo" && v?.mark) return false;
-    if (filter === "bad" && v?.mark !== "bad") return false;
-    if (filter === "kept" && !e.kept) return false;
+    if ((filter === "todo" && v?.mark) || (filter === "bad" && v?.mark !== "bad") || (filter === "kept" && !e.kept)) return false;
     return !query || `${e.english}\n${e.translation}\n${e.key}`.toLowerCase().includes(query);
-  }
-
+  };
   function counts() {
     let done = 0, bad = 0;
-    for (const e of ENTRIES) {
-      const m = verdicts[idOf(e)]?.mark;
-      if (m) done++;
-      if (m === "bad") bad++;
-    }
-    $("c-done").textContent = done;
-    $("c-bad").textContent = bad;
-    $("c-all").textContent = ENTRIES.length;
+    for (const e of ENTRIES) { const m = verdicts[idOf(e)]?.mark; if (m) done++; if (m === "bad") bad++; }
+    $("c-done").textContent = done; $("c-bad").textContent = bad; $("c-all").textContent = ENTRIES.length;
     $("bar").style.width = (ENTRIES.length ? Math.round((done / ENTRIES.length) * 100) : 0) + "%";
   }
-
-  const field = (label, text, cls = "") =>
-    el("div", { className: cls ? "side " + cls : "side" }, el("span", { textContent: label }), el("p", { textContent: text }));
-
+  const field = (label, text, cls = "") => el("div", { className: cls ? "side " + cls : "side" }, el("span", { textContent: label }), el("p", { textContent: text }));
   function card(e) {
-    const id = idOf(e), v = verdicts[id] || {};
-    const art = el("article", {});
+    const id = idOf(e), v = verdicts[id] || {}, art = el("article", {});
     if (v.mark) art.dataset.verdict = v.mark;
     art.append(el("div", { className: "pair" }, field("English", e.english), field("Svenska", e.translation, "target")));
-
     const meta = el("div", { className: "meta" }, el("code", { className: "key", textContent: e.key }));
     if (e.kept) meta.append(el("span", { className: "tag kept", textContent: "left in English" }));
     if (!e.pending) meta.append(el("span", { className: "tag settled", textContent: "already confirmed" }));
     for (const n of e.notes) meta.append(el("span", { className: "tag note", textContent: n }));
-
     const box = el("div", { className: "verdict" });
     for (const [mark, label] of [["ok", "Reads right"], ["bad", "Wrong"]]) {
       const b = el("button", { className: "mark", type: "button", textContent: label });
-      b.dataset.mark = mark;
-      b.setAttribute("aria-pressed", String(v.mark === mark));
-      b.addEventListener("click", () => {
-        const now = verdicts[id] || {};
-        verdicts[id] = { ...now, mark: now.mark === mark ? null : mark };
-        save(); draw();
-      });
+      b.dataset.mark = mark; b.setAttribute("aria-pressed", String(v.mark === mark));
+      b.addEventListener("click", () => { const now = verdicts[id] || {}; verdicts[id] = { ...now, mark: now.mark === mark ? null : mark }; save(); draw(); });
       box.append(b);
     }
-    meta.append(box);
-    art.append(meta);
-
+    meta.append(box); art.append(meta);
     if (v.mark === "bad") {
-      const fix = el("textarea", {
-        className: "fix", id: "fix-" + id.replace(/[^a-zA-Z0-9]/g, "_"),
-        placeholder: "What should it say? Leave blank if you only know it is wrong.", value: v.fix || "",
-      });
+      const fix = el("textarea", { className: "fix", id: "fix-" + id.replace(/[^a-zA-Z0-9]/g, "_"), placeholder: "What should it say? Leave blank if you only know it is wrong.", value: v.fix || "" });
       fix.addEventListener("input", () => { verdicts[id] = { ...(verdicts[id] || {}), fix: fix.value }; save(); });
       art.append(fix);
     }
     return art;
   }
-
   function draw() {
-    counts();
-    const shown = ENTRIES.filter(matches);
-    main.textContent = "";
+    counts(); const shown = ENTRIES.filter(matches); main.textContent = "";
     if (!shown.length) return main.append(el("p", { className: "empty", textContent: "Nothing here." }));
     let file = null, stack = null;
     for (const e of shown) {
-      if (e.file !== file) {
-        file = e.file;
-        stack = el("div", { className: "stack" });
-        main.append(el("h2", { className: "file", textContent: file }), stack);
-      }
+      if (e.file !== file) { file = e.file; stack = el("div", { className: "stack" }); main.append(el("h2", { className: "file", textContent: file }), stack); }
       stack.append(card(e));
     }
   }
-
   const chips = [...document.querySelectorAll(".chip")];
-  for (const chip of chips) {
-    chip.addEventListener("click", () => {
-      filter = chip.dataset.filter;
-      for (const c of chips) c.setAttribute("aria-pressed", String(c === chip));
-      draw();
-    });
-  }
+  for (const chip of chips) chip.addEventListener("click", () => { filter = chip.dataset.filter; for (const c of chips) c.setAttribute("aria-pressed", String(c === chip)); draw(); });
   $("q").addEventListener("input", (ev) => { query = ev.target.value.trim().toLowerCase(); draw(); });
   draw();
-
   (async () => {
-    db = await window.claude?.use?.("db");
-    if (!db) return;
-    try {
-      const snap = await docRef().get();
-      if (snap.exists) { verdicts = snap.data().verdicts || {}; draw(); }
-    } catch {}
+    db = await window.claude?.use?.("db"); if (!db) return;
+    try { const snap = await docRef().get(); if (snap.exists) { verdicts = snap.data().verdicts || {}; draw(); } } catch {}
   })();
 </script>

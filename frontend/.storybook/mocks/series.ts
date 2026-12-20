@@ -3,10 +3,9 @@ import type { ArchivePreview, SeriesDto } from '../../src/api/types'
 import type { SeriesReadingStats } from '../../src/api/seriesReadingStats'
 import type { ChapterShape } from './series/fixtures'
 import {
-  chaptersFor, compareSnapshot, filesFor, mappingsFor, progressFor, providerDetail, relatedItems,
-  releases, relinkPlan, renamePlan, resolvedSourceUrl, rootFolders, scanStatusDone, scrobble,
-  seriesConversionNone, seriesDto, similarItems, sourceInfos, sourceOrderFor, sourceSearchResults,
-  tags, undoRestored, upgradeProfiles,
+  chaptersFor, compareSnapshot, filesFor, mappingsFor, progressFor, providerDetail, relatedItems, releases, relinkPlan, renamePlan,
+  resolvedSourceUrl, rootFolders, scanStatusDone, scrobble, seriesConversionNone, seriesDto, similarItems, sourceInfos, sourceOrderFor,
+  sourceSearchResults, tags, undoRestored, upgradeProfiles,
 } from './series/fixtures'
 import { api, daysAgo, emptyApi, failWith, getRoutes, hoursAgo, okRoutes, postJson, putJson } from './api'
 import { catalogue, seriesLookupHandler } from './shared'
@@ -14,38 +13,24 @@ import { notesHandlers } from './notes'
 import { outlookFor } from './operations/upcoming'
 
 export * from './series/fixtures'
-
 const noContent = () => new HttpResponse(null, { status: 204 })
 const bodyOf = async (request: Request) => ((await request.json().catch(() => ({}))) ?? {}) as Record<string, unknown>
-
 export const scenarios: Record<number, { shape: ChapterShape; overrides?: Partial<SeriesDto> }> = {
-  1: { shape: { missing: [17, 18, 52], specials: [10.5, 60.5], upgradeable: 6 }, overrides: { upgradeProfileId: 1 } },
-  2: { shape: { trailingMissing: 0 } },
-  3: { shape: { missing: [12, 13, 14, 15, 16, 41, 42], trailingMissing: 8, unwanted: [20] } },
-  4: { shape: { trailingMissing: 0 } },
-  5: { shape: { trailingMissing: 0 } },
-  6: { shape: { missing: [88, 89, 90], trailingMissing: 24, limit: 90 } },
-  7: { shape: { trailingMissing: 0 } },
+  1: { shape: { missing: [17, 18, 52], specials: [10.5, 60.5], upgradeable: 6 }, overrides: { upgradeProfileId: 1 } }, 2: { shape: { trailingMissing: 0 } },
+  3: { shape: { missing: [12, 13, 14, 15, 16, 41, 42], trailingMissing: 8, unwanted: [20] } }, 4: { shape: { trailingMissing: 0 } },
+  5: { shape: { trailingMissing: 0 } }, 6: { shape: { missing: [88, 89, 90], trailingMissing: 24, limit: 90 } }, 7: { shape: { trailingMissing: 0 } },
 }
-
 const idOf = (params: Record<string, string | readonly string[] | undefined>) => Number(params.id)
 const known = (id: number) => catalogue.some((s) => s.id === id)
 const shapeOf = (id: number): ChapterShape => scenarios[id]?.shape ?? {}
 const notFound = () => failWith(404, 'Series not found', 'error.series.notFound')
-
 export const seriesFor = (id: number) => seriesDto(id, scenarios[id]?.overrides)
-export const archivedSeriesDto = (id = 1) =>
-  seriesDto(id, { ...scenarios[id]?.overrides, monitored: false, archivedAt: hoursAgo(24 * 12), archivedByUserId: 1 })
+export const archivedSeriesDto = (id = 1) => seriesDto(id, { ...scenarios[id]?.overrides, monitored: false, archivedAt: hoursAgo(24 * 12), archivedByUserId: 1 })
 export const hintedSeriesDto = (id = 2) => ({ ...seriesFor(id), archiveHintEligible: true, finished: true })
-
 export const archivePreview = (preview: Partial<ArchivePreview> = {}): HttpHandler =>
-  http.get(api('/series/:id/archive-preview'), () =>
-    HttpResponse.json({ freeableBytes: 2_400_000_000, otherActiveReaders: 0, redownloadableChapters: 0, ...preview } satisfies ArchivePreview),
-  )
-
+  http.get(api('/series/:id/archive-preview'), () => HttpResponse.json({ freeableBytes: 2_400_000_000, otherActiveReaders: 0, redownloadableChapters: 0, ...preview } satisfies ArchivePreview))
 const echoField = (method: 'post' | 'put', path: string, outKey: string, inKey = 'mode', fallback?: unknown) =>
   http[method](api(path), async ({ request }) => HttpResponse.json({ [outKey]: (await bodyOf(request))[inKey] ?? fallback }))
-
 const seriesMutations: HttpHandler[] = [
   archivePreview(),
   ...okRoutes('delete', ['/series/:id', '/series/:id/anime-resume/dismiss', '/sourcemapping/:id']),
@@ -117,32 +102,24 @@ const seriesMutations: HttpHandler[] = [
     return HttpResponse.json({ id: 99, label, color, seriesCount: 0 })
   }),
 ]
-
 export const seriesHandlers: HttpHandler[] = [
   ...getRoutes({
-    '/series/:id/pageconversion/history': seriesConversionNone, '/series/:id/scrobble': scrobble,
-    '/series/:id/metadata/history': [], '/search/resolvesource': resolvedSourceUrl,
-    '/upgrades/scan/status': scanStatusDone, '/reader/series/:id/reading-map': { chapters: [] },
+    '/series/:id/pageconversion/history': seriesConversionNone, '/series/:id/scrobble': scrobble, '/series/:id/metadata/history': [],
+    '/search/resolvesource': resolvedSourceUrl, '/upgrades/scan/status': scanStatusDone, '/reader/series/:id/reading-map': { chapters: [] },
   }),
   emptyApi('get', '/series/:id/anime-resume'),
   emptyApi('get', '/reader/series/:id/last-pages'),
   postJson('/release/grab', { queueItemId: 9200 }),
   postJson('/series/:id/relink', { moved: 6, superseded: 1, deleted: 0, kept: 1, failed: 0, freedBytes: 0 }),
   http.get(api('/series/:id'), ({ params }) => (known(idOf(params)) ? HttpResponse.json(seriesFor(idOf(params))) : notFound())),
-  http.get(api('/chapter'), ({ request }) => {
-    const id = Number(new URL(request.url).searchParams.get('seriesId'))
-    return HttpResponse.json(known(id) ? chaptersFor(id, shapeOf(id)) : [])
-  }),
+  http.get(api('/chapter'), ({ request }) => { const id = Number(new URL(request.url).searchParams.get('seriesId')); return HttpResponse.json(known(id) ? chaptersFor(id, shapeOf(id)) : []) }),
   http.get(api('/series/:id/files/summary'), ({ params }) => {
     const id = idOf(params)
     if (!known(id)) return notFound()
     const files = filesFor(id, chaptersFor(id, shapeOf(id)))
     return HttpResponse.json({ count: files.length, unlinkedOnDisk: files.filter((f) => f.onDisk && f.status !== 'linked').length })
   }),
-  http.get(api('/series/:id/files'), ({ params }) => {
-    const id = idOf(params)
-    return known(id) ? HttpResponse.json(filesFor(id, chaptersFor(id, shapeOf(id)))) : notFound()
-  }),
+  http.get(api('/series/:id/files'), ({ params }) => { const id = idOf(params); return known(id) ? HttpResponse.json(filesFor(id, chaptersFor(id, shapeOf(id)))) : notFound() }),
   http.get(api('/series/:id/reading-stats'), ({ params }) => (idOf(params) === 1 ? HttpResponse.json(seriesReadingStats) : noContent())),
   http.get(api('/series/:id/related'), ({ params }) => HttpResponse.json(relatedItems(idOf(params)))),
   http.get(api('/series/:id/similar'), ({ params }) => HttpResponse.json(similarItems(idOf(params)))),
@@ -158,47 +135,31 @@ export const seriesHandlers: HttpHandler[] = [
   http.get(api('/sourcemapping/compare'), ({ request }) => HttpResponse.json(compareSnapshot(Number(new URL(request.url).searchParams.get('seriesId'))))),
   http.post(api('/sourcemapping/compare'), async ({ request }) => HttpResponse.json(compareSnapshot(Number((await bodyOf(request)).seriesId)))),
   http.get(api('/search/source'), ({ request }) => HttpResponse.json(sourceSearchResults(new URL(request.url).searchParams.get('query') ?? ''))),
-  http.get(api('/sourcemapping'), ({ request }) => {
-    const id = Number(new URL(request.url).searchParams.get('seriesId'))
-    return HttpResponse.json(known(id) ? mappingsFor(id) : [])
-  }),
-  http.get(api('/sourcemapping/quality'), ({ request }) => {
-    const id = Number(new URL(request.url).searchParams.get('seriesId'))
-    return HttpResponse.json(sourceOrderFor(known(id) ? id : 1))
-  }),
-  http.get(api('/reader/series/:id/progress'), ({ params }) => {
-    const id = idOf(params)
-    return HttpResponse.json(known(id) ? progressFor(id, chaptersFor(id, shapeOf(id))) : [])
-  }),
+  http.get(api('/sourcemapping'), ({ request }) => { const id = Number(new URL(request.url).searchParams.get('seriesId')); return HttpResponse.json(known(id) ? mappingsFor(id) : []) }),
+  http.get(api('/sourcemapping/quality'), ({ request }) => { const id = Number(new URL(request.url).searchParams.get('seriesId')); return HttpResponse.json(sourceOrderFor(known(id) ? id : 1)) }),
+  http.get(api('/reader/series/:id/progress'), ({ params }) => { const id = idOf(params); return HttpResponse.json(known(id) ? progressFor(id, chaptersFor(id, shapeOf(id))) : []) }),
   http.get(api('/reader/series/:id/continue'), ({ params }) => {
     const id = idOf(params)
     return HttpResponse.json(known(id) ? { chapterId: id * 1000 + 10 * (catalogue[id - 1].read + 1), page: 0 } : null)
   }),
   ...seriesMutations,
 ]
-
 export const seriesPageHandlers: HttpHandler[] = [
   ...notesHandlers,
   ...getRoutes({
-    '/series': () => catalogue.map((s) => seriesDto(s.id)),
-    '/queue': { items: [], total: 0, page: 1, pageSize: 200 }, '/reader/used': { used: true },
-    '/rootfolder': rootFolders, '/recommendations/reviews': { reviews: [], quickTakes: [], unavailable: [] },
-    '/recommendations/reviews/:id': { reviews: [], quickTakes: [], unavailable: [] },
-    '/tags': tags, '/search/sources': sourceInfos, '/upgrade-profiles': upgradeProfiles,
-    '/upgrades/proposals': [], '/settings/sources/priority': { order: sourceInfos.map((s) => s.name), disabled: ['shonenplaza'] },
-    '/recyclebin/retention': { days: 14 },
+    '/series': () => catalogue.map((s) => seriesDto(s.id)), '/queue': { items: [], total: 0, page: 1, pageSize: 200 }, '/reader/used': { used: true }, '/rootfolder': rootFolders,
+    '/recommendations/reviews': { reviews: [], quickTakes: [], unavailable: [] }, '/recommendations/reviews/:id': { reviews: [], quickTakes: [], unavailable: [] }, '/tags': tags,
+    '/search/sources': sourceInfos, '/upgrade-profiles': upgradeProfiles, '/upgrades/proposals': [],
+    '/settings/sources/priority': { order: sourceInfos.map((s) => s.name), disabled: ['shonenplaza'] }, '/recyclebin/retention': { days: 14 },
   }),
   http.get(api('/recommendations/detail/:id'), ({ params }) => {
     const entry = catalogue.find((s) => String(s.mangaBakaId) === String(params.id))
     return entry ? HttpResponse.json(providerDetail(entry.id)) : failWith(404, 'Not found')
   }),
 ]
-
 const weeklyMinutes = [0, 0, 35, 62, 48, 0, 20, 95, 120, 74, 40, 0, 58, 88, 110, 66, 30, 52, 77, 41]
 export const seriesReadingStats: SeriesReadingStats = {
-  seconds: 42_240, timedChapters: 88, chapterMedianSeconds: 480, elsewhereMedianSeconds: 360, sittings: 37,
-  firstReadAt: daysAgo(115), lastReadAt: hoursAgo(26), bucketUnit: 'week',
+  seconds: 42_240, timedChapters: 88, chapterMedianSeconds: 480, elsewhereMedianSeconds: 360, sittings: 37, firstReadAt: daysAgo(115), lastReadAt: hoursAgo(26), bucketUnit: 'week',
   timeline: weeklyMinutes.map((minutes, i) => ({ bucket: new Date(Date.UTC(2026, 5, 8 + i * 7)).toISOString().slice(0, 10), seconds: minutes * 60 })),
 }
-
 export const seriesMsw = (...variants: HttpHandler[]): HttpHandler[] => [seriesLookupHandler, ...variants, ...seriesPageHandlers]

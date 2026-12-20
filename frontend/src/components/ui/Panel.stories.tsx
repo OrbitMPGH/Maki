@@ -10,7 +10,6 @@ const meta = {
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = { play: async ({ canvas }) => { await expect((await canvas.findByText('Disk usage')).closest('.panel')).not.toBeNull() } }
 export const NoPadding: Story = { args: { p: 0 } }
 export const Sunken: Story = { args: { className: 'layer-sunken' } }

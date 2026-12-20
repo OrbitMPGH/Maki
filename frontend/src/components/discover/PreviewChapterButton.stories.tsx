@@ -8,22 +8,18 @@ import { calledTimes, clickBtn, rolePlay, seeRole, seeText, withMaxWidth, type S
 import { PreviewChapterButton } from './PreviewChapterButton'
 
 const meta = {
-  component: PreviewChapterButton, tags: ['ai-generated'],
-  args: { providerId: '30000', title: 'The Salt Cartographer', onRead: fn() },
+  component: PreviewChapterButton, tags: ['ai-generated'], args: { providerId: '30000', title: 'The Salt Cartographer', onRead: fn() },
   decorators: [withMaxWidth(320)], parameters: { layout: 'padded', msw: discoverPage() },
 } satisfies Meta<typeof PreviewChapterButton>
 export default meta
 type Story = StoryObj<typeof meta>
-
 const previewRoutes = (build: (id: string) => unknown) => discoverPage(
-  http.post(api('/preview/:id'), ({ params }) => HttpResponse.json(build(String(params.id)))),
-  http.get(api('/preview/:id'), ({ params }) => HttpResponse.json(build(String(params.id)))),
+  http.post(api('/preview/:id'), ({ params }) => HttpResponse.json(build(String(params.id)) as never)),
+  http.get(api('/preview/:id'), ({ params }) => HttpResponse.json(build(String(params.id)) as never)),
 )
 const clickStory = (msw: Story['parameters'] | undefined, check: (c: Scope, onRead: unknown) => Promise<unknown>): Story => ({
-  ...(msw ? { parameters: msw } : {}),
-  play: async ({ args, canvas, userEvent }) => { await clickBtn(canvas, userEvent, 'Preview first chapter'); await check(canvas, args.onRead) },
+  ...(msw ? { parameters: msw } : {}), play: async ({ args, canvas, userEvent }) => { await clickBtn(canvas, userEvent, 'Preview first chapter'); await check(canvas, args.onRead) },
 })
-
 export const Idle: Story = { play: rolePlay('button', 'Preview first chapter') }
 export const ReadyOpensReader = clickStory(undefined, (_, onRead) => calledTimes(onRead, 1))
 export const Downloading = clickStory({ msw: previewRoutes(previewFetching) }, (c) => seeText(c, /Downloading, 3 of 8 pages/))

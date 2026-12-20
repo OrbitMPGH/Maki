@@ -12,11 +12,6 @@ import { OVERLAY_Z } from './overlayZ'
 
 const NUDGE_DELAY_MS = 600
 
-/**
- * The final rating, asked at the end of the series' last chapter. The same line, endpoints and "keep
- * your so-far score" shortcut as the series page's finished hint; only where it sits is new. Once
- * rated, one decimal nudges it and the breakdown stays a tap away.
- */
 export default function ChapterEndRating({ seriesId, soFar }: { seriesId: number; soFar: number | null }) {
   const { t } = useLingui()
   const queryClient = useQueryClient()
@@ -29,8 +24,6 @@ export default function ChapterEndRating({ seriesId, soFar }: { seriesId: number
   const nudgeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pendingNudge = useRef<number | null>(null)
   const { mutate: saveRating } = setRating
-
-  // Leaving within the delay saves the last nudge rather than dropping it.
   useEffect(
     () => () => {
       if (nudgeTimer.current) clearTimeout(nudgeTimer.current)
@@ -38,35 +31,15 @@ export default function ChapterEndRating({ seriesId, soFar }: { seriesId: number
     },
     [saveRating, seriesId],
   )
-
-  const settle = (rating: number | null) => {
-    setAnswer({ rating })
-    void queryClient.invalidateQueries({ queryKey: ['reader-ending', seriesId] })
-  }
+  const settle = (rating: number | null) => { setAnswer({ rating }); void queryClient.invalidateQueries({ queryKey: ['reader-ending', seriesId] }) }
   const rate = (rating: number) => setRating.mutate({ seriesId, rating }, { onSuccess: () => settle(rating) })
-
-  const panel =
-    series
-      ? {
-          seriesId,
-          value: answer?.rating ?? series.rating,
-          finished: true,
-          breakdown: series.ratingBreakdown ?? null,
-          onChange: rate,
-        }
-      : undefined
+  const panel = series ? { seriesId, value: answer?.rating ?? series.rating, finished: true, breakdown: series.ratingBreakdown ?? null, onChange: rate } : undefined
   const breakDown = panel && (
     <RatingPanelOpener
-      panel={panel}
-      zIndex={OVERLAY_Z}
-      target={(toggle) => (
-        <Button size="compact-sm" variant="subtle" leftSection={<IconAdjustmentsHorizontal size={16} />} onClick={toggle}>
-          <Trans>Break it down</Trans>
-        </Button>
-      )}
+      panel={panel} zIndex={OVERLAY_Z}
+      target={(toggle) => (<Button size="compact-sm" variant="subtle" leftSection={<IconAdjustmentsHorizontal size={16} />} onClick={toggle}><Trans>Break it down</Trans></Button>)}
     />
   )
-
   if (answer) {
     if (answer.rating == null) return null
     const current = answer.rating
@@ -76,16 +49,11 @@ export default function ChapterEndRating({ seriesId, soFar }: { seriesId: number
       setAnswer({ rating: next })
       pendingNudge.current = next
       if (nudgeTimer.current) clearTimeout(nudgeTimer.current)
-      nudgeTimer.current = setTimeout(() => {
-        pendingNudge.current = null
-        saveRating({ seriesId, rating: next })
-      }, NUDGE_DELAY_MS)
+      nudgeTimer.current = setTimeout(() => { pendingNudge.current = null; saveRating({ seriesId, rating: next }) }, NUDGE_DELAY_MS)
     }
     return (
       <Group gap="xs" justify="center" wrap="wrap">
-        <span className="reader-end-note tnum" role="status">
-          <Trans>Rated {rating}/10</Trans>
-        </span>
+        <span className="reader-end-note tnum" role="status"><Trans>Rated {rating}/10</Trans></span>
         {precision === 'decimal' && (
           <>
             <ActionIcon size="md" radius="xl" variant="default" aria-label={t`Lower by 0.1`} disabled={current <= 1} onClick={() => nudge(-RATING_STEP)}>
@@ -100,15 +68,10 @@ export default function ChapterEndRating({ seriesId, soFar }: { seriesId: number
       </Group>
     )
   }
-
   return (
     <RateHint
-      soFar={soFar}
-      onRate={rate}
-      onKeep={() => finalize.mutate({ seriesId }, { onSuccess: ({ rating }) => settle(rating ?? soFar) })}
-      onDismiss={() => dismiss.mutate(seriesId, { onSuccess: () => settle(null) })}
-      panel={panel}
-      panelZIndex={OVERLAY_Z}
+      soFar={soFar} onRate={rate} onKeep={() => finalize.mutate({ seriesId }, { onSuccess: ({ rating }) => settle(rating ?? soFar) })}
+      onDismiss={() => dismiss.mutate(seriesId, { onSuccess: () => settle(null) })} panel={panel} panelZIndex={OVERLAY_Z}
     />
   )
 }

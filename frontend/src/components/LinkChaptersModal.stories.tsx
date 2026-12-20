@@ -5,19 +5,13 @@ import { seriesMsw } from '../../.storybook/mocks/series'
 import { bodyOf, clickBtn, isDisabled, noText, seeText, type Scope } from '../../.storybook/storyHelpers'
 import { LinkChaptersModal } from './LinkChaptersModal'
 
-const meta = {
-  component: LinkChaptersModal, tags: ['ai-generated'],
-  args: { seriesId: 1, chapterIds: [1170, 1180], opened: true, onClose: fn() },
-  parameters: { msw: seriesMsw() },
-} satisfies Meta<typeof LinkChaptersModal>
+const meta = { component: LinkChaptersModal, tags: ['ai-generated'], args: { seriesId: 1, chapterIds: [1170, 1180], opened: true, onClose: fn() }, parameters: { msw: seriesMsw() } } satisfies Meta<typeof LinkChaptersModal>
 export default meta
 type Story = StoryObj<typeof meta>
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
-
 const modalStory = (run: (d: Scope, raw: HTMLElement, ctx: PlayCtx) => Promise<void>, extra?: Omit<Story, 'play'>): Story => ({
   ...extra, play: async (ctx) => { const raw = await bodyOf(ctx.canvasElement).findByRole('dialog'); await run(within(raw), raw, ctx) },
 })
-
 export const PickAFile = modalStory(async (d, raw) => { await waitFor(() => expect(raw).toHaveTextContent('Link 2 chapters to a file')); await seeText(d, /Bonus booklet/) })
 export const LinkSelectedFile = modalStory(async (d, _raw, { args, userEvent }) => {
   await isDisabled(d, 'button', 'Link')

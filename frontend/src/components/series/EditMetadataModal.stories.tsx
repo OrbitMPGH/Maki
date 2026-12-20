@@ -5,21 +5,12 @@ import { seriesDto, seriesMsw } from '../../../.storybook/mocks/series'
 import { bodyOf, clickBtn, clickText, dialogOf, isDisabled, isEnabled, noText, seeText, type Scope } from '../../../.storybook/storyHelpers'
 import { EditMetadataModal, MetadataLock } from './EditMetadataModal'
 
-const meta = {
-  component: EditMetadataModal,
-  tags: ['ai-generated'],
-  args: { opened: true, onClose: fn(), series: seriesDto(1) },
-  parameters: { msw: seriesMsw() },
-} satisfies Meta<typeof EditMetadataModal>
+const meta = { component: EditMetadataModal, tags: ['ai-generated'], args: { opened: true, onClose: fn(), series: seriesDto(1) }, parameters: { msw: seriesMsw() } } satisfies Meta<typeof EditMetadataModal>
 export default meta
-
 type Story = StoryObj<typeof meta>
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
 const titleOf = (d: Scope) => d.findByRole('textbox', { name: /^title/i })
-const inModal = (run: (d: Scope, ctx: PlayCtx) => Promise<void>, extra?: Partial<Story>): Story => ({
-  ...extra, play: async (ctx) => run(await dialogOf(undefined, ctx.canvasElement), ctx),
-})
-
+const inModal = (run: (d: Scope, ctx: PlayCtx) => Promise<void>, extra?: Partial<Story>): Story => ({ ...extra, play: async (ctx) => run(await dialogOf(undefined, ctx.canvasElement), ctx) })
 export const Default = inModal(async (d) => {
   await waitFor(() => expect(d.getByRole('textbox', { name: /^title/i })).toHaveValue('Lanterns Over Kasumi'))
   await isDisabled(d, 'button', 'Save')
@@ -35,10 +26,7 @@ export const SaveWritesAndCloses = inModal(async (d, { args, userEvent }) => {
   await clickBtn(d, userEvent, 'Save')
   await waitFor(() => expect(args.onClose).toHaveBeenCalled())
 }, { args: { onClose: fn() }, parameters: { msw: seriesMsw(putJson('/series/:id/metadata', { lockedFields: ['title'], refreshed: true, coverRestored: false })) } })
-export const SaveFails = inModal(async (d, { userEvent }) => {
-  await userEvent.type(await titleOf(d), '!')
-  await clickBtn(d, userEvent, 'Save')
-}, { parameters: { msw: seriesMsw(failApi('put', '/series/:id/metadata', 400, 'Total chapters cannot be negative')) } })
+export const SaveFails = inModal(async (d, { userEvent }) => { await userEvent.type(await titleOf(d), '!'); await clickBtn(d, userEvent, 'Save') }, { parameters: { msw: seriesMsw(failApi('put', '/series/:id/metadata', 400, 'Total chapters cannot be negative')) } })
 export const LockedFields = inModal(async (d) => {
   await waitFor(() => expect(d.getAllByRole('button', { name: /reset to provider/i }).length).toBeGreaterThanOrEqual(2))
 }, { args: { series: seriesDto(1, { lockedFields: ['title', 'overview', 'genres', 'cover'] }) } })
@@ -61,9 +49,7 @@ export const CoverFromAChapterPage = inModal(async (d, { canvasElement, userEven
   await isEnabled(d, 'button', /use this page/i)
   await clickBtn(d, userEvent, /use this page/i)
 })
-export const CoverFromAUrlIsAdminOnly = inModal(async (d) => {
-  await d.findByText('Source cover'); await noText(d, 'Image URL')
-}, { parameters: { auth: 'reader' } })
+export const CoverFromAUrlIsAdminOnly = inModal(async (d) => { await d.findByText('Source cover'); await noText(d, 'Image URL') }, { parameters: { auth: 'reader' } })
 export const CoverFromAUrl = inModal(async (d, { userEvent }) => {
   await clickText(d, userEvent, 'Image URL')
   await userEvent.type(await d.findByRole('textbox', { name: /image url/i }), 'https://example.com/poster.jpg')

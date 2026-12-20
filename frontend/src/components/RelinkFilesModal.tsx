@@ -1,151 +1,72 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Badge, Button, Checkbox, Group, Loader, Modal, Radio, ScrollArea, Stack, Text } from '@mantine/core'
+import { Badge, Button, Checkbox, Group, Loader, Radio, ScrollArea, Stack, Text } from '@mantine/core'
 import { IconTrash } from '../lib/icons'
-import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
+import { ModalFooter, ModalNote } from './ui/ModalShell'
 import { EmptyState } from './ui/EmptyState'
 import { ConfirmDialog } from './ui/ConfirmDialog'
-import { notifications } from '../lib/toast'
+import { notifications, warnToast } from '../lib/toast'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { msg, plural } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import {
-  useApplyRelink,
-  useRelinkPlan,
-  type RelinkOptions,
-  type RelinkPlanChapter,
-  type RelinkPlanFile,
-} from '../api/hooks'
+import { useApplyRelink, useRelinkPlan, type RelinkOptions, type RelinkPlanChapter, type RelinkPlanFile } from '../api/hooks'
 import { useAuth } from '../auth/AuthProvider'
 import { formatBytes } from '../format'
 import { useLabel } from '../i18n-context'
 import { AllNone, MapLegend, useRangeText } from './ChapterMapParts'
 import { MODAL_SIZE } from './ui/modalSizes'
 import { Tooltip } from './ui/Tooltip'
+import { FormModal } from './FormModal'
 
 const BASIS_LABELS: Record<string, MessageDescriptor> = {
-  pageMarkers: msg`From its pages`,
-  volumeRange: msg`From metadata`,
-  fileName: msg`From its name`,
-  estimated: msg`Estimated`,
-  existing: msg`Kept as linked`,
+  pageMarkers: msg`From its pages`, volumeRange: msg`From metadata`, fileName: msg`From its name`, estimated: msg`Estimated`, existing: msg`Kept as linked`,
 }
-
 const BASIS_HINTS: Record<string, MessageDescriptor> = {
   pageMarkers: msg`The chapter numbers are in the archive's page file names. Certain.`,
-  volumeRange: msg`The provider assigns these chapters to this volume. Usually right, compilation boundaries can differ.`,
-  fileName: msg`The file is named for its chapter.`,
+  volumeRange: msg`The provider assigns these chapters to this volume. Usually right, compilation boundaries can differ.`, fileName: msg`The file is named for its chapter.`,
   estimated: msg`A proportional guess for a finished series whose volumes are all on disk. Only used when nothing better covers the chapter.`,
   existing: msg`Nothing in the file explains these chapters, so the link you have today is trusted.`,
 }
-
 const CELL_STATE_LABELS: Record<string, MessageDescriptor> = {
-  movesToVolume: msg`moves onto a volume`,
-  becomesReadable: msg`becomes readable`,
-  unchanged: msg`unchanged`,
-  kept: msg`kept where it is`,
-  availableNotLinked: msg`file on disk, not linked`,
-  missing: msg`missing`,
+  movesToVolume: msg`moves onto a volume`, becomesReadable: msg`becomes readable`, unchanged: msg`unchanged`, kept: msg`kept where it is`,
+  availableNotLinked: msg`file on disk, not linked`, missing: msg`missing`,
 }
-
 const CELL_CLASS: Record<string, string> = {
-  movesToVolume: 'is-move',
-  becomesReadable: 'is-fill',
-  unchanged: 'is-static',
-  kept: 'is-pin',
-  availableNotLinked: 'is-avail is-static',
-  missing: 'is-off',
+  movesToVolume: 'is-move', becomesReadable: 'is-fill', unchanged: 'is-static', kept: 'is-pin', availableNotLinked: 'is-avail is-static', missing: 'is-off',
 }
-
 interface Row {
-  key: string
-  kind: 'volume' | 'fill'
-  paths: string[]
-  /** File name for a lone file, else null and the row names its count. */
-  fileName: string | null
-  fileCount: number
-  /** Gained chapter labels, in chapter order. */
-  labels: string[]
-  basis: string | null
-  excluded: boolean
+  key: string; kind: 'volume' | 'fill'; paths: string[]; fileName: string | null; fileCount: number; labels: string[]; basis: string | null;
+  excluded: boolean;
 }
 
-/**
- * Turns the plan's files into the rows the dialog offers: volumes that take chapters, and
- * single files that fill chapters marked missing, the latter collapsed into runs of consecutive
- * chapters so twelve files are one line and one checkbox.
- */
 function buildRows(files: RelinkPlanFile[], chapters: RelinkPlanChapter[]): Row[] {
   const numberByLabel = new Map(chapters.map((c) => [c.label, c.number]))
   const rows: Row[] = []
   const gaining = files.filter((f) => f.gains.length > 0 && !f.excluded)
-
   for (const f of gaining.filter((f) => f.isVolume)) {
     rows.push({
-      key: f.relativePath,
-      kind: 'volume',
-      paths: [f.relativePath],
-      fileName: f.fileName,
-      fileCount: 1,
-      labels: f.gains.map((g) => g.label),
-      basis: f.confidence,
-      excluded: false,
+      key: f.relativePath, kind: 'volume', paths: [f.relativePath], fileName: f.fileName, fileCount: 1, labels: f.gains.map((g) => g.label), basis: f.confidence, excluded: false,
     })
   }
-
-  const singles = gaining
-    .filter((f) => !f.isVolume && f.recognized)
-    .map((f) => ({ f, n: numberByLabel.get(f.gains[0].label) ?? null }))
+  const singles = gaining .filter((f) => !f.isVolume && f.recognized) .map((f) => ({ f, n: numberByLabel.get(f.gains[0].label) ?? null }))
     .sort((a, b) => (a.n ?? Infinity) - (b.n ?? Infinity))
   let run: { files: RelinkPlanFile[]; last: number | null; basis: string | null } | null = null
   const flush = () => {
     if (!run) return
     rows.push({
-      key: run.files[0].relativePath,
-      kind: 'fill',
-      paths: run.files.map((x) => x.relativePath),
-      fileName: run.files.length === 1 ? run.files[0].fileName : null,
-      fileCount: run.files.length,
-      labels: run.files.flatMap((x) => x.gains.map((g) => g.label)),
-      basis: run.basis,
-      excluded: false,
+      key: run.files[0].relativePath, kind: 'fill', paths: run.files.map((x) => x.relativePath), fileName: run.files.length === 1 ? run.files[0].fileName : null,
+      fileCount: run.files.length, labels: run.files.flatMap((x) => x.gains.map((g) => g.label)), basis: run.basis, excluded: false,
     })
     run = null
   }
   for (const { f, n } of singles) {
-    const contiguous =
-      run !== null &&
-      n !== null &&
-      run.last !== null &&
-      Number.isInteger(n) &&
-      n === run.last + 1 &&
-      f.gains.length === 1 &&
-      run.basis === f.confidence
-    if (contiguous && run) {
-      run.files.push(f)
-      run.last = n
-    } else {
-      flush()
-      run = { files: [f], last: f.gains.length === 1 ? n : null, basis: f.confidence }
-    }
+    const contiguous = run !== null && n !== null && run.last !== null && Number.isInteger(n) && n === run.last + 1 && f.gains.length === 1 && run.basis === f.confidence
+    if (contiguous && run) { run.files.push(f); run.last = n } else { flush(); run = { files: [f], last: f.gains.length === 1 ? n : null, basis: f.confidence } }
   }
   flush()
   return rows
 }
 
-/**
- * The relink dialog: pick which files to trust, watch the chapter map answer, then relink.
- * Every toggle re-plans on the server with the same exclusions the apply call will carry, so
- * the map is the plan, not a picture of it.
- */
-export function RelinkFilesModal({
-  seriesId,
-  opened,
-  onClose,
-}: {
-  seriesId: number
-  opened: boolean
-  onClose: () => void
-}) {
+export function RelinkFilesModal({ seriesId, opened, onClose }:  { seriesId: number; opened: boolean; onClose: () => void }) {
   const { t } = useLingui()
   const renderLabel = useLabel()
   const { can } = useAuth()
@@ -155,17 +76,10 @@ export function RelinkFilesModal({
   const [pinned, setPinned] = useState<Set<number>>(new Set())
   const [leftover, setLeftover] = useState<'keep' | 'delete'>('keep')
   const [askDelete, setAskDelete] = useState(false)
-  // An excluded file gains nothing in the next plan, so its row would vanish and could never
-  // be ticked back on. Remember each row as it was when it was last offered.
   const rowMemory = useRef(new Map<string, Row>())
-
-  const options = useMemo<RelinkOptions>(
-    () => ({ excludedPaths: [...excluded].sort(), pinnedChapterIds: [...pinned].sort((a, b) => a - b) }),
-    [excluded, pinned],
-  )
+  const options = useMemo<RelinkOptions>(() => ({ excludedPaths: [...excluded].sort(), pinnedChapterIds: [...pinned].sort((a, b) => a - b) }), [excluded, pinned])
   const { data: plan, isLoading, isFetching, isError } = useRelinkPlan(seriesId, options, opened)
   const apply = useApplyRelink(seriesId)
-
   useEffect(() => {
     if (opened) {
       setExcluded(new Set())
@@ -175,25 +89,17 @@ export function RelinkFilesModal({
       rowMemory.current.clear()
     }
   }, [opened])
-
   const rows = useMemo(() => {
     if (!plan) return []
     const live = buildRows(plan.files ?? [], plan.chapters ?? [])
     for (const row of live) rowMemory.current.set(row.key, row)
-    const excludedRows = [...rowMemory.current.values()]
-      .filter((row) => row.paths.every((p) => excluded.has(p)))
-      .map((row) => ({ ...row, excluded: true }))
+    const excludedRows = [...rowMemory.current.values()] .filter((row) => row.paths.every((p) => excluded.has(p))) .map((row) => ({ ...row, excluded: true }))
     const all = [...live, ...excludedRows]
-    const first = (row: Row) => {
-      const n = Number(row.labels[0])
-      return Number.isNaN(n) ? Infinity : n
-    }
+    const first = (row: Row) => { const n = Number(row.labels[0]); return Number.isNaN(n) ? Infinity : n }
     return all.sort((a, b) => first(a) - first(b))
   }, [plan, excluded])
-
   const volumeRows = rows.filter((r) => r.kind === 'volume')
   const fillRows = rows.filter((r) => r.kind === 'fill')
-
   const setRows = (targets: Row[], off: boolean) =>
     setExcluded((prev) => {
       const next = new Set(prev)
@@ -212,7 +118,6 @@ export function RelinkFilesModal({
       else next.add(id)
       return next
     })
-
   const counts = useMemo(() => {
     const c = { moves: 0, fills: 0, kept: 0 }
     for (const ch of plan?.chapters ?? []) {
@@ -225,32 +130,22 @@ export function RelinkFilesModal({
   const total = counts.moves + counts.fills
   const emptied = plan?.supersededCount ?? 0
   const emptiedSize = formatBytes(plan?.supersededBytes ?? 0)
-  const completeVolumes =
-    plan?.files.filter((f) => f.isVolume && f.gains.length === 0 && f.loses.length === 0 && f.chapters.length > 0 && !f.excluded).length ?? 0
+  const completeVolumes = plan?.files.filter((f) => f.isVolume && f.gains.length === 0 && f.loses.length === 0 && f.chapters.length > 0 && !f.excluded).length ?? 0
   const unmatched = plan?.unrecognized ?? 0
   const showNumbers = (plan?.chapters.length ?? 0) <= 40
   const deleting = leftover === 'delete' && emptied > 0
   const nothingToDo = plan !== undefined && rows.length === 0 && total === 0 && emptied === 0
-
   const superseded = plan?.files.filter((f) => f.superseded) ?? []
   const confirming = askDelete && deleting
-
   const confirm = () => {
     apply.mutate(
-      {
-        ...options,
-        deleteSuperseded: deleting,
-        confirmedSuperseded: superseded.map((f) => f.relativePath),
-      },
+      { ...options, deleteSuperseded: deleting, confirmedSuperseded: superseded.map((f) => f.relativePath) },
       {
         onSuccess: (r) => {
           const moved = plural(r.moved, { one: '# chapter relinked', other: '# chapters relinked' })
           const freed = formatBytes(r.freedBytes)
           const deleted = plural(r.deleted, { one: '# file moved to the recycle bin', other: '# files moved to the recycle bin' })
-          notifications.show({
-            message: r.deleted > 0 ? `${moved}, ${deleted} (${freed})` : moved,
-            color: r.failed > 0 ? 'var(--warn)' : 'var(--ok)',
-          })
+          notifications.show({ message: r.deleted > 0 ? `${moved}, ${deleted} (${freed})` : moved, color: r.failed > 0 ? 'var(--warn)' : 'var(--ok)' })
           if (r.kept > 0) {
             notifications.show({
               message: plural(r.kept, {
@@ -260,13 +155,10 @@ export function RelinkFilesModal({
             })
           }
           if (r.failed > 0) {
-            notifications.show({
-              message: plural(r.failed, {
+            warnToast(plural(r.failed, {
                 one: '# file stays on disk: the recycle bin could not take it',
                 other: '# files stay on disk: the recycle bin could not take them',
-              }),
-              color: 'var(--warn)',
-            })
+              }))
           }
           setAskDelete(false)
           onClose()
@@ -274,31 +166,12 @@ export function RelinkFilesModal({
       },
     )
   }
-
   return (
-    <Modal
-      opened={opened}
-      onClose={onClose}
-      title={<ModalHeading title={t`Relink files`} />}
-      size={MODAL_SIZE.wide}
-    >
+    <FormModal opened={opened} onClose={onClose} size={MODAL_SIZE.wide} title={t`Relink files`} gap={false}>
       <Stack gap="md">
-        {isLoading ? (
-          <Group py="md" gap="xs">
-            <Loader size="sm" />
-            <Text size="sm" c="var(--ink-3)">
-              <Trans>Reading the folder and every volume archive…</Trans>
-            </Text>
-          </Group>
-        ) : isError || !plan ? (
-          <ModalNote tone="danger">
-            <Trans>Could not build a plan for this series.</Trans>
-          </ModalNote>
-        ) : nothingToDo ? (
+        {isLoading ? (<Group py="md" gap="xs"><Loader size="sm" /><Text size="sm" c="var(--ink-3)"><Trans>Reading the folder and every volume archive…</Trans></Text></Group>) : isError || !plan ? (<ModalNote tone="danger"><Trans>Could not build a plan for this series.</Trans></ModalNote>) : nothingToDo ? (
           <EmptyState
-            compact
-            mood="pleased"
-            title={t`Every chapter is already on the best file available.`}
+            compact mood="pleased" title={t`Every chapter is already on the best file available.`}
             description={
               unmatched > 0 ? (
                 <Plural
@@ -311,37 +184,26 @@ export function RelinkFilesModal({
           />
         ) : (
           <>
-            <Text size="sm" c="var(--ink-3)">
-              <Trans>Tick what to trust. Nothing changes until you press Relink.</Trans>
-            </Text>
-
+            <Text size="sm" c="var(--ink-3)"><Trans>Tick what to trust. Nothing changes until you press Relink.</Trans></Text>
             <Stack gap={6}>
               {rows.length > 0 && (
               <div className="relink-groups">
                 {volumeRows.length > 0 && (
                   <>
                     <div className="relink-section">
-                      <Text size="xs" fw={600} c="var(--ink-4)">
-                        <Trans>Volumes that hold chapters still read from single files</Trans>
-                      </Text>
+                      <Text size="xs" fw={600} c="var(--ink-4)"><Trans>Volumes that hold chapters still read from single files</Trans></Text>
                       <AllNone onAll={() => setRows(volumeRows, false)} onNone={() => setRows(volumeRows, true)} />
                     </div>
-                    {volumeRows.map((row) => (
-                      <PlanRow key={row.key} row={row} onToggle={() => setRows([row], !row.excluded)} renderLabel={renderLabel} />
-                    ))}
+                    {volumeRows.map((row) => (<PlanRow key={row.key} row={row} onToggle={() => setRows([row], !row.excluded)} renderLabel={renderLabel} />))}
                   </>
                 )}
                 {fillRows.length > 0 && (
                   <>
                     <div className="relink-section">
-                      <Text size="xs" fw={600} c="var(--ink-4)">
-                        <Trans>Files that hold chapters marked missing</Trans>
-                      </Text>
+                      <Text size="xs" fw={600} c="var(--ink-4)"><Trans>Files that hold chapters marked missing</Trans></Text>
                       <AllNone onAll={() => setRows(fillRows, false)} onNone={() => setRows(fillRows, true)} />
                     </div>
-                    {fillRows.map((row) => (
-                      <PlanRow key={row.key} row={row} onToggle={() => setRows([row], !row.excluded)} renderLabel={renderLabel} />
-                    ))}
+                    {fillRows.map((row) => (<PlanRow key={row.key} row={row} onToggle={() => setRows([row], !row.excluded)} renderLabel={renderLabel} />))}
                   </>
                 )}
               </div>
@@ -349,15 +211,8 @@ export function RelinkFilesModal({
               {(completeVolumes > 0 || unmatched > 0) && (
                 <Text size="xs" c="var(--ink-4)">
                   <Trans>Not listed:</Trans>{' '}
-                  {completeVolumes > 0 && (
-                    <Plural value={completeVolumes} one="# volume already complete" other="# volumes already complete" />
-                  )}
-                  {completeVolumes > 0 && unmatched > 0 && (
-                    <>
-                      {' '}
-                      <Trans>and</Trans>{' '}
-                    </>
-                  )}
+                  {completeVolumes > 0 && (<Plural value={completeVolumes} one="# volume already complete" other="# volumes already complete" />)}
+                  {completeVolumes > 0 && unmatched > 0 && (<>{' '}<Trans>and</Trans>{' '}</>)}
                   {unmatched > 0 && (
                     <>
                       <Plural
@@ -373,14 +228,11 @@ export function RelinkFilesModal({
                 </Text>
               )}
             </Stack>
-
             <Stack gap={6}>
               <Group justify="space-between" align="baseline" gap="sm" wrap="wrap">
                 <Text size="sm" fw={700} c="var(--ink-hi)">
                   <Trans>Every chapter after</Trans>{' '}
-                  <Text span size="sm" fw={500} c="var(--ink-3)">
-                    <Trans>click one to keep it where it is</Trans>
-                  </Text>
+                  <Text span size="sm" fw={500} c="var(--ink-3)"><Trans>click one to keep it where it is</Trans></Text>
                 </Text>
                 <Group gap={10} wrap="wrap">
                   <MapLegend className="is-move" label={renderLabel(CELL_STATE_LABELS.movesToVolume)} />
@@ -393,12 +245,8 @@ export function RelinkFilesModal({
               </Group>
               <div
                 style={{
-                  padding: '10px 10px 6px',
-                  border: '1px solid var(--border)',
-                  borderRadius: 'var(--radius-surface)',
-                  background: 'color-mix(in srgb, var(--surface-2) 46%, transparent)',
-                  opacity: isFetching ? 0.7 : 1,
-                  transition: 'opacity var(--dur-medium) var(--ease)',
+                  padding: '10px 10px 6px', border: '1px solid var(--border)', borderRadius: 'var(--radius-surface)',
+                  background: 'color-mix(in srgb, var(--surface-2) 46%, transparent)', opacity: isFetching ? 0.7 : 1, transition: 'opacity var(--dur-medium) var(--ease)',
                 }}
               >
                 <ScrollArea.Autosize mah={220}>
@@ -410,14 +258,8 @@ export function RelinkFilesModal({
                       const pinnable = ch.state === 'movesToVolume' || ch.state === 'becomesReadable' || ch.state === 'kept'
                       return (
                         <button
-                          key={ch.id}
-                          type="button"
-                          className={`relink-cell tnum ${CELL_CLASS[ch.state] ?? ''}`}
-                          title={t`Ch. ${label}: ${detail}`}
-                          aria-label={t`Ch. ${label}: ${detail}`}
-                          aria-pressed={ch.state === 'kept'}
-                          disabled={!pinnable}
-                          onClick={() => togglePinned(ch.id)}
+                          key={ch.id} type="button" className={`relink-cell tnum ${CELL_CLASS[ch.state] ?? ''}`} title={t`Ch. ${label}: ${detail}`}
+                          aria-label={t`Ch. ${label}: ${detail}`} aria-pressed={ch.state === 'kept'} disabled={!pinnable} onClick={() => togglePinned(ch.id)}
                         >
                           {showNumbers || (ch.number !== null && Number.isInteger(ch.number) && ch.number % 5 === 0) ? label : ''}
                         </button>
@@ -426,21 +268,14 @@ export function RelinkFilesModal({
                   </div>
                 </ScrollArea.Autosize>
                 <Group justify="space-between" mt={6} px={2}>
-                  <Text size="xs" c="var(--ink-3)">
-                    <Trans>Hover a cell for its number.</Trans>
-                  </Text>
+                  <Text size="xs" c="var(--ink-3)"><Trans>Hover a cell for its number.</Trans></Text>
                   <Group gap={6}>
-                    <Text size="xs" c="var(--ink-2)" className="tnum">
-                      <Plural value={counts.kept} one="# kept" other="# kept" />
-                    </Text>
-                    <Button size="compact-xs" variant="subtle" disabled={pinned.size === 0} onClick={() => setPinned(new Set())}>
-                      <Trans>Clear</Trans>
-                    </Button>
+                    <Text size="xs" c="var(--ink-2)" className="tnum"><Plural value={counts.kept} one="# kept" other="# kept" /></Text>
+                    <Button size="compact-xs" variant="subtle" disabled={pinned.size === 0} onClick={() => setPinned(new Set())}><Trans>Clear</Trans></Button>
                   </Group>
                 </Group>
               </div>
             </Stack>
-
             <Stack gap={8} className="relink-outcome" p="sm">
               <Text size="sm">
                 {total > 0 || counts.kept > 0 ? (
@@ -448,26 +283,15 @@ export function RelinkFilesModal({
                     <Plural value={counts.moves} one="# chapter moves onto a volume" other="# chapters move onto volumes" />
                     {', '}
                     <Plural value={counts.fills} one="# becomes readable" other="# become readable" />
-                    {counts.kept > 0 && (
-                      <>
-                        {', '}
-                        <Plural value={counts.kept} one="# kept where it is" other="# kept where they are" />
-                      </>
-                    )}
+                    {counts.kept > 0 && (<>{', '}<Plural value={counts.kept} one="# kept where it is" other="# kept where they are" /></>)}
                     {'. '}
                   </>
-                ) : (
-                  <>
-                    <Trans>Every chapter is already on the best file available.</Trans>{' '}
-                  </>
-                )}
+                ) : (<><Trans>Every chapter is already on the best file available.</Trans>{' '}</>)}
                 {emptied > 0 && (
                   <>
                     <Plural value={emptied} one="# single file ends up holding nothing" other="# single files end up holding nothing" />
                     {', '}
-                    <Text span size="sm" className="tnum">
-                      {emptiedSize}
-                    </Text>
+                    <Text span size="sm" className="tnum">{emptiedSize}</Text>
                     {'.'}
                   </>
                 )}
@@ -475,82 +299,37 @@ export function RelinkFilesModal({
               {emptied > 0 && (
                 <Radio.Group value={leftover} onChange={(v) => setLeftover(v === 'delete' ? 'delete' : 'keep')}>
                   <Group gap="lg">
+                    <Radio value="keep" size="xs" label={<Plural value={emptied} one="Keep that file" other="Keep those # files" />} />
                     <Radio
-                      value="keep"
-                      size="xs"
-                      label={<Plural value={emptied} one="Keep that file" other="Keep those # files" />}
-                    />
-                    <Radio
-                      value="delete"
-                      size="xs"
-                      disabled={!canDelete}
-                      aria-describedby={canDelete ? undefined : deleteHintId}
-                      label={
-                        <>
-                          <Trans>Move them to the recycle bin ({emptiedSize})</Trans>
-                        </>
-                      }
+                      value="delete" size="xs" disabled={!canDelete} aria-describedby={canDelete ? undefined : deleteHintId}
+                      label={ <><Trans>Move them to the recycle bin ({emptiedSize})</Trans></>}
                     />
                   </Group>
-                  {!canDelete && (
-                    <Text id={deleteHintId} size="xs" c="var(--ink-3)" mt={6}>
-                      <Trans>Deleting files needs the Delete series permission.</Trans>
-                    </Text>
-                  )}
+                  {!canDelete && (<Text id={deleteHintId} size="xs" c="var(--ink-3)" mt={6}><Trans>Deleting files needs the Delete series permission.</Trans></Text>)}
                 </Radio.Group>
               )}
             </Stack>
           </>
         )}
-
         <ModalFooter>
-          <Button variant="default" onClick={onClose} disabled={apply.isPending}>
-            <Trans>Cancel</Trans>
-          </Button>
+          <Button variant="default" onClick={onClose} disabled={apply.isPending}><Trans>Cancel</Trans></Button>
           <Button
-            disabled={!plan || (total === 0 && !deleting) || isFetching}
-            loading={apply.isPending}
-            color={deleting ? 'var(--danger-fill)' : undefined}
-            leftSection={deleting ? <IconTrash size={16} /> : undefined}
-            onClick={deleting ? () => setAskDelete(true) : confirm}
+            disabled={!plan || (total === 0 && !deleting) || isFetching} loading={apply.isPending} color={deleting ? 'var(--danger-fill)' : undefined}
+            leftSection={deleting ? <IconTrash size={16} /> : undefined} onClick={deleting ? () => setAskDelete(true) : confirm}
           >
-            {!plan ? (
-              <Trans>Relink</Trans>
-            ) : total === 0 && deleting ? (
-              <Plural value={emptied} one="Remove # file" other="Remove # files" />
-            ) : total === 0 ? (
-              <Trans>Nothing to relink</Trans>
-            ) : deleting ? (
-              <Plural value={total} one="Relink # chapter and remove" other="Relink # chapters and remove" />
-            ) : (
-              <Plural value={total} one="Relink # chapter" other="Relink # chapters" />
-            )}
+            {!plan ? (<Trans>Relink</Trans>) : total === 0 && deleting ? (<Plural value={emptied} one="Remove # file" other="Remove # files" />) : total === 0 ? (<Trans>Nothing to relink</Trans>) : deleting ? (<Plural value={total} one="Relink # chapter and remove" other="Relink # chapters and remove" />) : (<Plural value={total} one="Relink # chapter" other="Relink # chapters" />)}
           </Button>
         </ModalFooter>
       </Stack>
-
       <ConfirmDialog
-        opened={confirming}
-        onClose={() => setAskDelete(false)}
-        title={<Plural value={emptied} one="Move # file to the recycle bin?" other="Move # files to the recycle bin?" />}
+        opened={confirming} onClose={() => setAskDelete(false)} title={<Plural value={emptied} one="Move # file to the recycle bin?" other="Move # files to the recycle bin?" />}
         confirmLabel={
-          total > 0 ? (
-            <Plural value={emptied} one="Relink and remove # file" other="Relink and remove # files" />
-          ) : (
-            <Plural value={emptied} one="Remove # file" other="Remove # files" />
-          )
+          total > 0 ? (<Plural value={emptied} one="Relink and remove # file" other="Relink and remove # files" />) : (<Plural value={emptied} one="Remove # file" other="Remove # files" />)
         }
-        loading={apply.isPending}
-        onConfirm={confirm}
+        loading={apply.isPending} onConfirm={confirm}
       >
         <Stack gap="sm">
-          <div className="confirm-files">
-            {superseded.map((f) => (
-              <div key={f.relativePath} className="confirm-file">
-                {f.relativePath}
-              </div>
-            ))}
-          </div>
+          <div className="confirm-files">{superseded.map((f) => (<div key={f.relativePath} className="confirm-file">{f.relativePath}</div>))}</div>
           <Text size="sm">
             <Plural
               value={emptied}
@@ -560,62 +339,32 @@ export function RelinkFilesModal({
           </Text>
         </Stack>
       </ConfirmDialog>
-    </Modal>
+    </FormModal>
   )
 }
 
-function PlanRow({
-  row,
-  onToggle,
-  renderLabel,
-}: {
-  row: Row
-  onToggle: () => void
-  renderLabel: (d: string | MessageDescriptor) => string
-}) {
+function PlanRow({ row, onToggle, renderLabel }:  { row: Row; onToggle: () => void; renderLabel: (d: string | MessageDescriptor) => string }) {
   const { t } = useLingui()
   const range = useRangeText(row.labels)
   const { fileCount } = row
   const name = row.fileName ?? plural(fileCount, { one: '# single file', other: '# single files' })
   const hint = row.basis ? BASIS_HINTS[row.basis] : undefined
-  const basisLabel = row.basis
-    ? row.basis === 'fileName' && fileCount > 1
-      ? t`From their names`
-      : renderLabel(BASIS_LABELS[row.basis] ?? row.basis)
-    : null
+  const basisLabel = row.basis ? row.basis === 'fileName' && fileCount > 1 ? t`From their names` : renderLabel(BASIS_LABELS[row.basis] ?? row.basis) : null
   return (
     <div className={`relink-row ${row.excluded ? 'is-off' : ''}`}>
       <Checkbox size="xs" checked={!row.excluded} onChange={onToggle} aria-label={t`Trust ${name}`} />
-      <Text size="sm" fw={600} c="var(--ink-hi)" truncate title={row.fileName ?? undefined}>
-        {name}
-      </Text>
+      <Text size="sm" fw={600} c="var(--ink-hi)" truncate title={row.fileName ?? undefined}>{name}</Text>
       <Text size="sm">
-        <Text span size="sm" fw={600} c="var(--ink-hi)" className="tnum">
-          {range}
-        </Text>{' '}
+        <Text span size="sm" fw={600} c="var(--ink-hi)" className="tnum">{range}</Text>{' '}
         <Text span size="sm" c="var(--ink-3)">
-          {row.excluded ? (
-            row.kind === 'volume' ? (
-              <Trans>stay where they are</Trans>
-            ) : (
-              <Trans>stay missing</Trans>
-            )
-          ) : row.kind === 'volume' ? (
-            <Plural value={row.labels.length} one="# chapter onto this volume" other="# chapters onto this volume" />
-          ) : (
-            <Plural value={row.labels.length} one="becomes readable" other="become readable" />
-          )}
+          {row.excluded ? (row.kind === 'volume' ? (<Trans>stay where they are</Trans>) : (<Trans>stay missing</Trans>)) : row.kind === 'volume' ? (<Plural value={row.labels.length} one="# chapter onto this volume" other="# chapters onto this volume" />) : (<Plural value={row.labels.length} one="becomes readable" other="become readable" />)}
         </Text>
       </Text>
       {basisLabel ? (
         <Tooltip label={hint ? renderLabel(hint) : undefined} disabled={!hint} maw={280}>
-          <Badge size="sm" variant="light" color={row.basis === 'estimated' || row.basis === 'existing' ? 'var(--neutral)' : 'var(--ok)'}>
-            {basisLabel}
-          </Badge>
+          <Badge size="sm" variant="light" color={row.basis === 'estimated' || row.basis === 'existing' ? 'var(--neutral)' : 'var(--ok)'}>{basisLabel}</Badge>
         </Tooltip>
-      ) : (
-        <span />
-      )}
+      ) : (<span />)}
     </div>
   )
 }

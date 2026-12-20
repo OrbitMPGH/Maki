@@ -1,70 +1,49 @@
 namespace Maki.Core.Scrobbling;
 
 // Converts between MangaUpdates numeric series_id and lowercase base36 slug; rejects legacy numeric ids.
-public static class MangaUpdatesIds
-{
+public static class MangaUpdatesIds {
     private const string Digits = "0123456789abcdefghijklmnopqrstuvwxyz";
     private const int SlugLength = 7;
-
-    public static string ToSlug(long seriesId)
-    {
+    public static string ToSlug(long seriesId) {
         if (seriesId <= 0) throw new ArgumentOutOfRangeException(nameof(seriesId));
         Span<char> buffer = stackalloc char[13];
         var i = buffer.Length;
-        while (seriesId > 0)
-        {
+        while (seriesId > 0) {
             buffer[--i] = Digits[(int)(seriesId % 36)];
             seriesId /= 36;
         }
         return new string(buffer[i..]);
     }
 
-    public static bool TryToSeriesId(string? slug, out long seriesId)
-    {
+    public static bool TryToSeriesId(string? slug, out long seriesId) {
         seriesId = 0;
         if (string.IsNullOrEmpty(slug) || slug.Length > 13) return false;
-
         long value = 0;
-        try
-        {
-            foreach (var ch in slug)
-            {
+        try {
+            foreach (var ch in slug) {
                 var digit = Digits.IndexOf(char.ToLowerInvariant(ch));
                 if (digit < 0) return false;
                 value = checked(value * 36 + digit);
             }
-        }
-        catch (OverflowException)
-        {
-            return false;
-        }
-
+        } catch (OverflowException) { return false; }
         if (value <= 0) return false;
         seriesId = value;
         return true;
     }
 
-    public static bool TryParse(string? input, out string slug)
-    {
+    public static bool TryParse(string? input, out string slug) {
         slug = "";
         var text = input?.Trim() ?? "";
         if (text.Length == 0) return false;
-
-        if (text.All(char.IsAsciiLetterOrDigit))
-        {
-            if ((!text.Any(char.IsAsciiLetter) && text.Length < SlugLength) || !TryToSeriesId(text, out _))
-                return false;
+        if (text.All(char.IsAsciiLetterOrDigit)) {
+            if ((!text.Any(char.IsAsciiLetter) && text.Length < SlugLength) || !TryToSeriesId(text, out _)) return false;
             slug = text.ToLowerInvariant();
             return true;
         }
-
-        if (ScrobbleMatching.ParseWebLinks([text]).TryGetValue("mangaupdates", out var linked) &&
-            TryToSeriesId(linked, out _))
-        {
+        if (ScrobbleMatching.ParseWebLinks([text]).TryGetValue("mangaupdates", out var linked) && TryToSeriesId(linked, out _)) {
             slug = linked;
             return true;
         }
-
         return false;
     }
 }

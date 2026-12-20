@@ -5,7 +5,6 @@ import { RailSkeleton } from './RailSkeleton'
 const meta = { component: RailSkeleton, tags: ['ai-generated'], parameters: { layout: 'padded' } } satisfies Meta<typeof RailSkeleton>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = { play: async ({ canvasElement }) => { await waitFor(() => expect(canvasElement.querySelectorAll('.discover-rail-item')).toHaveLength(12)) } }
 export const WithTitle: Story = {
   args: { title: true },

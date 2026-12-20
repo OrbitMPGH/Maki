@@ -6,7 +6,6 @@ import { OverflowButton } from './OverflowButton'
 const meta = { component: OverflowButton, tags: ['ai-generated'] } satisfies Meta<typeof OverflowButton>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = { play: rolePlay('button', 'More actions') }
 export const NamedForARow: Story = { args: { 'aria-label': 'Actions for Chapter 12' }, play: rolePlay('button', 'Actions for Chapter 12') }
 export const MenuTarget: Story = {

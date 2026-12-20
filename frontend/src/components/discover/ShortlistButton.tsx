@@ -7,42 +7,16 @@ import { reduceMotion } from '../../lib/a11yPrefs'
 import { DUR, pacedMs } from '../../lib/motion'
 import { useShortlistToggle } from './shortlistActions'
 
-/**
- * Keeps a title for later without adding it. Pressed, it reads "Shortlisted" with the filled
- * bookmark; pressing it again removes the title, with an Undo toast.
- */
-export function ShortlistButton({
-  providerId,
-  title,
-  source,
-  compact = false,
-  inline = false,
-}: {
-  providerId: string
-  title: string
-  source?: ShortlistSource
-  /** The quiet footer variant: no border until pressed, sized to its label. */
-  compact?: boolean
-  /** The full-size button sized to its label, for a row of buttons rather than a stacked panel. */
-  inline?: boolean
-}) {
+export function ShortlistButton({ providerId, title, source, compact = false, inline = false }:  { providerId: string; title: string; source?: ShortlistSource; compact?: boolean; inline?: boolean }) {
   const { saved, usable, toggle } = useShortlistToggle(providerId, title, source)
   const [pop, setPop] = useState<{ id: string; tick: number }>({ id: providerId, tick: 0 })
   if (!usable) return null
   const popTick = pop.id === providerId ? pop.tick : 0
   return (
     <Button
-      className="shortlist-button"
-      data-compact={compact || undefined}
-      variant={saved ? 'light' : compact ? 'subtle' : 'default'}
-      size={compact ? 'sm' : undefined}
-      fullWidth={!compact && !inline}
-      aria-pressed={saved}
-      leftSection={
-        <span key={popTick} className="shortlist-icon" data-pop={popTick > 0 || undefined}>
-          {saved ? <IconBookmarkFilled size={16} /> : <IconBookmark size={16} />}
-        </span>
-      }
+      className="shortlist-button" data-compact={compact || undefined} variant={saved ? 'light' : compact ? 'subtle' : 'default'}
+      size={compact ? 'sm' : undefined} fullWidth={!compact && !inline} aria-pressed={saved}
+      leftSection={ <span key={popTick} className="shortlist-icon" data-pop={popTick > 0 || undefined}>{saved ? <IconBookmarkFilled size={16} /> : <IconBookmark size={16} />}</span>}
       onClick={() => {
         if (!reduceMotion()) setPop((cur) => ({ id: providerId, tick: cur.id === providerId ? cur.tick + 1 : 1 }))
         toggle()
@@ -53,67 +27,34 @@ export function ShortlistButton({
   )
 }
 
-/**
- * The "Note for later" field under the button. Smoothly expands when the title enters the shortlist
- * and collapses out before unmounting when it leaves.
- */
-export function ShortlistNote({
-  providerId,
-  visible = true,
-}: {
-  providerId: string
-  /** Lets callers close the field immediately on toggle while the list query catches up. */
-  visible?: boolean
-}) {
+export function ShortlistNote({ providerId, visible = true }:  { providerId: string; visible?: boolean }) {
   const { data: list } = useShortlist()
   const entry = list?.entries.find((e) => String(e.mangaBakaId) === providerId || e.item?.providerId === providerId)
   const wantOpen = visible && entry != null
-  const lastEntry = useRef<{ id: number; saved: string } | null>(
-    entry ? { id: entry.mangaBakaId, saved: entry.note ?? '' } : null,
-  )
-  if (entry) {
-    lastEntry.current = { id: entry.mangaBakaId, saved: entry.note ?? '' }
-  }
+  const lastEntry = useRef<{ id: number; saved: string } | null>(entry ? { id: entry.mangaBakaId, saved: entry.note ?? '' } : null)
+  if (entry) { lastEntry.current = { id: entry.mangaBakaId, saved: entry.note ?? '' } }
   const [mounted, setMounted] = useState(wantOpen)
   const [open, setOpen] = useState(wantOpen)
-
   useEffect(() => {
     if (wantOpen) {
       setMounted(true)
-      if (reduceMotion()) {
-        setOpen(true)
-        return
-      }
+      if (reduceMotion()) { setOpen(true); return }
       const raf = requestAnimationFrame(() => setOpen(true))
       return () => cancelAnimationFrame(raf)
     }
     setOpen(false)
-    if (reduceMotion()) {
-      setMounted(false)
-      return
-    }
+    if (reduceMotion()) { setMounted(false); return }
     const timer = window.setTimeout(() => setMounted(false), pacedMs(DUR.slide) + 40)
     return () => window.clearTimeout(timer)
   }, [wantOpen])
-
   const shown = entry ? { id: entry.mangaBakaId, saved: entry.note ?? '' } : lastEntry.current
   if (!mounted || !shown) return null
-
   return (
     <div
-      className="shortlist-note-collapse"
-      data-open={open || undefined}
-      inert={!open || undefined}
-      onTransitionEnd={(e) => {
-        if (e.target === e.currentTarget && e.propertyName === 'grid-template-rows' && !wantOpen) {
-          setMounted(false)
-        }
-      }}
+      className="shortlist-note-collapse" data-open={open || undefined} inert={!open || undefined}
+      onTransitionEnd={(e) => { if (e.target === e.currentTarget && e.propertyName === 'grid-template-rows' && !wantOpen) { setMounted(false) } }}
     >
-      <div className="shortlist-note-collapse-inner">
-        {/* Keyed by the stored note so a change from another tab replaces what was typed here. */}
-        <NoteField key={shown.saved} id={shown.id} saved={shown.saved} />
-      </div>
+      <div className="shortlist-note-collapse-inner"><NoteField key={shown.saved} id={shown.id} saved={shown.saved} /></div>
     </div>
   )
 }
@@ -124,15 +65,8 @@ function NoteField({ id, saved }: { id: number; saved: string }) {
   const update = useUpdateShortlistNote()
   return (
     <TextInput
-      size="xs"
-      aria-label={t`Note for later`}
-      placeholder={t`Note for later`}
-      maxLength={500}
-      value={value}
-      onChange={(e) => setValue(e.currentTarget.value)}
-      onBlur={() => {
-        if (value.trim() !== saved.trim()) update.mutate({ id, note: value })
-      }}
+      size="xs" aria-label={t`Note for later`} placeholder={t`Note for later`} maxLength={500} value={value}
+      onChange={(e) => setValue(e.currentTarget.value)} onBlur={() => { if (value.trim() !== saved.trim()) update.mutate({ id, note: value }) }}
     />
   )
 }

@@ -1,43 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, apiRootNow, getInitialize } from '../../api/client'
-import {
-  pageUrl,
-  pageUrlNow,
-  type ReaderManifest,
-} from '../../api/reader'
+import { pageUrl, pageUrlNow, type ReaderManifest } from '../../api/reader'
 import { avifSupport, avifSupportNow } from '../../lib/avifSupport'
 import { holdPage, retainHeldPages } from './pageBlobs'
 
 const EMPTY_URLS: string[] = []
 
-/**
- * Resolves every page's URL once per chapter. Computed synchronously via `useMemo` whenever
- * `apiRootNow()` and the AVIF probe have answered (the normal case after boot), avoiding an extra mount tick.
- * Pass `enabled = false` to defer URL array allocation (e.g. thumbnails while chrome is hidden).
- */
-export function usePageUrls(
-  chapterId: number,
-  pageCount: number,
-  version: string | undefined,
-  thumb = false,
-  enabled = true,
-) {
+export function usePageUrls(chapterId: number, pageCount: number, version: string | undefined, thumb = false, enabled = true) {
   const [ready, setReady] = useState(() => apiRootNow() !== null && (thumb || avifSupportNow() !== null))
   const [attempt, setAttempt] = useState(0)
-
   useEffect(() => {
     if (ready || !enabled || !pageCount) return
     let cancelled = false
     let retryTimer: ReturnType<typeof setTimeout> | undefined
     void Promise.all([getInitialize(), thumb ? null : avifSupport()]).then(
-      () => {
-        if (!cancelled) setReady(true)
-      },
+      () => { if (!cancelled) setReady(true) },
       () => {
         if (cancelled) return
-        retryTimer = setTimeout(() => {
-          if (!cancelled) setAttempt((n) => n + 1)
-        }, 1500)
+        retryTimer = setTimeout(() => { if (!cancelled) setAttempt((n) => n + 1) }, 1500)
       },
     )
     return () => {
@@ -45,7 +25,6 @@ export function usePageUrls(
       if (retryTimer !== undefined) clearTimeout(retryTimer)
     }
   }, [ready, enabled, pageCount, thumb, attempt])
-
   return useMemo(() => {
     if (!enabled || !pageCount || !ready) return EMPTY_URLS
     const urls: string[] = new Array(pageCount)
@@ -58,39 +37,20 @@ export function usePageUrls(
   }, [chapterId, pageCount, version, thumb, enabled, ready])
 }
 
-/** The page itself and the `count` after it, for a reader that turns one page at a time. */
-export function pagesFrom(page: number, count: number): number[] {
-  return count <= 0 ? [] : Array.from({ length: count + 1 }, (_, i) => page + i)
-}
+export function pagesFrom(page: number, count: number): number[] { return count <= 0 ? [] : Array.from({ length: count + 1 }, (_, i) => page + i) }
 
-/**
- * Holds the given pages in memory (`pageBlobs.ts`) and decodes them ahead of the turn. A page that
- * leaves the window stays held until the memory cap pushes it out, so turning back is as quick as
- * turning forward. `onMeasure` receives each page's size as it loads, which is how double-page
- * pairing learns about wide pages before they are reached.
- */
-export function usePreload(
-  urls: string[],
-  pages: number[],
-  onMeasure?: (index: number, image: HTMLImageElement) => void,
-) {
+export function usePreload(urls: string[], pages: number[], onMeasure?: (index: number, image: HTMLImageElement) => void) {
   const decoded = useRef(new Map<string, HTMLImageElement>())
   const measure = useRef(onMeasure)
   measure.current = onMeasure
-
   useEffect(() => retainHeldPages(), [])
-
   useEffect(() => {
     const images = decoded.current
     return () => {
-      for (const image of images.values()) {
-        image.onload = null
-        image.src = ''
-      }
+      for (const image of images.values()) { image.onload = null; image.src = '' }
       images.clear()
     }
   }, [urls])
-
   useEffect(() => {
     const images = decoded.current
     const wanted = new Set<string>()
@@ -117,19 +77,11 @@ export function usePreload(
   }, [urls, pages])
 }
 
-/**
- * Fetches the first `count` pages of another chapter so a turn into it lands on loaded images.
- * The manifest fetched here is only used for its page count and version; actual chapter entry
- * still fetches the authoritative manifest so progress and `pageVersion` are never stale.
- * Neither request writes reading progress.
- */
 export function useWarmChapter(chapterId: number | null, active: boolean, count: number) {
   const known = useRef<{ chapterId: number; pageCount: number; version: string } | null>(null)
-
   useEffect(() => {
     if (chapterId == null || !active || count <= 0) return
     let cancelled = false
-
     void (async () => {
       let info = known.current?.chapterId === chapterId ? known.current : null
       if (!info) {
@@ -144,9 +96,6 @@ export function useWarmChapter(chapterId: number | null, active: boolean, count:
         void holdPage(src)
       }
     })().catch(() => {})
-
-    return () => {
-      cancelled = true
-    }
+    return () => { cancelled = true }
   }, [chapterId, active, count])
 }

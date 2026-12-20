@@ -12,7 +12,6 @@ const noHeading: Story['play'] = async ({ canvas }) => { await noRole(canvas, 'h
 const meta = { component: SimilarSeriesSection, tags: ['ai-generated'], args: { seriesId: 1 }, parameters: { layout: 'padded', msw: seriesMsw() } } satisfies Meta<typeof SimilarSeriesSection>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = { play: rolePlay('heading', 'More like this') }
 export const SkipsWhatRelatedShows: Story = {
   parameters: { msw: seriesMsw(http.get(api('/series/:id/related'), ({ params }) => HttpResponse.json(similarItems(Number(params.id)).slice(0, 1)))) },
@@ -33,8 +32,5 @@ export const WaitsForRelated: Story = {
   },
 }
 export const NothingSimilar: Story = { parameters: { msw: seriesMsw(getJson('/series/:id/similar', [])) }, play: noHeading }
-export const HiddenInSettings: Story = {
-  parameters: { msw: seriesMsw(getJson('/settings/ui', { ...uiSettings, seriesSections: { related: true, similar: false } })) },
-  play: noHeading,
-}
+export const HiddenInSettings: Story = { parameters: { msw: seriesMsw(getJson('/settings/ui', { ...uiSettings, seriesSections: { related: true, similar: false } })) }, play: noHeading }
 export const RequestFails: Story = { parameters: { msw: seriesMsw(getFail('/series/:id/similar', 500)) } }

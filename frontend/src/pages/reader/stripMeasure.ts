@@ -2,26 +2,16 @@ import type { StripAnchor, StripPlace } from './stripPosition'
 
 const BOTTOM_EPSILON = 2
 const ANCHOR_HEIGHT_EPSILON = 2
-/** Pages stepped over looking for the one under the middle of the screen; it is never far from the current one. */
 const MAX_STEPS = 24
 
-function clamp01(value: number): number {
-  return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0
-}
+function clamp01(value: number): number { return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0 }
 
-/** Where `scroller` is in the strip, relative to `page`, the page the band tracker calls current. */
-export function measureStrip(
-  scroller: HTMLElement,
-  pages: readonly (HTMLImageElement | null)[],
-  page: number,
-  count: number,
-): StripPlace | null {
+export function measureStrip(scroller: HTMLElement, pages: readonly (HTMLImageElement | null)[], page: number, count: number): StripPlace | null {
   const element = pages[page]
   if (!element || count === 0) return null
   const view = scroller.getBoundingClientRect()
   const box = element.getBoundingClientRect()
   const offset = box.height > 0 ? clamp01((view.top - box.top) / box.height) : 0
-
   const middle = view.top + view.height / 2
   let index = page
   let rect = box
@@ -40,23 +30,13 @@ export function measureStrip(
   const within = rect.height > 0 ? clamp01((middle - rect.top) / rect.height) : 0
   const atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < BOTTOM_EPSILON
   const progress = atBottom ? 1 : clamp01((index + within) / count)
-
   return { page, offset, tall: box.height > view.height, progress }
 }
 
-/** Scrolls so the point `progress` of the way through the chapter, one equal step per page, is mid-screen. */
-export function seekStrip(
-  scroller: HTMLElement,
-  pages: readonly (HTMLImageElement | null)[],
-  count: number,
-  progress: number,
-): void {
+export function seekStrip(scroller: HTMLElement, pages: readonly (HTMLImageElement | null)[], count: number, progress: number): void {
   if (count === 0) return
   const share = clamp01(progress)
-  if (share >= 1) {
-    scroller.scrollTo({ top: scroller.scrollHeight })
-    return
-  }
+  if (share >= 1) { scroller.scrollTo({ top: scroller.scrollHeight }); return }
   const index = Math.min(count - 1, Math.floor(share * count))
   const element = pages[index]
   if (!element) return
@@ -68,17 +48,10 @@ export function seekStrip(
 
 function pageMetrics(element: HTMLImageElement, origin: number) {
   const box = element.getBoundingClientRect()
-  const clipBottom = element.parentElement?.dataset.cut
-    ? element.parentElement.getBoundingClientRect().bottom
-    : box.bottom
-  return {
-    top: box.top - origin,
-    height: box.height,
-    clipHeight: Math.max(0, Math.min(box.bottom, clipBottom) - box.top),
-  }
+  const clipBottom = element.parentElement?.dataset.cut ? element.parentElement.getBoundingClientRect().bottom : box.bottom
+  return { top: box.top - origin, height: box.height, clipHeight: Math.max(0, Math.min(box.bottom, clipBottom) - box.top) }
 }
 
-/** Pins a strip scroll position `y` to the nearest rendered page so layout changes below it do not shift it. */
 export function anchorStripAt(
   scroller: HTMLElement,
   pages: readonly (HTMLImageElement | null)[],
@@ -100,9 +73,7 @@ export function anchorStripAt(
     const prev = pages[index - 1]
     if (!prev) break
     const prevMetrics = pageMetrics(prev, origin)
-    if (y >= prevMetrics.top + prevMetrics.clipHeight && metrics.top - y <= y - (prevMetrics.top + prevMetrics.clipHeight)) {
-      break
-    }
+    if (y >= prevMetrics.top + prevMetrics.clipHeight && metrics.top - y <= y - (prevMetrics.top + prevMetrics.clipHeight)) { break }
     index--
     metrics = prevMetrics
   }
@@ -110,37 +81,20 @@ export function anchorStripAt(
     const next = pages[index + 1]
     if (!next) break
     const nextMetrics = pageMetrics(next, origin)
-    if (y <= nextMetrics.top && y - (metrics.top + metrics.clipHeight) <= nextMetrics.top - y) {
-      break
-    }
+    if (y <= nextMetrics.top && y - (metrics.top + metrics.clipHeight) <= nextMetrics.top - y) { break }
     index++
     metrics = nextMetrics
   }
   if (metrics.height <= 0) return null
-  return {
-    page: index,
-    fraction: (y - metrics.top) / metrics.height,
-    height: metrics.height,
-    clipHeight: metrics.clipHeight,
-  }
+  return { page: index, fraction: (y - metrics.top) / metrics.height, height: metrics.height, clipHeight: metrics.clipHeight }
 }
 
-/** Reprojects a saved strip anchor to a live scrollTop, or null if the anchored page itself resized. */
-export function resolveStripAnchor(
-  scroller: HTMLElement,
-  pages: readonly (HTMLImageElement | null)[],
-  anchor: StripAnchor,
-): number | null {
+export function resolveStripAnchor(scroller: HTMLElement, pages: readonly (HTMLImageElement | null)[], anchor: StripAnchor): number | null {
   const element = pages[anchor.page]
   if (!element) return null
   const origin = scroller.getBoundingClientRect().top + scroller.clientTop - scroller.scrollTop
   const metrics = pageMetrics(element, origin)
   if (metrics.height <= 0) return null
-  if (
-    Math.abs(metrics.height - anchor.height) > ANCHOR_HEIGHT_EPSILON ||
-    Math.abs(metrics.clipHeight - anchor.clipHeight) > ANCHOR_HEIGHT_EPSILON
-  ) {
-    return null
-  }
+  if (Math.abs(metrics.height - anchor.height) > ANCHOR_HEIGHT_EPSILON || Math.abs(metrics.clipHeight - anchor.clipHeight) > ANCHOR_HEIGHT_EPSILON) { return null }
   return metrics.top + anchor.fraction * metrics.height
 }

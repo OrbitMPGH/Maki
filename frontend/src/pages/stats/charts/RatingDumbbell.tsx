@@ -8,11 +8,9 @@ import { formatFixedDecimal, formatSignedDecimal } from '../../../format'
 
 const SCALE_MAX = 10
 
-/** Your rating against the community's, on a shared 0-10 track, one row per series. */
 export function RatingDumbbell({ series }: { series: RatedSeriesDto[] }) {
   const { t } = useLingui()
   if (series.length === 0) return null
-
   return (
     <div className="stats-dumbbell">
       {series.map((s) => {
@@ -27,31 +25,14 @@ export function RatingDumbbell({ series }: { series: RatedSeriesDto[] }) {
         const crowd = formatFixedDecimal(s.community, 1)
         return (
           <Fragment key={s.seriesId}>
-            <Link to={`/series/${s.seriesId}`} className="stats-dumbbell-title stats-series-link" data-tip={s.title}>
-              {s.title}
-            </Link>
-            <VisuallyHidden>
-              {t`You ${yours}, the crowd ${crowd}`}
-            </VisuallyHidden>
+            <Link to={`/series/${s.seriesId}`} className="stats-dumbbell-title stats-series-link" data-tip={s.title}> {s.title} </Link>
+            <VisuallyHidden>{t`You ${yours}, the crowd ${crowd}`}</VisuallyHidden>
             <span className="stats-dumbbell-track" aria-hidden>
-              <span
-                className="stats-dumbbell-line"
-                style={{ left: `${left}%`, width: `${width}%` }}
-              />
-              <span
-                className="stats-dumbbell-dot"
-                style={{ left: `${communityPct}%` }}
-                aria-hidden
-              />
-              <span
-                className="stats-dumbbell-dot is-you"
-                style={{ left: `${yoursPct}%` }}
-                aria-hidden
-              />
+              <span className="stats-dumbbell-line" style={{ left: `${left}%`, width: `${width}%` }} />
+              <span className="stats-dumbbell-dot" style={{ left: `${communityPct}%` }} aria-hidden />
+              <span className="stats-dumbbell-dot is-you" style={{ left: `${yoursPct}%` }} aria-hidden />
             </span>
-            <span className={`stats-dumbbell-gap ${tone ?? ''}`} aria-hidden>
-              {gapLabel}
-            </span>
+            <span className={`stats-dumbbell-gap ${tone ?? ''}`} aria-hidden> {gapLabel} </span>
           </Fragment>
         )
       })}

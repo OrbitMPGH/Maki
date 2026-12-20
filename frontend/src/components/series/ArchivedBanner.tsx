@@ -4,29 +4,11 @@ import { IconArchive, IconArchiveOff, IconTrash } from '../../lib/icons'
 import { formatDate } from '../../format'
 import { Callout } from '../ui/Callout'
 
-/** Sits above the series page while it is archived: what that means and the two ways out of it. */
-export function ArchivedBanner({
-  archivedAt,
-  archivedBy,
-  onRestore,
-  restoring,
-  onRemoveFiles,
-}: {
-  archivedAt: string
-  /** The archiver's display name, only when the page can resolve one. */
-  archivedBy: string | null
-  /** Omitted without ArchiveSeries, which hides the button. */
-  onRestore?: () => void
-  restoring?: boolean
-  /** Omitted when no file is left or without DeleteSeries, which hides the button. */
-  onRemoveFiles?: () => void
-}) {
+export function ArchivedBanner({ archivedAt, archivedBy, onRestore, restoring, onRemoveFiles }:  { archivedAt: string; archivedBy: string | null; onRestore?: () => void; restoring?: boolean; onRemoveFiles?: () => void }) {
   const date = formatDate(archivedAt)
   return (
     <Callout
-      tone="brand"
-      icon={IconArchive}
-      style={{ marginTop: 'var(--mantine-spacing-lg)' }}
+      tone="brand" icon={IconArchive} style={{ marginTop: 'var(--mantine-spacing-lg)' }}
       actions={
         <>
           {onRestore && (
@@ -34,11 +16,7 @@ export function ArchivedBanner({
               <Trans context="series">Restore to library</Trans>
             </Button>
           )}
-          {onRemoveFiles && (
-            <Button size="xs" variant="subtle" color="var(--danger)" leftSection={<IconTrash size={16} />} onClick={onRemoveFiles}>
-              <Trans>Remove files</Trans>
-            </Button>
-          )}
+          {onRemoveFiles && (<Button size="xs" variant="subtle" color="var(--danger)" leftSection={<IconTrash size={16} />} onClick={onRemoveFiles}><Trans>Remove files</Trans></Button>)}
         </>
       }
     >
@@ -47,9 +25,7 @@ export function ArchivedBanner({
           <Trans>
             Archived on {date} by {archivedBy}. Maki is not checking sources for this series.
           </Trans>
-        ) : (
-          <Trans>Archived on {date}. Maki is not checking sources for this series.</Trans>
-        )}
+        ) : (<Trans>Archived on {date}. Maki is not checking sources for this series.</Trans>)}
       </Text>
     </Callout>
   )

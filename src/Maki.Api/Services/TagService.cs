@@ -1,64 +1,41 @@
-using Maki.Core.Entities;
-using Maki.Data;
-using Microsoft.EntityFrameworkCore;
-
 namespace Maki.Api.Services;
 
-public class TagService(MakiDbContext db)
-{
+public class TagService(MakiDbContext db) {
     private static readonly string[] Palette =
         ["blue", "grape", "teal", "orange", "violet", "cyan", "pink", "lime", "indigo", "red"];
-
-    public async Task<(Tag Tag, bool Created)> FindOrCreateAsync(string label, string? color, CancellationToken ct)
-    {
-        if (await db.Tags.FirstOrDefaultAsync(t => t.Label == label, ct) is { } existing)
-            return (existing, false);
-
+    public async Task<(Tag Tag, bool Created)> FindOrCreateAsync(string label, string? color, CancellationToken ct) {
+        if (await db.Tags.FirstOrDefaultAsync(t => t.Label == label, ct) is { } existing) return (existing, false);
         var tag = new Tag { Label = label, Color = color ?? Palette[ColorSlot(label)] };
         db.Tags.Add(tag);
-        try
-        {
+        try {
             await db.SaveChangesAsync(ct);
             return (tag, true);
-        }
-        catch (DbUpdateException e) when (DbErrors.IsUniqueViolation(e))
-        {
+        } catch (DbUpdateException e) when (DbErrors.IsUniqueViolation(e)) {
             db.Entry(tag).State = EntityState.Detached;
             return (await db.Tags.FirstAsync(t => t.Label == label, ct), false);
         }
     }
 
-    public async Task<int> AddToSeriesAsync(int seriesId, IEnumerable<int> tagIds, CancellationToken ct)
-    {
+    public async Task<int> AddToSeriesAsync(int seriesId, IEnumerable<int> tagIds, CancellationToken ct) {
         var wanted = tagIds.Distinct().ToList();
-        for (var attempt = 0; ; attempt++)
-        {
-            var present = await db.SeriesTags
-                .Where(x => x.SeriesId == seriesId && wanted.Contains(x.TagId))
-                .Select(x => x.TagId).ToListAsync(ct);
+        for (var attempt = 0; ; attempt++) {
+            var present = await db.SeriesTags.Where(x => x.SeriesId == seriesId && wanted.Contains(x.TagId)).Select(x => x.TagId).ToListAsync(ct);
             var added = wanted.Except(present).Select(id => new SeriesTag { SeriesId = seriesId, TagId = id }).ToList();
             if (added.Count == 0) return 0;
-
             db.SeriesTags.AddRange(added);
-            try
-            {
+            try {
                 await db.SaveChangesAsync(ct);
                 return added.Count;
-            }
-            catch (DbUpdateException e) when (attempt == 0 && DbErrors.IsUniqueViolation(e))
-            {
+            } catch (DbUpdateException e) when (attempt == 0 && DbErrors.IsUniqueViolation(e)) {
                 foreach (var row in added) db.Entry(row).State = EntityState.Detached;
             }
         }
     }
 
     public static Task<List<string>> LabelsForSeriesAsync(MakiDbContext db, int seriesId, CancellationToken ct) =>
-        db.SeriesTags.Where(st => st.SeriesId == seriesId)
-            .Join(db.Tags, st => st.TagId, t => t.Id, (_, t) => t.Label).ToListAsync(ct);
-
+        db.SeriesTags.Where(st => st.SeriesId == seriesId).Join(db.Tags, st => st.TagId, t => t.Id, (_, t) => t.Label).ToListAsync(ct);
     // Deterministic hash (string.GetHashCode is salted per process).
-    private static int ColorSlot(string label)
-    {
+    private static int ColorSlot(string label) {
         var sum = 0;
         foreach (var c in label.ToLowerInvariant()) sum = (sum * 31 + c) % Palette.Length;
         return sum;

@@ -1,13 +1,8 @@
-using System.Reflection;
-
 namespace Maki.Api;
 
-public static class VersionInfo
-{
-    static VersionInfo()
-    {
-        var informational = typeof(VersionInfo).Assembly
-            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+public static class VersionInfo {
+    static VersionInfo() {
+        var informational = typeof(VersionInfo).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         if (string.IsNullOrWhiteSpace(informational)) { Version = "0.0.0-dev"; return; }
         var plus = informational.IndexOf('+');
         Version = plus < 0 ? informational : informational[..plus];

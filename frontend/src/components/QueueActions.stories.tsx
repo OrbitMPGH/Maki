@@ -8,7 +8,6 @@ import { QueueActions } from './QueueActions'
 const meta = { component: QueueActions, tags: ['ai-generated'], parameters: { layout: 'padded' } } satisfies Meta<typeof QueueActions>
 export default meta
 type Story = StoryObj<typeof meta>
-
 const failed = (data: Parameters<typeof getJson>[1]) => ({ msw: [getJson('/queue/failed', data)] })
 const openMenu = async (c: Scope, u: ClickUser, el: HTMLElement) => { await clickBtn(c, u, 'More queue actions'); return bodyOf(el) }
 const openRemove = async (c: Scope, u: ClickUser, el: HTMLElement) => {
@@ -17,7 +16,6 @@ const openRemove = async (c: Scope, u: ClickUser, el: HTMLElement) => {
   return { b, d: await dialogOf('Remove 8 failed downloads?', el) }
 }
 const removeRequests = fn()
-
 export const Default: Story = {
   args: { onClearQueue: fn() },
   play: async ({ args, canvas, canvasElement, userEvent }) => {
@@ -66,15 +64,9 @@ export const SingleReasonRetriesAtOnce: Story = {
 }
 export const OnlyTorrentsFailed: Story = {
   parameters: failed([{ reasonKey: 'error.torrentImport.notInClient', sourceName: 'torrent', count: 2 }]),
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await seeRole(await openMenu(canvas, userEvent, canvasElement), 'menuitem', 'Remove failed')
-    await noRole(canvas, 'button', 'Retry failed')
-  },
+  play: async ({ canvas, canvasElement, userEvent }) => { await seeRole(await openMenu(canvas, userEvent, canvasElement), 'menuitem', 'Remove failed'); await noRole(canvas, 'button', 'Retry failed') },
 }
-export const NothingFailed: Story = {
-  parameters: failed([]),
-  play: async ({ canvas }) => { await waitFor(() => expect(canvas.queryByRole('button', { name: 'More queue actions' })).toBeNull()) },
-}
+export const NothingFailed: Story = { parameters: failed([]), play: async ({ canvas }) => { await waitFor(() => expect(canvas.queryByRole('button', { name: 'More queue actions' })).toBeNull()) } }
 export const NothingFailedCanStillClear: Story = {
   args: { onClearQueue: fn() }, parameters: failed([]),
   play: async ({ canvas, canvasElement, userEvent }) => {

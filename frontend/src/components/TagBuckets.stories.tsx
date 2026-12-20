@@ -6,12 +6,10 @@ import { TagBuckets } from './TagBuckets'
 
 const tag = (name: string, weight: string, extra: Partial<MangaBakaTag> = {}): MangaBakaTag => ({ name, weight, description: null, isSpoiler: false, ...extra })
 const sample: MangaBakaTag[] = [
-  tag('Found Family', 'core', { description: 'Strangers who end up relying on each other like relatives.' }),
-  tag('Travel', 'core'), tag('Magic', 'defining'), tag('Festival', 'defining'),
-  tag('Lamplighters', 'defining', { description: 'A character whose job is tending lamps.' }),
-  tag('Amnesia', 'recurrent'), tag('Seasonal Cycle', 'recurrent'), tag('Caravan', 'recurrent'),
-  tag('Unreliable Memory', 'incidental', { isSpoiler: true, description: 'The narrator has been wrong about the first winter.' }),
-  tag('Tea', 'incidental'), tag('Dream Sequence', 'incidental', { isSpoiler: true }),
+  tag('Found Family', 'core', { description: 'Strangers who end up relying on each other like relatives.' }), tag('Travel', 'core'), tag('Magic', 'defining'), tag('Festival', 'defining'),
+  tag('Lamplighters', 'defining', { description: 'A character whose job is tending lamps.' }), tag('Amnesia', 'recurrent'), tag('Seasonal Cycle', 'recurrent'), tag('Caravan', 'recurrent'),
+  tag('Unreliable Memory', 'incidental', { isSpoiler: true, description: 'The narrator has been wrong about the first winter.' }), tag('Tea', 'incidental'),
+  tag('Dream Sequence', 'incidental', { isSpoiler: true }),
 ]
 const crowded: MangaBakaTag[] = [
   tag('Core Theme', 'core'), tag('Character Who Bullies the One They Love Without Realising It', 'defining'),
@@ -20,7 +18,6 @@ const crowded: MangaBakaTag[] = [
 const meta = { component: TagBuckets, tags: ['ai-generated'], args: { tags: sample }, decorators: [withMaxWidth(640)], parameters: { layout: 'padded' } } satisfies Meta<typeof TagBuckets>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = { play: textPlay('Core', 'Incidental', 'Found Family') }
 export const SpoilerTooltip: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -45,8 +42,7 @@ export const SpoilerKeyboardReveal: Story = {
   },
 }
 export const ManyTagsAllShown: Story = {
-  args: { tags: crowded },
-  play: async ({ canvas }) => { await seeText(canvas, 'Incidental Detail 90'); await noRole(canvas, 'button', /more/) },
+  args: { tags: crowded }, play: async ({ canvas }) => { await seeText(canvas, 'Incidental Detail 90'); await noRole(canvas, 'button', /more/) },
 }
 export const UnknownWeight: Story = { args: { tags: [...sample.slice(0, 3), tag('Uncategorised Oddity', 'mystery')] }, play: textPlay('Other') }
 export const OneBucket: Story = { args: { tags: sample.filter((t) => t.weight === 'core') } }

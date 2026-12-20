@@ -14,11 +14,9 @@ function ForceOffline({ children }: { children: React.ReactNode }) {
   }, [])
   return <>{children}</>
 }
-
 const meta = { component: OfflineBanner, tags: ['ai-generated'], parameters: { layout: 'padded' } } satisfies Meta<typeof OfflineBanner>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Offline: Story = {
   decorators: [(Story) => <ForceOffline><Story /></ForceOffline>],
   play: async ({ canvas }) => {

@@ -40,7 +40,6 @@ function EnhanceDemo({ preset, width, height, targetWidth, targetHeight, seamChe
   const out = useRef<HTMLCanvasElement>(null)
   const crop = useRef<HTMLCanvasElement>(null)
   const [state, setState] = useState<{ status: string; url?: string; boundary?: number; tiles?: number }>({ status: 'loading' })
-
   useEffect(() => {
     let live = true
     const ac = new AbortController()
@@ -65,13 +64,10 @@ function EnhanceDemo({ preset, width, height, targetWidth, targetHeight, seamChe
           draw(crop.current, part); part.close()
         }
         setState({ status: 'done', url, boundary, tiles })
-      } catch (e) {
-        if (live) setState({ status: e instanceof EnhanceError ? e.code : 'error', url })
-      }
+      } catch (e) { if (live) setState({ status: e instanceof EnhanceError ? e.code : 'error', url }) }
     })()
     return () => { live = false; ac.abort() }
   }, [preset, width, height, targetWidth, targetHeight, seamCheck])
-
   const plain = state.status === 'unsupported' || state.status === 'broken'
   return (
     <div data-state={state.status} data-boundary={state.boundary} data-tiles={state.tiles}>
@@ -81,23 +77,16 @@ function EnhanceDemo({ preset, width, height, targetWidth, targetHeight, seamChe
     </div>
   )
 }
-
-const meta = {
-  component: EnhanceDemo,
-  tags: ['ai-generated'],
-  args: { preset: 'a4k-m', width: 360, height: 520, targetWidth: 540, targetHeight: 780 },
-} satisfies Meta<typeof EnhanceDemo>
+const meta = { component: EnhanceDemo, tags: ['ai-generated'], args: { preset: 'a4k-m', width: 360, height: 520, targetWidth: 540, targetHeight: 780 } } satisfies Meta<typeof EnhanceDemo>
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 const settled = async (el: HTMLElement) => {
   const root = el.querySelector<HTMLElement>('[data-state]')
   if (!root) throw new Error('demo did not render')
   await waitFor(() => expect(root.dataset.state).not.toBe('loading'), { timeout: 60_000 })
   return root
 }
-
 const pixels = (c: HTMLCanvasElement) => c.getContext('2d')!.getImageData(0, 0, c.width, c.height)
 
 async function expectFallback(root: HTMLElement) {
@@ -124,23 +113,19 @@ async function expectEnhanced(root: HTMLElement, w: number, h: number) {
   await expect(lo).toBeLessThan(100)
   await expect(hi).toBeGreaterThan(200)
 }
-
 const playFor = (w: number, h: number): Story['play'] => async ({ canvasElement }) => {
   const root = await settled(canvasElement)
   await (root.dataset.state === 'done' ? expectEnhanced(root, w, h) : expectFallback(root))
 }
-
 export const Light: Story = { args: { preset: 'a4k-s' }, play: playFor(540, 780) }
 export const Balanced: Story = { args: { preset: 'a4k-m' }, play: playFor(540, 780) }
 export const Strong: Story = { args: { preset: 'a4k-a' }, play: playFor(540, 780) }
 export const CappedAtTwice: Story = { args: { preset: 'a4k-s', targetWidth: 2000, targetHeight: 3000 }, play: playFor(720, 1040) }
-
 const rowDiff = (d: ImageData, a: number, b: number) => {
   let sum = 0
   for (let x = 0; x < d.width; x++) for (let c = 0; c < 3; c++) sum += Math.abs(d.data[(a * d.width + x) * 4 + c] - d.data[(b * d.width + x) * 4 + c])
   return sum / (d.width * 3)
 }
-
 export const TiledTallPage: Story = {
   args: { preset: 'a4k-a', width: 256, height: 2300, targetWidth: 512, targetHeight: 4600, seamCheck: true },
   play: async ({ canvasElement }) => {
@@ -153,7 +138,6 @@ export const TiledTallPage: Story = {
     const [tiled, untiled] = [pixels(full), pixels(crop)]
     const around = Array.from({ length: 17 }, (_, i) => seam - 8 + i).filter((r) => r !== seam).map((r) => rowDiff(tiled, r, r - 1)).sort((a, b) => a - b)
     await expect(rowDiff(tiled, seam, seam - 1)).toBeLessThanOrEqual(around[around.length >> 1] * 2 + 4)
-
     const offset = seam - 256
     let [worst, total, n] = [0, 0, 0]
     for (let r = seam - 24; r < seam + 24; r++) {

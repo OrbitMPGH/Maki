@@ -10,7 +10,6 @@ const meta = {
 } satisfies Meta<typeof DiscoverCohortColumns>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Groups: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await seeText(canvas, '42%')

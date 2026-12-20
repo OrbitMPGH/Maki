@@ -5,7 +5,6 @@ import { TagChip } from './TagChip'
 const meta = { component: TagChip, tags: ['ai-generated'] } satisfies Meta<typeof TagChip>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Plain: Story = { args: { children: 'Romance' } }
 export const WithDot: Story = { args: { children: 'Action', dot: 'var(--danger)' } }
 export const Small: Story = { args: { children: 'Isekai', size: 'sm' } }

@@ -4,18 +4,9 @@ import { IconInfoCircle } from '../../lib/icons'
 import { formatDecimal } from '../../format'
 
 export interface ChapterCounts {
-  listed: number
-  wanted: number
-  nothingWanted: boolean
-  notWanted: number
-  offNumbering: number
-  fileMissing: number
-  highestListed: number | null
-  totalChapters: number | null
-  totalLocked: boolean
-  readCount: number | null
-  readUpTo: number | null
-  nextChapter: string | null
+  listed: number; wanted: number; nothingWanted: boolean; notWanted: number; offNumbering: number; fileMissing: number;
+  highestListed: number | null; totalChapters: number | null; totalLocked: boolean; readCount: number | null; readUpTo: number | null;
+  nextChapter: string | null;
 }
 
 export function ChapterCountsInfo({ counts }: { counts: ChapterCounts }) {
@@ -23,13 +14,10 @@ export function ChapterCountsInfo({ counts }: { counts: ChapterCounts }) {
   const { listed, wanted, notWanted, offNumbering, fileMissing, totalChapters, readCount, nextChapter } = counts
   const highest = counts.highestListed != null ? formatDecimal(counts.highestListed) : null
   const readUpTo = counts.readUpTo != null ? formatDecimal(counts.readUpTo) : null
-
   return (
     <Popover position="bottom-end" withArrow shadow="md" width={300} trapFocus returnFocus>
       <Popover.Target>
-        <ActionIcon size="sm" variant="subtle" color="var(--neutral)" aria-label={t`How these chapter counts add up`}>
-          <IconInfoCircle size={16} />
-        </ActionIcon>
+        <ActionIcon size="sm" variant="subtle" color="var(--neutral)" aria-label={t`How these chapter counts add up`}><IconInfoCircle size={16} /></ActionIcon>
       </Popover.Target>
       <Popover.Dropdown>
         <Stack gap={8} className="tnum">
@@ -49,9 +37,7 @@ export function ChapterCountsInfo({ counts }: { counts: ChapterCounts }) {
               />
             </Text>
           )}
-          {counts.nothingWanted ? (
-            <Text size="sm"><Trans>Nothing is wanted, so Downloads counts against every listed chapter.</Trans></Text>
-          ) : notWanted > 0 && (
+          {counts.nothingWanted ? (<Text size="sm"><Trans>Nothing is wanted, so Downloads counts against every listed chapter.</Trans></Text>) : notWanted > 0 && (
             <Text size="sm">
               <Trans>
                 Downloads counts the <Plural value={wanted} one="# chapter" other="# chapters" /> you want or already have.{' '}
@@ -82,9 +68,7 @@ export function ChapterCountsInfo({ counts }: { counts: ChapterCounts }) {
                 <Trans>
                   You have finished <Plural value={readCount} one="# chapter" other="# chapters" />, up to ch. {readUpTo}.
                 </Trans>
-              ) : (
-                <Plural value={readCount} one="You have finished # chapter." other="You have finished # chapters." />
-              )}
+              ) : (<Plural value={readCount} one="You have finished # chapter." other="You have finished # chapters." />)}
               {nextChapter != null && <>{' '}<Trans>Next up is {nextChapter}.</Trans></>}
             </Text>
           )}

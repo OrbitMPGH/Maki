@@ -9,14 +9,9 @@ import CreatorPage from './CreatorPage'
 const at = (url: string) => route('/creator/:name', [url])
 const atStory = (url: string, play: Story['play']): Story => ({ parameters: at(url), play })
 const creatorMsw = (handler: Parameters<typeof discoverPage>[0], play?: Story['play']): Story => ({ parameters: { msw: discoverPage(handler) }, ...(play ? { play } : {}) })
-
-const meta = {
-  component: CreatorPage, tags: ['ai-generated'], beforeEach: resetTabState,
-  parameters: { layout: 'fullscreen', ...at('/creator/Aoi%20Mizuhara?role=author'), msw: discoverPage() },
-} satisfies Meta<typeof CreatorPage>
+const meta = { component: CreatorPage, tags: ['ai-generated'], beforeEach: resetTabState, parameters: { layout: 'fullscreen', ...at('/creator/Aoi%20Mizuhara?role=author'), msw: discoverPage() } } satisfies Meta<typeof CreatorPage>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = {
   play: async ({ canvas }) => { await seeRole(canvas, 'heading', 'Aoi Mizuhara'); await seeText(canvas, 'Titles', 'Average score') },
 }
@@ -39,16 +34,10 @@ export const ScopedToOneRole = creatorMsw(
 )
 export const Studio = atStory('/creator/Studio%20Lark?role=studio', rolePlay('heading', 'Studio Lark'))
 export const FiltersOpen: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await clickBtn(canvas, userEvent, 'Genres')
-    await seeText(bodyOf(canvasElement), 'Genres and tags')
-  },
+  play: async ({ canvas, canvasElement, userEvent }) => { await clickBtn(canvas, userEvent, 'Genres'); await seeText(bodyOf(canvasElement), 'Genres and tags') },
 }
 export const Loading = creatorMsw(http.post(api('/recommendations/creator'), neverResolve))
-export const NothingToShow = creatorMsw(
-  postJson('/recommendations/creator', { name: 'Aoi Mizuhara', roles: ['author'], workCount: 4, items: [] }),
-  textPlay('Nothing to show'),
-)
+export const NothingToShow = creatorMsw(postJson('/recommendations/creator', { name: 'Aoi Mizuhara', roles: ['author'], workCount: 4, items: [] }), textPlay('Nothing to show'))
 export const UnknownCreator = atStory('/creator/Nobody%20Atall', textPlay('No such creator'))
 export const ServerError = creatorMsw(
   failApi('post', '/recommendations/creator', 500, 'The credit index is rebuilding'),

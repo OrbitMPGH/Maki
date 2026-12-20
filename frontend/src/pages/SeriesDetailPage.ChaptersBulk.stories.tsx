@@ -8,18 +8,11 @@ import { bodyOf, clickBtn, clickRole, dialogOf, isEnabled, noRole, noText, phone
 import SeriesDetailPage from './SeriesDetailPage'
 
 const at = (id: number, query = '') => route('/series/:id', [`/series/${id}${query}`])
-
-const meta = {
-  title: 'Pages/SeriesDetailPage/ChaptersBulk',
-  component: SeriesDetailPage,
-  tags: ['ai-generated'],
-  parameters: { layout: 'fullscreen', ...at(1, '?tab=chapters'), msw: seriesMsw() },
-} satisfies Meta<typeof SeriesDetailPage>
+const meta = { title: 'Pages/SeriesDetailPage/ChaptersBulk', component: SeriesDetailPage, tags: ['ai-generated'], parameters: { layout: 'fullscreen', ...at(1, '?tab=chapters'), msw: seriesMsw() } } satisfies Meta<typeof SeriesDetailPage>
 
 export default meta
 type Story = StoryObj<typeof meta>
 type PlayContext = Parameters<NonNullable<Story['play']>>[0]
-
 const filesGone = seriesMsw(getJson('/chapter', () => chaptersFor(1, { ...scenarios[1].shape, fileMissing: Array.from({ length: 40 }, (_, i) => i + 1) })))
 const withNoteCounts = seriesMsw(getJson('/series/:id/notes/counts', noteCounts), getJson('/chapters/:id/notes', readerNotes))
 const selectThreeChapters = async ({ canvas, userEvent }: PlayContext) => {
@@ -27,7 +20,6 @@ const selectThreeChapters = async ({ canvas, userEvent }: PlayContext) => {
   for (const row of (await canvas.findAllByRole('row', { selected: false })).slice(0, 3)) await userEvent.click(row)
   await seeText(canvas, '3 selected')
 }
-
 export const ChapterFilesMissing: Story = {
   parameters: { msw: filesGone },
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -38,13 +30,9 @@ export const ChapterFilesMissing: Story = {
     await seeRole(bodyOf(canvasElement), 'dialog')
   },
 }
-
 export const ChapterFilesMissingPhone: Story = {
-  globals: phoneViewport.globals,
-  parameters: { ...phoneViewport.parameters, msw: filesGone },
-  play: textPlay(/chapters have no file on disk/),
+  globals: phoneViewport.globals, parameters: { ...phoneViewport.parameters, msw: filesGone }, play: textPlay(/chapters have no file on disk/),
 }
-
 export const SelectModeBulkBar: Story = {
   play: async (ctx) => {
     await selectThreeChapters(ctx)
@@ -53,7 +41,6 @@ export const SelectModeBulkBar: Story = {
     await noRole(ctx.canvas, 'button', 'Unlink')
   },
 }
-
 export const SelectModeMoreMenu: Story = {
   play: async (ctx) => {
     await selectThreeChapters(ctx)
@@ -64,7 +51,6 @@ export const SelectModeMoreMenu: Story = {
     await expect(page.getByRole('menuitem', { name: 'Unlink' })).toBeVisible()
   },
 }
-
 export const SelectModeDeleteMenu: Story = {
   play: async (ctx) => {
     await selectThreeChapters(ctx)
@@ -80,16 +66,10 @@ export const SelectModeDeleteMenu: Story = {
     await expect(ctx.canvas.getByRole('button', { name: 'Delete' })).toBeVisible()
   },
 }
-
 export const SelectModePhone: Story = {
   ...phoneViewport,
-  play: async (ctx) => {
-    await selectThreeChapters(ctx)
-    await clickBtn(ctx.canvas, ctx.userEvent, 'Actions')
-    await seeRole(bodyOf(ctx.canvasElement), 'menuitem', 'Download')
-  },
+  play: async (ctx) => { await selectThreeChapters(ctx); await clickBtn(ctx.canvas, ctx.userEvent, 'Actions'); await seeRole(bodyOf(ctx.canvasElement), 'menuitem', 'Download') },
 }
-
 export const ChapterNotes: Story = {
   parameters: { msw: withNoteCounts },
   play: async ({ canvas, userEvent, canvasElement }) => {
@@ -101,7 +81,6 @@ export const ChapterNotes: Story = {
     await noText(docBody, 'Tap to show')
   },
 }
-
 export const ChapterNoteDeleteKeepsPopover: Story = {
   parameters: { msw: withNoteCounts },
   play: async ({ canvas, userEvent, canvasElement }) => {
@@ -116,7 +95,6 @@ export const ChapterNoteDeleteKeepsPopover: Story = {
     await expect(docBody.getByRole('dialog', { name })).toBeVisible()
   },
 }
-
 export const RemoveChaptersWarnsAboutNotes: Story = {
   parameters: { msw: withNoteCounts },
   play: async ({ canvas, userEvent, canvasElement }) => {
@@ -129,5 +107,4 @@ export const RemoveChaptersWarnsAboutNotes: Story = {
     await seeText(docBody, /1 note on them is deleted too\./)
   },
 }
-
 export const FilesTab: Story = { parameters: at(1, '?tab=files'), play: textPlay(monoText(/Bonus booklet/)) }

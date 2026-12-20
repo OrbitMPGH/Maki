@@ -9,31 +9,16 @@ import {
 } from '../../../.storybook/storyHelpers'
 import { QualityFormatsSection, UpgradeProfilesSection } from './UpgradeProfilesSection'
 
-const meta = {
-  component: UpgradeProfilesSection,
-  tags: ['ai-generated'],
-  parameters: { layout: 'padded', msw: settingsMsw() },
-  decorators: [withMaxWidth(900)],
-} satisfies Meta<typeof UpgradeProfilesSection>
+const meta = { component: UpgradeProfilesSection, tags: ['ai-generated'], parameters: { layout: 'padded', msw: settingsMsw() }, decorators: [withMaxWidth(900)] } satisfies Meta<typeof UpgradeProfilesSection>
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 const prof = (play: Story['play'], ...h: HttpHandler[]): Story => ({ ...(h.length ? { parameters: { msw: settingsMsw(...h) } } : {}), play })
-const fmt = (play: Story['play'], ...h: HttpHandler[]): Story => ({
-  render: () => <QualityFormatsSection />, ...(h.length ? { parameters: { msw: settingsMsw(...h) } } : {}), play,
-})
-
+const fmt = (play: Story['play'], ...h: HttpHandler[]): Story => ({ render: () => <QualityFormatsSection />, ...(h.length ? { parameters: { msw: settingsMsw(...h) } } : {}), play })
 export const Profiles = prof(textPlay('Balanced', 'Storage saver', 'Never upgrades', /Prefers official releases but accepts good scanlations./))
 export const NoProfilesYet = prof(textPlay('No quality profiles yet', 'Series without one use whatever the instance default is set to.'), getJson('/upgrade-profiles', []))
-export const ProfilesLoading = prof(async ({ canvas }) => {
-  await seeRole(canvas, 'button', 'New profile')
-  await noText(canvas, 'No quality profiles yet')
-}, getHang('/upgrade-profiles'))
-export const ProfilesLoadFailed = prof(async ({ canvas }) => {
-  await seeText(canvas, "Couldn't load quality profiles")
-  await seeRole(canvas, 'button', 'Retry')
-}, getFail('/upgrade-profiles'))
+export const ProfilesLoading = prof(async ({ canvas }) => { await seeRole(canvas, 'button', 'New profile'); await noText(canvas, 'No quality profiles yet') }, getHang('/upgrade-profiles'))
+export const ProfilesLoadFailed = prof(async ({ canvas }) => { await seeText(canvas, "Couldn't load quality profiles"); await seeRole(canvas, 'button', 'Retry') }, getFail('/upgrade-profiles'))
 export const ProfileInUseCannotBeDeleted = prof(async ({ canvas, userEvent }) => {
   await clickText(canvas, userEvent, 'Balanced')
   await clickText(canvas, userEvent, 'Storage saver')
@@ -78,17 +63,10 @@ export const DeleteUnusedProfile = prof(async ({ canvas, canvasElement, userEven
   const d = await openDialog(canvas, userEvent, 'Delete profile', undefined, canvasElement)
   await seeText(d, 'Delete Storage saver?', "The profile is removed. This can't be undone.")
 })
-
 export const Formats = fmt(textPlay('Official digital', 'Lossless scans', 'Tiny files'))
 export const FormatsEmpty = fmt(textPlay('No quality formats yet.'), getJson('/quality-formats', []))
-export const FormatsLoading = fmt(async ({ canvas }) => {
-  await seeRole(canvas, 'button', 'New format')
-  await noText(canvas, 'No quality formats yet.')
-}, getHang('/quality-formats'))
-export const FormatsLoadFailed = fmt(async ({ canvas }) => {
-  await seeText(canvas, "Couldn't load quality formats")
-  await seeRole(canvas, 'button', 'Retry')
-}, getFail('/quality-formats'))
+export const FormatsLoading = fmt(async ({ canvas }) => { await seeRole(canvas, 'button', 'New format'); await noText(canvas, 'No quality formats yet.') }, getHang('/quality-formats'))
+export const FormatsLoadFailed = fmt(async ({ canvas }) => { await seeText(canvas, "Couldn't load quality formats"); await seeRole(canvas, 'button', 'Retry') }, getFail('/quality-formats'))
 export const EditFormat = fmt(async ({ canvas, userEvent }) => {
   await clickText(canvas, userEvent, 'Official digital')
   await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Name' })).toHaveValue('Official digital'))

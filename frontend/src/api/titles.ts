@@ -8,11 +8,7 @@ const displayNames = new Map<string, Intl.DisplayNames | null>()
 function namesFor(locale: string): Intl.DisplayNames | null {
   let names = displayNames.get(locale)
   if (names === undefined) {
-    try {
-      names = new Intl.DisplayNames([locale || 'en'], { type: 'language' })
-    } catch {
-      names = null
-    }
+    try { names = new Intl.DisplayNames([locale || 'en'], { type: 'language' }) } catch { names = null }
     displayNames.set(locale, names)
   }
   return names
@@ -22,23 +18,12 @@ export function languageName(code: string | null | undefined): string | null {
   if (!code) return null
   const lower = code.toLowerCase()
   if (lower === 'romaji') return i18n._(msg`Romanized`)
-  try {
-    return namesFor(i18n.locale)?.of(CODE_ALIASES[lower] ?? code) ?? code
-  } catch {
-    return code
-  }
+  try { return namesFor(i18n.locale)?.of(CODE_ALIASES[lower] ?? code) ?? code } catch { return code }
 }
 
-export function altTitleLabel(alt: LocalizedTitle): string {
-  const name = languageName(alt.language)
-  return name ? `${alt.title} (${name})` : alt.title
-}
+export function altTitleLabel(alt: LocalizedTitle): string { const name = languageName(alt.language); return name ? `${alt.title} (${name})` : alt.title }
 
-export function otherTitles(
-  alt: LocalizedTitle[],
-  originalTitle: string | null,
-  ...displayed: (string | null)[]
-): LocalizedTitle[] {
+export function otherTitles(alt: LocalizedTitle[], originalTitle: string | null, ...displayed: (string | null)[]): LocalizedTitle[] {
   const seen = new Set(displayed.filter(Boolean) as string[])
   const out: LocalizedTitle[] = []
   for (const candidate of [...(originalTitle ? [{ title: originalTitle, language: null }] : []), ...alt]) {
@@ -48,7 +33,6 @@ export function otherTitles(
   }
   return out
 }
-
 const primarySubtag = (code: string) => code.split('-')[0].toLowerCase()
 const scriptSubtag = (code: string) =>
   code.split('-').slice(1).find((p) => /^[A-Za-z]{4}$/.test(p))?.toLowerCase() ?? null
@@ -73,6 +57,5 @@ export function englishSearchTitles(alt: LocalizedTitle[], title: string, limit 
   }
   return out
 }
-
 export const readableTitles = (alt: LocalizedTitle[], locale: string): LocalizedTitle[] =>
   alt.filter((t) => !t.language || sameLanguage(t.language, 'en') || sameLanguage(t.language, locale))

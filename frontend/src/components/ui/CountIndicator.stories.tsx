@@ -12,7 +12,6 @@ const meta = {
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Brand: Story = { play: async ({ canvas }) => { await expect(canvas.getByText('3')).toHaveAttribute('aria-hidden', 'true') } }
 export const Warn: Story = { args: { tone: 'warn' } }
 export const Danger: Story = { args: { tone: 'danger' } }

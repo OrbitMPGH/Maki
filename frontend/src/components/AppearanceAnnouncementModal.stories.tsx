@@ -9,7 +9,6 @@ const announce = (language: boolean, appearance: boolean) => [getJson('/settings
 const meta = { component: AppearanceAnnouncementModal, tags: ['ai-generated'], parameters: { msw: announce(false, true) } } satisfies Meta<typeof AppearanceAnnouncementModal>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Pending: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await bodyOf(canvasElement).findByRole('dialog', { name: TITLE })
@@ -30,6 +29,5 @@ export const DoneMarksItSeen: Story = {
   },
 }
 export const WaitsForLanguageNotice: Story = {
-  parameters: { msw: announce(true, true) },
-  play: async ({ canvasElement }) => { await new Promise((r) => setTimeout(r, 150)); await noRole(bodyOf(canvasElement), 'dialog') },
+  parameters: { msw: announce(true, true) }, play: async ({ canvasElement }) => { await new Promise((r) => setTimeout(r, 150)); await noRole(bodyOf(canvasElement), 'dialog') },
 }

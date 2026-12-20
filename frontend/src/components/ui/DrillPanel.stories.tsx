@@ -16,8 +16,7 @@ const PRIVACY = [
   { value: 'Full', label: 'Full', hint: 'Kept out of your trackers, Rewind, stats and reading history.' },
 ]
 const MONITOR_HELP: Record<string, string> = {
-  All: 'Every chapter released from now on is wanted.',
-  Smart: "Chapters released from now on are wanted and queued a batch at a time, ahead of where you're reading.",
+  All: 'Every chapter released from now on is wanted.', Smart: "Chapters released from now on are wanted and queued a batch at a time, ahead of where you're reading.",
   None: "Chapters released from now on aren't wanted.",
 }
 
@@ -49,15 +48,10 @@ function Demo() {
     </Paper>
   )
 }
-
-const meta = {
-  component: DrillRow, tags: ['ai-generated'], render: () => <Demo />,
-  args: { icon: IconFolder, label: 'Folder', onClick: () => {} }, parameters: { layout: 'padded' },
-} satisfies Meta<typeof DrillRow>
+const meta = { component: DrillRow, tags: ['ai-generated'], render: () => <Demo />, args: { icon: IconFolder, label: 'Folder', onClick: () => {} }, parameters: { layout: 'padded' } } satisfies Meta<typeof DrillRow>
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Panel: Story = {}
 export const PickAndReturn: Story = {
   play: async ({ canvas, userEvent }) => {

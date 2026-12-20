@@ -1,7 +1,6 @@
 namespace Maki.Metadata.ReaderCohorts;
 
-public record ReaderCohortTuning
-{
+public record ReaderCohortTuning {
     public static ReaderCohortTuning Default { get; } = new();
     public int TopCohorts { get; init; } = 5;
     public int MinRaters { get; init; } = 20;

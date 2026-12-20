@@ -8,23 +8,14 @@ import { importListsSettings, scrobbleSettings } from '../../../.storybook/mocks
 import { bodyOf, clickBtn, isChecked, noRole, seeText, textPlay, withMaxWidth } from '../../../.storybook/storyHelpers'
 import { ImportListSettingsSection, KavitaCard, ScrobbleSection } from './IntegrationCards'
 
-const meta = {
-  component: ScrobbleSection,
-  tags: ['ai-generated'],
-  parameters: { layout: 'padded', msw: settingsMsw() },
-  decorators: [withMaxWidth(860)],
-} satisfies Meta<typeof ScrobbleSection>
+const meta = { component: ScrobbleSection, tags: ['ai-generated'], parameters: { layout: 'padded', msw: settingsMsw() }, decorators: [withMaxWidth(860)] } satisfies Meta<typeof ScrobbleSection>
 
 export default meta
 type Story = StoryObj<typeof meta>
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
-
 const make = (Comp?: ComponentType) => (fn: (ctx: PlayCtx) => Promise<unknown>, ...h: HttpHandler[]): Story => ({
-  ...(Comp ? { render: () => <Comp /> } : {}),
-  ...(h.length ? { parameters: { msw: settingsMsw(...h) } } : {}),
-  play: async (ctx) => { await fn(ctx) },
+  ...(Comp ? { render: () => <Comp /> } : {}), ...(h.length ? { parameters: { msw: settingsMsw(...h) } } : {}), play: async (ctx) => { await fn(ctx) },
 })
-
 const scrobble = make()
 export const TrackersAdmin = scrobble(async ({ canvas, userEvent }) => {
   await clickBtn(canvas, userEvent, /^AniList/)
@@ -63,7 +54,6 @@ export const TrackersPlanToRead = scrobble(
   ({ canvas }) => isChecked(canvas, 'switch', /^Add unread series as plan-to-read/),
   getJson('/settings/scrobble', { ...scrobbleSettings, planToRead: true }),
 )
-
 const kavita = make(KavitaCard)
 export const KavitaConnected = kavita(async ({ canvas }) => {
   await waitFor(() => expect(canvas.getByRole('textbox', { name: 'URL' })).toHaveValue('http://192.168.1.20:5000'))
@@ -84,7 +74,6 @@ export const KavitaTestConnection = kavita(async ({ canvas, userEvent }) => {
   await clickBtn(canvas, userEvent, 'Test')
   await seeText(bodyOf(), 'Kavita is reachable')
 })
-
 const imports = make(ImportListSettingsSection)
 export const ImportListsAdmin = imports(async ({ canvas }) => {
   await expect(await canvas.findByRole('switch', { name: 'Enable import lists for everyone' })).toBeInTheDocument()

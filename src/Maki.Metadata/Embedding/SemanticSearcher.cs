@@ -1,111 +1,67 @@
-using System.Buffers.Binary;
-using System.Runtime.CompilerServices;
-using Maki.Metadata.Catalogue;
-using Maki.Metadata.MangaBaka;
-
 namespace Maki.Metadata.Embedding;
 
-public sealed record SemanticSearchOutcome(
-    IReadOnlyList<MangaBakaRecommendation> Items,
-    string? CorrectedQuery,
-    IReadOnlyList<ResolvedCredit> Credits)
-{
+public sealed record SemanticSearchOutcome(IReadOnlyList<MangaBakaRecommendation> Items, string? CorrectedQuery, IReadOnlyList<ResolvedCredit> Credits) {
     public static readonly SemanticSearchOutcome Empty = new([], null, []);
     public bool Unavailable { get; init; }
     public static readonly SemanticSearchOutcome NotAvailable = new([], null, []) { Unavailable = true };
 }
 
 public class SemanticSearcher(
-    EmbeddingOptions options,
-    MangaBakaDumpOptions dumpOptions,
-    EmbeddingStore store,
-    VectorIndexCache cache,
-    TextEmbedder embedder,
-    MangaBakaLocalStore localStore,
-    SearchTuning tuning,
-    CatalogueIndexCache catalogueIndexes,
-    ILogger<SemanticSearcher> logger)
-{
+    EmbeddingOptions options, MangaBakaDumpOptions dumpOptions, EmbeddingStore store, VectorIndexCache cache,
+    TextEmbedder embedder, MangaBakaLocalStore localStore, SearchTuning tuning, CatalogueIndexCache catalogueIndexes,
+    ILogger<SemanticSearcher> logger) {
     private string QueryInstruction => options.Model.QueryPrefix;
     private const int MinIndexed = 1000;
     private readonly object _tagCacheGate = new();
-
     // Keyed by the index they were read for, so they are collected with it after an idle unload.
     // A plain field held about 20 MB of float vectors for the life of the process.
     private readonly ConditionalWeakTable<VectorIndex, TagCache> _tagCaches = new();
     private sealed record TagCache(CompactTagVectors Vectors, TagSeriesCounts SeriesCounts, int Stamp);
     private int _embedderWarming;
-
-    public virtual bool IsReady()
-    {
+    public virtual bool IsReady() {
         if (!IsAvailable()) return false;
         var warm = true;
-        if (!cache.IsCurrent)
-        {
+        if (!cache.IsCurrent) {
             cache.WarmInBackground();
             warm = false;
         }
-
-        if (!embedder.IsReady)
-        {
+        if (!embedder.IsReady) {
             WarmEmbedder();
             warm = false;
         }
-
         return warm;
     }
 
-    public virtual async Task<bool> IsReadyWithinAsync(TimeSpan budget, CancellationToken ct = default)
-    {
+    public virtual async Task<bool> IsReadyWithinAsync(TimeSpan budget, CancellationToken ct = default) {
         if (!IsAvailable()) return false;
         if (IsReady()) return true;
         if (budget <= TimeSpan.Zero || !embedder.CanLoad || !(cache.IsCurrent || cache.HasSnapshot)
             || cache.IsBuildingFromScratch)
-        {
             return false;
-        }
-
         // IsReady has started both loads; this only watches them.
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        while (clock.Elapsed < budget)
-        {
+        while (clock.Elapsed < budget) {
             await Task.Delay(20, ct);
             if (cache.IsCurrent && embedder.IsReady) return true;
             if (cache.IsBuildingFromScratch) return false;
         }
-
         return false;
     }
 
     public virtual bool IsAvailable() => options.Enabled && store.Count() >= MinIndexed;
     public virtual bool CanEmbed() => embedder.CanLoad;
-
-    private void WarmEmbedder()
-    {
+    private void WarmEmbedder() {
         if (Interlocked.CompareExchange(ref _embedderWarming, 1, 0) != 0) return;
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                await embedder.EnsureReadyAsync();
-            }
-            catch (Exception ex)
-            {
-                logger.LogDebug(ex, "Background load of the text embedder failed");
-            }
-            finally { Volatile.Write(ref _embedderWarming, 0); }
+        _ = Task.Run(async () => {
+            try { await embedder.EnsureReadyAsync(); } catch (Exception ex) { logger.LogDebug(ex, "Background load of the text embedder failed"); } finally { Volatile.Write(ref _embedderWarming, 0); }
         });
     }
 
-    public virtual async Task<SemanticSearchOutcome> SearchAsync(
-        string query, RecommendationFilters? filters = null, int limit = 60, CancellationToken ct = default)
-    {
+    public virtual async Task<SemanticSearchOutcome> SearchAsync(string query, RecommendationFilters? filters = null, int limit = 60, CancellationToken ct = default) {
         query = query?.Trim() ?? string.Empty;
         if (query.Length == 0) return SemanticSearchOutcome.Empty;
         limit = Math.Clamp(limit, 1, 200);
-
         var parsed = CatalogueQuery.Parse(query);
-
         // Start independent cold loads concurrently when the vector index is already loaded or has
         // an on-disk snapshot ready to reload. When no index exists or a from-scratch build is in
         // flight, avoid eagerly loading the ONNX embedder and running FTS before confirming availability.
@@ -114,49 +70,39 @@ public class SemanticSearcher(
         Task<bool>? embedderTask = indexReadyOrSnapshotted && !parsed.HasCredits && parsed.FreeText.Length > 0
             ? embedder.EnsureReadyAsync(ct)
             : null;
-        Task<CatalogueIndexes?>? catalogueTask = parsed.HasCredits
-            ? catalogueIndexes.GetAsync(ct)
-            : null;
+        Task<CatalogueIndexes?>? catalogueTask = parsed.HasCredits ? catalogueIndexes.GetAsync(ct) : null;
         Task<(IReadOnlyList<(long Id, int Rank)> Ranks, string? Corrected,
             IReadOnlySet<long> ExactTitles, IReadOnlyDictionary<long, int> NearTitles)>? lexicalTask =
             indexReadyOrSnapshotted && !parsed.HasCredits && parsed.FreeText.Length > 0
                 ? GetLexicalRanksAsync(parsed.FreeText, filters, null, ct)
                 : null;
-
         var index = await indexTask;
-        if (index is null || index.Count < MinIndexed)
-        {
+        if (index is null || index.Count < MinIndexed) {
             ObserveFault(embedderTask);
             ObserveFault(catalogueTask);
             ObserveFault(lexicalTask);
             return SemanticSearchOutcome.NotAvailable;
         }
-
         // Stated credits cannot resolve without the indexes. Otherwise they only feed the credit
         // channel, which is not worth a cold build of several seconds on this request.
         var catalogue = catalogueTask is not null ? await catalogueTask : catalogueIndexes.GetIfReady();
         var credits = catalogue is null
             ? CreditResolution.None
             : CreditResolver.Resolve(parsed, catalogue.Credits, tuning.Catalogue);
-
         var plan = index.Plan(filters);
         if (credits.SeriesIds is { } restricted) plan = plan.RestrictTo(index.BuildRowMask(restricted));
-
         // An impossible catalogue filter still gets as far as exact-title detection below: exact
         // titles deliberately bypass those preference filters. Credit resolution is part of the
         // query itself, so an impossible credit remains a real empty answer.
-        if (credits.Impossible)
-        {
+        if (credits.Impossible) {
             ObserveFault(embedderTask);
             ObserveFault(lexicalTask);
             return SemanticSearchOutcome.Empty with { Credits = credits.Credits };
         }
-
         // Words an unquoted credit value turned out not to need are still part of the query.
         var text = credits.ExtraFreeText.Length == 0
             ? parsed.FreeText
             : string.Join(' ', new[] { parsed.FreeText, credits.ExtraFreeText }.Where(t => t.Length > 0));
-
         // A bare author:"..." has no description to match on, so ranking it by meaning would be
         // ranking it by noise. Popularity order over the masked rows, and no model call at all.
         //
@@ -164,111 +110,74 @@ public class SemanticSearcher(
         // no credit term *and* no free text, and without this test that fell through to a
         // popularity ranking over the whole unmasked index — so pausing mid-type after the colon
         // answered with the most popular series in the catalogue as if they were results.
-        if (text.Length == 0)
-        {
+        if (text.Length == 0) {
             ObserveFault(embedderTask);
             ObserveFault(lexicalTask);
-            if (!credits.Restricts)
-            {
-                return SemanticSearchOutcome.Empty with { Credits = credits.Credits };
-            }
-
+            if (!credits.Restricts) return SemanticSearchOutcome.Empty with { Credits = credits.Credits };
             var works = RankByPopularity(index, plan, limit);
             works = await WithUnindexedWorksAsync(index, works, credits.SeriesIds, filters, limit, ct);
             return new SemanticSearchOutcome(await HydrateAsync(works, ct), null, credits.Credits);
         }
-
-        var embedReady = embedderTask is not null
-            ? await embedderTask
-            : await embedder.EnsureReadyAsync(ct);
-        if (!embedReady)
-        {
+        var embedReady = embedderTask is not null ? await embedderTask : await embedder.EnsureReadyAsync(ct);
+        if (!embedReady) {
             ObserveFault(lexicalTask);
             logger.LogWarning("Semantic search skipped, the embedding model isn't available");
             return SemanticSearchOutcome.NotAvailable with { Credits = credits.Credits };
         }
-
         // How deep each channel ranks before the fusion. This is what a series has to reach to be
         // *considered* at all, so it is not merely a performance dial — see SearchTuning.PoolMin.
         var pool = Math.Clamp(limit * tuning.PoolMultiplier, tuning.PoolMin, tuning.PoolMax);
-
         var started = DateTime.UtcNow;
         lexicalTask ??= GetLexicalRanksAsync(text, filters, credits.SeriesIds, ct);
         var queryVector = await Task.Run(() => embedder.Embed(QueryInstruction + text), ct);
         var (dense, tagRanks) = SearchDenseAndTags(queryVector, index, plan, pool, ct);
         var (lexical, corrected, exactTitles, nearTitles) = await lexicalTask;
-
         // Reciprocal rank fusion over the two rankings. A title hit that the dense pass missed
         // entirely still gets in (as long as it's indexed and passes the filters), which is what
         // makes an exact-title query work.
         var fused = new Dictionary<int, double>(dense.Count + lexical.Count);
         for (var rank = 0; rank < dense.Count; rank++) fused[dense[rank].Row] = 1.0 / (tuning.RrfK + rank + 1);
-
-        foreach (var (id, rank) in lexical)
-        {
+        foreach (var (id, rank) in lexical) {
             if (!index.TryGetRow(id, out var row) || !index.Matches(row, plan)) continue;
             fused[row] = fused.GetValueOrDefault(row) + (1.0 / (tuning.RrfK + rank + 1));
         }
-
         // Third channel: the query is matched against the tag vocabulary, and every series in the
         // catalogue is scored on how well its own tags line up. Scored in the same pass as dense above.
         foreach (var (row, rank) in tagRanks)
             fused[row] = fused.GetValueOrDefault(row) + (tuning.TagChannelWeight / (tuning.TagRrfK + rank + 1));
-
         // Fourth channel: the query may simply be somebody's name. Only when no explicit credit
         // term was given, since one of those has already narrowed everything above.
         var chips = credits.Credits;
         var unindexedCreditWorks = new List<long>();
-        if (!parsed.HasCredits && catalogue is not null)
-        {
+        if (!parsed.HasCredits && catalogue is not null) {
             var named = CreditChannel.Select(
-                CatalogueText.Tokenize(text),
-                catalogue.Credits,
-                tuning.CreditChannelMaxWorks,
-                tuning.CreditChannelMinRunChars,
+                CatalogueText.Tokenize(text), catalogue.Credits, tuning.CreditChannelMaxWorks, tuning.CreditChannelMinRunChars,
                 tuning.CreditChannelMinRunTokens);
-
-            if (named is { } creator)
-            {
+            if (named is { } creator) {
                 var rank = 0;
-                foreach (var id in catalogue.Credits.WorksOf(creator.NameId, CreditRole.Creator))
-                {
-                    if (!index.TryGetRow(id, out var row))
-                    {
+                foreach (var id in catalogue.Credits.WorksOf(creator.NameId, CreditRole.Creator)) {
+                    if (!index.TryGetRow(id, out var row)) {
                         unindexedCreditWorks.Add(id);
                         continue;
                     }
-
                     if (!index.Matches(row, plan)) continue;
-                    fused[row] = fused.GetValueOrDefault(row) +
-                        (tuning.CreditChannelWeight / (tuning.CreditChannelRrfK + rank + 1));
+                    fused[row] = fused.GetValueOrDefault(row) + (tuning.CreditChannelWeight / (tuning.CreditChannelRrfK + rank + 1));
                     rank++;
                 }
-
                 chips =
                 [
-                    new ResolvedCredit(
-                        catalogue.Credits.NameAt(creator.NameId),
-                        catalogue.Credits.RoleLabelsAt(creator.NameId),
-                        creator.WorkCount),
-                ];
+        new ResolvedCredit(catalogue.Credits.NameAt(creator.NameId), catalogue.Credits.RoleLabelsAt(creator.NameId), creator.WorkCount)];
             }
         }
-
         // Popularity prior, added after the channels rather than folded into one of them: it is
         // not evidence that the query means this series, it is what settles an order among rows
         // the channels already found comparable.
         if (tuning.PopularityWeight != 0)
-        {
             foreach (var row in fused.Keys.ToList())
                 fused[row] += tuning.PopularityWeight * PopularityPrior(index.PopularityAt(row));
-        }
-
         var winners = RankCandidates(index, plan, fused, exactTitles, limit, nearTitles);
-        var unindexed = await UnindexedCandidatesAsync(
-            index, filters, credits.SeriesIds, exactTitles, nearTitles, lexical, unindexedCreditWorks, ct);
+        var unindexed = await UnindexedCandidatesAsync(index, filters, credits.SeriesIds, exactTitles, nearTitles, lexical, unindexedCreditWorks, ct);
         if (unindexed.Count > 0) winners = MergeUnindexed(index, winners, fused, exactTitles, nearTitles, unindexed, limit);
-
         var results = await HydrateAsync(winners, ct);
         logger.LogDebug(
             "Semantic search for {Length}-char query returned {Count} of {Pool} candidates in {Elapsed:F0}ms",
@@ -278,90 +187,62 @@ public class SemanticSearcher(
 
     private const int MaxUnindexed = 10;
     internal sealed record UnindexedCandidate(long Id, int? TitleDistance, double Score);
-
     private async Task<IReadOnlyList<UnindexedCandidate>> UnindexedCandidatesAsync(
         VectorIndex index, RecommendationFilters? filters, IReadOnlyCollection<long>? creditScope,
         IReadOnlySet<long> exactTitles, IReadOnlyDictionary<long, int> nearTitles,
-        IReadOnlyList<(long Id, int Rank)> lexical, IReadOnlyList<long> creditWorks, CancellationToken ct)
-    {
+        IReadOnlyList<(long Id, int Rank)> lexical, IReadOnlyList<long> creditWorks, CancellationToken ct) {
         bool Unindexed(long id) => !index.TryGetRow(id, out _);
-
         var distances = new Dictionary<long, int>();
         var scores = new Dictionary<long, double>();
         var order = new List<long>();
-        void Offer(long id)
-        {
+        void Offer(long id) {
             if (scores.TryAdd(id, 0)) order.Add(id);
         }
-
-        foreach (var id in exactTitles.Where(Unindexed))
-        {
+        foreach (var id in exactTitles.Where(Unindexed)) {
             distances[id] = 0;
             Offer(id);
         }
-
-        if (!UnindexedHits.NarrowsByPreference(filters))
-        {
-            foreach (var (id, distance) in nearTitles.Where(kv => Unindexed(kv.Key)).OrderBy(kv => kv.Value))
-            {
+        if (!UnindexedHits.NarrowsByPreference(filters)) {
+            foreach (var (id, distance) in nearTitles.Where(kv => Unindexed(kv.Key)).OrderBy(kv => kv.Value)) {
                 distances.TryAdd(id, distance);
                 Offer(id);
             }
-
-            foreach (var (id, rank) in lexical.Where(hit => Unindexed(hit.Id)))
-            {
+            foreach (var (id, rank) in lexical.Where(hit => Unindexed(hit.Id))) {
                 Offer(id);
                 scores[id] += 1.0 / (tuning.RrfK + rank + 1);
             }
-
-            for (var rank = 0; rank < creditWorks.Count; rank++)
-            {
+            for (var rank = 0; rank < creditWorks.Count; rank++) {
                 Offer(creditWorks[rank]);
                 scores[creditWorks[rank]] += tuning.CreditChannelWeight / (tuning.CreditChannelRrfK + rank + 1);
             }
         }
-
-        if (creditScope is not null)
-        {
+        if (creditScope is not null) {
             var scope = creditScope.ToHashSet();
             order.RemoveAll(id => !scope.Contains(id));
         }
-
         if (order.Count == 0) return [];
         IReadOnlyList<UnindexedHits.Hit> visible;
-        try
-        {
-            visible = await UnindexedHits.VisibleAsync(dumpOptions.DatabasePath, index, order, filters, ct);
-        }
-        catch (SqliteException ex)
-        {
+        try { visible = await UnindexedHits.VisibleAsync(dumpOptions.DatabasePath, index, order, filters, ct); } catch (SqliteException ex) {
             logger.LogDebug(ex, "Could not look up search hits the vector index does not hold");
             return [];
         }
-
-        return visible
-            .Take(MaxUnindexed)
-            .Select(hit => new UnindexedCandidate(
-                hit.Id,
-                distances.TryGetValue(hit.Id, out var distance) ? distance : null,
-                scores[hit.Id] + (tuning.PopularityWeight * PopularityPrior(hit.Popularity))))
+        return visible.Take(MaxUnindexed)
+            .Select(
+        hit => new UnindexedCandidate(
+            hit.Id, distances.TryGetValue(hit.Id, out var distance) ? distance : null,
+            scores[hit.Id] + (tuning.PopularityWeight * PopularityPrior(hit.Popularity))))
             .ToList();
     }
 
     internal static IReadOnlyList<long> MergeUnindexed(
-        VectorIndex index, IReadOnlyList<long> winners, IReadOnlyDictionary<int, double> fused,
-        IReadOnlySet<long> exactTitles, IReadOnlyDictionary<long, int> nearTitles,
-        IReadOnlyList<UnindexedCandidate> unindexed, int limit)
-    {
-        var indexed = winners.Select(id => new UnindexedCandidate(
-            id,
-            exactTitles.Contains(id) ? 0 : nearTitles.TryGetValue(id, out var distance) ? distance : null,
+        VectorIndex index, IReadOnlyList<long> winners, IReadOnlyDictionary<int, double> fused, IReadOnlySet<long> exactTitles,
+        IReadOnlyDictionary<long, int> nearTitles, IReadOnlyList<UnindexedCandidate> unindexed, int limit) {
+        var indexed = winners.Select(
+        id => new UnindexedCandidate(
+            id, exactTitles.Contains(id) ? 0 : nearTitles.TryGetValue(id, out var distance) ? distance : null,
             index.TryGetRow(id, out var row) ? fused.GetValueOrDefault(row) : 0));
-
         var seen = winners.ToHashSet();
-        return indexed
-            .Concat(unindexed.Where(u => seen.Add(u.Id)))
-            .OrderBy(c => c.TitleDistance ?? int.MaxValue)
+        return indexed.Concat(unindexed.Where(u => seen.Add(u.Id))).OrderBy(c => c.TitleDistance ?? int.MaxValue)
             .ThenByDescending(c => c.Score)
             .Take(limit)
             .Select(c => c.Id)
@@ -370,30 +251,20 @@ public class SemanticSearcher(
 
     private async Task<IReadOnlyList<long>> WithUnindexedWorksAsync(
         VectorIndex index, IReadOnlyList<long> indexedWorks, IReadOnlyCollection<long>? creatorWorks,
-        RecommendationFilters? filters, int limit, CancellationToken ct)
-    {
+        RecommendationFilters? filters, int limit, CancellationToken ct) {
         if (creatorWorks is not { Count: > 0 } || UnindexedHits.NarrowsByPreference(filters)) return indexedWorks;
         var unindexed = creatorWorks.Where(id => !index.TryGetRow(id, out _)).ToList();
         if (unindexed.Count == 0) return indexedWorks;
         IReadOnlyList<UnindexedHits.Hit> visible;
-        try
-        {
-            visible = await UnindexedHits.VisibleAsync(dumpOptions.DatabasePath, index, unindexed, filters, ct);
-        }
-        catch (SqliteException ex)
-        {
+        try { visible = await UnindexedHits.VisibleAsync(dumpOptions.DatabasePath, index, unindexed, filters, ct); } catch (SqliteException ex) {
             logger.LogDebug(ex, "Could not look up a creator's works the vector index does not hold");
             return indexedWorks;
         }
-
         return MergeByPopularity(index, indexedWorks, visible, limit);
     }
 
-    internal static IReadOnlyList<long> MergeByPopularity(
-        VectorIndex index, IReadOnlyList<long> indexedWorks, IReadOnlyList<UnindexedHits.Hit> unindexed, int limit)
-    {
+    internal static IReadOnlyList<long> MergeByPopularity(VectorIndex index, IReadOnlyList<long> indexedWorks, IReadOnlyList<UnindexedHits.Hit> unindexed, int limit) {
         static int RankOf(int popularity) => popularity == VectorIndex.Unknown ? int.MaxValue : popularity;
-
         return indexedWorks
             .Select(id => (Id: id, Rank: RankOf(index.TryGetRow(id, out var row) ? index.PopularityAt(row) : VectorIndex.Unknown)))
             .Concat(unindexed.Select(hit => (hit.Id, Rank: RankOf(hit.Popularity))))
@@ -405,62 +276,35 @@ public class SemanticSearcher(
 
     internal static IReadOnlyList<long> RankCandidates(
         VectorIndex index, FilterPlan plan, Dictionary<int, double> fused,
-        IReadOnlySet<long> exactTitles, int limit, IReadOnlyDictionary<long, int>? nearTitles = null)
-    {
-        var exactTitlePlan = plan with
-        {
-            YearMin = null,
-            YearMax = null,
-            MinRating = null,
-            MinChapters = null,
-            MaxChapters = null,
-            Types = null,
-            Statuses = null,
-            Genres = null,
-            Tags = null,
-            Rules = null,
-            Impossible = false,
-        };
+        IReadOnlySet<long> exactTitles, int limit, IReadOnlyDictionary<long, int>? nearTitles = null) {
+        var exactTitlePlan = plan with {
+            YearMin = null, YearMax = null, MinRating = null, MinChapters = null, MaxChapters = null, Types = null,
+            Statuses = null, Genres = null, Tags = null, Rules = null, Impossible = false};
         var titleDistances = new Dictionary<int, int>();
         foreach (var (id, distance) in nearTitles ?? new Dictionary<long, int>())
-        {
-            if (index.TryGetRow(id, out var row) && index.Matches(row, plan))
-            {
+            if (index.TryGetRow(id, out var row) && index.Matches(row, plan)) {
                 titleDistances[row] = distance;
                 fused.TryAdd(row, 0);
             }
-        }
-
         foreach (var id in exactTitles)
-        {
-            if (index.TryGetRow(id, out var row) && index.Matches(row, exactTitlePlan))
-            {
+            if (index.TryGetRow(id, out var row) && index.Matches(row, exactTitlePlan)) {
                 titleDistances[row] = 0;
                 // An exact title must not disappear because it missed a channel's candidate cap or
                 // an optional catalogue filter. Safety and explicit credit scopes remain above.
                 fused.TryAdd(row, 0);
             }
-        }
-
-        return fused
-            .OrderBy(kv => titleDistances.GetValueOrDefault(kv.Key, int.MaxValue))
-            .ThenByDescending(kv => kv.Value)
+        return fused.OrderBy(kv => titleDistances.GetValueOrDefault(kv.Key, int.MaxValue)).ThenByDescending(kv => kv.Value)
             .ThenByDescending(kv => index.RatingAt(kv.Key))
             .Take(limit)
             .Select(kv => index.IdAt(kv.Key))
             .ToList();
     }
 
-    private static IReadOnlyList<long> RankByPopularity(VectorIndex index, FilterPlan plan, int limit)
-    {
+    private static IReadOnlyList<long> RankByPopularity(VectorIndex index, FilterPlan plan, int limit) {
         var rows = new List<int>(Math.Min(index.Count, 4096));
         for (var row = 0; row < index.Count; row++)
-        {
             if (index.Matches(row, plan)) rows.Add(row);
-        }
-
-        rows.Sort((a, b) =>
-        {
+        rows.Sort((a, b) => {
             // An unknown rank sorts last rather than first, which a plain ascending compare on the
             // Unknown sentinel would get backwards.
             var rankA = index.PopularityAt(a) == VectorIndex.Unknown ? int.MaxValue : index.PopularityAt(a);
@@ -468,42 +312,33 @@ public class SemanticSearcher(
             var byPopularity = rankA.CompareTo(rankB);
             return byPopularity != 0 ? byPopularity : index.RatingAt(b).CompareTo(index.RatingAt(a));
         });
-
         return rows.Take(limit).Select(index.IdAt).ToList();
     }
 
-    private double PopularityPrior(int rank)
-    {
+    private double PopularityPrior(int rank) {
         var floor = Math.Max(2, tuning.PopularityFloorRank);
         var clamped = rank == VectorIndex.Unknown ? floor : Math.Clamp(rank, 1, floor);
         return 1.0 - (Math.Log(clamped) / Math.Log(floor));
     }
 
     private (IReadOnlyList<(int Row, float Cosine)> Dense, IReadOnlyList<(int Row, int Rank)> Tags)
-        SearchDenseAndTags(float[] queryVector, VectorIndex index, FilterPlan plan, int take, CancellationToken ct)
-    {
+        SearchDenseAndTags(float[] queryVector, VectorIndex index, FilterPlan plan, int take, CancellationToken ct) {
         if (index.Count == 0 || take <= 0 || plan.Impossible) return ([], []);
         var dim = index.Dimensions;
         var canDense = queryVector.Length == dim;
         var packedQuery = EmbeddingMath.QuantizeQuery(queryVector, out var queryScale);
         var wideQuery = new short[packedQuery.Length];
         EmbeddingMath.WidenSbytesToShorts(packedQuery, wideQuery);
-
         var (tagVectors, seriesCounts) = GetTagCache(index);
-        var matched = tagVectors.Count > 0
-            ? SelectQueryTags(queryVector, tagVectors)
-            : [];
-
+        var matched = tagVectors.Count > 0 ? SelectQueryTags(queryVector, tagVectors) : [];
         (int Id, double Wanted, double Idf)[] tagEntries = [];
         var tagNorm = 0.0;
-        if (matched.Count > 0)
-        {
+        if (matched.Count > 0) {
             var corpus = Math.Max(1, store.Count());
             var entries = new List<(int Id, double Wanted, double Idf)>(matched.Count);
             var seenTagIds = new HashSet<int>(matched.Count);
             var tagNormSq = 0.0;
-            foreach (var (id, similarity) in matched)
-            {
+            foreach (var (id, similarity) in matched) {
                 if (!seenTagIds.Add(id)) continue;
                 var idfVal = seriesCounts.TryGetSeriesCount(id, out var seriesCount) && seriesCount > 0
                     ? Math.Log((double)corpus / seriesCount)
@@ -512,240 +347,155 @@ public class SemanticSearcher(
                 tagNormSq += weight * weight;
                 entries.Add((id, weight, idfVal));
             }
-
-            if (tagNormSq > 0)
-            {
+            if (tagNormSq > 0) {
                 tagNorm = Math.Sqrt(tagNormSq);
                 tagEntries = [.. entries];
             }
         }
-
         var hasTags = tagEntries.Length > 0;
         var heapCap = Math.Min(take, index.Count);
         var denseHeap = canDense ? new TopRowHeap<float>(heapCap) : null;
         var tagHeap = hasTags ? new TopRowHeap<double>(heapCap) : null;
-
         var tagMaskLen = 0;
         var maxTagId = 0;
-        if (hasTags)
-        {
+        if (hasTags) {
             foreach (var entry in tagEntries)
-            {
                 if (entry.Id > maxTagId) maxTagId = entry.Id;
-            }
-
             if (maxTagId is >= 0 and < 4096) tagMaskLen = (maxTagId >> 6) + 1;
         }
-
         ulong[]? tagMask = tagMaskLen > 0 ? new ulong[tagMaskLen] : null;
-        if (tagMask is not null)
-        {
-            foreach (var entry in tagEntries)
-            {
-                tagMask[entry.Id >> 6] |= 1UL << (entry.Id & 63);
-            }
-        }
-
+        if (tagMask is not null) foreach (var entry in tagEntries) tagMask[entry.Id >> 6] |= 1UL << (entry.Id & 63);
         const int chunkRows = 4096;
         var denseChunk = canDense ? SohPools.Floats.Rent(chunkRows) : null;
         var tagChunk = hasTags ? SohPools.Doubles.Rent(chunkRows) : null;
         var scoredCount = 0;
         var parallelOpts = new ParallelOptions { CancellationToken = ct };
-
-        try
-        {
-            for (var chunkStart = 0; chunkStart < index.Count; chunkStart += chunkRows)
-            {
+        try {
+            for (var chunkStart = 0; chunkStart < index.Count; chunkStart += chunkRows) {
                 var chunkLen = Math.Min(chunkRows, index.Count - chunkStart);
                 var blockCount = (chunkLen + 63) >> 6;
-                Parallel.For(0, blockCount, parallelOpts, b =>
-                {
+                Parallel.For(0, blockCount, parallelOpts, b => {
                     var localStart = b << 6;
                     var blockLen = Math.Min(64, chunkLen - localStart);
-                    Span<sbyte> unpacked = canDense
-                        ? (dim <= 1024 ? stackalloc sbyte[dim] : new sbyte[dim])
-                        : default;
+                    Span<sbyte> unpacked = canDense ? (dim <= 1024 ? stackalloc sbyte[dim] : new sbyte[dim]) : default;
                     var wideSpan = wideQuery.AsSpan();
                     var tagMaskSpan = tagMask is not null ? tagMask.AsSpan() : default;
-                    for (var i = 0; i < blockLen; i++)
-                    {
+                    for (var i = 0; i < blockLen; i++) {
                         var localRow = localStart + i;
                         var row = chunkStart + localRow;
-                        if (index.Matches(row, plan))
-                        {
-                            if (denseChunk is not null)
-                            {
+                        if (index.Matches(row, plan)) {
+                            if (denseChunk is not null) {
                                 index.UnpackRow(row, unpacked);
-                                denseChunk[localRow] = EmbeddingMath.QuantizedDotShortSbyte(
-                                    wideSpan, queryScale, unpacked, index.ScaleAt(row));
+                                denseChunk[localRow] = EmbeddingMath.QuantizedDotShortSbyte(wideSpan, queryScale, unpacked, index.ScaleAt(row));
                             }
-
                             if (tagChunk is not null)
                                 tagChunk[localRow] = ScoreAgainstQueryTagsFast(index.TagsAt(row), tagEntries, tagNorm, tagMaskSpan);
-                        }
-                        else
-                        {
+                        } else {
                             if (denseChunk is not null) denseChunk[localRow] = float.NegativeInfinity;
-
                             if (tagChunk is not null) tagChunk[localRow] = 0;
                         }
                     }
                 });
-
                 if (denseChunk is not null)
-                {
-                    for (var localRow = 0; localRow < chunkLen; localRow++)
-                    {
+                    for (var localRow = 0; localRow < chunkLen; localRow++) {
                         var score = denseChunk[localRow];
-                        if (!float.IsNegativeInfinity(score))
-                        {
-                            denseHeap!.Offer(score, chunkStart + localRow);
-                        }
+                        if (!float.IsNegativeInfinity(score)) denseHeap!.Offer(score, chunkStart + localRow);
                     }
-                }
-
                 if (tagChunk is not null)
-                {
-                    for (var localRow = 0; localRow < chunkLen; localRow++)
-                    {
+                    for (var localRow = 0; localRow < chunkLen; localRow++) {
                         var score = tagChunk[localRow];
-                        if (score > 0)
-                        {
+                        if (score > 0) {
                             scoredCount++;
                             tagHeap!.Offer(score, chunkStart + localRow);
                         }
                     }
-                }
             }
-        }
-        finally
-        {
+        } finally {
             if (denseChunk is not null) SohPools.Floats.Return(denseChunk);
-
             if (tagChunk is not null) SohPools.Doubles.Return(tagChunk);
         }
-
-        if (hasTags && logger.IsEnabled(LogLevel.Debug))
-        {
+        if (hasTags && logger.IsEnabled(LogLevel.Debug)) {
             var names = store.GetTagNames(matched.Select(m => m.Id));
             logger.LogDebug(
-                "Tag channel matched {Tags} tag(s) ({Names}); {Scored} series carry them",
-                matched.Count,
-                string.Join(", ", matched.Select(m => names.TryGetValue(m.Id, out var name) ? name : "?")),
-                scoredCount);
+                "Tag channel matched {Tags} tag(s) ({Names}); {Scored} series carry them", matched.Count,
+                string.Join(", ", matched.Select(m => names.TryGetValue(m.Id, out var name) ? name : "?")), scoredCount);
         }
-
         return (
             denseHeap is not null ? denseHeap.DrainPairsDescending() : [],
             tagHeap is not null ? tagHeap.DrainRankedDescending() : []);
     }
 
     private static double ScoreAgainstQueryTagsFast(
-        ReadOnlySpan<byte> candidateBlob,
-        (int Id, double Wanted, double Idf)[] entries,
-        double profileNorm,
-        ReadOnlySpan<ulong> tagMask)
-    {
+        ReadOnlySpan<byte> candidateBlob, (int Id, double Wanted, double Idf)[] entries, double profileNorm,
+        ReadOnlySpan<ulong> tagMask) {
         if (candidateBlob.Length == 0 || candidateBlob.Length % TagMath.EntrySize != 0) return 0;
         var dot = 0.0;
         var hasMask = !tagMask.IsEmpty;
-        for (var i = 0; i < candidateBlob.Length; i += TagMath.EntrySize)
-        {
+        for (var i = 0; i < candidateBlob.Length; i += TagMath.EntrySize) {
             var id = BinaryPrimitives.ReadInt32LittleEndian(candidateBlob[i..]);
-            if (hasMask)
-            {
+            if (hasMask) {
                 var wordIdx = id >> 6;
                 if ((uint)wordIdx >= (uint)tagMask.Length || (tagMask[wordIdx] & (1UL << (id & 63))) == 0) continue;
             }
-
             for (var j = 0; j < entries.Length; j++)
-            {
-                if (entries[j].Id == id)
-                {
+                if (entries[j].Id == id) {
                     dot += entries[j].Wanted * TagMath.ClassWeight(candidateBlob[i + 4]) * entries[j].Idf;
                     break;
                 }
-            }
         }
-
         return dot <= 0 ? 0 : dot / (profileNorm * profileNorm);
     }
 
-    private static void ObserveFault(Task? task)
-    {
+    private static void ObserveFault(Task? task) {
         if (task is not null) _ = task.ContinueWith(static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
     }
 
-    private List<(int Id, double Similarity)> SelectQueryTags(
-        float[] queryVector, CompactTagVectors tagVectors)
-    {
+    private List<(int Id, double Similarity)> SelectQueryTags(float[] queryVector, CompactTagVectors tagVectors) {
         var count = tagVectors.Count;
         var sims = new List<(int Id, double Similarity)>(count);
         for (var i = 0; i < count; i++)
-        {
-            sims.Add((
-                tagVectors.IdAt(i),
-                EmbeddingMath.DotFloatSbyte(queryVector, tagVectors.VectorAt(i), tagVectors.ScaleAt(i))));
-        }
-
+            sims.Add((tagVectors.IdAt(i), EmbeddingMath.DotFloatSbyte(queryVector, tagVectors.VectorAt(i), tagVectors.ScaleAt(i))));
         sims.Sort((a, b) => b.Similarity.CompareTo(a.Similarity));
         var best = sims[0].Similarity;
         var median = sims[sims.Count / 2].Similarity;
-
         // A negative best would make the relative test invert (a fraction of a negative number is
         // larger than it), and means no tag resembles the query at all.
         if (best <= 0) return [];
-        var floor = Math.Max(
-            tuning.TagFloorAbsolute,
-            Math.Max(best * tuning.TagFloorRelative, median + tuning.TagFloorMedianGap));
-
+        var floor = Math.Max(tuning.TagFloorAbsolute, Math.Max(best * tuning.TagFloorRelative, median + tuning.TagFloorMedianGap));
         var matched = new List<(int Id, double Similarity)>(tuning.MaxQueryTags);
-        foreach (var candidate in sims)
-        {
+        foreach (var candidate in sims) {
             if (candidate.Similarity < floor || matched.Count >= tuning.MaxQueryTags) break;
             matched.Add(candidate);
         }
-
         return matched;
     }
 
-    internal static double ScoreAgainstQueryTags(ReadOnlySpan<byte> candidateBlob, TagMath.Profile profile, Func<int, double> idf)
-    {
+    internal static double ScoreAgainstQueryTags(ReadOnlySpan<byte> candidateBlob, TagMath.Profile profile, Func<int, double> idf) {
         if (candidateBlob.Length % TagMath.EntrySize != 0 || profile.IsEmpty) return 0;
-
         // Walked in place: this runs once per catalogue row per query, and Unpack builds a list each call.
         var dot = 0.0;
-        for (var i = 0; i < candidateBlob.Length; i += TagMath.EntrySize)
-        {
+        for (var i = 0; i < candidateBlob.Length; i += TagMath.EntrySize) {
             var id = BinaryPrimitives.ReadInt32LittleEndian(candidateBlob[i..]);
             if (profile.IdfWeight.TryGetValue(id, out var wanted))
                 dot += wanted * TagMath.ClassWeight(candidateBlob[i + 4]) * idf(id);
         }
-
         return dot <= 0 ? 0 : dot / (profile.Norm * profile.Norm);
     }
 
-    private (CompactTagVectors Vectors, TagSeriesCounts SeriesCounts) GetTagCache(VectorIndex index)
-    {
+    private (CompactTagVectors Vectors, TagSeriesCounts SeriesCounts) GetTagCache(VectorIndex index) {
         var stamp = store.Count();
-        lock (_tagCacheGate)
-        {
-            if (!_tagCaches.TryGetValue(index, out var cached) || cached.Stamp != stamp)
-            {
+        lock (_tagCacheGate) {
+            if (!_tagCaches.TryGetValue(index, out var cached) || cached.Stamp != stamp) {
                 cached = new TagCache(store.GetTagVectorsCompact(index.Dimensions), store.GetTagSeriesCounts(), stamp);
                 _tagCaches.AddOrUpdate(index, cached);
             }
-
             return (cached.Vectors, cached.SeriesCounts);
         }
     }
 
     private async Task<(IReadOnlyList<(long Id, int Rank)> Ranks, string? Corrected,
-        IReadOnlySet<long> ExactTitles, IReadOnlyDictionary<long, int> NearTitles)> GetLexicalRanksAsync(
-        string query, RecommendationFilters? filters, IReadOnlyCollection<long>? restrictToIds, CancellationToken ct)
-    {
-        try
-        {
+        IReadOnlySet<long> ExactTitles, IReadOnlyDictionary<long, int> NearTitles)> GetLexicalRanksAsync(string query, RecommendationFilters? filters, IReadOnlyCollection<long>? restrictToIds, CancellationToken ct) {
+        try {
             // This only over-fetches lexical candidates for the fusion below, which re-checks every
             // one against the real FilterPlan (index.Matches) before it can win — but a candidate
             // this call never returns can't be recovered there, so it still needs the true ceiling
@@ -758,9 +508,7 @@ public class SemanticSearcher(
             // would quietly re-tune all of them.
             var context = await localStore.GetLexicalContextAsync(query, maxAllowed, restrictToIds, ct: ct);
             return (context.Ranks, context.CorrectedQuery, context.ExactTitles, context.NearTitles);
-        }
-        catch (SqliteException ex)
-        {
+        } catch (SqliteException ex) {
             // A long natural-language query is mostly noise to FTS5 and can fail to parse; the
             // dense ranking alone is still a good answer.
             logger.LogDebug(ex, "Lexical side of the search failed; using the dense ranking alone");
@@ -768,9 +516,7 @@ public class SemanticSearcher(
         }
     }
 
-    private async Task<IReadOnlyList<MangaBakaRecommendation>> HydrateAsync(
-        IReadOnlyList<long> ids, CancellationToken ct)
-    {
+    private async Task<IReadOnlyList<MangaBakaRecommendation>> HydrateAsync(IReadOnlyList<long> ids, CancellationToken ct) {
         if (ids.Count == 0) return [];
         using var conn = await MangaBakaLocalStore.OpenStampedAsync(dumpOptions.DatabasePath, ct);
         using var cmd = conn.CreateCommand();
@@ -780,11 +526,9 @@ public class SemanticSearcher(
             FROM series
             WHERE id IN ({string.Join(",", ids)})
             """;
-
         var byId = new Dictionary<long, MangaBakaRecommendation>(ids.Count);
         using var reader = await cmd.ExecuteReaderAsync(ct);
-        while (await reader.ReadAsync(ct))
-        {
+        while (await reader.ReadAsync(ct)) {
             var id = reader.GetInt64(0);
             byId[id] = new MangaBakaRecommendation(
                 id.ToString(CultureInfo.InvariantCulture),
@@ -806,62 +550,41 @@ public class SemanticSearcher(
                 ThumbUrlHiDpi: GetString(reader, 10),
                 ThumbHash: GetString(reader, 11));
         }
-
         return ids.Select(byId.GetValueOrDefault).OfType<MangaBakaRecommendation>().ToList();
     }
 
-    private static IReadOnlyList<string> ParseStringArray(string? json)
-    {
+    private static IReadOnlyList<string> ParseStringArray(string? json) {
         if (string.IsNullOrWhiteSpace(json)) return [];
         var span = json.AsSpan().Trim();
         if (span.Length == 2 && span[0] == '[' && span[1] == ']') return [];
-        if (span.IndexOf('\\') < 0 && span.Length >= 2 && span[0] == '[' && span[^1] == ']')
-        {
+        if (span.IndexOf('\\') < 0 && span.Length >= 2 && span[0] == '[' && span[^1] == ']') {
             var list = new List<string>(4);
             var i = 1;
-            while (i < span.Length - 1)
-            {
+            while (i < span.Length - 1) {
                 while (i < span.Length - 1 && (span[i] == ' ' || span[i] == ',' || span[i] == '\t' || span[i] == '\r' || span[i] == '\n'))
                     i++;
-
-                if (i >= span.Length - 1 || span[i] != '"')
-                {
+                if (i >= span.Length - 1 || span[i] != '"') {
                     list = null;
                     break;
                 }
-
                 var start = ++i;
                 var endOffset = span[start..].IndexOf('"');
-                if (endOffset < 0)
-                {
+                if (endOffset < 0) {
                     list = null;
                     break;
                 }
-
                 list.Add(span.Slice(start, endOffset).ToString());
                 i = start + endOffset + 1;
             }
-
             if (list is not null) return list;
         }
-
-        try
-        {
-            return JsonSerializer.Deserialize<List<string>>(json) ?? [];
-        }
-        catch (JsonException)
-        {
-            return [];
-        }
+        try { return JsonSerializer.Deserialize<List<string>>(json) ?? []; } catch (JsonException) { return []; }
     }
 
-    private static int? ParseCount(string? value)
-    {
+    private static int? ParseCount(string? value) {
         if (string.IsNullOrWhiteSpace(value)) return null;
         if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var whole)) return whole;
-        return double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var frac)
-            ? (int)frac
-            : null;
+        return double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var frac) ? (int)frac : null;
     }
 
     private static string? GetString(SqliteDataReader reader, int ordinal) =>

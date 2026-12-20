@@ -1,29 +1,22 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ActionIcon, Autocomplete, Badge, Button, Group, Modal, Stack, Text } from '@mantine/core'
+import { ActionIcon, Autocomplete, Badge, Button, Group, Stack, Text } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { IconBan, IconChevronDown, IconChevronUp, IconX } from '../lib/icons'
 import { DelayedLoader } from './ui/DelayedLoader'
-import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
+import { ModalFooter, ModalNote } from './ui/ModalShell'
 import { errorText } from '../api/errorText'
 import {
-  useGlobalScanlationGroups,
-  useSaveGlobalScanlationGroups,
-  useSaveSeriesScanlationGroups,
-  useSeriesScanlationGroups,
-  type ScanlationGroupLists,
-  type SeenScanlationGroup,
-  type TakenUploads,
+  useGlobalScanlationGroups, useSaveGlobalScanlationGroups, useSaveSeriesScanlationGroups, useSeriesScanlationGroups,
+  type ScanlationGroupLists, type SeenScanlationGroup, type TakenUploads,
 } from '../api/scanlationGroups'
 import { MODAL_SIZE } from './ui/modalSizes'
+import { FormModal } from './FormModal'
 
 const same = (a: string, b: string) => a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase()
 const has = (list: string[], name: string) => list.some((n) => same(n, name))
 
-function MachineBadge() {
-  return <Badge size="xs" variant="light" color="var(--warn)"><Trans>Machine translation</Trans></Badge>
-}
+function MachineBadge() { return <Badge size="xs" variant="light" color="var(--warn)"><Trans>Machine translation</Trans></Badge> }
 
-/** Which group each chapter comes from now, and the reasons that decided it. */
 function TakenNow({ taken }: { taken: TakenUploads }) {
   if (taken.groups.length === 0) return null
   return (
@@ -36,9 +29,7 @@ function TakenNow({ taken }: { taken: TakenUploads }) {
             {group.preferred && <Badge size="xs" variant="light"><Trans>Preferred</Trans></Badge>}
             {group.mainGroup && <Badge size="xs" variant="light" color="var(--neutral)"><Trans>Main group</Trans></Badge>}
             {group.machineTranslation && <MachineBadge />}
-            <Text size="xs" c="var(--ink-3)" className="tnum">
-              <Plural value={group.chapters} one="# chapter" other="# chapters" />
-            </Text>
+            <Text size="xs" c="var(--ink-3)" className="tnum"><Plural value={group.chapters} one="# chapter" other="# chapters" /></Text>
           </li>
         ))}
       </ul>
@@ -75,13 +66,8 @@ function TakenNow({ taken }: { taken: TakenUploads }) {
   )
 }
 
-/** A text box that offers the groups seen on the site and also takes a name typed by hand. */
-function AddGroup({ label, placeholder, seen, taken, onAdd }: {
-  label: string
-  placeholder: string
-  seen: SeenScanlationGroup[]
-  taken: string[]
-  onAdd: (name: string) => void
+function AddGroup({ label, placeholder, seen, taken, onAdd }:  {
+  label: string; placeholder: string; seen: SeenScanlationGroup[]; taken: string[]; onAdd: (name: string) => void;
 }) {
   const [value, setValue] = useState('')
   const counts = new Map(seen.map((g) => [g.name, g.chapters]))
@@ -93,20 +79,10 @@ function AddGroup({ label, placeholder, seen, taken, onAdd }: {
   }
   return (
     <Autocomplete
-      aria-label={label}
-      placeholder={placeholder}
-      value={value}
-      onChange={setValue}
-      data={seen.filter((g) => !has(taken, g.name)).map((g) => g.name)}
-      limit={30}
-      maxDropdownHeight={220}
-      comboboxProps={{ withinPortal: false }}
-      onOptionSubmit={add}
+      aria-label={label} placeholder={placeholder} value={value} onChange={setValue} data={seen.filter((g) => !has(taken, g.name)).map((g) => g.name)}
+      limit={30} maxDropdownHeight={220} comboboxProps={{ withinPortal: false }} onOptionSubmit={add}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' && value.trim()) {
-          e.preventDefault()
-          add(value)
-        }
+        if (e.key === 'Enter' && value.trim()) { e.preventDefault(); add(value) }
       }}
       renderOption={({ option }) => {
         const chapters = counts.get(option.value) ?? 0
@@ -124,23 +100,12 @@ function AddGroup({ label, placeholder, seen, taken, onAdd }: {
   )
 }
 
-function GroupRows({ names, ordered, emptyText, onChange, removeLabel }: {
-  names: string[]
-  ordered: boolean
-  emptyText: ReactNode
-  onChange: (names: string[]) => void
-  removeLabel: (name: string) => string
+function GroupRows({ names, ordered, emptyText, onChange, removeLabel }:  {
+  names: string[]; ordered: boolean; emptyText: ReactNode; onChange: (names: string[]) => void; removeLabel: (name: string) => string;
 }) {
   const { t } = useLingui()
-  if (names.length === 0) {
-    return <Text size="sm" c="var(--ink-3)">{emptyText}</Text>
-  }
-  const move = (index: number, by: number) => {
-    const next = [...names]
-    const [moved] = next.splice(index, 1)
-    next.splice(index + by, 0, moved)
-    onChange(next)
-  }
+  if (names.length === 0) { return <Text size="sm" c="var(--ink-3)">{emptyText}</Text> }
+  const move = (index: number, by: number) => { const next = [...names]; const [moved] = next.splice(index, 1); next.splice(index + by, 0, moved); onChange(next) }
   return (
     <ol className="group-list" data-ordered={ordered || undefined}>
       {names.map((name, i) => (
@@ -149,24 +114,15 @@ function GroupRows({ names, ordered, emptyText, onChange, removeLabel }: {
           <span className="group-list-name">{name}</span>
           {ordered && (
             <>
-              <ActionIcon
-                variant="subtle" color="var(--neutral)" size="sm" disabled={i === 0}
-                aria-label={t`Move ${name} up`} onClick={() => move(i, -1)}
-              >
+              <ActionIcon variant="subtle" color="var(--neutral)" size="sm" disabled={i === 0} aria-label={t`Move ${name} up`} onClick={() => move(i, -1)}>
                 <IconChevronUp size={16} />
               </ActionIcon>
-              <ActionIcon
-                variant="subtle" color="var(--neutral)" size="sm" disabled={i === names.length - 1}
-                aria-label={t`Move ${name} down`} onClick={() => move(i, 1)}
-              >
+              <ActionIcon variant="subtle" color="var(--neutral)" size="sm" disabled={i === names.length - 1} aria-label={t`Move ${name} down`} onClick={() => move(i, 1)}>
                 <IconChevronDown size={16} />
               </ActionIcon>
             </>
           )}
-          <ActionIcon
-            variant="subtle" color="var(--neutral)" size="sm"
-            aria-label={removeLabel(name)} onClick={() => onChange(names.filter((n) => n !== name))}
-          >
+          <ActionIcon variant="subtle" color="var(--neutral)" size="sm" aria-label={removeLabel(name)} onClick={() => onChange(names.filter((n) => n !== name))}>
             <IconX size={16} />
           </ActionIcon>
         </li>
@@ -175,16 +131,8 @@ function GroupRows({ names, ordered, emptyText, onChange, removeLabel }: {
   )
 }
 
-/**
- * The two lists, preferred groups in order and blocked groups, with the groups seen on the site
- * offered as suggestions. A name typed by hand is kept as it is.
- */
-export function ScanlationGroupsEditor({ value, onChange, seen, inherited }: {
-  value: ScanlationGroupLists
-  onChange: (value: ScanlationGroupLists) => void
-  seen: SeenScanlationGroup[]
-  /** The global lists, shown on a series where its own lists say nothing. */
-  inherited?: ScanlationGroupLists
+export function ScanlationGroupsEditor({ value, onChange, seen, inherited }:   {
+  value: ScanlationGroupLists; onChange: (value: ScanlationGroupLists) => void; seen: SeenScanlationGroup[]; inherited?: ScanlationGroupLists;
 }) {
   const { t } = useLingui()
   const taken = [...value.preferred, ...value.blocked]
@@ -198,49 +146,26 @@ export function ScanlationGroupsEditor({ value, onChange, seen, inherited }: {
           <Trans>A chapter is taken from the first group on this list that uploaded it. With none of them, the group that translated most of the series is taken.</Trans>
         </Text>
         <GroupRows
-          names={value.preferred}
-          ordered
+          names={value.preferred} ordered
           emptyText={
-            inherited && inherited.preferred.length > 0
-              ? <Trans>None for this series, so the global order applies: {inheritedPreferred}</Trans>
-              : <Trans>No preferred groups.</Trans>
+            inherited && inherited.preferred.length > 0 ? <Trans>None for this series, so the global order applies: {inheritedPreferred}</Trans> : <Trans>No preferred groups.</Trans>
           }
-          onChange={(preferred) => onChange({ ...value, preferred })}
-          removeLabel={(name) => t`Remove ${name} from the preferred groups`}
+          onChange={(preferred) => onChange({ ...value, preferred })} removeLabel={(name) => t`Remove ${name} from the preferred groups`}
         />
         <AddGroup
-          label={t`Add a preferred group`}
-          placeholder={t`Add a preferred group`}
-          seen={seen}
-          taken={taken}
+          label={t`Add a preferred group`} placeholder={t`Add a preferred group`} seen={seen} taken={taken}
           onAdd={(name) => onChange({ ...value, preferred: [...value.preferred, name] })}
         />
       </Stack>
       <Stack gap={6}>
-        <Group gap={6}>
-          <IconBan size={16} color="var(--danger)" aria-hidden />
-          <Text size="sm" fw={600} c="var(--ink-hi)"><Trans>Blocked groups</Trans></Text>
-        </Group>
-        <Text size="xs" c="var(--ink-3)">
-          <Trans>Never taken. A chapter only these groups uploaded comes from another source, or waits until one has it.</Trans>
-        </Text>
+        <Group gap={6}><IconBan size={16} color="var(--danger)" aria-hidden /><Text size="sm" fw={600} c="var(--ink-hi)"><Trans>Blocked groups</Trans></Text></Group>
+        <Text size="xs" c="var(--ink-3)"><Trans>Never taken. A chapter only these groups uploaded comes from another source, or waits until one has it.</Trans></Text>
         <GroupRows
-          names={value.blocked}
-          ordered={false}
-          emptyText={<Trans>No blocked groups.</Trans>}
-          onChange={(blocked) => onChange({ ...value, blocked })}
-          removeLabel={(name) => t`Unblock ${name}`}
+          names={value.blocked} ordered={false} emptyText={<Trans>No blocked groups.</Trans>}
+          onChange={(blocked) => onChange({ ...value, blocked })} removeLabel={(name) => t`Unblock ${name}`}
         />
-        {inherited && inherited.blocked.length > 0 && (
-          <Text size="xs" c="var(--ink-3)"><Trans>Also blocked everywhere: {inheritedBlocked}</Trans></Text>
-        )}
-        <AddGroup
-          label={t`Block a group`}
-          placeholder={t`Block a group`}
-          seen={seen}
-          taken={taken}
-          onAdd={(name) => onChange({ ...value, blocked: [...value.blocked, name] })}
-        />
+        {inherited && inherited.blocked.length > 0 && (<Text size="xs" c="var(--ink-3)"><Trans>Also blocked everywhere: {inheritedBlocked}</Trans></Text>)}
+        <AddGroup label={t`Block a group`} placeholder={t`Block a group`} seen={seen} taken={taken} onAdd={(name) => onChange({ ...value, blocked: [...value.blocked, name] })} />
       </Stack>
     </Stack>
   )
@@ -251,61 +176,34 @@ function useDraft(source: ScanlationGroupLists | undefined, opened: boolean) {
   const preferred = source?.preferred.join('\n')
   const blocked = source?.blocked.join('\n')
   useEffect(() => {
-    if (opened && preferred !== undefined && blocked !== undefined) {
-      setDraft({ preferred: preferred ? preferred.split('\n') : [], blocked: blocked ? blocked.split('\n') : [] })
-    }
+    if (opened && preferred !== undefined && blocked !== undefined) { setDraft({ preferred: preferred ? preferred.split('\n') : [], blocked: blocked ? blocked.split('\n') : [] }) }
   }, [opened, preferred, blocked])
-  const dirty = source !== undefined &&
-    (draft.preferred.join('\n') !== preferred || draft.blocked.join('\n') !== blocked)
+  const dirty = source !== undefined && (draft.preferred.join('\n') !== preferred || draft.blocked.join('\n') !== blocked)
   return { draft, setDraft, dirty }
 }
 
-function Shell({ opened, onClose, description, children, footer }: {
-  opened: boolean
-  onClose: () => void
-  description: ReactNode
-  children: ReactNode
-  footer: ReactNode
+function Shell({ opened, onClose, description, children, footer }:  {
+  opened: boolean; onClose: () => void; description: ReactNode; children: ReactNode; footer: ReactNode;
 }) {
   const { t } = useLingui()
   return (
-    <Modal
-      opened={opened}
-      onClose={onClose}
-      size={MODAL_SIZE.default}
-      closeButtonProps={{ 'aria-label': t`Close` }}
-      title={<ModalHeading title={<Trans>Scanlation groups</Trans>} description={description} />}
-    >
-      <Stack gap="md">
-        {children}
-        {footer}
-      </Stack>
-    </Modal>
+    <FormModal opened={opened} onClose={onClose} size={MODAL_SIZE.default} closeButtonProps={{ 'aria-label': t`Close` }} title={<Trans>Scanlation groups</Trans>} description={description} gap="md">
+      {children} {footer}
+    </FormModal>
   )
 }
 
-/** The global lists, from a source's row in Manage sources. */
-export function GlobalScanlationGroupsModal({ opened, onClose, onSaved }: {
-  opened: boolean
-  onClose: () => void
-  onSaved?: () => void
-}) {
+export function GlobalScanlationGroupsModal({ opened, onClose, onSaved }:  { opened: boolean; onClose: () => void; onSaved?: () => void }) {
   const { data, isPending, error } = useGlobalScanlationGroups(opened)
   const save = useSaveGlobalScanlationGroups()
   const { draft, setDraft, dirty } = useDraft(data, opened)
   return (
     <Shell
-      opened={opened}
-      onClose={onClose}
-      description={<Trans>Which group's upload Maki takes when a source has several. Applies to every series.</Trans>}
+      opened={opened} onClose={onClose} description={<Trans>Which group's upload Maki takes when a source has several. Applies to every series.</Trans>}
       footer={
         <ModalFooter status={<Trans>Takes effect at each series' next chapter refresh.</Trans>}>
           <Button variant="default" onClick={onClose}><Trans>Cancel</Trans></Button>
-          <Button
-            disabled={!dirty}
-            loading={save.isPending}
-            onClick={() => save.mutate(draft, { onSuccess: () => { onSaved?.(); onClose() } })}
-          >
+          <Button disabled={!dirty} loading={save.isPending} onClick={() => save.mutate(draft, { onSuccess: () => { onSaved?.(); onClose() } })}>
             <Trans>Save</Trans>
           </Button>
         </ModalFooter>
@@ -319,13 +217,8 @@ export function GlobalScanlationGroupsModal({ opened, onClose, onSaved }: {
   )
 }
 
-/** One series' own lists, from the series page's actions menu. */
-export function SeriesScanlationGroupsModal({ seriesId, opened, onClose, onSaved }: {
-  seriesId: number
-  opened: boolean
-  onClose: () => void
-  /** After a save, so the caller can refresh the chapter list and have the new pick linked. */
-  onSaved?: () => void
+export function SeriesScanlationGroupsModal({ seriesId, opened, onClose, onSaved }:  {
+  seriesId: number; opened: boolean; onClose: () => void; onSaved?: () => void;
 }) {
   const { data, isPending, error } = useSeriesScanlationGroups(seriesId, opened)
   const save = useSaveSeriesScanlationGroups(seriesId)
@@ -334,17 +227,11 @@ export function SeriesScanlationGroupsModal({ seriesId, opened, onClose, onSaved
   const sources = data?.sources.join(', ') ?? ''
   return (
     <Shell
-      opened={opened}
-      onClose={onClose}
-      description={<Trans>For this series only. Its preferred list replaces the global one; blocked groups add to it.</Trans>}
+      opened={opened} onClose={onClose} description={<Trans>For this series only. Its preferred list replaces the global one; blocked groups add to it.</Trans>}
       footer={
         <ModalFooter status={sources ? <Trans>Applies to {sources}.</Trans> : undefined}>
           <Button variant="default" onClick={onClose}><Trans>Cancel</Trans></Button>
-          <Button
-            disabled={!dirty}
-            loading={save.isPending}
-            onClick={() => save.mutate(draft, { onSuccess: () => { onSaved?.(); onClose() } })}
-          >
+          <Button disabled={!dirty} loading={save.isPending} onClick={() => save.mutate(draft, { onSuccess: () => { onSaved?.(); onClose() } })}>
             <Trans>Save</Trans>
           </Button>
         </ModalFooter>
@@ -353,11 +240,7 @@ export function SeriesScanlationGroupsModal({ seriesId, opened, onClose, onSaved
       {isPending && <DelayedLoader py={16} size="sm" />}
       {error && <ModalNote tone="danger">{errorText(error)}</ModalNote>}
       {save.error && <ModalNote tone="danger">{errorText(save.error)}</ModalNote>}
-      {data && data.unreachable.length > 0 && (
-        <ModalNote tone="warn">
-          <Trans>Could not read the groups on {unreachable} just now. You can still type a name.</Trans>
-        </ModalNote>
-      )}
+      {data && data.unreachable.length > 0 && (<ModalNote tone="warn"><Trans>Could not read the groups on {unreachable} just now. You can still type a name.</Trans></ModalNote>)}
       {data && <TakenNow taken={data.taken} />}
       {data && <ScanlationGroupsEditor value={draft} onChange={setDraft} seen={data.seen} inherited={data.global} />}
     </Shell>

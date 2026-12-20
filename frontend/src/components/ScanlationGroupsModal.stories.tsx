@@ -5,20 +5,18 @@ import { bodyOf, calledWith, clickBtn } from '../../.storybook/storyHelpers'
 import type { GlobalScanlationGroups, ScanlationGroupLists, SeriesScanlationGroups } from '../api/scanlationGroups'
 import { GlobalScanlationGroupsModal, SeriesScanlationGroupsModal } from './ScanlationGroupsModal'
 
-const grp = (name: string, chapters: number, mainGroup = false, machineTranslation = false) =>
-  ({ name, chapters, preferred: false, mainGroup, machineTranslation })
+const grp = (name: string, chapters: number, mainGroup = false, machineTranslation = false) => ({ name, chapters, preferred: false, mainGroup, machineTranslation })
 const globalGroups: GlobalScanlationGroups = {
   preferred: ['Tidewater Scans'], blocked: ['Rushjob TL'],
   seen: [{ name: 'Tidewater Scans', chapters: 412 }, { name: 'Night Owl TL', chapters: 188 }, { name: 'Rushjob TL', chapters: 61 }, { name: 'Paper Lantern', chapters: 23 }],
 }
 const seriesGroups: SeriesScanlationGroups = {
   preferred: [], blocked: [], global: { preferred: ['Tidewater Scans'], blocked: ['Rushjob TL'] },
-  seen: [{ name: 'Night Owl TL', chapters: 54 }, { name: 'Tidewater Scans', chapters: 40 }, { name: 'Paper Lantern', chapters: 6 }],
-  sources: ['MangaDex'], unreachable: [],
-  taken: { groups: [grp('Night Owl TL', 54, true), grp('Paper Lantern', 2)], kept: 0, incomplete: 0, machine: 0 },
+  seen: [{ name: 'Night Owl TL', chapters: 54 }, { name: 'Tidewater Scans', chapters: 40 }, { name: 'Paper Lantern', chapters: 6 }], sources: ['MangaDex'],
+  unreachable: [], taken: { groups: [grp('Night Owl TL', 54, true), grp('Paper Lantern', 2)], kept: 0, incomplete: 0, machine: 0 },
 }
 const saved = fn()
-const inputLabelled = async (label: string) => (await bodyOf().findAllByLabelText(label)).find((e) => e.tagName === 'INPUT')!
+const inputLabelled = async (label: string) => (await bodyOf().findAllByLabelText(label)).find((e: HTMLElement) => e.tagName === 'INPUT')!
 const meta = {
   component: GlobalScanlationGroupsModal, tags: ['ai-generated'], args: { opened: true, onClose: fn() },
   parameters: { msw: [getJson('/scanlationgroups', globalGroups), spyJson<ScanlationGroupLists>('put', '/scanlationgroups', (b) => saved(b))] },
@@ -27,12 +25,9 @@ export default meta
 type Story = StoryObj<typeof meta>
 type SeriesStory = StoryObj<typeof SeriesScanlationGroupsModal>
 const seriesStory = (seriesId: number, body: SeriesScanlationGroups, extra: Partial<SeriesStory> = {}): SeriesStory => ({
-  render: (args) => <SeriesScanlationGroupsModal {...args} />,
-  args: { seriesId, opened: true, onClose: fn(), ...extra.args },
-  parameters: { msw: [getJson(`/scanlationgroups/series/${seriesId}`, body), putJson(`/scanlationgroups/series/${seriesId}`)] },
-  play: extra.play,
+  render: (args) => <SeriesScanlationGroupsModal {...args} />, args: { seriesId, opened: true, onClose: fn(), ...extra.args },
+  parameters: { msw: [getJson(`/scanlationgroups/series/${seriesId}`, body), putJson(`/scanlationgroups/series/${seriesId}`)] }, play: extra.play,
 })
-
 export const Global: Story = {
   play: async () => { const d = bodyOf(); await expect(await d.findByText('Tidewater Scans')).toBeInTheDocument(); await expect(await d.findByText('Rushjob TL')).toBeInTheDocument() },
 }
@@ -65,8 +60,6 @@ export const SeriesOverview = seriesStory(9, {
 }, {
   play: async () => { const d = bodyOf(); await expect(await d.findByText('Taken now')).toBeInTheDocument(); await expect(d.getByText('Main group')).toBeInTheDocument() },
 })
-export const SeriesSourceUnreachable = seriesStory(8, {
-  ...seriesGroups, seen: [], unreachable: ['MangaDex'], taken: { groups: [], kept: 0, incomplete: 0, machine: 0 },
-}, {
+export const SeriesSourceUnreachable = seriesStory(8, { ...seriesGroups, seen: [], unreachable: ['MangaDex'], taken: { groups: [], kept: 0, incomplete: 0, machine: 0 } }, {
   play: async () => { await expect(await bodyOf().findByText(/Could not read the groups on MangaDex/)).toBeInTheDocument() },
 })

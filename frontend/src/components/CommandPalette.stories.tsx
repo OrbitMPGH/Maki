@@ -7,14 +7,10 @@ import { ALL_ITEMS } from '../nav'
 import CommandPalette from './CommandPalette'
 
 const INPUT_NAME = 'Jump to a series, page or setting…'
-const meta = {
-  component: CommandPalette, tags: ['ai-generated'], args: { navItems: ALL_ITEMS },
-  parameters: { layout: 'centered', msw: [getJson('/series', paletteSeries)] },
-} satisfies Meta<typeof CommandPalette>
+const meta = { component: CommandPalette, tags: ['ai-generated'], args: { navItems: ALL_ITEMS }, parameters: { layout: 'centered', msw: [getJson('/series', paletteSeries)] } } satisfies Meta<typeof CommandPalette>
 export default meta
 type Story = StoryObj<typeof meta>
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
-
 const paletteStory = (run: (b: Scope, input: HTMLElement, ctx: PlayCtx) => Promise<void>, query?: string, extra?: Omit<Story, 'play'>): Story => ({
   ...extra,
   play: async (ctx) => {
@@ -30,7 +26,6 @@ const shortcutPlay = (before?: (ctx: PlayCtx) => Promise<unknown>): Story['play'
   await ctx.userEvent.keyboard('{Control>}k{/Control}')
   await waitFor(async () => expect(await bodyOf(ctx.canvasElement).findByRole('combobox', { name: INPUT_NAME })).toBeVisible())
 }
-
 export const Closed: Story = { play: async ({ canvas }) => { await seeRole(canvas, 'button', /^Search/); await seeText(canvas, 'Search') } }
 export const Opened = paletteStory(async (b, input) => {
   await waitFor(() => expect(input).toHaveFocus())
@@ -40,8 +35,7 @@ export const Opened = paletteStory(async (b, input) => {
 })
 export const OpenedWithShortcut: Story = { play: shortcutPlay() }
 export const OpenedWithShortcutFromField: Story = {
-  decorators: [(Story) => (<><input aria-label="Filter library" /><Story /></>)],
-  play: shortcutPlay(({ canvas, userEvent }) => clickRole(canvas, userEvent, 'textbox', 'Filter library')),
+  decorators: [(Story) => (<><input aria-label="Filter library" /><Story /></>)], play: shortcutPlay(({ canvas, userEvent }) => clickRole(canvas, userEvent, 'textbox', 'Filter library')),
 }
 export const SearchSeries = paletteStory(async (b) => {
   const option = await b.findByRole('option', { name: /Paper Moon Detective/ })
@@ -55,7 +49,7 @@ export const SearchByOtherTitle = paletteStory(async (b) => {
   await expect(option).toHaveTextContent('紙の月探偵')
 }, '紙の月')
 export const SearchSetting = paletteStory(async (b) => {
-  await waitFor(() => expect(b.getAllByRole('option').some((o) => /Settings ›/.test(o.textContent ?? ''))).toBe(true))
+  await waitFor(() => expect(b.getAllByRole('option').some((o: HTMLElement) => /Settings ›/.test(o.textContent ?? ''))).toBe(true))
 }, 'appearance')
 export const ArrowKeysMoveSelection = paletteStory(async (b, _i, { userEvent }) => {
   const options = await b.findAllByRole('option')

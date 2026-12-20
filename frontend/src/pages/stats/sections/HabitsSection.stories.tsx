@@ -5,13 +5,9 @@ import { activityHandler, sectionProps, standingHandler } from '../../../../.sto
 import { noText, seeText, textPlay } from '../../../../.storybook/storyHelpers'
 import HabitsSection from './HabitsSection'
 
-const meta = {
-  component: HabitsSection, tags: ['ai-generated'], parameters: { layout: 'padded' },
-  decorators: [(Story) => <div className="stats-layout"><Story /></div>], args: sectionProps,
-} satisfies Meta<typeof HabitsSection>
+const meta = { component: HabitsSection, tags: ['ai-generated'], parameters: { layout: 'padded' }, decorators: [(Story) => <div className="stats-layout"><Story /></div>], args: sectionProps } satisfies Meta<typeof HabitsSection>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = { play: textPlay('Finish rate', 'Where you stop', 'Slowest pace', 'Backlog', 'Median') }
 export const NewReader: Story = {
   parameters: { msw: [activityHandler('sparse'), standingHandler('sparse')] },

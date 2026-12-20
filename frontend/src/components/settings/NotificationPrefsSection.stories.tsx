@@ -4,8 +4,7 @@ import { getFail, getHang, getJson, spyJson } from '../../../.storybook/mocks/ap
 import { settingsMsw } from '../../../.storybook/mocks/settings'
 import { inboxPrefs, pushPrefs } from '../../../.storybook/mocks/settings/data'
 import {
-  clickBtn, dialogOf, isChecked, isDisabled, isEnabled, noRole, seeText, withMaxWidth,
-  type ClickUser, type Scope,
+  clickBtn, dialogOf, isChecked, isDisabled, isEnabled, noRole, seeText, withMaxWidth, type ClickUser, type Scope,
 } from '../../../.storybook/storyHelpers'
 import { NotificationPrefsSection } from './NotificationPrefsSection'
 
@@ -21,27 +20,14 @@ function statefulPrefs() {
     spyJson<{ types?: string[] }>('put', '/push/prefs', (b) => { if (b.types) push = { ...push, types: [...b.types] } }, () => push),
   )
 }
-
-const meta = {
-  component: NotificationPrefsSection,
-  tags: ['ai-generated'],
-  parameters: { layout: 'padded', msw: settingsMsw() },
-  decorators: [withMaxWidth(760)],
-} satisfies Meta<typeof NotificationPrefsSection>
+const meta = { component: NotificationPrefsSection, tags: ['ai-generated'], parameters: { layout: 'padded', msw: settingsMsw() }, decorators: [withMaxWidth(760)] } satisfies Meta<typeof NotificationPrefsSection>
 
 export default meta
 type Story = StoryObj<typeof meta>
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
 
-async function openEvents(c: Scope, u: ClickUser) {
-  await clickBtn(c, u, 'Choose events')
-  return dialogOf('Notification events')
-}
-const eventsStory = (run: (e: Scope, ctx: PlayCtx) => Promise<void>, extra: Partial<Story> = {}): Story => ({
-  ...extra,
-  play: async (ctx) => run(await openEvents(ctx.canvas, ctx.userEvent), ctx),
-})
-
+async function openEvents(c: Scope, u: ClickUser) { await clickBtn(c, u, 'Choose events'); return dialogOf('Notification events') }
+const eventsStory = (run: (e: Scope, ctx: PlayCtx) => Promise<void>, extra: Partial<Story> = {}): Story => ({ ...extra, play: async (ctx) => run(await openEvents(ctx.canvas, ctx.userEvent), ctx) })
 export const Admin = eventsStory(async (e) => {
   await expect(await e.findByRole('checkbox', { name: 'Health issue in the bell' })).toBeInTheDocument()
   const columns = document.querySelector('.notify-columns')!
@@ -89,11 +75,5 @@ export const SeriesDefaultReading: Story = {
   parameters: { msw: settingsMsw(getJson('/inbox/prefs', { types: {}, toasts: false, seriesDefault: 'Reading' })) },
   play: async ({ canvas }) => { await isChecked(canvas, 'switch', /^Show a popup when a notification arrives/, false) },
 }
-export const Loading: Story = {
-  parameters: { msw: settingsMsw(getHang('/inbox/prefs')) },
-  play: async ({ canvas }) => { await noRole(canvas, 'heading', 'Notifications') },
-}
-export const LoadFailed: Story = {
-  parameters: { msw: settingsMsw(getFail('/inbox/prefs')) },
-  play: async ({ canvas }) => { await noRole(canvas, 'heading', 'Notifications') },
-}
+export const Loading: Story = { parameters: { msw: settingsMsw(getHang('/inbox/prefs')) }, play: async ({ canvas }) => { await noRole(canvas, 'heading', 'Notifications') } }
+export const LoadFailed: Story = { parameters: { msw: settingsMsw(getFail('/inbox/prefs')) }, play: async ({ canvas }) => { await noRole(canvas, 'heading', 'Notifications') } }

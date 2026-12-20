@@ -1,64 +1,28 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import {
-  clamp,
-  listen,
-  localPoint,
-  settleZoom,
-  useZoomedAttr,
-  WHEEL_ZOOM_COMMIT_MS,
-  wheelPixels,
-  wheelZoomScale,
-} from './wheelTurn'
+import { clamp, listen, localPoint, settleZoom, useZoomedAttr, WHEEL_ZOOM_COMMIT_MS, wheelPixels, wheelZoomScale } from './wheelTurn'
 
 const CLICK_AFTER_PINCH_MS = 400
+export interface StripZoomOptions { enabled: boolean; zoom: number; zoomMax: number; onZoom: (zoom: number) => void }
+interface Point { x: number; y: number }
+interface LiveZoom { strip: HTMLElement; zoom: number; shift: Point; anchor: Point | null; at: Point }
 
-export interface StripZoomOptions {
-  enabled: boolean
-  zoom: number
-  zoomMax: number
-  onZoom: (zoom: number) => void
-}
-
-interface Point {
-  x: number
-  y: number
-}
-
-interface LiveZoom {
-  strip: HTMLElement
-  zoom: number
-  shift: Point
-  anchor: Point | null
-  at: Point
-}
-
-/**
- * Pinch and Ctrl+wheel zoom for ContinuousView. Translates the strip during the gesture instead
- * of mutating scroll position (which Safari fights off-thread) and commits zoom + scroll together.
- */
 export function useStripZoom(surface: HTMLElement | null, options: StripZoomOptions) {
   const latest = useRef(options)
   latest.current = options
   const pending = useRef<{ zoom: number; left: number; top: number } | null>(null)
   const position = useRef({ left: 0, top: 0 })
   const { enabled, zoom } = options
-
   useEffect(() => {
     if (!surface || !enabled) return
     const scroller = surface
     scroller.dataset.pinch = 'true'
-
     let live: LiveZoom | null = null
     let pinch: { d0: number; from: number } | null = null
     let touchLive = false
     let wheelTimer = 0
     let pinchEndedAt = -Infinity
-
-    const record = () => {
-      position.current = { left: scroller.scrollLeft, top: scroller.scrollTop }
-    }
+    const record = () => { position.current = { left: scroller.scrollLeft, top: scroller.scrollTop } }
     record()
-
     const startLive = (): LiveZoom | null => {
       const strip = scroller.querySelector<HTMLElement>(':scope > .reader-continuous')
       if (!strip) return null
@@ -92,25 +56,16 @@ export function useStripZoom(surface: HTMLElement | null, options: StripZoomOpti
       const settled = settleZoom(z.zoom)
       drawLive(z, settled, anchorAt(z, z.at), z.at)
       const end = { zoom: settled, ...target(z) }
-      if (settled !== latest.current.zoom) {
-        pending.current = end
-        latest.current.onZoom(settled)
-        return
-      }
+      if (settled !== latest.current.zoom) { pending.current = end; latest.current.onZoom(settled); return }
       z.strip.style.transform = settled === 1 ? '' : `scale(${settled})`
       scroller.scrollLeft = end.left
       scroller.scrollTop = end.top
       record()
     }
-
     const metrics = (touches: TouchList) => {
       const [a, b] = [touches[0], touches[1]]
-      return {
-        d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
-        mid: localPoint(scroller, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2),
-      }
+      return { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), mid: localPoint(scroller, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2) }
     }
-
     const onTouchStart = (event: TouchEvent) => {
       if (event.touches.length < 2 || pinch) return
       if (live && !touchLive) commitLive()
@@ -129,10 +84,7 @@ export function useStripZoom(surface: HTMLElement | null, options: StripZoomOpti
     }
     const onTouchEnd = (event: TouchEvent) => {
       if (!touchLive) return
-      if (pinch && event.touches.length < 2) {
-        pinch = null
-        pinchEndedAt = performance.now()
-      }
+      if (pinch && event.touches.length < 2) { pinch = null; pinchEndedAt = performance.now() }
       if (event.touches.length === 0 || event.type === 'touchcancel') commitLive()
     }
     const onScroll = () => {
@@ -159,16 +111,11 @@ export function useStripZoom(surface: HTMLElement | null, options: StripZoomOpti
       wheelTimer = window.setTimeout(commitLive, WHEEL_ZOOM_COMMIT_MS)
     }
     const onGesture = (event: Event) => event.preventDefault()
-
     const unlisten = listen([
-      [scroller, 'scroll', onScroll as EventListener, { passive: true }],
-      [scroller, 'touchstart', onTouchStart as EventListener, { passive: true }],
-      [scroller, 'touchmove', onTouchMove as EventListener, { passive: false }],
-      [scroller, 'touchend', onTouchEnd as EventListener, { passive: true }],
-      [scroller, 'touchcancel', onTouchEnd as EventListener, { passive: true }],
-      [scroller, 'click', onClick as EventListener, true],
-      [scroller, 'wheel', onWheel as EventListener, { passive: false }],
-      [scroller, 'gesturestart', onGesture],
+      [scroller, 'scroll', onScroll as EventListener, { passive: true }], [scroller, 'touchstart', onTouchStart as EventListener, { passive: true }],
+      [scroller, 'touchmove', onTouchMove as EventListener, { passive: false }], [scroller, 'touchend', onTouchEnd as EventListener, { passive: true }],
+      [scroller, 'touchcancel', onTouchEnd as EventListener, { passive: true }], [scroller, 'click', onClick as EventListener, true],
+      [scroller, 'wheel', onWheel as EventListener, { passive: false }], [scroller, 'gesturestart', onGesture],
     ])
     return () => {
       window.clearTimeout(wheelTimer)
@@ -177,9 +124,7 @@ export function useStripZoom(surface: HTMLElement | null, options: StripZoomOpti
       unlisten()
     }
   }, [surface, enabled])
-
   useZoomedAttr(surface, enabled, zoom)
-
   const lastZoom = useRef(zoom)
   useLayoutEffect(() => {
     const previous = lastZoom.current
@@ -187,10 +132,7 @@ export function useStripZoom(surface: HTMLElement | null, options: StripZoomOpti
     const ended = pending.current
     pending.current = null
     if (!surface || !enabled || previous === zoom) return
-    if (ended && ended.zoom === zoom) {
-      surface.scrollLeft = ended.left
-      surface.scrollTop = ended.top
-    } else {
+    if (ended && ended.zoom === zoom) { surface.scrollLeft = ended.left; surface.scrollTop = ended.top } else {
       const ratio = zoom / previous
       const x = surface.clientWidth / 2
       const y = surface.clientHeight / 2

@@ -1,7 +1,6 @@
 const COVER_URL = /^(\/api\/v1\/mediacover\/\d+\/)cover\.jpg(\?.*)?$/
 const MANGABAKA_IMGPROXY = /^(https:\/\/cdn\.mangabaka\.dev\/imgproxy\/plain\/)(x\d+@[123])(\/[A-Za-z0-9_-]+)$/
 
-/** The 240 px and 400 px posters of a library series, or undefined for an external URL. */
 export function coverSrcSet(url: string): string | undefined {
   const m = COVER_URL.exec(url)
   if (!m) return undefined
@@ -9,10 +8,6 @@ export function coverSrcSet(url: string): string | undefined {
   return `${m[1]}cover-sm.jpg${query} 240w, ${url} 400w`
 }
 
-/**
- * Rewrites a local 400 px poster to its 240 px sibling, and turns an unsigned MangaBaka imgproxy
- * URL into its 1x WebP form for small thumbnails and blurred backdrops.
- */
 export function smallCoverUrl(url: string | null | undefined): string | undefined {
   if (!url) return undefined
   const local = COVER_URL.exec(url)
@@ -25,48 +20,24 @@ export function smallCoverUrl(url: string | null | undefined): string | undefine
   return url
 }
 
-/** Requests WebP from MangaBaka's unsigned imgproxy (5-20x smaller than raw PNGs), leaving other URLs untouched. */
 export function preferWebpCover(url: string | null | undefined): string | null {
   if (!url) return null
   if (MANGABAKA_IMGPROXY.test(url)) return `${url}.webp`
   return url
 }
-
 const MANGABAKA_IMGPROXY_X1 = 'https://cdn.mangabaka.dev/imgproxy/plain/x250@1/'
 const MANGABAKA_IMGPROXY_X2 = 'https://cdn.mangabaka.dev/imgproxy/plain/x250@2/'
 
-/** Derives the 2x imgproxy URL from `thumbUrl` when the API omits redundant `thumbUrlHiDpi`. */
-export function thumbHiDpiOf(
-  thumbUrl: string | null | undefined,
-  thumbUrlHiDpi?: string | null,
-): string | null {
+export function thumbHiDpiOf(thumbUrl: string | null | undefined, thumbUrlHiDpi?: string | null): string | null {
   if (thumbUrlHiDpi) return thumbUrlHiDpi
   if (!thumbUrl) return null
-  if (thumbUrl.startsWith(MANGABAKA_IMGPROXY_X1)) {
-    return `${MANGABAKA_IMGPROXY_X2}${thumbUrl.slice(MANGABAKA_IMGPROXY_X1.length)}`
-  }
+  if (thumbUrl.startsWith(MANGABAKA_IMGPROXY_X1)) { return `${MANGABAKA_IMGPROXY_X2}${thumbUrl.slice(MANGABAKA_IMGPROXY_X1.length)}` }
   return null
 }
-
-export interface CoverSourceItem {
-  coverUrl?: string | null
-  thumbUrl?: string | null
-  thumbUrlHiDpi?: string | null
-  thumbHash?: string | null
-}
-
-type RecommendationCoverProps = {
-  src: string
-  srcSet?: string
-}
-
+export interface CoverSourceItem { coverUrl?: string | null; thumbUrl?: string | null; thumbUrlHiDpi?: string | null; thumbHash?: string | null }
+type RecommendationCoverProps =  { src: string; srcSet?: string }
 const coverPropsCache = new WeakMap<CoverSourceItem, RecommendationCoverProps | null>()
 
-/**
- * Responsive cover props (`src`, `srcSet`) for Discover/recommendation cards. Uses MangaBaka's 1x
- * preset (`x250@1.webp`) on 1x screens and 2x (`x250@2.webp`) on HiDPI screens. The ThumbHash goes
- * on the frame behind the image (`thumbHashStyle` or `FadeCover`) so the image can fade in over it.
- */
 export function recommendationCoverProps(item: CoverSourceItem): RecommendationCoverProps | null {
   const cached = coverPropsCache.get(item)
   if (cached !== undefined) return cached
@@ -74,21 +45,13 @@ export function recommendationCoverProps(item: CoverSourceItem): RecommendationC
   const hi = preferWebpCover(thumbHiDpiOf(item.thumbUrl, item.thumbUrlHiDpi))
   const fallback = preferWebpCover(item.coverUrl)
   const src = lo ?? hi ?? fallback
-  const result = !src
-    ? null
-    : lo && hi && lo !== hi
-      ? { src: lo, srcSet: `${lo} 1x, ${hi} 2x` }
-      : { src }
+  const result = !src ? null : lo && hi && lo !== hi ? { src: lo, srcSet: `${lo} 1x, ${hi} 2x` } : { src }
   coverPropsCache.set(item, result)
   return result
 }
 
-/** Full-resolution poster for hero/detail views (334w WebP or raw cover), falling back cleanly. */
 export function heroCoverUrl(item: CoverSourceItem): string | null {
   return preferWebpCover(thumbHiDpiOf(item.thumbUrl, item.thumbUrlHiDpi)) ?? preferWebpCover(item.coverUrl) ?? preferWebpCover(item.thumbUrl)
 }
-
 export const COVER_CARD_SIZES = '180px'
-
-/** Home's rails: `.discover-rail-item` is 150 px (132 px in the Continue tray), up to 188 px on a phone. */
 export const RAIL_CARD_SIZES = '(max-width: 47.9375em) 188px, 150px'

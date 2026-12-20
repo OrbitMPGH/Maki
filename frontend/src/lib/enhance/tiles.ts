@@ -1,18 +1,7 @@
 export const TILE_OVERLAP = 16
 
-/** Largest source extent processed in one piece; the 2x chain output must still fit a texture. */
-export function tileLimit(maxTextureSize: number): number {
-  return Math.floor(Math.min(maxTextureSize, 4096) / 2)
-}
-
-export interface Span {
-  /** Source pixels the tile reads, interior plus overlap. */
-  start: number
-  end: number
-  /** Source pixels the tile is responsible for drawing. Interiors tile the axis exactly. */
-  inStart: number
-  inEnd: number
-}
+export function tileLimit(maxTextureSize: number): number { return Math.floor(Math.min(maxTextureSize, 4096) / 2) }
+export interface Span { start: number; end: number; inStart: number; inEnd: number }
 
 export function spans(length: number, limit: number): Span[] {
   if (length <= limit) return [{ start: 0, end: length, inStart: 0, inEnd: length }]

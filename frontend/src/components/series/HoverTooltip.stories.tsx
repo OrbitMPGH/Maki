@@ -7,7 +7,6 @@ import { HoverTooltip } from './HoverTooltip'
 const meta = { component: HoverTooltip, tags: ['ai-generated'], args: { label: 'Downloaded from MangaDex, 24 pages at 1200px', children: <Badge>Ch.12</Badge> } } satisfies Meta<typeof HoverTooltip>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const OpensOnHover: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const badge = (await canvas.findByText('Ch.12')).closest<HTMLElement>('.mantine-Badge-root')!
@@ -17,6 +16,5 @@ export const OpensOnHover: Story = {
   },
 }
 export const Disabled: Story = {
-  args: { disabled: true },
-  play: async ({ canvas, canvasElement, userEvent }) => { await userEvent.hover(await canvas.findByText('Ch.12')); await noText(bodyOf(canvasElement), /24 pages/) },
+  args: { disabled: true }, play: async ({ canvas, canvasElement, userEvent }) => { await userEvent.hover(await canvas.findByText('Ch.12')); await noText(bodyOf(canvasElement), /24 pages/) },
 }

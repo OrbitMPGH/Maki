@@ -11,51 +11,33 @@ import { formatFixedDecimal } from '../format'
 
 export function useBrowseSortOptions() {
   const renderLabel = useLabel()
-  return useMemo(
-    () => BROWSE_SORTS.map((s) => ({ value: s.value, label: renderLabel(s.label), direction: s.value === 'oldest' ? ('asc' as const) : ('desc' as const) })),
-    [renderLabel],
-  )
+  return useMemo(() => BROWSE_SORTS.map((s) => ({ value: s.value, label: renderLabel(s.label), direction: s.value === 'oldest' ? ('asc' as const) : ('desc' as const) })), [renderLabel])
 }
-
 export const YEAR_MIN = 1950
 export const YEAR_MAX = new Date().getFullYear() + 1
 export const CHAPTER_MIN = 0
 export const CHAPTER_MAX = 500
 export const normalizeStoredYears = ([min, max]: [number, number]): [number, number] => (max > YEAR_MAX ? [min, YEAR_MAX] : [min, max])
-
 export const TYPE_OPTIONS = ['manga', 'manhwa', 'manhua', 'oel', 'other']
 export const STATUS_OPTIONS = ['completed', 'releasing', 'hiatus', 'cancelled']
 export const GENRE_OPTIONS = [
-  'Action', 'Adventure', 'Comedy', 'Drama', 'Ecchi', 'Fantasy', 'Harem', 'Historical', 'Horror',
-  'Isekai', 'Josei', 'Martial Arts', 'Mecha', 'Mystery', 'Psychological', 'Romance', 'School Life',
-  'Sci-Fi', 'Seinen', 'Shoujo', 'Shounen', 'Slice of Life', 'Sports', 'Supernatural', 'Thriller',
-  'Tragedy', 'Boys Love', 'Girls Love',
+  'Action', 'Adventure', 'Comedy', 'Drama', 'Ecchi', 'Fantasy', 'Harem', 'Historical', 'Horror', 'Isekai', 'Josei', 'Martial Arts', 'Mecha', 'Mystery', 'Psychological', 'Romance',
+  'School Life', 'Sci-Fi', 'Seinen', 'Shoujo', 'Shounen', 'Slice of Life', 'Sports', 'Supernatural', 'Thriller', 'Tragedy', 'Boys Love', 'Girls Love',
 ]
-
-export const TYPE_LABELS: Record<string, MessageDescriptor> = {
-  manga: msg`Manga`, manhwa: msg`Manhwa`, manhua: msg`Manhua`, oel: msg`OEL`, other: msg`Other`,
-}
-
-const STATUS_LABELS: Record<string, MessageDescriptor> = {
-  completed: msg`Completed`, releasing: msg`Releasing`, hiatus: msg`Hiatus`, cancelled: msg`Cancelled`,
-}
-
+export const TYPE_LABELS: Record<string, MessageDescriptor> = { manga: msg`Manga`, manhwa: msg`Manhwa`, manhua: msg`Manhua`, oel: msg`OEL`, other: msg`Other`, }
+const STATUS_LABELS: Record<string, MessageDescriptor> = { completed: msg`Completed`, releasing: msg`Releasing`, hiatus: msg`Hiatus`, cancelled: msg`Cancelled`, }
 export const GENRE_LABELS: Record<string, MessageDescriptor> = {
-  Action: msg`Action`, Adventure: msg`Adventure`, Comedy: msg`Comedy`, Drama: msg`Drama`,
-  Ecchi: msg`Ecchi`, Fantasy: msg`Fantasy`, Harem: msg`Harem`, Historical: msg`Historical`,
-  Horror: msg`Horror`, Isekai: msg`Isekai`, Josei: msg`Josei`, 'Martial Arts': msg`Martial Arts`,
-  Mecha: msg`Mecha`, Mystery: msg`Mystery`, Psychological: msg`Psychological`, Romance: msg`Romance`,
-  'School Life': msg`School Life`, 'Sci-Fi': msg`Sci-Fi`, Seinen: msg`Seinen`, Shoujo: msg`Shoujo`,
-  Shounen: msg`Shounen`, 'Slice of Life': msg`Slice of Life`, Sports: msg`Sports`,
-  Supernatural: msg`Supernatural`, Thriller: msg`Thriller`, Tragedy: msg`Tragedy`,
-  'Boys Love': msg`Boys Love`, 'Girls Love': msg`Girls Love`,
+  Action: msg`Action`, Adventure: msg`Adventure`, Comedy: msg`Comedy`, Drama: msg`Drama`, Ecchi: msg`Ecchi`, Fantasy: msg`Fantasy`, Harem: msg`Harem`,
+  Historical: msg`Historical`, Horror: msg`Horror`, Isekai: msg`Isekai`, Josei: msg`Josei`, 'Martial Arts': msg`Martial Arts`, Mecha: msg`Mecha`,
+  Mystery: msg`Mystery`, Psychological: msg`Psychological`, Romance: msg`Romance`, 'School Life': msg`School Life`, 'Sci-Fi': msg`Sci-Fi`, Seinen: msg`Seinen`,
+  Shoujo: msg`Shoujo`, Shounen: msg`Shounen`, 'Slice of Life': msg`Slice of Life`, Sports: msg`Sports`, Supernatural: msg`Supernatural`,
+  Thriller: msg`Thriller`, Tragedy: msg`Tragedy`, 'Boys Love': msg`Boys Love`, 'Girls Love': msg`Girls Love`,
 }
 
 function useSplitOptions(values: string[], labels: Record<string, MessageDescriptor>) {
   const { _, i18n } = useLinguiReact()
   return useMemo(() => values.map((value) => ({ value, label: labels[value] ? _(labels[value]) : value })), [values, labels, _, i18n.locale])
 }
-
 export const useTypeOptions = () => useSplitOptions(TYPE_OPTIONS, TYPE_LABELS)
 export const useStatusOptions = () => useSplitOptions(STATUS_OPTIONS, STATUS_LABELS)
 export const useGenreOptions = () => useSplitOptions(GENRE_OPTIONS, GENRE_LABELS)
@@ -81,29 +63,16 @@ export function useFilterSummary() {
         parts.push(t`${chaptersMin}–${chaptersMax} chapters`)
       }
       if (f.yearMin != null || f.yearMax != null) parts.push(`${f.yearMin ?? YEAR_MIN}–${f.yearMax ?? YEAR_MAX}`)
-      if (f.minRating != null && f.minRating > 0) {
-        const ratingLabel = `★ ${formatFixedDecimal(f.minRating / 10, 1)}`
-        parts.push(t`Rated ${ratingLabel} or more`)
-      }
+      if (f.minRating != null && f.minRating > 0) { const ratingLabel = `★ ${formatFixedDecimal(f.minRating / 10, 1)}`; parts.push(t`Rated ${ratingLabel} or more`) }
       return parts
     },
     [t, renderLabel, ruleChips, typeOptions, statusOptions],
   )
 }
-
 export interface CatalogueFilterSpec {
-  yearMin?: number | null
-  yearMax?: number | null
-  types?: string[] | null
-  statuses?: string[] | null
-  genres?: string[] | null
-  tags?: string[] | null
-  minChapters?: number | null
-  maxChapters?: number | null
-  minRating?: number | null
-  contentRatings?: string[] | null
-  rules?: CatalogueRule[] | null
-  credits?: CatalogueCredit[] | null
+  yearMin?: number | null; yearMax?: number | null; types?: string[] | null; statuses?: string[] | null; genres?: string[] | null;
+  tags?: string[] | null; minChapters?: number | null; maxChapters?: number | null; minRating?: number | null;
+  contentRatings?: string[] | null; rules?: CatalogueRule[] | null; credits?: CatalogueCredit[] | null;
 }
 
 export function filtersFromSpec(spec: CatalogueFilterSpec): RecommendationFilters {
@@ -148,9 +117,7 @@ export function useCatalogueFilters(initial?: RecommendationFilters, scope?: str
   const [minRating, setMinRating] = usePageState(at('min-rating'), (initial?.minRating ?? 0) / 10)
   const [contentRatings, setContentRatings] = usePageState<string[]>(at('content-ratings'), initial?.contentRatings ?? [])
   const [credits, setCredits] = usePageState<CatalogueCredit[]>(at('credits'), initial?.credits ?? [])
-
   const isCustomized = terms.isCustomized || types.length > 0 || statuses.length > 0 || years[0] > YEAR_MIN || years[1] < YEAR_MAX || minRating > 0 || chapters[0] > CHAPTER_MIN || chapters[1] < CHAPTER_MAX || contentRatings.length > 0 || credits.length > 0
-
   const build = (): RecommendationFilters => {
     const f: RecommendationFilters = {}
     if (years[0] > YEAR_MIN) f.yearMin = years[0]
@@ -165,25 +132,20 @@ export function useCatalogueFilters(initial?: RecommendationFilters, scope?: str
     if (credits.length) f.credits = credits
     return f
   }
-
   const resetTerms = terms.reset
   const hydrateTerms = terms.hydrate
   const reset = useCallback(() => {
     resetTerms(); setTypes([]); setStatuses([]); setYears([YEAR_MIN, YEAR_MAX]); setChapters([CHAPTER_MIN, CHAPTER_MAX]); setMinRating(0); setContentRatings([]); setCredits([])
   }, [resetTerms, setTypes, setStatuses, setYears, setChapters, setMinRating, setContentRatings, setCredits])
-
   const hydrate = useCallback((f: RecommendationFilters) => {
     hydrateTerms(f); setTypes(f.types ?? []); setStatuses(f.statuses ?? []); setYears([f.yearMin ?? YEAR_MIN, f.yearMax ?? YEAR_MAX]); setChapters([f.minChapters ?? CHAPTER_MIN, f.maxChapters ?? CHAPTER_MAX]); setMinRating((f.minRating ?? 0) / 10); setContentRatings(f.contentRatings ?? []); setCredits(f.credits ?? [])
   }, [hydrateTerms, setTypes, setStatuses, setYears, setChapters, setMinRating, setContentRatings, setCredits])
-
   return {
     isCustomized, build, reset, hydrate,
     controls: { terms: { state: terms.state, setState: terms.setState }, types, setTypes, statuses, setStatuses, years, setYears, chapters, setChapters, minRating, setMinRating, contentRatings, setContentRatings, credits, setCredits },
   }
 }
-
 export type CatalogueFilterControls = ReturnType<typeof useCatalogueFilters>['controls']
-
 const filterKey = (f: RecommendationFilters) => JSON.stringify(Object.fromEntries(Object.entries(f).sort(([a], [b]) => a.localeCompare(b))))
 
 export function useLiveApply(build: () => RecommendationFilters, setApplied: Dispatch<SetStateAction<RecommendationFilters>>) {

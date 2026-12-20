@@ -9,7 +9,6 @@ const candidates = seedTitles.slice(0, 8).map((s, i) => ({ key: String(30000 + i
 const meta = { component: LuckyButton, tags: ['ai-generated'], args: { candidates, onPick: fn() }, parameters: { layout: 'centered' } } satisfies Meta<typeof LuckyButton>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Icon: Story = { play: rolePlay('button', 'Feeling lucky') }
 export const RollsAndPicks: Story = {
   play: async ({ args, canvas, userEvent }) => {
@@ -37,8 +36,5 @@ export const Pill: Story = {
 }
 export const OneCandidate: Story = {
   args: { candidates: candidates.slice(0, 1) },
-  play: async ({ args, canvas, userEvent }) => {
-    await clickBtn(canvas, userEvent, 'Feeling lucky')
-    await waitFor(() => expect(args.onPick).toHaveBeenCalledWith('30000'), { timeout: 6000 })
-  },
+  play: async ({ args, canvas, userEvent }) => { await clickBtn(canvas, userEvent, 'Feeling lucky'); await waitFor(() => expect(args.onPick).toHaveBeenCalledWith('30000'), { timeout: 6000 }) },
 }

@@ -7,7 +7,6 @@ const URL_PATTERN = /https?:\/\/[^\s<>"']+/g
 const SPOILER_PATTERN = /\|\|(.*?)\|\|/gs
 const TRAILING_PUNCTUATION = /[.,;:!?)\]]+$/
 
-/** Plain text with `http(s)` links. Everything stays a text node, so there is nothing to escape. */
 function linkify(text: string, keyPrefix: string): ReactNode[] {
   const parts: ReactNode[] = []
   let last = 0
@@ -18,11 +17,7 @@ function linkify(text: string, keyPrefix: string): ReactNode[] {
     if (trailing) url = url.slice(0, url.length - trailing[0].length)
     if (url.length <= 'https://'.length) continue
     if (start > last) parts.push(text.slice(last, start))
-    parts.push(
-      <a key={`${keyPrefix}-${start}`} href={url} target="_blank" rel="noopener noreferrer nofollow">
-        {url}
-      </a>,
-    )
+    parts.push(<a key={`${keyPrefix}-${start}`} href={url} target="_blank" rel="noopener noreferrer nofollow"> {url} </a>)
     last = start + url.length
   }
   if (last < text.length) parts.push(text.slice(last))
@@ -32,25 +27,14 @@ function linkify(text: string, keyPrefix: string): ReactNode[] {
 function Spoiler({ children }: { children: ReactNode }) {
   const { t } = useLingui()
   const [revealed, setRevealed] = useState(false)
-  const trigger = revealed
-    ? undefined
-    : {
-        'aria-label': t`Spoiler, press to reveal`,
-        ...pressable(() => setRevealed(true)),
-      }
+  const trigger = revealed ? undefined : { 'aria-label': t`Spoiler, press to reveal`, ...pressable(() => setRevealed(true)), }
   return (
     <span className="note-spoiler" data-revealed={revealed || undefined} {...trigger}>
-      <span className="note-spoiler-content" aria-hidden={!revealed || undefined}>
-        {children}
-      </span>
+      <span className="note-spoiler-content" aria-hidden={!revealed || undefined}> {children} </span>
     </span>
   )
 }
 
-/**
- * A note's text. The whole format is line breaks, `http(s)` links and `||spoiler||`, which keeps
- * markup out by construction: nothing here ever reaches the DOM as HTML.
- */
 export default function NoteBody({ text }: { text: string }) {
   const nodes: ReactNode[] = []
   let last = 0

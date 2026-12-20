@@ -9,17 +9,11 @@ import { MODAL_SIZE } from './ui/modalSizes'
 type Answer = { services: string[]; enabled: boolean; seriesId?: number }
 let answer: Answer | null = null
 const meta = {
-  component: SoFarSyncAskDialog, tags: ['ai-generated'],
-  parameters: { msw: [spyJson<Answer>('put', '/scrobble/sofar', (b) => { answer = b })] },
-  beforeEach: () => {
-    answer = null
-    askSoFarSync({ trackers: [{ service: 'anilist', label: 'AniList' }, { service: 'mal', label: 'MyAnimeList' }], seriesId: 3 })
-    return resetSoFarSyncAsk
-  },
+  component: SoFarSyncAskDialog, tags: ['ai-generated'], parameters: { msw: [spyJson<Answer>('put', '/scrobble/sofar', (b) => { answer = b })] },
+  beforeEach: () => { answer = null; askSoFarSync({ trackers: [{ service: 'anilist', label: 'AniList' }, { service: 'mal', label: 'MyAnimeList' }], seriesId: 3 }); return resetSoFarSyncAsk },
 } satisfies Meta<typeof SoFarSyncAskDialog>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Asking: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await bodyOf(canvasElement).findByRole('dialog'), d = within(dialog)

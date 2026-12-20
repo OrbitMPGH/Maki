@@ -7,7 +7,6 @@ import { StatusDot } from './ui/StatusDot'
 import { Callout } from './ui/Callout'
 import { Tooltip } from './ui/Tooltip'
 
-/** Why a source could not be sampled, in words. */
 function useProblemText() {
   const { t } = useLingui()
   return (progress: ScoutSourceProgress, needsFlareSolverr: boolean) => {
@@ -18,17 +17,10 @@ function useProblemText() {
   }
 }
 
-/** The Quality cell of one source while it is being measured, or when its measurement failed. */
 export function ScoutCell({ progress, needsFlareSolverr }: { progress: ScoutSourceProgress; needsFlareSolverr: boolean }) {
   const problemText = useProblemText()
   const { done, planned } = progress
-  if (progress.state === 'waiting') {
-    return (
-      <Text size="xs" c="var(--ink-3)">
-        <Trans>Waiting</Trans>
-      </Text>
-    )
-  }
+  if (progress.state === 'waiting') { return <Text size="xs" c="var(--ink-3)"><Trans>Waiting</Trans> </Text> }
   if (progress.state === 'measuring') {
     return (
       <Group gap={6} wrap="nowrap">
@@ -43,14 +35,11 @@ export function ScoutCell({ progress, needsFlareSolverr }: { progress: ScoutSour
   }
   return (
     <Tooltip label={problemText(progress, needsFlareSolverr)} maw={260}>
-      <StatusDot tone={progress.state === 'skipped' ? 'neutral' : 'danger'}>
-        {progress.state === 'skipped' ? <Trans>Not sampled</Trans> : <Trans>Couldn't sample</Trans>}
-      </StatusDot>
+      <StatusDot tone={progress.state === 'skipped' ? 'neutral' : 'danger'}>{progress.state === 'skipped' ? <Trans>Not sampled</Trans> : <Trans>Couldn't sample</Trans>}</StatusDot>
     </Tooltip>
   )
 }
 
-/** Shown above the source table while Maki checks and merges split chapters in the background. */
 export function FoldCheckProgress({ foldCheck }: { foldCheck: FoldCheckSnapshot }) {
   const { t } = useLingui()
   const parts: string[] = []
@@ -66,28 +55,17 @@ export function FoldCheckProgress({ foldCheck }: { foldCheck: FoldCheckSnapshot 
         ? plural(foldCheck.hashed, { one: 'Comparing pages (# chapter checked)', other: 'Comparing pages (# chapters checked)' })
         : t`Comparing pages to confirm matches…`,
     )
-  } else {
-    parts.push(t`Merging confirmed split chapters…`)
-  }
-  if (foldCheck.folded > 0) {
-    parts.push(plural(foldCheck.folded, { one: '# split chapter merged so far', other: '# split chapters merged so far' }))
-  }
-
+  } else { parts.push(t`Merging confirmed split chapters…`) }
+  if (foldCheck.folded > 0) { parts.push(plural(foldCheck.folded, { one: '# split chapter merged so far', other: '# split chapters merged so far' })) }
   return (
     <Callout tone="info" role="status" icon={IconArrowsMerge} mt="sm" mb="sm">
-      <Text size="sm" fw={500}>
-        <Trans>Merging split chapters…</Trans>
-      </Text>
-      {/* Indeterminate: the text above and below says what is happening, so the bar stays out of the tree. */}
+      <Text size="sm" fw={500}><Trans>Merging split chapters…</Trans></Text>
       <Progress value={100} mt={6} mb={4} animated aria-hidden />
-      <Text size="xs" c="var(--ink-3)">
-        {parts.join(' · ')}
-      </Text>
+      <Text size="xs" c="var(--ink-3)"> {parts.join(' · ')} </Text>
     </Callout>
   )
 }
 
-/** Shown above the source table while a measurement runs. */
 export function MeasureProgress({ order }: { order: SourceOrderDto }) {
   const { t } = useLingui()
   const scout = order.scout!
@@ -113,27 +91,9 @@ export function MeasureProgress({ order }: { order: SourceOrderDto }) {
   )
 }
 
-/**
- * Shown once a measurement finishes, until dismissed: what was measured, what failed, and, when the
- * measured order would start with a different source than downloads use now, the two ways to adopt it.
- */
-export function MeasureResult({
-  order,
-  label,
-  needsFlareSolverr,
-  busy,
-  onUseQuality,
-  onReorder,
-  onDismiss,
-}: {
-  order: SourceOrderDto
-  label: (mappingId: number) => string
-  needsFlareSolverr: (mappingId: number) => boolean
-  /** Which of the two adopt actions is running, so only its button shows pending. */
-  busy: 'quality' | 'reorder' | null
-  onUseQuality: () => void
-  onReorder: () => void
-  onDismiss: () => void
+export function MeasureResult({ order, label, needsFlareSolverr, busy, onUseQuality, onReorder, onDismiss }:  {
+  order: SourceOrderDto; label: (mappingId: number) => string; needsFlareSolverr: (mappingId: number) => boolean;
+  busy: 'quality' | 'reorder' | null; onUseQuality: () => void; onReorder: () => void; onDismiss: () => void;
 }) {
   const { t } = useLingui()
   const problemText = useProblemText()
@@ -146,25 +106,10 @@ export function MeasureResult({
   const bestName = best != null ? label(best) : ''
   const currentName = current != null ? label(current) : ''
   const differs = order.mode === 'manual' && best != null && current != null && best !== current
-
   return (
-    <Callout
-      tone={measured > 0 ? 'ok' : 'warn'}
-      role="alert"
-      icon={measured > 0 ? IconCheck : IconRuler}
-      closeLabel={t`Dismiss`}
-      onClose={onDismiss}
-      mt="sm"
-      mb="sm"
-    >
-      <Text size="sm" fw={500}>
-        {plural(total, { one: `Measured ${measured} of # source`, other: `Measured ${measured} of # sources` })}
-      </Text>
-      {measured === 0 ? (
-        <Text size="sm" mt={4}>
-          <Trans>Nothing could be measured, so the download order is unchanged.</Trans>
-        </Text>
-      ) : differs ? (
+    <Callout tone={measured > 0 ? 'ok' : 'warn'} role="alert" icon={measured > 0 ? IconCheck : IconRuler} closeLabel={t`Dismiss`} onClose={onDismiss} mt="sm" mb="sm">
+      <Text size="sm" fw={500}>{plural(total, { one: `Measured ${measured} of # source`, other: `Measured ${measured} of # sources` })}</Text>
+      {measured === 0 ? (<Text size="sm" mt={4}><Trans>Nothing could be measured, so the download order is unchanged.</Trans></Text>) : differs ? (
         <Text size="sm" mt={4}>
           <Trans>
             By measured quality, downloads would try {bestName} first. With manual priority, {currentName} goes
@@ -173,44 +118,17 @@ export function MeasureResult({
         </Text>
       ) : order.mode === 'quality' ? (
         <Text size="sm" mt={4}>
-          {failed.length > 0 ? (
-            <Trans>Downloads now try {bestName} first. Sources that could not be measured are tried last.</Trans>
-          ) : (
-            <Trans>Downloads now try {bestName} first.</Trans>
-          )}
+          {failed.length > 0 ? (<Trans>Downloads now try {bestName} first. Sources that could not be measured are tried last.</Trans>) : (<Trans>Downloads now try {bestName} first.</Trans>)}
         </Text>
-      ) : (
-        <Text size="sm" mt={4}>
-          <Trans>{bestName} is already tried first, so nothing needs to change.</Trans>
-        </Text>
-      )}
-      {failed.map((s) => (
-        <Text key={s.mappingId} size="xs" c="var(--ink-3)" mt={4}>
-          {label(s.mappingId)}: {problemText(s, needsFlareSolverr(s.mappingId))}
-        </Text>
-      ))}
+      ) : (<Text size="sm" mt={4}><Trans>{bestName} is already tried first, so nothing needs to change.</Trans></Text>)}
+      {failed.map((s) => (<Text key={s.mappingId} size="xs" c="var(--ink-3)" mt={4}> {label(s.mappingId)}: {problemText(s, needsFlareSolverr(s.mappingId))} </Text>))}
       {measured > 0 && differs && (
         <Group gap="xs" mt="sm">
-          <Button size="xs" onClick={onUseQuality} loading={busy === 'quality'} disabled={busy === 'reorder'}>
-            <Trans>Use best quality first</Trans>
-          </Button>
-          <Tooltip
-            label={<Trans>Keep manual priority, but renumber it to follow the measured order.</Trans>}
-            maw={240}
-          >
-            <Button
-              size="xs"
-              variant="default"
-              onClick={onReorder}
-              loading={busy === 'reorder'}
-              disabled={busy === 'quality'}
-            >
-              <Trans>Reorder priority to match</Trans>
-            </Button>
+          <Button size="xs" onClick={onUseQuality} loading={busy === 'quality'} disabled={busy === 'reorder'}><Trans>Use best quality first</Trans></Button>
+          <Tooltip label={<Trans>Keep manual priority, but renumber it to follow the measured order.</Trans>} maw={240}>
+            <Button size="xs" variant="default" onClick={onReorder} loading={busy === 'reorder'} disabled={busy === 'quality'}><Trans>Reorder priority to match</Trans></Button>
           </Tooltip>
-          <Button size="xs" variant="subtle" color="var(--neutral)" onClick={onDismiss}>
-            <Trans>Keep as is</Trans>
-          </Button>
+          <Button size="xs" variant="subtle" color="var(--neutral)" onClick={onDismiss}><Trans>Keep as is</Trans></Button>
         </Group>
       )}
     </Callout>

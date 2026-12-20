@@ -3,58 +3,25 @@ import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { TIP_KEY_ATTR, TIP_TARGET, labelOf, tipStore, type TipEntry, type TipSide } from './tipStore'
 
-/** Gap between the target and the bubble. */
 const GAP = 8
-/** Keep the bubble this far off the viewport edges. */
 const EDGE = 8
-/** How far the arrow stays from the bubble's corners. */
 const ARROW_INSET = 10
-/** How long a bubble waits after the pointer leaves its target, so the pointer can cross the gap onto it. */
 const LEAVE_GRACE_MS = 150
-/**
- * A tip reached within this long of the last one closing moves over from where that one was, and
- * skips its open delay, rather than fading in from nothing: crossing a short gap between two
- * targets reads as one tip travelling.
- */
 const WARM_MS = 300
 const TIP_ID = 'tip-layer'
-/** After a control acts, how long its own tip stays shut against focus coming back to it. */
 const ACTED_QUIET_MS = 1000
 const ACTS_ON_CLICK = 'button, a[href], input, select, textarea, summary, [role="button"], [role="radio"], [role="tab"], [role="menuitem"], [role="switch"], [role="checkbox"]'
-/** The controls a tap should run rather than explain; badges and disabled controls have nothing else to do. */
 const CONTROL = 'button, a[href], input, select, textarea, [role="button"], [role="switch"]'
 const DISABLED = ':disabled, [aria-disabled="true"], [data-disabled]'
-
 type How = 'hover' | 'focus' | 'touch'
 type By = 'pointer' | 'focus' | 'touch' | 'forced'
 type Source = { key: string; entry: TipEntry } | { text: string; mono: boolean }
-interface Target {
-  el: Element
-  src: Source
-}
-interface Shown extends Target {
-  by: By
-  /** Changes only when the content does, so the same tip reopened does not crossfade into itself. */
-  serial: number
-  /** Whether the bubble travels from where it was, or appears in place. */
-  morph: boolean
-  /** What the bubble describes: the target, or the control focused inside it. */
-  about: Element
-}
+interface Target { el: Element; src: Source }
+interface Shown extends Target { by: By; serial: number; morph: boolean; about: Element }
 
-function tapShowsTip(el: Element) {
-  const control = el.matches(CONTROL) ? el : el.querySelector(CONTROL)
-  return !control || control.matches(DISABLED)
-}
+function tapShowsTip(el: Element) { const control = el.matches(CONTROL) ? el : el.querySelector(CONTROL); return !control || control.matches(DISABLED) }
 
-/** Keyboard focus, not the focus a mouse press or a closing dialog hands back. */
-function focusVisible(el: EventTarget | null) {
-  try {
-    return el instanceof Element && el.matches(':focus-visible')
-  } catch {
-    return true
-  }
-}
+function focusVisible(el: EventTarget | null) { try { return el instanceof Element && el.matches(':focus-visible') } catch { return true } }
 
 function resolve(el: Element, how: How): Source | null {
   const key = el.getAttribute(TIP_KEY_ATTR)
@@ -68,7 +35,6 @@ function resolve(el: Element, how: How): Source | null {
   return null
 }
 
-/** The innermost target that has a tip for this kind of trigger; one that doesn't passes it on to its parent. */
 function findTarget(start: EventTarget | null, how: How): Target | null {
   let el = (start as Element | null)?.closest?.(TIP_TARGET) ?? null
   while (el) {
@@ -78,12 +44,9 @@ function findTarget(start: EventTarget | null, how: How): Target | null {
   }
   return null
 }
-
 const sameSource = (a: Source, b: Source) => ('key' in a && 'key' in b ? a.key === b.key : 'text' in a && 'text' in b && a.text === b.text && a.mono === b.mono)
 
-function contentOf(src: Source): ReactNode {
-  return 'key' in src ? labelOf(tipStore.get(src.key) ?? src.entry) : src.text
-}
+function contentOf(src: Source): ReactNode { return 'key' in src ? labelOf(tipStore.get(src.key) ?? src.entry) : src.text }
 
 function describe(el: Element, on: boolean) {
   const ids = (el.getAttribute('aria-describedby') ?? '').split(/\s+/).filter((id) => id && id !== TIP_ID)
@@ -91,13 +54,8 @@ function describe(el: Element, on: boolean) {
   if (ids.length) el.setAttribute('aria-describedby', ids.join(' '))
   else el.removeAttribute('aria-describedby')
 }
-
 const squash = (text: string) => text.replace(/\s+/g, ' ').trim()
 
-/**
- * Whether the tip only repeats what the target already says: its `aria-label`, or its own text,
- * as when a tip shows the whole of a truncated title. Describing it again would read it twice.
- */
 function repeatsName(el: Element, text: string): boolean {
   const tip = squash(text)
   const label = el.getAttribute('aria-label')
@@ -112,13 +70,11 @@ function shouldDescribe(t: Target, about: Element) {
   return typeof label !== 'string' || !repeatsName(about, label)
 }
 
-/** Where the bubble goes for a target rect and the bubble's size: the preferred side, or another one when it doesn't fit. */
 function place(r: DOMRect, w: number, h: number, side: TipSide) {
   const vw = document.documentElement.clientWidth || window.innerWidth
   const vh = document.documentElement.clientHeight || window.innerHeight
   const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(v, hi))
   let s = side
-  // A side tip with room on neither side (a phone) goes above instead.
   if ((s === 'left' || s === 'right') && r.left - GAP - w < EDGE && r.right + GAP + w > vw - EDGE) s = 'top'
   if (s === 'top' && r.top - GAP - h < EDGE && r.bottom + GAP + h <= vh - EDGE) s = 'bottom'
   else if (s === 'bottom' && r.bottom + GAP + h > vh - EDGE && r.top - GAP - h >= EDGE) s = 'top'
@@ -148,23 +104,9 @@ function layoutTip(b: HTMLElement, c: HTMLElement | null, s: Shown) {
   b.style.setProperty('--tip-arrow', `${Math.round(p.arrow)}px`)
 }
 
-/**
- * The app's one tooltip bubble. Every tip goes through it: `data-tip` attributes and `<Tooltip>`
- * targets alike, found by delegated listeners rather than one floating instance per target. So
- * there is only ever one tip on screen, and moving from one target to the next moves this bubble
- * across, resizing it to the new content while the old text fades under the new.
- *
- * It opens on hover, on keyboard focus, and on a tap where the target allows it; the target is
- * described by the bubble while it shows; Escape closes it; and the pointer can rest on the
- * bubble without it closing (WCAG 1.4.13), while a click on it still reaches whatever is underneath.
- *
- * Mounted once, in App. A library grid renders several hundred cards, and a floating-ui instance
- * per card, sitting idle, was a large part of what made the grid slow.
- */
 export function TipLayer() {
   const [active, setActive] = useState(false)
   const [shown, setShown] = useState<Shown | null>(null)
-  // Kept apart from `shown` so the bubble can fade out still showing its old text in its old place.
   const [open, setOpen] = useState(false)
   const [outgoing, setOutgoing] = useState<{ serial: number; content: ReactNode } | null>(null)
   const [, refresh] = useReducer((n: number) => n + 1, 0)
@@ -172,36 +114,24 @@ export function TipLayer() {
   const body = useRef<HTMLDivElement>(null)
   const current = useRef<Shown | null>(null)
   const closeTip = useRef<(() => void) | null>(null)
-
   useEffect(() => {
     let serial = 0
     let hiddenAt = -Infinity
     const warm = () => current.current !== null || performance.now() - hiddenAt < WARM_MS
     let leaveTimer: number | undefined
-    const cancelLeave = () => {
-      window.clearTimeout(leaveTimer)
-      leaveTimer = undefined
-    }
+    const cancelLeave = () => { window.clearTimeout(leaveTimer); leaveTimer = undefined }
     let waiting: Element | null = null
-    // Set while a pointer press on a control is down; see onPointerDown.
     let pressingControl = false
     let showTimer: number | undefined
-    const cancelShow = () => {
-      window.clearTimeout(showTimer)
-      waiting = null
-    }
-    // The bubble lets clicks through to what is under it, so resting on it is a hit test on its box.
+    const cancelShow = () => { window.clearTimeout(showTimer); waiting = null }
     const overBubble = (e: PointerEvent) => {
       const b = bubble.current?.getBoundingClientRect()
       return !!b && e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom
     }
-    // What the bubble last displayed, open or fading: reopening the same thing does not crossfade.
     let last: Shown | null = null
-
     const show = (t: Target, by: By, about: Element = t.el) => {
       cancelLeave()
       const cur = current.current
-      // A controlled tip ("Copied") holds the bubble until its owner lets go.
       if (cur?.by === 'forced' && by !== 'forced') return
       if (cur && cur.el === t.el && sameSource(cur.src, t.src)) {
         cur.by = by
@@ -232,26 +162,18 @@ export function TipLayer() {
       hiddenAt = performance.now()
       setOpen(false)
     }
-    // Only a tip the pointer opened closes when the pointer leaves; one opened by keyboard focus
-    // stays until focus moves.
     const hideSoon = () => {
       const by = current.current?.by
       if (by !== 'pointer') return
       cancelLeave()
       leaveTimer = window.setTimeout(hide, LEAVE_GRACE_MS)
     }
-    // Pointer and focus changes close a tip; a controlled one stays until its owner lets go.
     const dismiss = () => {
       cancelShow()
       if (current.current?.by !== 'forced') hide()
     }
-    const close = () => {
-      cancelShow()
-      hide()
-    }
+    const close = () => { cancelShow(); hide() }
     closeTip.current = close
-    // A scroll closes the tip rather than leaving it stranded, except one on the focused control:
-    // tabbing scrolls each control into view, and that tip follows it.
     let followFrame = 0
     const onScroll = () => {
       const cur = current.current
@@ -268,16 +190,11 @@ export function TipLayer() {
         b.removeAttribute('data-snap')
       })
     }
-
     const onOver = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return
       const t = findTarget(e.target, 'hover')
       const cur = current.current
-      if (cur && cur.by !== 'touch' && (t?.el === cur.el || (!t && overBubble(e)))) {
-        // Back on the open tip: a show still pending for a target crossed on the way is dropped.
-        cancelShow()
-        cancelLeave()
-      } else if (t && t.el === waiting) return
+      if (cur && cur.by !== 'touch' && (t?.el === cur.el || (!t && overBubble(e)))) { cancelShow(); cancelLeave() } else if (t && t.el === waiting) return
       else if (t) {
         cancelShow()
         const delay = warm() ? 0 : 'key' in t.src ? t.src.entry.openDelay : Number(t.el.getAttribute('data-tip-delay')) || 0
@@ -290,12 +207,8 @@ export function TipLayer() {
             if (again) show(again, 'pointer')
           }, delay)
         } else show(t, 'pointer')
-      } else {
-        cancelShow()
-        hideSoon()
-      }
+      } else { cancelShow(); hideSoon() }
     }
-    // Out of the window: no later pointerover would cancel a pending show, so drop it here.
     const onOut = (e: PointerEvent) => {
       if (e.relatedTarget || e.pointerType === 'touch') return
       cancelShow()
@@ -309,19 +222,13 @@ export function TipLayer() {
       else if (leaveTimer === undefined) hideSoon()
     }
     const onKey = (e: KeyboardEvent) => {
-      // A press released outside the window never sends pointerup; the keyboard is in use now.
       pressingControl = false
       if (e.key !== 'Escape') return
       cancelShow()
       if (!current.current) return
-      // A tip on the focused control takes the Escape, so the modal or drawer it sits in stays.
-      // One under the pointer closes and lets it through, as Mantine's tips did.
       if (current.current.by === 'focus') e.stopPropagation()
       hide()
     }
-    // Pressing a control focuses it; its tip stays shut, or it would come straight back over
-    // whatever the press opens. A tap on a badge or a disabled control shows its tip, and a second
-    // tap on it closes it again.
     const onPointerDown = (e: PointerEvent) => {
       const before = current.current
       dismiss()
@@ -330,15 +237,8 @@ export function TipLayer() {
       const t = findTarget(e.target, 'touch')
       if (t && !(before?.by === 'touch' && before.el === t.el)) show(t, 'touch')
     }
-    const onPointerUp = () => {
-      pressingControl = false
-    }
-    const onBlur = () => {
-      pressingControl = false
-      dismiss()
-    }
-    // Copying over plain HTTP goes through a hidden textarea and hands focus back to the button,
-    // which would reopen the tip the click just closed.
+    const onPointerUp = () => { pressingControl = false }
+    const onBlur = () => { pressingControl = false; dismiss() }
     let actedOn: Element | null = null
     let actedAt = 0
     const justActed = (el: Element) => el === actedOn && performance.now() - actedAt < ACTED_QUIET_MS
@@ -347,14 +247,10 @@ export function TipLayer() {
       const cur = current.current
       cancelShow()
       if (cur?.by === 'touch' && t?.el === cur.el) return
-      // A screen reader reads a description only off the focused element, not a wrapper round it.
       const focused = e.target instanceof Element && t?.el.contains(e.target) ? e.target : undefined
       if (t && !pressingControl && !justActed(t.el) && focusVisible(e.target)) show(t, 'focus', focused)
       else dismiss()
     }
-    // Enter or Space on a focused control fires a click with no pointerdown. The control has acted,
-    // so its tip goes rather than sitting over what it opened or over a copy button's "Copied".
-    // A disabled control did nothing, so the tip a tap opened on it stays.
     const onClick = (e: MouseEvent) => {
       const control = (e.target as HTMLElement | null)?.closest?.(ACTS_ON_CLICK)
       if (!control || control.matches(DISABLED)) return
@@ -362,7 +258,6 @@ export function TipLayer() {
       actedAt = performance.now()
       dismiss()
     }
-
     const release = tipStore.claim({
       refresh(key) {
         const cur = current.current
@@ -381,27 +276,20 @@ export function TipLayer() {
         if (cur && 'key' in cur.src && cur.src.key === key) hide()
       },
     })
-    // Another TipLayer already drives the bubble (a story rendering one inside the app's providers).
     if (!release) return
     setActive(true)
-
     document.addEventListener('pointerover', onOver)
     document.addEventListener('pointerout', onOut)
     document.addEventListener('pointermove', onMove, { passive: true })
     document.addEventListener('pointerdown', onPointerDown)
     document.addEventListener('pointerup', onPointerUp)
-    // A touch the browser takes over for scrolling ends in pointercancel, never pointerup.
     document.addEventListener('pointercancel', onPointerUp)
-    // Capture: the reader toolbar stops clicks from bubbling out of it.
     document.addEventListener('click', onClick, { capture: true })
     document.addEventListener('keydown', onKey, { capture: true })
     document.addEventListener('focusin', onFocus)
     document.addEventListener('focusout', dismiss)
-    // Capture, so a scroll inside any nested scroller counts too. Passive: this fires on every
-    // frame of every scroll in the app, including each Discover rail's own.
     window.addEventListener('scroll', onScroll, { capture: true, passive: true })
     window.addEventListener('blur', onBlur)
-
     return () => {
       release()
       setActive(false)
@@ -426,14 +314,8 @@ export function TipLayer() {
       window.removeEventListener('blur', onBlur)
     }
   }, [])
-
-  // Size and place the bubble from the content's natural size, before paint. A tip that appears
-  // from nothing is put in place with its geometry transitions off, so only the fade shows; one
-  // that follows another travels and resizes from where the last one was.
   const snapNext = useRef(false)
-  useLayoutEffect(() => {
-    if (shown && !shown.morph) snapNext.current = true
-  }, [shown])
+  useLayoutEffect(() => { if (shown && !shown.morph) snapNext.current = true }, [shown])
   useLayoutEffect(() => {
     const b = bubble.current
     if (!b || !shown) return
@@ -445,9 +327,6 @@ export function TipLayer() {
       b.removeAttribute('data-snap')
     } else layoutTip(b, body.current, shown)
   })
-  // Content that changes size while it shows (a label that updates, a lazy part that arrives) keeps
-  // the bubble fitted. Watching the target too catches it leaving the page (a row re-rendered under
-  // a tapped tip, which no pointer event would close).
   useEffect(() => {
     const b = bubble.current
     const c = body.current
@@ -460,35 +339,20 @@ export function TipLayer() {
     ro.observe(shown.el)
     return () => ro.disconnect()
   }, [shown])
-
   if (!active) return null
   const src = shown?.src
   const mono = !!src && 'text' in src && src.mono
   const maxWidth = src && 'key' in src ? (tipStore.get(src.key) ?? src.entry).maxWidth : undefined
-  // Rendered while idle too: a node that mounts already open has no opacity to fade from.
   return createPortal(
-    <div
-      ref={bubble}
-      id={TIP_ID}
-      className="tip"
-      role="tooltip"
-      aria-hidden={!open}
-      data-open={open || undefined}
-      data-mono={mono || undefined}
-    >
+    <div ref={bubble} id={TIP_ID} className="tip" role="tooltip" aria-hidden={!open} data-open={open || undefined} data-mono={mono || undefined}>
       <span className="tip-arrow" aria-hidden="true" />
       <div className="tip-clip">
         {outgoing && outgoing.serial !== shown?.serial && (
-          <div key={outgoing.serial} className="tip-body" data-leaving="" aria-hidden="true" onAnimationEnd={() => setOutgoing(null)}>
-            {outgoing.content}
-          </div>
+          <div key={outgoing.serial} className="tip-body" data-leaving="" aria-hidden="true" onAnimationEnd={() => setOutgoing(null)}>{outgoing.content}</div>
         )}
         {shown && (
           <div
-            key={shown.serial}
-            ref={body}
-            className="tip-body"
-            data-entering={(shown.morph && outgoing !== null) || undefined}
+            key={shown.serial} ref={body} className="tip-body" data-entering={(shown.morph && outgoing !== null) || undefined}
             style={maxWidth !== undefined ? { maxWidth: `min(${typeof maxWidth === 'number' ? `${maxWidth}px` : maxWidth}, calc(100vw - ${EDGE * 2}px))` } : undefined}
           >
             {contentOf(shown.src)}

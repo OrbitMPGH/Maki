@@ -7,11 +7,7 @@ import { discoverPage } from '../../.storybook/mocks/discover'
 import { bodyOf, calledWith, clickBtn, clickRole, clickText, dialogOf, isChecked, seeRole, seeText, type Scope } from '../../.storybook/storyHelpers'
 import { HiddenContentMenuItem, HiddenContentModal, PresetMenu } from './DiscoverPresets'
 
-const meta = {
-  component: PresetMenu, tags: ['ai-generated'],
-  args: { current: () => ({ types: ['manhwa'], minRating: 70 }), onLoad: fn() },
-  parameters: { layout: 'padded', msw: discoverPage() },
-} satisfies Meta<typeof PresetMenu>
+const meta = { component: PresetMenu, tags: ['ai-generated'], args: { current: () => ({ types: ['manhwa'], minRating: 70 }), onLoad: fn() }, parameters: { layout: 'padded', msw: discoverPage() } } satisfies Meta<typeof PresetMenu>
 export default meta
 type Story = StoryObj<typeof meta>
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
@@ -26,8 +22,7 @@ function HiddenMenu() {
   )
 }
 const savedStory = (run: (b: Scope, ctx: PlayCtx) => Promise<void>, msw?: ReturnType<typeof discoverPage>): Story => ({
-  ...(msw ? { parameters: { msw } } : {}),
-  play: async (ctx) => { await clickBtn(ctx.canvas, ctx.userEvent, 'Saved filters'); await run(bodyOf(ctx.canvasElement), ctx) },
+  ...(msw ? { parameters: { msw } } : {}), play: async (ctx) => { await clickBtn(ctx.canvas, ctx.userEvent, 'Saved filters'); await run(bodyOf(ctx.canvasElement), ctx) },
 })
 const saveDialog = (run: (d: Scope, b: Scope, ctx: PlayCtx) => Promise<void>, msw?: ReturnType<typeof discoverPage>) =>
   savedStory(async (b, ctx) => { await clickText(b, ctx.userEvent, 'Save these filters…'); await run(await dialogOf('Save filters', ctx.canvasElement), b, ctx) }, msw)
@@ -38,7 +33,6 @@ const hiddenDialog = (run: (d: Scope, b: Scope, ctx: Parameters<NonNullable<Stor
     await clickRole(b, ctx.userEvent, 'menuitem', /Hidden everywhere/)
     await run(await dialogOf('Hidden everywhere', ctx.canvasElement), b, ctx)
   })
-
 export const Closed: Story = {}
 export const LoadPreset = savedStory(async (b, { args, userEvent }) => {
   await clickText(b, userEvent, 'Short and finished')

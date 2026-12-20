@@ -1,64 +1,14 @@
-"""
-A local comparison page for the owner: on each reference page, the windows where a baseline model was
-most textured in flat fill (where the teacher is smooth), plus the window where the new model still is,
-with every model and the teacher side by side at 3x nearest-neighbour. Written to
-X:/MakiModel/show/index.html, a local file on purpose: the crops are pages of the owner's
-library and the page is never published.
-
-    python show.py --baseline c48n8-colour --best c48n8-se lanczos c48n8-colour c48n8-se teacher teacher-ens
-
-`--marks-from` adds the windows where that model left the most smudges (smudge.py's marks), and `--extra`
-scores more pages that are not in the reference set (their teacher is run, not cached).
-"""
-
-import argparse
-import html
-import json
-
-import numpy as np
-import torch
+import argparse, html, json, numpy as np, torch
 from PIL import Image
-
 from pathlib import Path
-
 from evaluate import luma_u8, take_colour_from
-from measure import (OUT, PSEUDO, REFERENCE, WORK, band, cached_teacher, fill_mask, flat_mask, lanczos_2x, load_page,
-                     load_teacher, model_runner, teacher_2x, worst_windows, WINDOW)
+from measure import (OUT, PSEUDO, REFERENCE, WORK, band, cached_teacher, fill_mask, flat_mask, lanczos_2x, load_page, load_teacher, model_runner, teacher_2x, worst_windows, WINDOW)
 from smudge import scores
-
-LABELS = {
-    "lanczos": "Lanczos (no model)",
-    "teacher": "Real-ESRGAN",
-    "teacher-ens": "Real-ESRGAN, 8 orientations averaged",
-    "anime6b": "Real-ESRGAN x4plus anime (candidate teacher)",
-    "c48n8-long": "long (what you saw last)",
-    "c48n8e-ctl": "control (long + training-only branches)",
-    "c48n8e-b1-mask-last": "B1: fill-only smoothing",
-    "c48n8e-b2-grad-last": "B2: fill-only smoothing + edge gradient",
-    "c48n8e-b6-lp-last": "B6: fill-only smoothing + mode-seeking error (best without GAN)",
-    "c48n8e-c3-g005at5k": "C3: B6 + weak GAN, 5k steps",
-    "c48n8e-e3-fine-band12-last": "E3: B6 + static term + stronger fill smoothing",
-    "hyb-c48n8e-b64n4-f-hyb-last": "Side branch on E3",
-    "hyb-c48n8e-b64n4-final015-last": "Final (shipped as Maki 2x)",
-    "hyb-c48n8e-b64n4-m1-sharp02-last": "M1 (Maki 2x now)",
-    "hyb-c48n8e-b64n4-n0-more-last": "N0: M1 trained 20k steps more",
-    "hyb-c48n8e-b64n4-o3-thin-last": "O3: M1 + thin-line term",
-    "hyb-c48n8e-b64n4-o4-gan-last": "O4: O3 + short GAN",
-    "hyb-c48n8e-b64n4-p1-colour-last": "P1: colour specialist (judge on colour pages)",
-    "hyb-c48n8e-b64n4-p2-grey-last": "P2: B&W specialist (judge on grey pages)",
-    "hyb-c48n8e-b64n4-n2-hard05-sharp03-last": "N2: M1 + hard crops, sharpness 0.3",
-    "c48n8e-c2-g02-ldlat5k": "C2: B6 + stronger GAN with LDL, 5k steps",
-    "c48n8": "Round one",
-    "c48n8-served": "Round four",
-    "c48n8-colour": "Colour run (what you saw)",
-    "c48n8-a4": "A4",
-    "c48n8-se": "se (A4 + ensemble fill labels)",
-    "c48n8-a2f-last": "A2 with flips",
-    "c48n8-ens-last": "ens (ensemble labels everywhere)",
-    "c48n8-ens": "ens (ensemble labels everywhere)",
-}
-
-
+LABELS = {"lanczos": "Lanczos (no model)", "teacher": "Real-ESRGAN", "teacher-ens": "Real-ESRGAN, 8 orientations averaged", "anime6b": "Real-ESRGAN x4plus anime (candidate teacher)", "c48n8-long": "long (what you saw last)", "c48n8e-ctl": "control (long + training-only branches)", "c48n8e-b1-mask-last": "B1: fill-only smoothing",
+    "c48n8e-b2-grad-last": "B2: fill-only smoothing + edge gradient", "c48n8e-b6-lp-last": "B6: fill-only smoothing + mode-seeking error (best without GAN)", "c48n8e-c3-g005at5k": "C3: B6 + weak GAN, 5k steps", "c48n8e-e3-fine-band12-last": "E3: B6 + static term + stronger fill smoothing", "hyb-c48n8e-b64n4-f-hyb-last": "Side branch on E3",
+    "hyb-c48n8e-b64n4-final015-last": "Final (shipped as Maki 2x)", "hyb-c48n8e-b64n4-m1-sharp02-last": "M1 (Maki 2x now)", "hyb-c48n8e-b64n4-n0-more-last": "N0: M1 trained 20k steps more", "hyb-c48n8e-b64n4-o3-thin-last": "O3: M1 + thin-line term", "hyb-c48n8e-b64n4-o4-gan-last": "O4: O3 + short GAN",
+    "hyb-c48n8e-b64n4-p1-colour-last": "P1: colour specialist (judge on colour pages)", "hyb-c48n8e-b64n4-p2-grey-last": "P2: B&W specialist (judge on grey pages)", "hyb-c48n8e-b64n4-n2-hard05-sharp03-last": "N2: M1 + hard crops, sharpness 0.3", "c48n8e-c2-g02-ldlat5k": "C2: B6 + stronger GAN with LDL, 5k steps", "c48n8": "Round one",
+    "c48n8-served": "Round four", "c48n8-colour": "Colour run (what you saw)", "c48n8-a4": "A4", "c48n8-se": "se (A4 + ensemble fill labels)", "c48n8-a2f-last": "A2 with flips", "c48n8-ens-last": "ens (ensemble labels everywhere)", "c48n8-ens": "ens (ensemble labels everywhere)",}
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("models", nargs="+")
@@ -102,13 +52,10 @@ def main():
         for m, run in runners.items():
             images[m] = s_rgb if run is None else take_colour_from(run(page), s_rgb)
         images["teacher"] = t_rgb
-
         def excess(m):
             p = torch.from_numpy(luma_u8(images[m])).float().to(device)
             return (band(p).abs() - band(t).abs()).clamp_min(0)
-
-        picks = [(w, f"where the {LABELS.get(args.baseline, args.baseline)} was most blotchy")
-                 for w in worst_windows(excess(args.baseline), pure, 2)]
+        picks = [(w, f"where the {LABELS.get(args.baseline, args.baseline)} was most blotchy") for w in worst_windows(excess(args.baseline), pure, 2)]
         for w in worst_windows(excess(args.best), pure, 3):
             if all(abs(w[0] - y) >= WINDOW or abs(w[1] - x) >= WINDOW for (y, x), _ in picks):
                 picks.append((w, f"where {LABELS.get(args.best, args.best)} is still most blotchy"))
@@ -130,12 +77,10 @@ def main():
                 name = f"{key.replace(' ', '-')}_{n}_{m}.png"
                 Image.fromarray(np.ascontiguousarray(images[m][y:y + WINDOW, x:x + WINDOW])).save(out / name)
                 cells.append(f'<figure><img src="{name}" alt=""><figcaption>{html.escape(LABELS.get(m, m))}</figcaption></figure>')
-            rows.append(f'<h3>{html.escape(why)} <small>at {x // 2}, {y // 2} on the source</small></h3>'
-                        f'<div class="row">{"".join(cells)}</div>')
+            rows.append(f'<h3>{html.escape(why)} <small>at {x // 2}, {y // 2} on the source</small></h3>' f'<div class="row">{"".join(cells)}</div>')
         kind = {"colour": "colour", "extra": "your extra page"}.get(entry["kind"], "black and white")
         sections.append(f'<section><h2>{html.escape(key)} <small>{kind}</small></h2>{"".join(rows)}</section>')
         print(f"{key}: {len(picks)} windows", flush=True)
-
     table = ""
     rows = []
     for m in models:
@@ -147,18 +92,10 @@ def main():
         def cell(group, k, scale=1.0, digits=3):
             v = group.get(k)
             return "<td>&ndash;</td>" if v is None else f"<td>{v * scale:.{digits}f}</td>"
-        rows.append(f"<tr><td>{html.escape(LABELS.get(m, m))}</td>" + cell(o, "marks", 1000) + cell(g, "marks", 1000)
-                    + cell(o, "grain") + cell(g, "grain") + cell(o, "sharp_faint") + cell(g, "blobs", 1000, 2)
-                    + cell(o, "psnr", digits=2) + "</tr>")
+        rows.append(f"<tr><td>{html.escape(LABELS.get(m, m))}</td>" + cell(o, "marks", 1000) + cell(g, "marks", 1000) + cell(o, "grain") + cell(g, "grain") + cell(o, "sharp_faint") + cell(g, "blobs", 1000, 2) + cell(o, "psnr", digits=2) + "</tr>")
     if rows:
-        table = ("<table><thead><tr><th>Model</th><th>Your page: smudges</th><th>Grey pages: smudges</th>"
-                 "<th>Your page: grain</th><th>Grey pages: grain</th><th>Your page: faint line sharpness</th>"
-                 "<th>Grey pages: blobs</th><th>Your page: PSNR to Real-ESRGAN</th>"
-                 f"</tr></thead><tbody>{''.join(rows)}</tbody></table>"
-                 "<p class=note>Smudges are marks at least 3 px across that differ from Real-ESRGAN by 20 levels or more, "
-                 "per thousand pixels. Grain is pixel static in flat fill (Real-ESRGAN has some too). Faint line sharpness "
-                 "is against Real-ESRGAN (1 is as sharp). Blobs are blotches inside fill. Lower is better except sharpness "
-                 "and PSNR.</p>")
+        table = ("<table><thead><tr><th>Model</th><th>Your page: smudges</th><th>Grey pages: smudges</th>" "<th>Your page: grain</th><th>Grey pages: grain</th><th>Your page: faint line sharpness</th>" "<th>Grey pages: blobs</th><th>Your page: PSNR to Real-ESRGAN</th>" f"</tr></thead><tbody>{''.join(rows)}</tbody></table>"
+                 "<p class=note>Smudges are marks at least 3 px across that differ from Real-ESRGAN by 20 levels or more, " "per thousand pixels. Grain is pixel static in flat fill (Real-ESRGAN has some too). Faint line sharpness " "is against Real-ESRGAN (1 is as sharp). Blobs are blotches inside fill. Lower is better except sharpness " "and PSNR.</p>")
     page = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Upscaler comparison</title>
@@ -186,7 +123,5 @@ td, th {{ border-bottom: 1px solid var(--line); padding: 4px 12px 4px 0; text-al
 </main></body></html>"""
     (out / "index.html").write_text(page, encoding="utf-8")
     print(f"wrote {out / 'index.html'}")
-
-
 if __name__ == "__main__":
     main()

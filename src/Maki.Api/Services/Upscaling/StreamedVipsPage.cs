@@ -1,17 +1,11 @@
-using System.Runtime.InteropServices;
-using Maki.Core.Images;
-using Maki.Core.Images.Upscaling;
-
 namespace Maki.Api.Services.Upscaling;
 
 // Streams non-JXL upscaled pages (JPEG/WebP) into libvips in StripRows native chunks while tiles run.
-internal sealed unsafe class StreamedVipsPage : OnnxPageUpscaler.IStitchTarget, IVipsRows, IDisposable
-{
+internal sealed unsafe class StreamedVipsPage : OnnxPageUpscaler.IStitchTarget, IVipsRows, IDisposable {
     internal const int StripRows = 1024;
     internal const int Ahead = 2;
     internal const long HeavyWebpBytes = 24L << 20;
     internal const long HeavyWebpPixels = 10_000_000;
-
     private readonly object _lock = new();
     private readonly object _prepareLock = new();
     private readonly int _width, _height, _scale, _stitchBands, _outputBands, _stitchRowBytes;
@@ -30,13 +24,10 @@ internal sealed unsafe class StreamedVipsPage : OnnxPageUpscaler.IStitchTarget, 
     private Exception? _failure;
     private Task<UpscaledImage>? _encoded;
     private bool _disposed;
-
     public StreamedVipsPage(
-        UpscaleSource source, int scale, bool grey, bool luma,
-        SemaphoreSlim encoderSlot, Func<int> threads,
-        Func<int, CancellationToken, Task<IDisposable>> holdGate,
-        SemaphoreSlim? heavyEncodeGate = null, HeavyEncodeTracker? heavyTracker = null)
-    {
+        UpscaleSource source, int scale, bool grey, bool luma, SemaphoreSlim encoderSlot, Func<int> threads,
+        Func<int, CancellationToken, Task<IDisposable>> holdGate, SemaphoreSlim? heavyEncodeGate = null,
+        HeavyEncodeTracker? heavyTracker = null) {
         _scale = scale;
         _width = source.Width * scale;
         _height = source.Height * scale;
@@ -44,75 +35,56 @@ internal sealed unsafe class StreamedVipsPage : OnnxPageUpscaler.IStitchTarget, 
         _outputBands = grey ? 1 : 3;
         _stitchRowBytes = _width * _stitchBands;
         _foldToGrey = grey && !luma;
-
         var chunks = (_height + StripRows - 1) / StripRows;
         _chunks = new IntPtr[chunks];
         _freed = new bool[chunks];
         _reading = new int[chunks];
         _remainingPixels = new long[chunks];
-        for (var c = 0; c < chunks; c++)
-            _remainingPixels[c] = (long)_width * (ChunkEnd(c) - ChunkTop(c));
-
+        for (var c = 0; c < chunks; c++) _remainingPixels[c] = (long)_width * (ChunkEnd(c) - ChunkTop(c));
         _colour = luma ? null : source.CreateColourRows(scale);
-        _encode = new HeavyEncodeCoordinator(_lock, encoderSlot, heavyEncodeGate, heavyTracker, holdGate,
-            ImageWorkGate.Weigh(_width, _height), _stop);
+        _encode = new HeavyEncodeCoordinator(_lock, encoderSlot, heavyEncodeGate, heavyTracker, holdGate, ImageWorkGate.Weigh(_width, _height), _stop);
         _threads = threads;
         _ownRow = Row;
     }
 
     public int Width => _width;
     public int Height => _height;
-
     internal static bool IsHeavyWebp(int width, int height, int outputBands) =>
         Math.Max(width, height) <= ImageCodec.MaxWebpEdge &&
         ((long)width * height * outputBands >= HeavyWebpBytes || (long)width * height >= HeavyWebpPixels);
-
     internal bool RequiresHeavyGate => IsHeavyWebp(_width, _height, _outputBands);
     internal void ConfigureHeavyGate(bool useHeavyGate) => _encode.UseHeavyGate(useHeavyGate);
     internal void TransferHeavyGate(IDisposable? lease) => _encode.TransferHeavyGate(lease);
     internal int MostChunksHeld { get; private set; }
     internal Action<int>? StripReady { get; set; }
-
     public Task<UpscaledImage> Encoded => _encoded ?? throw new InvalidOperationException("The encode has not started.");
-
-    public void StartEncode(Func<Func<UpscaledImage>, Task<UpscaledImage>>? start = null)
-    {
-        UpscaledImage Encode()
-        {
-            try { return ImageCodec.EncodeUpscaledStream(this, _width, _height, _outputBands); }
-            catch (Exception ex) { Fail(ex); throw; }
-            finally { _encode.End(); NativeHeap.PurgeAllocator(); }
+    public void StartEncode(Func<Func<UpscaledImage>, Task<UpscaledImage>>? start = null) {
+        UpscaledImage Encode() {
+            try { return ImageCodec.EncodeUpscaledStream(this, _width, _height, _outputBands); } catch (Exception ex) { Fail(ex); throw; } finally { _encode.End(); NativeHeap.PurgeAllocator(); }
         }
-
         _encoded = start is not null
             ? start(Encode)
             : Task.Factory.StartNew(Encode, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
 
-    public void Fail(Exception ex)
-    {
+    public void Fail(Exception ex) {
         lock (_lock) { _failure ??= ex; Monitor.PulseAll(_lock); }
         try { _stop.Cancel(); } catch (ObjectDisposedException) { }
     }
 
-    public void Planned(IReadOnlyList<UpscaleTile> tiles)
-    {
+    public void Planned(IReadOnlyList<UpscaleTile> tiles) {
         var tops = tiles.Select(tile => tile.Y).Distinct().Order().ToArray();
-        lock (_lock)
-        {
+        lock (_lock) {
             _tileRowTops = [.. tops, tiles.Max(tile => tile.Y + tile.Height)];
             _remaining = tops.Select(top => tiles.Count(tile => tile.Y == top)).ToArray();
         }
     }
 
-    public void Stitched(UpscaleTile tile)
-    {
-        lock (_lock)
-        {
+    public void Stitched(UpscaleTile tile) {
+        lock (_lock) {
             _remaining[Array.BinarySearch(_tileRowTops, 0, _remaining.Length, tile.Y)]--;
             var advanced = false;
-            while (_nextTileRow < _remaining.Length && _remaining[_nextTileRow] == 0)
-            {
+            while (_nextTileRow < _remaining.Length && _remaining[_nextTileRow] == 0) {
                 _nextTileRow++;
                 advanced = true;
             }
@@ -121,80 +93,55 @@ internal sealed unsafe class StreamedVipsPage : OnnxPageUpscaler.IStitchTarget, 
     }
 
     public void Stopped() => Fail(new OperationCanceledException("The page's tiles stopped."));
-
-    public Span<byte> Row(int y)
-    {
+    public Span<byte> Row(int y) {
         var chunk = y / StripRows;
         return new Span<byte>((byte*)Chunk(chunk) + (long)(y - ChunkTop(chunk)) * _stitchRowBytes, _stitchRowBytes);
     }
 
-    public void CopyRows(int left, int top, int width, int height, IntPtr dest, int destStride)
-    {
+    public void CopyRows(int left, int top, int width, int height, IntPtr dest, int destStride) {
         if (width <= 0 || height <= 0) return;
-
         var end = top + height;
         if (left < 0 || top < 0 || left + width > _width || end > _height)
             throw new ArgumentOutOfRangeException(nameof(top), $"Region ({left},{top},{width}x{height}) outside {_width}x{_height}.");
-
         if (end > Volatile.Read(ref _readyRows)) EnsureReady(end);
-
         var firstChunk = top / StripRows;
         var lastChunk = (end - 1) / StripRows;
         var pinned = firstChunk - 1;
-        lock (_lock)
-        {
+        lock (_lock) {
             ThrowIfFailed();
-            try
-            {
-                for (var c = firstChunk; c <= lastChunk; c++)
-                {
+            try {
+                for (var c = firstChunk; c <= lastChunk; c++) {
                     if (_freed[c] || _chunks[c] == IntPtr.Zero)
                         throw new InvalidOperationException($"Rows of strip {c} were asked for after it was encoded.");
                     _reading[c]++;
                     pinned = c;
                 }
-            }
-            catch
-            {
+            } catch {
                 for (var c = firstChunk; c <= pinned; c++) _reading[c]--;
                 throw;
             }
         }
-
         var copied = false;
-        try
-        {
+        try {
             var copyBytes = width * _outputBands;
-            for (var y = top; y < end; y++)
-            {
+            for (var y = top; y < end; y++) {
                 var c = y / StripRows;
                 var src = (byte*)_chunks[c] + (long)(y - ChunkTop(c)) * _stitchRowBytes + left * _stitchBands;
                 var dst = (byte*)dest + (long)(y - top) * destStride;
-                if (!_foldToGrey)
-                {
-                    Buffer.MemoryCopy(src, dst, copyBytes, copyBytes);
-                }
+                if (!_foldToGrey) Buffer.MemoryCopy(src, dst, copyBytes, copyBytes);
                 else
-                {
-                    for (var x = 0; x < width; x++)
-                    {
+                    for (var x = 0; x < width; x++) {
                         var o = x * 3;
                         dst[x] = (byte)((src[o] + src[o + 1] + src[o + 2] + 1) / 3);
                     }
-                }
             }
             copied = true;
-        }
-        finally
-        {
-            lock (_lock)
-            {
+        } finally {
+            lock (_lock) {
                 var ready = Volatile.Read(ref _readyRows);
-                for (var c = firstChunk; c <= lastChunk; c++)
-                {
+                for (var c = firstChunk; c <= lastChunk; c++) {
                     _reading[c]--;
-                    if (copied)
-                    {
+                    if (copied) {
                         var overlapTop = Math.Max(top, ChunkTop(c));
                         var overlapEnd = Math.Min(end, ChunkEnd(c));
                         _remainingPixels[c] -= (long)width * (overlapEnd - overlapTop);
@@ -205,59 +152,43 @@ internal sealed unsafe class StreamedVipsPage : OnnxPageUpscaler.IStitchTarget, 
         }
     }
 
-    private void EnsureReady(int end)
-    {
-        lock (_prepareLock)
-        {
+    private void EnsureReady(int end) {
+        lock (_prepareLock) {
             if (end <= _readyRows) { lock (_lock) ThrowIfFailed(); return; }
-
             var targetChunk = Math.Min(_chunks.Length - 1, (end - 1) / StripRows);
             var target = ChunkEnd(targetChunk);
-            lock (_lock)
-            {
+            lock (_lock) {
                 ThrowIfFailed();
                 if (targetChunk > _requested) { _requested = targetChunk; Monitor.PulseAll(_lock); }
             }
-
             _encode.ReleaseGate();
-
             var needed = _colour is not null ? _colour.RowsNeededFor(target) : target;
-            lock (_lock)
-            {
+            lock (_lock) {
                 while (_stitched < needed && _failure is null) Monitor.Wait(_lock);
                 ThrowIfFailed();
             }
-
-            if (_colour is not null)
-            {
+            if (_colour is not null) {
                 var threads = _threads();
                 _colour.AddGuide(needed, _ownRow, threads);
                 _colour.Colour(_readyRows, target, _ownRow, threads);
                 if (target >= _height) _colour.Dispose();
             }
-
             StripReady?.Invoke(targetChunk);
             _encode.Acquire();
             Volatile.Write(ref _readyRows, target);
         }
     }
 
-    private IntPtr Chunk(int chunk)
-    {
+    private IntPtr Chunk(int chunk) {
         var memory = Volatile.Read(ref _chunks[chunk]);
         if (memory != IntPtr.Zero) return memory;
-
-        lock (_lock)
-        {
+        lock (_lock) {
             while (chunk > _requested + Ahead && !_encode.QueuedLocked && _failure is null && _chunks[chunk] == IntPtr.Zero)
                 Monitor.Wait(_lock);
-
             ThrowIfFailed();
             if (_freed[chunk] || _disposed)
                 throw new InvalidOperationException($"Rows of strip {chunk} were asked for after it was encoded.");
-
-            if (_chunks[chunk] == IntPtr.Zero)
-            {
+            if (_chunks[chunk] == IntPtr.Zero) {
                 Volatile.Write(ref _chunks[chunk], Marshal.AllocHGlobal((nint)ChunkBytes(chunk)));
                 MostChunksHeld = Math.Max(MostChunksHeld, ++_chunksHeld);
             }
@@ -265,10 +196,8 @@ internal sealed unsafe class StreamedVipsPage : OnnxPageUpscaler.IStitchTarget, 
         }
     }
 
-    private void FreeChunk(int chunk)
-    {
-        if (_chunks[chunk] != IntPtr.Zero)
-        {
+    private void FreeChunk(int chunk) {
+        if (_chunks[chunk] != IntPtr.Zero) {
             Marshal.FreeHGlobal(_chunks[chunk]);
             Volatile.Write(ref _chunks[chunk], IntPtr.Zero);
             _chunksHeld--;
@@ -279,31 +208,24 @@ internal sealed unsafe class StreamedVipsPage : OnnxPageUpscaler.IStitchTarget, 
     private int ChunkTop(int chunk) => chunk * StripRows;
     private int ChunkEnd(int chunk) => Math.Min(_height, (chunk + 1) * StripRows);
     private long ChunkBytes(int chunk) => (long)(ChunkEnd(chunk) - ChunkTop(chunk)) * _stitchRowBytes;
-
-    private void ThrowIfFailed()
-    {
+    private void ThrowIfFailed() {
         if (_failure is not null)
             throw _failure as OperationCanceledException ?? new OperationCanceledException("The page's tiles did not finish.", _failure);
     }
 
-    public void Dispose()
-    {
-        var closed = _encode.Close(() =>
-        {
+    public void Dispose() {
+        var closed = _encode.Close(() => {
             _disposed = true;
             for (var chunk = 0; chunk < _chunks.Length; chunk++) FreeChunk(chunk);
         });
         if (!closed) return;
-
         _colour?.Dispose();
         _stop.Dispose();
         GC.SuppressFinalize(this);
     }
 
-    ~StreamedVipsPage()
-    {
-        for (var chunk = 0; chunk < _chunks.Length; chunk++)
-        {
+    ~StreamedVipsPage() {
+        for (var chunk = 0; chunk < _chunks.Length; chunk++) {
             var ptr = Interlocked.Exchange(ref _chunks[chunk], IntPtr.Zero);
             if (ptr != IntPtr.Zero) Marshal.FreeHGlobal(ptr);
         }

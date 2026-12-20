@@ -9,7 +9,6 @@ const meta = { component: SplitPreview, tags: ['ai-generated'], parameters: { ms
 export default meta
 type Story = StoryObj<typeof meta>
 const mswOf = (...h: Parameters<typeof settingsMsw>) => ({ msw: settingsMsw(...h) })
-
 export const CutsInTheGutters: Story = {
   play: async ({ canvas }) => {
     await seeText(canvas, 'Tower of the Long Night', /Ch\.41, page 4, 15,?200 px tall/, 'Becomes 4 pages. Each dashed line is a cut.')
@@ -36,6 +35,5 @@ export const LoadFailed: Story = {
   play: async ({ canvas }) => { await seeText(canvas, "Couldn't load the preview", 'The archive could not be read'); await noText(canvas, 'No page to preview yet.') },
 }
 export const PageImageFails: Story = {
-  parameters: mswOf(getFail('/pageconversion/preview/:fileId/:page', 500, 'The page could not be decoded')),
-  play: textPlay('Tower of the Long Night', /Couldn't load the page image/),
+  parameters: mswOf(getFail('/pageconversion/preview/:fileId/:page', 500, 'The page could not be decoded')), play: textPlay('Tower of the Long Night', /Couldn't load the page image/),
 }

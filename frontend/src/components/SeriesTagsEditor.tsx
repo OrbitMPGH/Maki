@@ -5,25 +5,14 @@ import { Note } from './ui/Note'
 import { useCreateTag, useSetSeriesTags, useTags } from '../api/hooks'
 import { Trans, useLingui } from '@lingui/react/macro'
 
-/**
- * Tag assignment for a single series. Works in labels rather than ids because the input has to
- * create as you type: unknown labels are created first (the create endpoint is idempotent, so a
- * label that already exists just comes back), then the whole set is written in one PUT.
- */
 export function SeriesTagsEditor({ seriesId, tagIds }: { seriesId: number; tagIds: number[] }) {
   const { t } = useLingui()
   const { data: tags } = useTags()
   const createTag = useCreateTag({ silent: true })
   const setSeriesTags = useSetSeriesTags()
   const [editing, setEditing] = useState(false)
-  // A failed change leaves its reason under the tags until the next change, so Edit is the retry.
   const [failure, setFailure] = useState<string | null>(null)
-
-  const assigned = useMemo(
-    () => (tags ?? []).filter((t) => tagIds.includes(t.id)),
-    [tags, tagIds],
-  )
-
+  const assigned = useMemo(() => (tags ?? []).filter((t) => tagIds.includes(t.id)), [tags, tagIds])
   const apply = async (labels: string[]) => {
     setFailure(null)
     try {
@@ -36,57 +25,30 @@ export function SeriesTagsEditor({ seriesId, tagIds }: { seriesId: number; tagId
         ids.push(existing ? existing.id : (await createTag.mutateAsync({ label })).id)
       }
       await setSeriesTags.mutateAsync({ seriesId, tagIds: [...new Set(ids)] })
-    } catch (err) {
-      const detail = errorText(err)
-      setFailure(t`Failed to update tags: ${detail}`)
-    }
+    } catch (err) { const detail = errorText(err); setFailure(t`Failed to update tags: ${detail}`) }
   }
-
   if (!editing) {
-    // Same chips as the provider tags right above, so the two lists read as one system and the
-    // labels are what tells them apart. The dot keeps carrying the colour the user picked.
     return (
       <div>
-        <Title order={4} fz="var(--type-body)" mb={10}>
-          <Trans>Your tags</Trans>
-        </Title>
+        <Title order={4} fz="var(--type-body)" mb={10}><Trans>Your tags</Trans></Title>
         <div className="tag-chips">
           {assigned.map((tag) => (
-            <span
-              key={tag.id}
-              className="tag-chip"
-              style={{ '--bucket': `var(--mantine-color-${tag.color}-6)` } as CSSProperties}
-            >
+            <span key={tag.id} className="tag-chip" style={{ '--bucket': `var(--mantine-color-${tag.color}-6)` } as CSSProperties}>
               <i className="tag-dot" />
               <span>{tag.label}</span>
             </span>
           ))}
-          <button type="button" className="tag-more" onClick={() => setEditing(true)}>
-            {assigned.length > 0 ? <Trans>Edit</Trans> : <Trans>+ Add tags</Trans>}
-          </button>
+          <button type="button" className="tag-more" onClick={() => setEditing(true)}>{assigned.length > 0 ? <Trans>Edit</Trans> : <Trans>+ Add tags</Trans>}</button>
         </div>
-        {failure && (
-          <Note tone="danger" role="alert" mt>
-            {failure}
-          </Note>
-        )}
+        {failure && (<Note tone="danger" role="alert" mt> {failure} </Note>)}
       </div>
     )
   }
-
   return (
     <TagsInput
-      label={t`Your tags`}
-      description={t`Press Enter to create a new tag`}
-      data={(tags ?? []).map((tag) => tag.label)}
-      value={assigned.map((tag) => tag.label)}
-      onChange={(labels) => void apply(labels)}
-      onBlur={() => setEditing(false)}
-      error={failure}
-      disabled={setSeriesTags.isPending || createTag.isPending}
-      clearable
-      autoFocus
-      maw={480}
+      label={t`Your tags`} description={t`Press Enter to create a new tag`} data={(tags ?? []).map((tag) => tag.label)}
+      value={assigned.map((tag) => tag.label)} onChange={(labels) => void apply(labels)} onBlur={() => setEditing(false)} error={failure}
+      disabled={setSeriesTags.isPending || createTag.isPending} clearable autoFocus maw={480}
     />
   )
 }

@@ -1,124 +1,83 @@
-using System.Runtime.Intrinsics;
-using System.Runtime.Intrinsics.Arm;
-using System.Runtime.Intrinsics.X86;
-
 namespace Maki.Core.Images.Upscaling;
 
 // Separable 0.5x Lanczos3 downscaler for interleaved 8-bit RGB matching libvips vertical-then-horizontal pass.
-public static unsafe class Lanczos3
-{
+public static unsafe class Lanczos3 {
     private const int Shift = 14, Half = 1 << (Shift - 1), EvenLeftPad = 6, EvenRightPad = 6, MaxStackWidth = 512;
-
     // 12 symmetric Q14 taps for even axes: 2 * (60 + 247 - 557 - 1092 + 2220 + 7314) = 16384 exact.
     private const short W0 = 60, W1 = 247, W2 = -557, W3 = -1092, W4 = 2220, W5 = 7314;
-
     // 7 non-zero symmetric Q14 taps for odd axes (offsets -5,-3,-1,0,+1,+3,+5): 8216 + 2 * (4994 - 1110 + 200) = 16384 exact.
     private const short OddW0 = 200, OddW1 = -1110, OddW2 = 4994, OddW3 = 8216;
-
     internal enum Isa { Scalar, Sse41, Avx2, AdvSimd }
-
     internal static readonly Isa BestIsa =
         Avx2.IsSupported ? Isa.Avx2 : Sse41.IsSupported ? Isa.Sse41 : AdvSimd.IsSupported ? Isa.AdvSimd : Isa.Scalar;
-
-    internal static bool IsSupported(Isa isa) => isa switch
-    {
+    internal static bool IsSupported(Isa isa) => isa switch {
         Isa.Scalar => true,
         Isa.Sse41 => Sse41.IsSupported,
         Isa.Avx2 => Avx2.IsSupported,
         Isa.AdvSimd => AdvSimd.IsSupported,
         _ => false
     };
-
-    public static int HalfLength(int length)
-    {
+    public static int HalfLength(int length) {
         ArgumentOutOfRangeException.ThrowIfLessThan(length, 1);
         return length - (length >> 1);
     }
 
-    public static (int Width, int Height) DownscaleHalfRgb(
-        ReadOnlySpan<byte> src, int srcWidth, int srcHeight, Span<byte> dst) =>
+    public static (int Width, int Height) DownscaleHalfRgb(ReadOnlySpan<byte> src, int srcWidth, int srcHeight, Span<byte> dst) =>
         DownscaleHalfRgb(src, srcWidth, srcHeight, dst, BestIsa);
-
-    internal static (int Width, int Height) DownscaleHalfRgb(
-        ReadOnlySpan<byte> src, int srcWidth, int srcHeight, Span<byte> dst, Isa isa)
-    {
+    internal static (int Width, int Height) DownscaleHalfRgb(ReadOnlySpan<byte> src, int srcWidth, int srcHeight, Span<byte> dst, Isa isa) {
         ArgumentOutOfRangeException.ThrowIfLessThan(srcWidth, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(srcHeight, 1);
-
         int outWidth = HalfLength(srcWidth), outHeight = HalfLength(srcHeight);
         var maxSrcPixels = src.Length / 3;
         if (srcWidth > maxSrcPixels || srcHeight > maxSrcPixels / srcWidth)
             throw new ArgumentException("The source span is smaller than width * height * 3.", nameof(src));
-
         var maxDstPixels = dst.Length / 3;
         if (outWidth > maxDstPixels || outHeight > maxDstPixels / outWidth)
             throw new ArgumentException("The destination span is smaller than the resized image.", nameof(dst));
-
         int srcBytes = srcWidth * srcHeight * 3, dstBytes = outWidth * outHeight * 3;
         if (src.Slice(0, srcBytes).Overlaps(dst.Slice(0, dstBytes)))
             throw new ArgumentException("Source and destination spans must not overlap.", nameof(dst));
-
         bool evenX = (srcWidth & 1) == 0, evenY = (srcHeight & 1) == 0;
         int srcStride = srcWidth * 3, dstStride = outWidth * 3;
         long planeStrideLong = (long)srcWidth + EvenLeftPad + EvenRightPad;
         long totalScratchLong = (long)srcStride + 3 * planeStrideLong + 3L * outWidth;
         if (totalScratchLong > Array.MaxLength)
             throw new ArgumentOutOfRangeException(nameof(srcWidth), "Row width exceeds scratch buffer limits.");
-
         int planeStride = (int)planeStrideLong, totalScratch = (int)totalScratchLong;
         byte[]? rented = null;
         var scratch = srcWidth <= MaxStackWidth
             ? stackalloc byte[totalScratch]
             : (rented = ArrayPool<byte>.Shared.Rent(totalScratch)).AsSpan(0, totalScratch);
-
-        try
-        {
+        try {
             fixed (byte* srcPtr = src)
             fixed (byte* dstPtr = dst)
-            fixed (byte* scratchPtr = scratch)
-            {
+            fixed (byte* scratchPtr = scratch) {
                 byte* midRgb = scratchPtr;
                 byte* planeR = midRgb + srcStride, planeG = planeR + planeStride, planeB = planeG + planeStride;
                 byte* outR = planeB + planeStride, outG = outR + outWidth, outB = outG + outWidth;
-
-                for (var dy = 0; dy < outHeight; dy++)
-                {
+                for (var dy = 0; dy < outHeight; dy++) {
                     if (srcHeight == 1) Buffer.MemoryCopy(srcPtr, midRgb, srcStride, srcStride);
                     else if (evenY) VerticalRowEven(srcPtr, srcHeight, srcStride, dy, midRgb, isa);
                     else VerticalRowOdd(srcPtr, srcHeight, srcStride, dy, midRgb);
-
                     var dstRow = dstPtr + (long)dy * dstStride;
-                    if (srcWidth == 1)
-                    {
+                    if (srcWidth == 1) {
                         dstRow[0] = midRgb[0];
                         dstRow[1] = midRgb[1];
                         dstRow[2] = midRgb[2];
-                    }
-                    else if (evenX)
-                    {
+                    } else if (evenX) {
                         DeinterleavePadded(midRgb, srcWidth, planeR, planeG, planeB);
                         HorizontalPlaneEven(planeR, outWidth, outR, isa);
                         HorizontalPlaneEven(planeG, outWidth, outG, isa);
                         HorizontalPlaneEven(planeB, outWidth, outB, isa);
                         Interleave(outR, outG, outB, outWidth, dstRow);
-                    }
-                    else
-                    {
-                        HorizontalRowOdd(midRgb, srcWidth, outWidth, dstRow);
-                    }
+                    } else HorizontalRowOdd(midRgb, srcWidth, outWidth, dstRow);
                 }
             }
-        }
-        finally
-        {
-            if (rented is not null) ArrayPool<byte>.Shared.Return(rented);
-        }
-
+        } finally { if (rented is not null) ArrayPool<byte>.Shared.Return(rented); }
         return (outWidth, outHeight);
     }
 
-    private static void VerticalRowEven(byte* srcPtr, int srcHeight, int srcStride, int dy, byte* midRgb, Isa isa)
-    {
+    private static void VerticalRowEven(byte* srcPtr, int srcHeight, int srcStride, int dy, byte* midRgb, Isa isa) {
         int maxY = srcHeight - 1, baseY = (dy << 1) - 5;
         byte* r0 = srcPtr + (long)Math.Clamp(baseY, 0, maxY) * srcStride;
         byte* r1 = srcPtr + (long)Math.Clamp(baseY + 1, 0, maxY) * srcStride;
@@ -132,18 +91,14 @@ public static unsafe class Lanczos3
         byte* r9 = srcPtr + (long)Math.Clamp(baseY + 9, 0, maxY) * srcStride;
         byte* r10 = srcPtr + (long)Math.Clamp(baseY + 10, 0, maxY) * srcStride;
         byte* r11 = srcPtr + (long)Math.Clamp(baseY + 11, 0, maxY) * srcStride;
-
         var i = 0;
         if (isa != Isa.Scalar)
-        {
-            if (isa == Isa.Avx2 && Avx2.IsSupported)
-            {
+            if (isa == Isa.Avx2 && Avx2.IsSupported) {
                 var w01 = Vector256.Create(W0, W1, W0, W1, W0, W1, W0, W1, W0, W1, W0, W1, W0, W1, W0, W1);
                 var w23 = Vector256.Create(W2, W3, W2, W3, W2, W3, W2, W3, W2, W3, W2, W3, W2, W3, W2, W3);
                 var w45 = Vector256.Create(W4, W5, W4, W5, W4, W5, W4, W5, W4, W5, W4, W5, W4, W5, W4, W5);
                 var vHalf = Vector256.Create(Half);
-                for (; i <= srcStride - 16; i += 16)
-                {
+                for (; i <= srcStride - 16; i += 16) {
                     var s0 = Avx2.Add(Avx2.ConvertToVector256Int16(r0 + i), Avx2.ConvertToVector256Int16(r11 + i));
                     var s1 = Avx2.Add(Avx2.ConvertToVector256Int16(r1 + i), Avx2.ConvertToVector256Int16(r10 + i));
                     var s2 = Avx2.Add(Avx2.ConvertToVector256Int16(r2 + i), Avx2.ConvertToVector256Int16(r9 + i));
@@ -163,15 +118,12 @@ public static unsafe class Lanczos3
                     var ordered = Avx2.Permute4x64(packed8.AsUInt64(), 0b_11_01_10_00).AsByte();
                     Sse2.Store(midRgb + i, ordered.GetLower());
                 }
-            }
-            else if (isa == Isa.Sse41 && Sse41.IsSupported)
-            {
+            } else if (isa == Isa.Sse41 && Sse41.IsSupported) {
                 var w01 = Vector128.Create(W0, W1, W0, W1, W0, W1, W0, W1);
                 var w23 = Vector128.Create(W2, W3, W2, W3, W2, W3, W2, W3);
                 var w45 = Vector128.Create(W4, W5, W4, W5, W4, W5, W4, W5);
                 var vHalf = Vector128.Create(Half);
-                for (; i <= srcStride - 8; i += 8)
-                {
+                for (; i <= srcStride - 8; i += 8) {
                     var s0 = Sse2.Add(Sse41.ConvertToVector128Int16(r0 + i), Sse41.ConvertToVector128Int16(r11 + i));
                     var s1 = Sse2.Add(Sse41.ConvertToVector128Int16(r1 + i), Sse41.ConvertToVector128Int16(r10 + i));
                     var s2 = Sse2.Add(Sse41.ConvertToVector128Int16(r2 + i), Sse41.ConvertToVector128Int16(r9 + i));
@@ -190,14 +142,11 @@ public static unsafe class Lanczos3
                     var packed8 = Sse2.PackUnsignedSaturate(packed16, packed16);
                     Unsafe.WriteUnaligned(midRgb + i, packed8.AsUInt64().GetElement(0));
                 }
-            }
-            else if (isa == Isa.AdvSimd && AdvSimd.IsSupported)
-            {
+            } else if (isa == Isa.AdvSimd && AdvSimd.IsSupported) {
                 Vector64<short> vW0 = Vector64.Create(W0), vW1 = Vector64.Create(W1), vW2 = Vector64.Create(W2);
                 Vector64<short> vW3 = Vector64.Create(W3), vW4 = Vector64.Create(W4), vW5 = Vector64.Create(W5);
                 var vHalf = Vector128.Create(Half);
-                for (; i <= srcStride - 8; i += 8)
-                {
+                for (; i <= srcStride - 8; i += 8) {
                     var s0 = AdvSimd.Add(AdvSimd.ZeroExtendWideningLower(AdvSimd.LoadVector64(r0 + i)), AdvSimd.ZeroExtendWideningLower(AdvSimd.LoadVector64(r11 + i))).AsInt16();
                     var s1 = AdvSimd.Add(AdvSimd.ZeroExtendWideningLower(AdvSimd.LoadVector64(r1 + i)), AdvSimd.ZeroExtendWideningLower(AdvSimd.LoadVector64(r10 + i))).AsInt16();
                     var s2 = AdvSimd.Add(AdvSimd.ZeroExtendWideningLower(AdvSimd.LoadVector64(r2 + i)), AdvSimd.ZeroExtendWideningLower(AdvSimd.LoadVector64(r9 + i))).AsInt16();
@@ -222,23 +171,16 @@ public static unsafe class Lanczos3
                     AdvSimd.Store(midRgb + i, AdvSimd.ExtractNarrowingSaturateUnsignedLower(n16));
                 }
             }
-        }
-
-        for (; i < srcStride; i++)
-        {
-            var acc = Half + W0 * (r0[i] + r11[i]) + W1 * (r1[i] + r10[i]) + W2 * (r2[i] + r9[i])
-                + W3 * (r3[i] + r8[i]) + W4 * (r4[i] + r7[i]) + W5 * (r5[i] + r6[i]);
+        for (; i < srcStride; i++) {
+            var acc = Half + W0 * (r0[i] + r11[i]) + W1 * (r1[i] + r10[i]) + W2 * (r2[i] + r9[i]) + W3 * (r3[i] + r8[i]) + W4 * (r4[i] + r7[i]) + W5 * (r5[i] + r6[i]);
             midRgb[i] = ClampByte(acc >> Shift);
         }
     }
 
-    private static void HorizontalPlaneEven(byte* plane, int outWidth, byte* dst, Isa isa)
-    {
+    private static void HorizontalPlaneEven(byte* plane, int outWidth, byte* dst, Isa isa) {
         var dx = 0;
         if (isa != Isa.Scalar)
-        {
-            if (isa == Isa.Avx2 && Avx2.IsSupported)
-            {
+            if (isa == Isa.Avx2 && Avx2.IsSupported) {
                 var w01 = Vector256.Create(W0, W1, W0, W1, W0, W1, W0, W1, W0, W1, W0, W1, W0, W1, W0, W1);
                 var w23 = Vector256.Create(W2, W3, W2, W3, W2, W3, W2, W3, W2, W3, W2, W3, W2, W3, W2, W3);
                 var w45 = Vector256.Create(W4, W5, W4, W5, W4, W5, W4, W5, W4, W5, W4, W5, W4, W5, W4, W5);
@@ -246,8 +188,7 @@ public static unsafe class Lanczos3
                 var w89 = Vector256.Create(W3, W2, W3, W2, W3, W2, W3, W2, W3, W2, W3, W2, W3, W2, W3, W2);
                 var w1011 = Vector256.Create(W1, W0, W1, W0, W1, W0, W1, W0, W1, W0, W1, W0, W1, W0, W1, W0);
                 var vHalf = Vector256.Create(Half);
-                for (; dx <= outWidth - 8; dx += 8)
-                {
+                for (; dx <= outWidth - 8; dx += 8) {
                     var p = plane + (dx << 1) + 1;
                     var acc = Avx2.Add(vHalf, Avx2.MultiplyAddAdjacent(Avx2.ConvertToVector256Int16(p), w01));
                     acc = Avx2.Add(acc, Avx2.MultiplyAddAdjacent(Avx2.ConvertToVector256Int16(p + 2), w23));
@@ -261,9 +202,7 @@ public static unsafe class Lanczos3
                     var packed8 = Sse2.PackUnsignedSaturate(ordered16.GetLower(), ordered16.GetLower());
                     Unsafe.WriteUnaligned(dst + dx, packed8.AsUInt64().GetElement(0));
                 }
-            }
-            else if (isa == Isa.Sse41 && Sse41.IsSupported)
-            {
+            } else if (isa == Isa.Sse41 && Sse41.IsSupported) {
                 var w01 = Vector128.Create(W0, W1, W0, W1, W0, W1, W0, W1);
                 var w23 = Vector128.Create(W2, W3, W2, W3, W2, W3, W2, W3);
                 var w45 = Vector128.Create(W4, W5, W4, W5, W4, W5, W4, W5);
@@ -271,8 +210,7 @@ public static unsafe class Lanczos3
                 var w89 = Vector128.Create(W3, W2, W3, W2, W3, W2, W3, W2);
                 var w1011 = Vector128.Create(W1, W0, W1, W0, W1, W0, W1, W0);
                 var vHalf = Vector128.Create(Half);
-                for (; dx <= outWidth - 4; dx += 4)
-                {
+                for (; dx <= outWidth - 4; dx += 4) {
                     var p = plane + (dx << 1) + 1;
                     var acc = Sse2.Add(vHalf, Sse2.MultiplyAddAdjacent(Sse41.ConvertToVector128Int16(p), w01));
                     acc = Sse2.Add(acc, Sse2.MultiplyAddAdjacent(Sse41.ConvertToVector128Int16(p + 2), w23));
@@ -285,14 +223,11 @@ public static unsafe class Lanczos3
                     var packed8 = Sse2.PackUnsignedSaturate(packed16, packed16);
                     Unsafe.WriteUnaligned(dst + dx, packed8.AsUInt32().GetElement(0));
                 }
-            }
-            else if (isa == Isa.AdvSimd && AdvSimd.Arm64.IsSupported)
-            {
+            } else if (isa == Isa.AdvSimd && AdvSimd.Arm64.IsSupported) {
                 Vector64<short> vW0 = Vector64.Create(W0), vW1 = Vector64.Create(W1), vW2 = Vector64.Create(W2);
                 Vector64<short> vW3 = Vector64.Create(W3), vW4 = Vector64.Create(W4), vW5 = Vector64.Create(W5);
                 var vHalf = Vector128.Create(Half);
-                for (; dx <= outWidth - 4; dx += 4)
-                {
+                for (; dx <= outWidth - 4; dx += 4) {
                     var p = plane + (dx << 1) + 1;
                     var acc = vHalf;
                     var d01 = AdvSimd.LoadVector64(p);
@@ -325,28 +260,21 @@ public static unsafe class Lanczos3
                     Unsafe.WriteUnaligned(dst + dx, n8.AsUInt32().GetElement(0));
                 }
             }
-        }
-
-        for (; dx < outWidth; dx++)
-        {
+        for (; dx < outWidth; dx++) {
             var p = plane + (dx << 1) + 1;
-            var acc = Half + W0 * (p[0] + p[11]) + W1 * (p[1] + p[10]) + W2 * (p[2] + p[9])
-                + W3 * (p[3] + p[8]) + W4 * (p[4] + p[7]) + W5 * (p[5] + p[6]);
+            var acc = Half + W0 * (p[0] + p[11]) + W1 * (p[1] + p[10]) + W2 * (p[2] + p[9]) + W3 * (p[3] + p[8]) + W4 * (p[4] + p[7]) + W5 * (p[5] + p[6]);
             dst[dx] = ClampByte(acc >> Shift);
         }
     }
 
-    private static void DeinterleavePadded(byte* rgb, int width, byte* r, byte* g, byte* b)
-    {
+    private static void DeinterleavePadded(byte* rgb, int width, byte* r, byte* g, byte* b) {
         byte* rOut = r + EvenLeftPad, gOut = g + EvenLeftPad, bOut = b + EvenLeftPad;
-        for (var x = 0; x < width; x++)
-        {
+        for (var x = 0; x < width; x++) {
             var o = x * 3;
             rOut[x] = rgb[o];
             gOut[x] = rgb[o + 1];
             bOut[x] = rgb[o + 2];
         }
-
         byte r0 = rOut[0], g0 = gOut[0], b0 = bOut[0];
         byte rLast = rOut[width - 1], gLast = gOut[width - 1], bLast = bOut[width - 1];
         for (var p = 0; p < EvenLeftPad; p++) { r[p] = r0; g[p] = g0; b[p] = b0; }
@@ -354,10 +282,8 @@ public static unsafe class Lanczos3
         for (var p = 0; p < EvenRightPad; p++) { r[right + p] = rLast; g[right + p] = gLast; b[right + p] = bLast; }
     }
 
-    private static void Interleave(byte* r, byte* g, byte* b, int width, byte* dst)
-    {
-        for (var x = 0; x < width; x++)
-        {
+    private static void Interleave(byte* r, byte* g, byte* b, int width, byte* dst) {
+        for (var x = 0; x < width; x++) {
             var o = x * 3;
             dst[o] = r[x];
             dst[o + 1] = g[x];
@@ -365,8 +291,7 @@ public static unsafe class Lanczos3
         }
     }
 
-    private static void VerticalRowOdd(byte* srcPtr, int srcHeight, int srcStride, int dy, byte* midRgb)
-    {
+    private static void VerticalRowOdd(byte* srcPtr, int srcHeight, int srcStride, int dy, byte* midRgb) {
         int maxY = srcHeight - 1, center = dy << 1;
         byte* rm5 = srcPtr + (long)Math.Clamp(center - 5, 0, maxY) * srcStride;
         byte* rm3 = srcPtr + (long)Math.Clamp(center - 3, 0, maxY) * srcStride;
@@ -375,25 +300,21 @@ public static unsafe class Lanczos3
         byte* rp1 = srcPtr + (long)Math.Clamp(center + 1, 0, maxY) * srcStride;
         byte* rp3 = srcPtr + (long)Math.Clamp(center + 3, 0, maxY) * srcStride;
         byte* rp5 = srcPtr + (long)Math.Clamp(center + 5, 0, maxY) * srcStride;
-        for (var i = 0; i < srcStride; i++)
-        {
+        for (var i = 0; i < srcStride; i++) {
             var acc = Half + OddW0 * (rm5[i] + rp5[i]) + OddW1 * (rm3[i] + rp3[i]) + OddW2 * (rm1[i] + rp1[i]) + OddW3 * r0[i];
             midRgb[i] = ClampByte(acc >> Shift);
         }
     }
 
-    private static void HorizontalRowOdd(byte* midRgb, int srcWidth, int outWidth, byte* dstRow)
-    {
+    private static void HorizontalRowOdd(byte* midRgb, int srcWidth, int outWidth, byte* dstRow) {
         var maxX = srcWidth - 1;
-        for (var dx = 0; dx < outWidth; dx++)
-        {
+        for (var dx = 0; dx < outWidth; dx++) {
             var center = dx << 1;
             int xm5 = Math.Clamp(center - 5, 0, maxX) * 3, xm3 = Math.Clamp(center - 3, 0, maxX) * 3;
             int xm1 = Math.Clamp(center - 1, 0, maxX) * 3, x0 = Math.Clamp(center, 0, maxX) * 3;
             int xp1 = Math.Clamp(center + 1, 0, maxX) * 3, xp3 = Math.Clamp(center + 3, 0, maxX) * 3;
             int xp5 = Math.Clamp(center + 5, 0, maxX) * 3, o = dx * 3;
-            for (var c = 0; c < 3; c++)
-            {
+            for (var c = 0; c < 3; c++) {
                 var acc = Half + OddW0 * (midRgb[xm5 + c] + midRgb[xp5 + c]) + OddW1 * (midRgb[xm3 + c] + midRgb[xp3 + c])
                     + OddW2 * (midRgb[xm1 + c] + midRgb[xp1 + c]) + OddW3 * midRgb[x0 + c];
                 dstRow[o + c] = ClampByte(acc >> Shift);
@@ -402,6 +323,5 @@ public static unsafe class Lanczos3
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static byte ClampByte(int value) =>
-        (uint)value <= 255u ? (byte)value : value < 0 ? (byte)0 : (byte)255;
+    private static byte ClampByte(int value) => (uint)value <= 255u ? (byte)value : value < 0 ? (byte)0 : (byte)255;
 }

@@ -7,13 +7,9 @@ import { scanCandidates } from '../../.storybook/mocks/operations/import'
 import { bodyOf, clickBtn, clickRole, isChecked, isDisabled, isEnabled, noText, openDialog, route, seeRole, seeText, textPlay, type ClickUser, type Scope } from '../../.storybook/storyHelpers'
 import ImportPage from './ImportPage'
 
-const meta = {
-  component: ImportPage, tags: ['ai-generated'],
-  parameters: { layout: 'fullscreen', ...route('/import', ['/import']) },
-} satisfies Meta<typeof ImportPage>
+const meta = { component: ImportPage, tags: ['ai-generated'], parameters: { layout: 'fullscreen', ...route('/import', ['/import']) } } satisfies Meta<typeof ImportPage>
 export default meta
 type Story = StoryObj<typeof meta>
-
 const restoreOnly = [getJson('/libraryimport/scan', scanCandidates.filter((c) => c.kind === 'restore'))]
 async function pickRoot(canvas: Scope, el: HTMLElement, user: ClickUser, folder = '/library/manga') {
   await clickBtn(canvas, user, /^Root folder/)
@@ -31,7 +27,6 @@ const afterScan = (
     await fn(canvas, canvasElement, userEvent)
   },
 })
-
 export const BeforeScanning: Story = {
   play: async ({ canvas }) => {
     await seeRole(canvas, 'button', /^Root folder/)
@@ -44,7 +39,7 @@ export const Scanning = afterScan(async (canvas, el) => {
   await waitFor(() => expect(el.querySelector('[aria-busy] .table-panel')).not.toBeNull())
 }, [http.get(api('/libraryimport/scan'), async () => { await delay(60_000); return HttpResponse.json([]) })])
 export const ScanFailed = afterScan(async (canvas) => {
-  const failed = (await canvas.findByText("Couldn't scan the folder")).closest<HTMLElement>('[role="alert"]')!
+  const failed = (await canvas.findByText("Couldn't scan the folder")).closest('[role="alert"]') as HTMLElement
   await expect(within(failed).getByRole('button', { name: 'Retry' })).toBeVisible()
   await noText(canvas, 'Choose a root folder')
 }, [getJson('/libraryimport/scan', { error: 'The folder is not readable.' }, 500)])

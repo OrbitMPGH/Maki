@@ -3,32 +3,17 @@ import type { Icon } from '../../lib/icons'
 import { isRailKey, railIdOf, type PageSection, type RailKey } from '../../api/hooks'
 
 export interface SectionOptionDef {
-  key: string
-  label: MessageDescriptor
-  description?: MessageDescriptor
-  hero?: boolean
-  icon?: Icon
-  choices?: readonly [MessageDescriptor, MessageDescriptor]
+  key: string; label: MessageDescriptor; description?: MessageDescriptor; hero?: boolean; icon?: Icon;
+  choices?: readonly [MessageDescriptor, MessageDescriptor];
 }
-
 export interface SectionDef {
-  icon: Icon
-  label: MessageDescriptor
-  description?: MessageDescriptor
-  hero?: boolean
-  panels?: readonly { key: string; label: MessageDescriptor }[]
-  options?: readonly SectionOptionDef[]
-  keepHeadings?: boolean
+  icon: Icon; label: MessageDescriptor; description?: MessageDescriptor; hero?: boolean;
+  panels?: readonly { key: string; label: MessageDescriptor }[]; options?: readonly SectionOptionDef[]; keepHeadings?: boolean;
 }
-
 export type SectionRegistry = Record<string, SectionDef>
-
 export interface LayoutConfig {
-  canonical: readonly string[]
-  heroDefaults: Record<string, boolean>
-  panels: Record<string, readonly string[]>
-  options: Record<string, Record<string, boolean>>
-  railAnchor: string | null
+  canonical: readonly string[]; heroDefaults: Record<string, boolean>; panels: Record<string, readonly string[]>;
+  options: Record<string, Record<string, boolean>>; railAnchor: string | null;
 }
 
 function railInsertAt(sections: PageSection[], anchor: string | null): number {
@@ -40,7 +25,6 @@ function railInsertAt(sections: PageSection[], anchor: string | null): number {
   return at >= 0 ? at : sections.length
 }
 
-/** Client-side mirror of PageLayouts.Merge so editing reflects live sections and rails. */
 export function reconcileLayout(sections: PageSection[], config: LayoutConfig, railIds: number[]): PageSection[] {
   const seen = new Set<string>()
   const out: PageSection[] = []
@@ -49,26 +33,16 @@ export function reconcileLayout(sections: PageSection[], config: LayoutConfig, r
     const options = config.options[s.key]
     const curPanels = s.panels ?? []
     return {
-      ...s,
-      hero: s.key in config.heroDefaults ? (s.hero ?? config.heroDefaults[s.key]) : null,
+      ...s, hero: s.key in config.heroDefaults ? (s.hero ?? config.heroDefaults[s.key]) : null,
       options: options ? Object.fromEntries(Object.entries(options).map(([k, fb]) => [k, s.options?.[k] ?? fb])) : null,
-      panels: panels
-        ? [...curPanels.filter((p) => panels.includes(p.key)), ...panels.filter((k) => !curPanels.some((p) => p.key === k)).map((key) => ({ key, enabled: true }))]
-        : null,
+      panels: panels ? [...curPanels.filter((p) => panels.includes(p.key)), ...panels.filter((k) => !curPanels.some((p) => p.key === k)).map((key) => ({ key, enabled: true }))] : null,
     }
   }
-
   for (const s of sections) {
-    if ((config.canonical.includes(s.key) || (isRailKey(s.key) && railIds.includes(railIdOf(s.key)))) && !seen.has(s.key)) {
-      seen.add(s.key)
-      out.push(normalize(s))
-    }
+    if ((config.canonical.includes(s.key) || (isRailKey(s.key) && railIds.includes(railIdOf(s.key)))) && !seen.has(s.key)) { seen.add(s.key); out.push(normalize(s)) }
   }
   for (const key of config.canonical) {
-    if (!seen.has(key)) {
-      seen.add(key)
-      out.push(normalize({ key, enabled: true }))
-    }
+    if (!seen.has(key)) { seen.add(key); out.push(normalize({ key, enabled: true })) }
   }
   for (const id of railIds) {
     const key: RailKey = `rail:${id}`
@@ -85,11 +59,8 @@ export function moveSection(sections: PageSection[], from: number, to: number): 
   next.splice(to, 0, next.splice(from, 1)[0])
   return next
 }
-
 export const sameLayout = (a: PageSection[], b: PageSection[]): boolean => JSON.stringify(a) === JSON.stringify(b)
-
-export const sectionVisible = (section: PageSection): boolean =>
-  section.enabled && (section.panels == null || section.panels.some((p) => p.enabled))
+export const sectionVisible = (section: PageSection): boolean => section.enabled && (section.panels == null || section.panels.some((p) => p.enabled))
 
 export function countChanges(draft: PageSection[], baseline: PageSection[]): number {
   const before = new Map(baseline.map((s, i) => [s.key, { i, json: JSON.stringify(s) }]))

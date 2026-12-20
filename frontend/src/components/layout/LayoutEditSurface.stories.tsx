@@ -29,19 +29,16 @@ function Harness({ initial, rails, ...props }: HarnessProps) {
     } />
   )
 }
-
 const meta = {
   component: Harness, tags: ['ai-generated'], parameters: { layout: 'padded', msw: homePage() },
   args: { page: 'home', placement: 'home', registry: HOME_SECTION_DEFS, initial: layout, rails: customRails, railLimit: 20, onExit: fn() },
 } satisfies Meta<typeof Harness>
 export default meta
 type Story = StoryObj<typeof meta>
-
 const inDoc = (c: Scope, text: string) => waitFor(() => expect(c.getByText(text)).toBeInTheDocument())
 const focusedBtn = (c: Scope, name: string) => waitFor(() => expect(c.getByRole('button', { name })).toHaveFocus())
 const openSettings = async (c: Scope, el: HTMLElement, user: ClickUser, name: string) => { await clickBtn(c, user, `Settings for ${name}`); return dialogOf(name, el) }
 const leaveOn = (name: 'Done' | 'Cancel'): Story => ({ play: async ({ args, canvas, userEvent }) => { await clickBtn(canvas, userEvent, name); await calledTimes(args.onExit, 1) } })
-
 export const Default: Story = {
   play: async ({ canvas }) => {
     await seeText(canvas, 'Editing layout')
@@ -102,7 +99,6 @@ export const HideThenDone: Story = {
 }
 export const DoneWithoutChanges: Story = leaveOn('Done')
 export const Cancel: Story = leaveOn('Cancel')
-
 const deletedRails: string[] = []
 const addRailStory = (leave: 'Cancel' | 'Done', expectedDeleted: string[]): Story => ({
   parameters: { msw: [http.delete(api('/rails/:id'), ({ params }) => { deletedRails.push(String(params.id)); return new HttpResponse(null, { status: 204 }) }), ...homePage()] },
@@ -121,7 +117,6 @@ const addRailStory = (leave: 'Cancel' | 'Done', expectedDeleted: string[]): Stor
 })
 export const CancelDeletesAddedRail: Story = addRailStory('Cancel', ['90'])
 export const DoneKeepsAddedRail: Story = addRailStory('Done', [])
-
 export const HideKeepsFocus: Story = {
   play: async ({ canvas, userEvent }) => {
     ;(await canvas.findByRole('button', { name: 'Hide Currently popular' })).focus()
@@ -148,8 +143,7 @@ export const WithSummariesAndPreviews: Story = {
   play: textPlay('7 series with new chapters'),
 }
 export const Phone: Story = {
-  ...phoneViewport,
-  play: async ({ canvas, canvasElement, userEvent }) => { await seeRole(await openSettings(canvas, canvasElement, userEvent, 'Continue reading'), 'button', 'Move down') },
+  ...phoneViewport, play: async ({ canvas, canvasElement, userEvent }) => { await seeRole(await openSettings(canvas, canvasElement, userEvent, 'Continue reading'), 'button', 'Move down') },
 }
 export const WithoutRails: Story = { args: { initial: homeUi().homeLayout.sections, rails: [] } }
 export const Loading: Story = { render: () => <LayoutEditLoading onExit={fn()} /> }

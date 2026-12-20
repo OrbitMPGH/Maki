@@ -9,12 +9,10 @@ const saved = fn()
 const meta = {
   component: TrackerSyncControls, tags: ['ai-generated'],
   parameters: { layout: 'padded', msw: [spyJson<{ reading: boolean; ratings: boolean; anime?: boolean }>('put', '/scrobble/preferences/:service', (b) => saved(b), (b) => ({ service: 'anilist', ...b, anime: b.anime ?? null }))] },
-  args: { service: 'anilist', label: 'AniList', connection: connectedConnections[0] },
-  beforeEach: () => saved.mockClear(),
+  args: { service: 'anilist', label: 'AniList', connection: connectedConnections[0] }, beforeEach: () => saved.mockClear(),
 } satisfies Meta<typeof TrackerSyncControls>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Connected: Story = {
   play: async ({ canvas }) => {
     await isChecked(canvas, 'switch', 'Scrobble reading')

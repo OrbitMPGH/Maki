@@ -2,24 +2,13 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { noRole, seeText, withMaxWidth } from '../../../.storybook/storyHelpers'
 import { SettingsHelp } from './SettingsHelp'
 
-const meta = {
-  component: SettingsHelp,
-  tags: ['ai-generated'],
-  parameters: { layout: 'padded' },
-  decorators: [withMaxWidth(520)],
-} satisfies Meta<typeof SettingsHelp>
+const meta = { component: SettingsHelp, tags: ['ai-generated'], parameters: { layout: 'padded' }, decorators: [withMaxWidth(520)] } satisfies Meta<typeof SettingsHelp>
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Short: Story = {
-  args: { children: 'Folders where series are stored.' },
-  play: async ({ canvas }) => {
-    await canvas.findByText('Folders where series are stored.')
-    await noRole(canvas, 'button', 'More')
-  },
+  args: { children: 'Folders where series are stored.' }, play: async ({ canvas }) => { await canvas.findByText('Folders where series are stored.'); await noRole(canvas, 'button', 'More') },
 }
-
 export const Long: Story = {
   args: {
     children:

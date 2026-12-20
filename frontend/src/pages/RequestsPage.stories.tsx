@@ -7,13 +7,9 @@ import { ownRequests, requestsFor } from '../../.storybook/mocks/operations/requ
 import { bodyOf, clickBtn, clickRole, dialogOf, noText, openDialog, route, seeRole, seeText, textPlay, type ClickUser, type Scope } from '../../.storybook/storyHelpers'
 import RequestsPage from './RequestsPage'
 
-const meta = {
-  component: RequestsPage, tags: ['ai-generated'],
-  parameters: { layout: 'fullscreen', ...route('/requests', ['/requests']) },
-} satisfies Meta<typeof RequestsPage>
+const meta = { component: RequestsPage, tags: ['ai-generated'], parameters: { layout: 'fullscreen', ...route('/requests', ['/requests']) } } satisfies Meta<typeof RequestsPage>
 export default meta
 type Story = StoryObj<typeof meta>
-
 const readerRequests = http.get(api('/requests'), ({ request }) => HttpResponse.json(requestsFor(new URL(request.url).searchParams.get('status'), ownRequests)))
 const noRequests = getJson('/requests', [])
 const seeToast = (el: HTMLElement, text: string) => waitFor(async () => expect(await bodyOf(el).findByText(text)).toBeVisible())
@@ -22,10 +18,8 @@ async function openApprove(canvas: Scope, el: HTMLElement, user: ClickUser, inde
   return dialogOf('Approve request', el)
 }
 const emptyTab = (tab: string | null, msg: string): Story => ({
-  parameters: { msw: [noRequests] },
-  play: async ({ canvas, userEvent }) => { if (tab) await clickRole(canvas, userEvent, 'tab', tab); await seeText(canvas, msg) },
+  parameters: { msw: [noRequests] }, play: async ({ canvas, userEvent }) => { if (tab) await clickRole(canvas, userEvent, 'tab', tab); await seeText(canvas, msg) },
 })
-
 export const PendingQueue: Story = {
   play: async ({ canvas }) => {
     await seeText(canvas, 'Starlit Ferry')

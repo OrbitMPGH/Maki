@@ -8,22 +8,13 @@ import { ReadingStatusSection } from './ReadingStatusSection'
 
 const saved = fn()
 const withRules = (autoHoldDays: number | null, autoDropDays: number | null) => [
-  getJson('/settings/reading-status', { autoHoldDays, autoDropDays }),
-  spyJson('put', '/settings/reading-status', (b) => saved(b)),
-  ...settingsMsw(),
+  getJson('/settings/reading-status', { autoHoldDays, autoDropDays }), spyJson('put', '/settings/reading-status', (b) => saved(b)), ...settingsMsw(),
 ]
 const holdName = 'Days without reading before a series is put on hold'
-
-const meta = {
-  component: ReadingStatusSection,
-  tags: ['ai-generated'],
-  parameters: { layout: 'padded', msw: withRules(null, null) },
-  decorators: [withMaxWidth(760)],
-} satisfies Meta<typeof ReadingStatusSection>
+const meta = { component: ReadingStatusSection, tags: ['ai-generated'], parameters: { layout: 'padded', msw: withRules(null, null) }, decorators: [withMaxWidth(760)] } satisfies Meta<typeof ReadingStatusSection>
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const BothOff: Story = {
   play: async ({ canvas }) => {
     const hold = await canvas.findByRole('switch', { name: /^Put a series on hold when I stop reading it/ })
@@ -61,10 +52,7 @@ export const SwitchOnHold: Story = {
 }
 export const Loading: Story = {
   parameters: { msw: [getHang('/settings/reading-status'), ...settingsMsw()] },
-  play: async ({ canvas, canvasElement }) => {
-    await waitFor(() => expect(canvasElement.querySelector('[aria-busy]')).not.toBeNull())
-    await noRole(canvas, 'switch')
-  },
+  play: async ({ canvas, canvasElement }) => { await waitFor(() => expect(canvasElement.querySelector('[aria-busy]')).not.toBeNull()); await noRole(canvas, 'switch') },
 }
 export const LoadFailed: Story = {
   parameters: { msw: [getFail('/settings/reading-status', 500, 'Settings store is offline'), ...settingsMsw()] },

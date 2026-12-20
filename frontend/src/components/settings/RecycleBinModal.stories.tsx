@@ -4,8 +4,7 @@ import { daysAgo, daysAhead, getJson } from '../../../.storybook/mocks/api'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
 import { recycleBin } from '../../../.storybook/mocks/settings/data'
 import {
-  bodyOf, clickBtn, clickRole, dialogOf, isDisabled, isEnabled, openDialog, seeRole, seeText,
-  type Scope,
+  bodyOf, clickBtn, clickRole, dialogOf, isDisabled, isEnabled, openDialog, seeRole, seeText, type Scope,
 } from '../../../.storybook/storyHelpers'
 import type { RecycleBin, RecycleBinEntry } from '../../api/recycleBin'
 import { RecycleBinModal } from './RecycleBinModal'
@@ -14,36 +13,21 @@ const MB = 1024 ** 2
 const removedSeries: RecycleBinEntry[] = Array.from({ length: 24 }, (_, i) => {
   const fileName = `The Ninth Kitchen - c${String(i + 1).padStart(3, '0')}.cbz`
   return {
-    id: 100 + i, seriesId: 2, seriesTitle: 'The Ninth Kitchen', seriesExists: true, fileName,
-    relativePath: `The Ninth Kitchen (2019)/${fileName}`, size: 22 * MB, reason: 'seriesDelete',
-    deletedAt: daysAgo(0.05), deletedBy: 'Maki', expiresAt: daysAhead(14), missing: false,
-    chapters: [{ number: i + 1, volume: Math.floor(i / 8) + 1, language: 'en' }],
+    id: 100 + i, seriesId: 2, seriesTitle: 'The Ninth Kitchen', seriesExists: true, fileName, relativePath: `The Ninth Kitchen (2019)/${fileName}`, size: 22 * MB, reason: 'seriesDelete',
+    deletedAt: daysAgo(0.05), deletedBy: 'Maki', expiresAt: daysAhead(14), missing: false, chapters: [{ number: i + 1, volume: Math.floor(i / 8) + 1, language: 'en' }],
   }
 })
-const fullBin: RecycleBin = {
-  ...recycleBin,
-  totalBytes: recycleBin.totalBytes + removedSeries.length * 22 * MB,
-  entries: [...recycleBin.entries, ...removedSeries],
-}
+const fullBin: RecycleBin = { ...recycleBin, totalBytes: recycleBin.totalBytes + removedSeries.length * 22 * MB, entries: [...recycleBin.entries, ...removedSeries] }
 const withBin = (bin: RecycleBin) => settingsMsw(getJson('/recyclebin', bin))
-
-const meta = {
-  component: RecycleBinModal,
-  tags: ['ai-generated'],
-  args: { opened: true, onClose: fn() },
-  parameters: { msw: withBin(fullBin) },
-} satisfies Meta<typeof RecycleBinModal>
+const meta = { component: RecycleBinModal, tags: ['ai-generated'], args: { opened: true, onClose: fn() }, parameters: { msw: withBin(fullBin) } } satisfies Meta<typeof RecycleBinModal>
 
 export default meta
 type Story = StoryObj<typeof meta>
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
-
 const groupOf = async (m: Scope, name: string) => within(await m.findByRole('region', { name }))
 const binStory = (run: (m: Scope, ctx: PlayCtx) => Promise<void>, bin?: RecycleBin): Story => ({
-  ...(bin ? { parameters: { msw: withBin(bin) } } : {}),
-  play: async (ctx) => run(await dialogOf('Recycle bin', ctx.canvasElement), ctx),
+  ...(bin ? { parameters: { msw: withBin(bin) } } : {}), play: async (ctx) => run(await dialogOf('Recycle bin', ctx.canvasElement), ctx),
 })
-
 export const Default = binStory(async (m) => {
   await seeText(m, 'Lanterns Over Kasumi - c131.cbz', 'No longer in the library', 'The file is missing from the bin folder.', '27 files, 840 MB')
   const kitchen = await groupOf(m, 'The Ninth Kitchen')
@@ -84,10 +68,7 @@ export const EmptyConfirm = binStory(async (m, { canvasElement, userEvent }) => 
   await seeText(d, /^Every file in the bin, 27 files and .+, goes from disk\. This can't be undone\.$/)
   await seeRole(d, 'button', 'Delete 27 files')
 })
-export const Empty = binStory(async (m) => {
-  await seeText(m, 'The recycle bin is empty')
-  await isDisabled(m, 'button', 'Empty bin')
-}, { ...recycleBin, entries: [], totalBytes: 0 })
+export const Empty = binStory(async (m) => { await seeText(m, 'The recycle bin is empty'); await isDisabled(m, 'button', 'Empty bin') }, { ...recycleBin, entries: [], totalBytes: 0 })
 export const EscapeClosesOnlyTheConfirm = binStory(async (m, { args, canvasElement, userEvent }) => {
   const body = bodyOf(canvasElement)
   await m.findByRole('button', { name: 'Empty bin' })

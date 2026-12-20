@@ -6,28 +6,20 @@ import { noRole, route, type Scope } from '../../../.storybook/storyHelpers'
 import type { ReaderManifest } from '../../api/reader'
 import ReaderPage from './ReaderPage'
 
-const meta = {
-  component: ReaderPage,
-  tags: ['ai-generated'],
-  parameters: { layout: 'fullscreen', ...route('/read/:chapterId', ['/read/1132']) },
-} satisfies Meta<typeof ReaderPage>
+const meta = { component: ReaderPage, tags: ['ai-generated'], parameters: { layout: 'fullscreen', ...route('/read/:chapterId', ['/read/1132']) } } satisfies Meta<typeof ReaderPage>
 
 export default meta
 type Story = StoryObj<typeof meta>
 type Pt = { x: number; y: number }
-
-const withPrefs = (prefs: Partial<ReaderManifest['prefs']>) =>
-  getJson('/reader/chapter/:id', { ...chapters[1132], prefs: { ...chapters[1132].prefs, ...prefs } })
+const withPrefs = (prefs: Partial<ReaderManifest['prefs']>) => getJson('/reader/chapter/:id', { ...chapters[1132], prefs: { ...chapters[1132].prefs, ...prefs } })
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const pName = (n: number) => `Chapter 132 - page ${n}`
 const seeP = (c: Scope, n: number) => waitFor(() => expect(c.getByRole('img', { name: pName(n) })).toBeVisible())
 const noP = (c: Scope, n: number) => noRole(c, 'img', pName(n))
 const spread = (c: Pt, d: number): [Pt, Pt] => [{ x: c.x - d, y: c.y }, { x: c.x + d, y: c.y }]
-
 const fire = (el: HTMLElement, type: string, id: number, p: Pt, pointerType = 'touch') =>
   el.dispatchEvent(new PointerEvent(type, {
-    bubbles: true, cancelable: true, composed: true, pointerId: id, pointerType,
-    isPrimary: id === 1, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: p.x, clientY: p.y,
+    bubbles: true, cancelable: true, composed: true, pointerId: id, pointerType, isPrimary: id === 1, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: p.x, clientY: p.y,
   }))
 
 function drag(s: HTMLElement, a: Pt, b: Pt, pointerType = 'touch') {
@@ -40,14 +32,10 @@ function drag(s: HTMLElement, a: Pt, b: Pt, pointerType = 'touch') {
 function pinch(s: HTMLElement, c: Pt, from: number, to: number) {
   const [a, b] = spread(c, from)
   fire(s, 'pointerdown', 1, a); fire(s, 'pointerdown', 2, b)
-  for (let i = 1; i <= 8; i++) {
-    const [p, q] = spread(c, from + ((to - from) * i) / 8)
-    fire(s, 'pointermove', 1, p); fire(s, 'pointermove', 2, q)
-  }
+  for (let i = 1; i <= 8; i++) { const [p, q] = spread(c, from + ((to - from) * i) / 8); fire(s, 'pointermove', 1, p); fire(s, 'pointermove', 2, q) }
   const [p, q] = spread(c, to)
   fire(s, 'pointerup', 2, q); fire(s, 'pointerup', 1, p)
 }
-
 const wheel = (s: HTMLElement, deltaY: number) => s.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY, deltaMode: 0 }))
 
 async function readySurface(c: Scope, el: HTMLElement, page = 6) {
@@ -58,24 +46,20 @@ async function readySurface(c: Scope, el: HTMLElement, page = 6) {
   const box = surface.getBoundingClientRect()
   return { surface, centre: { x: box.left + box.width / 2, y: box.top + box.height / 2 }, box }
 }
-
 export const SwipeTurnsThePage: Story = {
   play: async ({ canvas: c, canvasElement: el }) => {
     const { surface: s, centre: m } = await readySurface(c, el)
     drag(s, { x: m.x - 80, y: m.y }, { x: m.x + 80, y: m.y + 12 })
     await seeP(c, 7)
     await expect(el.querySelector('.reader-bar-bottom')).toHaveAttribute('data-visible', 'false')
-
     drag(s, { x: m.x, y: m.y - 120 }, { x: m.x + 70, y: m.y + 120 })
     await pause(300)
     await noP(c, 8)
     await expect(el.querySelector('.reader-bar-bottom')).toHaveAttribute('data-visible', 'false')
-
     drag(s, { x: m.x + 80, y: m.y }, { x: m.x - 80, y: m.y })
     await seeP(c, 6)
   },
 }
-
 export const SwipeFollowThroughAndSnapBack: Story = {
   play: async ({ canvas: c, canvasElement: el }) => {
     const { surface: s, centre: m } = await readySurface(c, el)
@@ -95,12 +79,9 @@ export const SwipeFollowThroughAndSnapBack: Story = {
       await waitFor(() => expect(content.style.translate).toBe(''))
       await waitFor(() => expect(s).not.toHaveAttribute('data-swiping'))
       await expect(c.getByRole('img', { name: pName(6) })).toBeVisible()
-    } finally {
-      window.matchMedia = realMatchMedia
-    }
+    } finally { window.matchMedia = realMatchMedia }
   },
 }
-
 export const WheelTurnsOncePerGesture: Story = {
   play: async ({ canvas: c, canvasElement: el }) => {
     const { surface: s } = await readySurface(c, el)
@@ -111,7 +92,6 @@ export const WheelTurnsOncePerGesture: Story = {
     await seeP(c, 7); await pause(300); await noP(c, 6)
   },
 }
-
 export const PinchZoomsAndPans: Story = {
   play: async ({ canvas: c, canvasElement: el }) => {
     const { surface: s, centre: m } = await readySurface(c, el)
@@ -120,13 +100,11 @@ export const PinchZoomsAndPans: Story = {
     await waitFor(() => expect(content.style.transform).toBe('scale(2.5)'))
     await waitFor(() => expect(s).toHaveAttribute('data-zoomed', 'true'))
     await seeP(c, 6)
-
     const left = s.scrollLeft
     drag(s, { x: m.x + 60, y: m.y }, { x: m.x - 60, y: m.y })
     await waitFor(() => expect(s.scrollLeft).toBeGreaterThan(left + 60))
     await pause(300)
     await seeP(c, 6)
-
     for (let tap = 0; tap < 2; tap++) {
       fire(s, 'pointerdown', 1, m); fire(s, 'pointerup', 1, m)
       s.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: m.x, clientY: m.y }))
@@ -148,7 +126,6 @@ function stripPinch(s: HTMLElement, c: Pt, from: number, to: number) {
   touches(s, 'touchend', spread(c, to))
   return during
 }
-
 export const PinchZoomsTheStrip: Story = {
   parameters: route('/read/:chapterId', ['/read/3040']),
   play: async ({ canvas: c, canvasElement: el }) => {
@@ -159,27 +136,22 @@ export const PinchZoomsTheStrip: Story = {
     await expect(s).toHaveAttribute('data-scroll', 'vertical')
     const b = s.getBoundingClientRect()
     const m = { x: b.left + b.width / 2, y: b.top + b.height / 2 }
-
     await expect(stripPinch(s, m, 40, 80)).toEqual({ left: s.scrollLeft, top: s.scrollTop })
     await waitFor(() => expect(strip.style.transform).toBe('scale(2)'))
     await waitFor(() => expect(s).toHaveAttribute('data-zoomed', 'true'))
     await expect(s).not.toHaveAttribute('data-scroll')
     await waitFor(() => expect(s.scrollWidth).toBeGreaterThan(s.clientWidth * 1.5))
     await waitFor(() => expect(s.scrollLeft).toBeGreaterThan(0))
-
     stripPinch(s, m, 80, 41)
     await waitFor(() => expect(strip.style.transform).toBe(''))
     await waitFor(() => expect(s).toHaveAttribute('data-scroll', 'vertical'))
     await expect(s.scrollLeft).toBe(0)
-
     stripPinch(s, m, 40, 60)
-    await waitFor(() => expect(strip.style.transform).toBe('scale(1.5)'))
-    ;(await c.findByRole('button', { name: 'Reset zoom', hidden: true })).click()
+    await waitFor(() => expect(strip.style.transform).toBe('scale(1.5)'));(await c.findByRole('button', { name: 'Reset zoom', hidden: true })).click()
     await waitFor(() => expect(strip.style.transform).toBe(''))
     await waitFor(() => expect(s).not.toHaveAttribute('data-zoomed'))
   },
 }
-
 export const KindleTapZones: Story = {
   parameters: { msw: [withPrefs({ direction: 'ltr', tapLayout: 'kindle', tapWidth: 25 })] },
   play: async ({ canvas: c, canvasElement: el, userEvent: u }) => {
@@ -193,7 +165,6 @@ export const KindleTapZones: Story = {
     await waitFor(() => expect(el.querySelector('.reader-bar-bottom')).toHaveAttribute('data-visible', 'true'))
   },
 }
-
 export const FitWidthScrollsFirst: Story = {
   parameters: { msw: [withPrefs({ fit: 'width' })] },
   play: async ({ canvas: c, canvasElement: el }) => {
@@ -201,7 +172,6 @@ export const FitWidthScrollsFirst: Story = {
     await waitFor(() => expect(s.scrollHeight).toBeGreaterThan(s.clientHeight * 1.5))
     drag(s, { x: m.x, y: m.y + 100 }, { x: m.x, y: m.y - 100 })
     await waitFor(() => expect(s.scrollTop).toBeGreaterThan(150))
-
     s.scrollTop = 0; wheel(s, 100)
     s.scrollTop = s.scrollHeight; wheel(s, 100)
     await pause(300); await noP(c, 7)

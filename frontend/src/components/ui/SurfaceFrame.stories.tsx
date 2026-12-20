@@ -11,7 +11,6 @@ const meta = {
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const WideStandard: Story = {
   play: async ({ canvasElement }) => { await waitFor(() => expect(canvasElement.querySelector('.surface-frame')).toHaveClass('surface-frame--wide', 'surface-frame--standard')) },
 }

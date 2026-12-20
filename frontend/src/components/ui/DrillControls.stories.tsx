@@ -5,8 +5,7 @@ import { expect, fn, waitFor } from 'storybook/test'
 import { clickBtn, clickRole, isChecked, seeRole, type Scope } from '../../../.storybook/storyHelpers'
 import { IconBook, IconCalendar } from '../../lib/icons'
 import {
-  DrillFooter, DrillGroup, DrillMultiChoices, DrillNumberRange,
-  DrillSearch, DrillSliderRange, DrillSwitch, DrillTriChoices,
+  DrillFooter, DrillGroup, DrillMultiChoices, DrillNumberRange, DrillSearch, DrillSliderRange, DrillSwitch, DrillTriChoices,
 } from './DrillControls'
 import { DrillRow } from './DrillPanel'
 
@@ -34,8 +33,7 @@ function Demo() {
       <DrillTriChoices label="Genres" describedBy="genres-help" include={include} exclude={exclude} options={genres} onChange={(i, e) => { setInclude(i); setExclude(e) }} />
       <DrillNumberRange
         icon={IconCalendar} title="Year" inputProps={{ min: 0, max: 9999, allowDecimal: false, thousandSeparator: false }}
-        from={{ label: 'Earliest year', placeholder: 'From', value: from, onChange: setFrom }}
-        to={{ label: 'Latest year', placeholder: 'To', value: to, onChange: setTo }}
+        from={{ label: 'Earliest year', placeholder: 'From', value: from, onChange: setFrom }} to={{ label: 'Latest year', placeholder: 'To', value: to, onChange: setTo }}
       />
       <DrillSliderRange icon={IconBook} title="Read" help="Leave at 0 to 100% to ignore." min={0} max={100} step={5} value={read} onChange={setRead} fromLabel="Read from" toLabel="Read to" format={(n) => `${n}%`} />
       <DrillSwitch label="Untagged only" checked={untagged} onChange={setUntagged} />
@@ -43,11 +41,9 @@ function Demo() {
     </Paper>
   )
 }
-
 const meta = { component: Demo, tags: ['ai-generated'], parameters: { layout: 'padded' } } satisfies Meta<typeof Demo>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const MultiPick: Story = {
   play: async ({ canvas, userEvent }) => {
     await seeRole(canvas, 'group', "Don't enhance")

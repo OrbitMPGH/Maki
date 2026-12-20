@@ -4,14 +4,10 @@ import { getFail } from '../../../.storybook/mocks/api'
 import { bodyOf, calledWith, clickBtn, dialogOf, noText, seeText } from '../../../.storybook/storyHelpers'
 import { ImportMatchFinder } from './ImportMatchFinder'
 
-const meta = {
-  component: ImportMatchFinder, tags: ['ai-generated'],
-  args: { name: 'zz_unsorted_scans_2019', initialQuery: 'Paper Crane', onPick: fn(), onClose: fn() },
-} satisfies Meta<typeof ImportMatchFinder>
+const meta = { component: ImportMatchFinder, tags: ['ai-generated'], args: { name: 'zz_unsorted_scans_2019', initialQuery: 'Paper Crane', onPick: fn(), onClose: fn() } } satisfies Meta<typeof ImportMatchFinder>
 export default meta
 type Story = StoryObj<typeof meta>
 const dlg = (el: HTMLElement) => dialogOf(/Find a match for/, el)
-
 export const SearchResults: Story = {
   play: async ({ args, canvasElement, userEvent }) => {
     await userEvent.click(await (await dlg(canvasElement)).findByRole('button', { name: /^Paper Crane Cartel\s?\d{4}$/ }, { timeout: 4000 }))
@@ -46,6 +42,5 @@ export const PasteALink: Story = {
   },
 }
 export const PastedLinkNotFound: Story = {
-  args: { initialQuery: '' },
-  play: async ({ canvasElement, userEvent }) => { await seeText(await pasteLink(canvasElement, userEvent, 'nope-999'), 'No series matches that id or link.') },
+  args: { initialQuery: '' }, play: async ({ canvasElement, userEvent }) => { await seeText(await pasteLink(canvasElement, userEvent, 'nope-999'), 'No series matches that id or link.') },
 }

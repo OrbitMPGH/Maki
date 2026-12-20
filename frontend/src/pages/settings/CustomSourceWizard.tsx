@@ -1,15 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import {
-  Button, Collapse, FileButton, Group, Input, List, Modal, MultiSelect, NumberInput, Radio, SegmentedControl, Select, Stack,
-  Switch, Text, TextInput, Textarea,
-} from '@mantine/core'
-import { ModalFooter, ModalHeading, ModalNote } from '../../components/ui/ModalShell'
+import { Button, Collapse, FileButton, Group, List, MultiSelect, NumberInput, Radio, Select, Stack, Switch, Text, TextInput, Textarea } from '@mantine/core'
+import { ModalNote } from '../../components/ui/ModalShell'
 import { StepStrip } from '../../components/ui/StepStrip'
-import {
-  IconChevronDown,
-  IconChevronRight,
-  IconFileImport,
-} from '../../lib/icons'
+import { IconChevronDown, IconChevronRight, IconFileImport } from '../../lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { errorText } from '../../api/errorText'
 import { languageName } from '../../api/titles'
@@ -18,23 +11,16 @@ import { CustomSourceUpdateDialog } from './CustomRepositoriesPanel'
 import { CustomSourceReport as Report } from './CustomSourceReport'
 import {
   compact, identityChangeOf, problemsOf, useProbeSearch, useProbeSite, useRevertCustomSource, useSaveCustomSource, useTestCustomSource,
-  type CustomSourceDefinition, type IdentityReason,
-  type ProbeSearchResult, type ProbeSiteResult, type Section,
+  type CustomSourceDefinition, type IdentityReason, type ProbeSearchResult, type ProbeSiteResult, type Section,
 } from '../../api/customSources'
 import { COMMON_LANGUAGES } from './sourceLanguages'
 import { MODAL_SIZE } from '../../components/ui/modalSizes'
+import { FormModal } from '../../components/FormModal'
+import { ChoiceField } from '../../components/settings/SettingsPrimitives'
 
 export type WizardMode = 'setup' | 'import' | 'edit'
-
 const STEPS = ['site', 'chapters', 'pages', 'search', 'details'] as const
-
-/** Product names, never translated. */
-const ENGINE_NAMES: Record<string, string> = {
-  madara: 'Madara',
-  mangathemesia: 'MangaThemesia',
-  keyoapp: 'Keyoapp',
-  heancms: 'HeanCMS',
-}
+const ENGINE_NAMES: Record<string, string> = { madara: 'Madara', mangathemesia: 'MangaThemesia', keyoapp: 'Keyoapp', heancms: 'HeanCMS' }
 const engineName = (engine: string) => ENGINE_NAMES[engine] ?? engine
 const DETAILS = STEPS.indexOf('details')
 
@@ -42,17 +28,11 @@ function parseJson(text: string): { value: Section | null; invalid: boolean } {
   if (!text.trim()) return { value: null, invalid: false }
   try {
     const value: unknown = JSON.parse(text)
-    return value && typeof value === 'object' && !Array.isArray(value)
-      ? { value: value as Section, invalid: false }
-      : { value: null, invalid: true }
-  } catch {
-    return { value: null, invalid: true }
-  }
+    return value && typeof value === 'object' && !Array.isArray(value) ? { value: value as Section, invalid: false } : { value: null, invalid: true }
+  } catch { return { value: null, invalid: true } }
 }
-
 const pretty = (value: unknown) => JSON.stringify(compact(value ?? {}), null, 2)
 
-/** A section of the draft as JSON, applied when it parses. */
 function Advanced({ value, onApply, label }: { value: unknown; onApply: (section: Section | null) => void; label: string }) {
   const { t } = useLingui()
   const [open, setOpen] = useState(false)
@@ -63,33 +43,18 @@ function Advanced({ value, onApply, label }: { value: unknown; onApply: (section
   return (
     <Stack gap={6}>
       <Button
-        variant="subtle"
-        size="compact-sm"
-        color="var(--ink-2)"
-        justify="flex-start"
-        leftSection={open ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />}
-        onClick={() => setOpen((o) => !o)}
+        variant="subtle" size="compact-sm" color="var(--ink-2)" justify="flex-start"
+        leftSection={open ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />} onClick={() => setOpen((o) => !o)}
       >
         <Trans>Advanced</Trans>
       </Button>
       <Collapse expanded={open}>
         <Stack gap={6}>
           <Textarea
-            value={text}
-            onChange={(e) => setText(e.currentTarget.value)}
-            autosize
-            minRows={6}
-            maxRows={18}
-            spellCheck={false}
-            aria-label={label}
-            styles={{ input: { fontFamily: 'var(--mantine-font-family-monospace)', fontSize: 'var(--type-micro)' } }}
-            error={invalid ? t`This is not valid JSON.` : undefined}
+            value={text} onChange={(e) => setText(e.currentTarget.value)} autosize minRows={6} maxRows={18} spellCheck={false} aria-label={label}
+            styles={{ input: { fontFamily: 'var(--mantine-font-family-monospace)', fontSize: 'var(--type-micro)' } }} error={invalid ? t`This is not valid JSON.` : undefined}
           />
-          <Group justify="flex-end">
-            <Button size="xs" variant="default" disabled={invalid || text === external} onClick={() => onApply(parsed)}>
-              <Trans>Apply</Trans>
-            </Button>
-          </Group>
+          <Group justify="flex-end"><Button size="xs" variant="default" disabled={invalid || text === external} onClick={() => onApply(parsed)}><Trans>Apply</Trans></Button></Group>
         </Stack>
       </Collapse>
     </Stack>
@@ -104,22 +69,12 @@ function ChapterTable({ rows, count }: { rows: { number: number | null; text: st
     <Stack gap={4}>
       <div className="hair-table-wrap">
         <table className="hair-table">
-          <thead>
-            <tr>
-              <th><Trans>Number</Trans></th>
-              <th><Trans>Text</Trans></th>
-              <th><Trans>Date</Trans></th>
-            </tr>
-          </thead>
+          <thead><tr><th><Trans>Number</Trans></th><th><Trans>Text</Trans></th><th><Trans>Date</Trans></th></tr></thead>
           <tbody>
             {shown.map((row, i) => (
               <tr key={`${row.link ?? ''}-${i}`}>
-                <td className="tnum" style={row.number === null ? { color: 'var(--danger)' } : undefined}>
-                  {row.number === null ? <Trans>none</Trans> : i18n.number(row.number)}
-                </td>
-                <td style={{ maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.link ?? undefined}>
-                  {row.text}
-                </td>
+                <td className="tnum" style={row.number === null ? { color: 'var(--danger)' } : undefined}>{row.number === null ? <Trans>none</Trans> : i18n.number(row.number)}</td>
+                <td style={{ maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.link ?? undefined}>{row.text}</td>
                 <td>{row.date ? i18n.date(new Date(row.date), { dateStyle: 'medium' }) : ''}</td>
               </tr>
             ))}
@@ -131,27 +86,10 @@ function ChapterTable({ rows, count }: { rows: { number: number | null; text: st
   )
 }
 
-/**
- * Sets up a site as a custom source in five steps, or opens an imported or stored definition on
- * the last one. Every step shows what the draft reads off the live site; nothing is saved until
- * Save, which writes through the server on its own (not Manage sources' Save changes), because a
- * definition has to be tested and the registry reloaded before anything can use it.
- */
-export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, startUrl, onSaved, onEditExisting, state = null }: {
-  opened: boolean
-  onClose: () => void
-  mode: WizardMode
-  /** The id being edited, which stays fixed. */
-  editingId: string | null
-  /** A stored or imported definition; the setup flow starts without one. */
-  initial: CustomSourceDefinition | null
-  /** A series address to start from, as the series page's "Set up this site" passes. */
-  startUrl?: string | null
-  onSaved: (sourceName: string, created: boolean) => void
-  /** Opens an existing custom source instead, when the pasted site already has one. */
-  onEditExisting?: (id: string) => void
-  /** The edited source as Manage sources lists it: where it came from, whether an update waits. */
-  state?: CustomSourceState | null
+export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, startUrl, onSaved, onEditExisting, state = null }:  {
+  opened: boolean; onClose: () => void; mode: WizardMode; editingId: string | null; initial: CustomSourceDefinition | null;
+  startUrl?: string | null; onSaved: (sourceName: string, created: boolean) => void; onEditExisting?: (id: string) => void;
+  state?: CustomSourceState | null;
 }) {
   const { t } = useLingui()
   const [step, setStep] = useState(0)
@@ -175,7 +113,6 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
   const [updateOpen, setUpdateOpen] = useState(false)
   const origin = mode === 'edit' ? state?.origin ?? null : null
   const repositoryName = origin ? (origin.repositoryName ?? origin.repository ?? '') : ''
-
   useEffect(() => {
     if (!opened) return
     const start = mode === 'setup' ? null : (initial ?? {})
@@ -199,17 +136,12 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
     setUpdateOpen(false)
     // Reset only when the wizard opens on new content, not on every mutation identity change.
   }, [opened, mode, initial, startUrl])
-
-  // A stored definition is checked against the site straight away, so a broken one shows which part broke.
   useEffect(() => {
     if (!opened || mode !== 'edit' || !initial) return
     const stored = compact(initial)
     setTestedKey(JSON.stringify(stored))
     test.mutate(stored)
   }, [opened, mode, initial])
-
-  // Where a stored entry came from is the server's to keep; sending it back would only count its
-  // whole previous version against the size limit.
   const definition = useMemo(() => {
     if (!draft) return null
     const { origin: _origin, previous: _previous, detached: _detached, ...rest } = compact(draft)
@@ -223,38 +155,27 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
   const identity = identityChangeOf(save.error)
   const otherError = !problems && !identity ? (test.error ?? save.error) : null
   const canSave = definition !== null && !idChanged && (mode === 'edit' || report?.passed === true)
-
-  function update(patch: Partial<CustomSourceDefinition>) {
-    setDraft((current) => ({ ...(current ?? {}), ...patch }))
-  }
-
+  function update(patch: Partial<CustomSourceDefinition>) { setDraft((current) => ({ ...(current ?? {}), ...patch })) }
   function finishedElsewhere() {
     if (editingId) onSaved(`custom-${editingId}`, false)
     onClose()
   }
-
   function runRevert(confirm: boolean) {
     if (!editingId) return
     revert.mutate({ id: editingId, confirm }, { onSuccess: finishedElsewhere })
   }
-
   function runTest() {
     if (!definition) return
     setTestedKey(key)
     save.reset()
     test.mutate(definition)
   }
-
   function runSave(confirm: boolean) {
     if (!definition) return
     save.mutate({ definition, confirm }, {
-      onSuccess: (result) => {
-        onSaved(result.sourceName, result.created)
-        onClose()
-      },
+      onSuccess: (result) => { onSaved(result.sourceName, result.created); onClose() },
     })
   }
-
   function readSite() {
     probe.mutate({ seriesUrl: seriesUrl.trim(), chapterUrl: chapterUrl.trim() || null }, {
       onSuccess: (result) => {
@@ -266,22 +187,15 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
       },
     })
   }
-
   function chooseChapters(index: number) {
     setChoice(index)
     const guess = site?.chapters[index]
     if (guess) update({ chapters: guess.chapters })
   }
-
   function findSearch() {
     if (!definition) return
     update({ sample: { ...definition.sample, query } })
-    probeSearch.mutate({
-      baseUrl: definition.baseUrl ?? '',
-      seriesTemplate: definition.series?.url ?? '',
-      seriesUrl: definition.sample?.seriesUrl ?? '',
-      query,
-    }, {
+    probeSearch.mutate({ baseUrl: definition.baseUrl ?? '', seriesTemplate: definition.series?.url ?? '', seriesUrl: definition.sample?.seriesUrl ?? '', query }, {
       onSuccess: (result) => {
         setFound(result)
         const usable = result.search !== null || result.catalogue !== null
@@ -290,53 +204,36 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
       },
     })
   }
-
   function chooseSearch(value: 'found' | 'none') {
     setSearchChoice(value)
     update(value === 'found' && found ? { search: found.search, catalogue: found.catalogue } : { search: null, catalogue: null })
   }
-
   function applyJson(text: string) {
     setJsonText(text)
     const { value } = parseJson(text)
     if (value) setDraft(value as CustomSourceDefinition)
   }
-
   const enabledLanguages = languageSettings ? languageSettings.order.filter((l) => !languageSettings.disabled.includes(l)) : null
   const languageOff = definition?.language && enabledLanguages && !enabledLanguages.some((l) => l.toLowerCase() === definition.language?.toLowerCase())
   const languageOptions = [...new Set([...COMMON_LANGUAGES, ...(definition?.language ? [definition.language] : [])])]
     .map((code) => ({ value: code, label: `${languageName(code) ?? code} (${code})` }))
-
   const reasonLabels: Record<IdentityReason, string> = {
-    language: t`The language changes.`,
-    host: t`The site's address changes.`,
-    chapters: t`The sample series lists different chapter numbers or ids.`,
-    imageHosts: t`Page images come from different hosts.`,
-    unverified: t`Maki could not list the sample series under both versions to compare them.`,
+    language: t`The language changes.`, host: t`The site's address changes.`, chapters: t`The sample series lists different chapter numbers or ids.`,
+    imageHosts: t`Page images come from different hosts.`, unverified: t`Maki could not list the sample series under both versions to compare them.`,
   }
-
   const engineLabel = engine ? engineName(engine) : ''
-  const presetNote = (
-    <Text size="sm" c="var(--ink-3)">
-      <Trans>The {engineLabel} preset reads this part of the site. Nothing to set up here.</Trans>
-    </Text>
-  )
-
+  const presetNote = (<Text size="sm" c="var(--ink-3)"><Trans>The {engineLabel} preset reads this part of the site. Nothing to set up here.</Trans></Text>)
   const siteEngine = site?.engine ? engineName(site.engine.engine) : ''
   const stepBody: Record<(typeof STEPS)[number], ReactNode> = {
     site: mode !== 'setup' ? (
       <Stack gap="sm">
-        <Text size="sm" c="var(--ink-3)">
-          <Trans>The test runs against this series and chapter. Replace them if the site took them down.</Trans>
-        </Text>
+        <Text size="sm" c="var(--ink-3)"><Trans>The test runs against this series and chapter. Replace them if the site took them down.</Trans></Text>
         <TextInput
-          label={t`Sample series page`}
-          value={definition?.sample?.seriesUrl ?? ''}
+          label={t`Sample series page`} value={definition?.sample?.seriesUrl ?? ''}
           onChange={(e) => update({ sample: { ...definition?.sample, seriesUrl: e.currentTarget.value } })}
         />
         <TextInput
-          label={t`Sample chapter page`}
-          value={definition?.sample?.chapterUrl ?? ''}
+          label={t`Sample chapter page`} value={definition?.sample?.chapterUrl ?? ''}
           onChange={(e) => update({ sample: { ...definition?.sample, chapterUrl: e.currentTarget.value } })}
         />
       </Stack>
@@ -345,24 +242,12 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
         <Text size="sm" c="var(--ink-3)">
           <Trans>Paste a series page from the site, and a chapter page of that series. Maki reads both and guesses where the chapters and pages are.</Trans>
         </Text>
+        <TextInput label={t`Series page`} placeholder="https://example.com/series/some-title/" value={seriesUrl} onChange={(e) => setSeriesUrl(e.currentTarget.value)} />
         <TextInput
-          label={t`Series page`}
-          placeholder="https://example.com/series/some-title/"
-          value={seriesUrl}
-          onChange={(e) => setSeriesUrl(e.currentTarget.value)}
+          label={t`Chapter page`} description={t`Optional, but the guess is far better with one.`}
+          placeholder="https://example.com/some-title-chapter-1/" value={chapterUrl} onChange={(e) => setChapterUrl(e.currentTarget.value)}
         />
-        <TextInput
-          label={t`Chapter page`}
-          description={t`Optional, but the guess is far better with one.`}
-          placeholder="https://example.com/some-title-chapter-1/"
-          value={chapterUrl}
-          onChange={(e) => setChapterUrl(e.currentTarget.value)}
-        />
-        <Group justify="flex-end">
-          <Button onClick={readSite} loading={probe.isPending} disabled={!seriesUrl.trim()}>
-            <Trans>Read the site</Trans>
-          </Button>
-        </Group>
+        <Group justify="flex-end"><Button onClick={readSite} loading={probe.isPending} disabled={!seriesUrl.trim()}><Trans>Read the site</Trans></Button></Group>
         {probe.error && <ModalNote tone="danger">{errorText(probe.error)}</ModalNote>}
         {site && (
           <Stack gap="xs">
@@ -371,59 +256,37 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
                 ? <Trans>Read {site.title ?? site.seriesId} through FlareSolverr. The source will use it too.</Trans>
                 : <Trans>Read {site.title ?? site.seriesId} directly.</Trans>}
             </ModalNote>
-            {site.chapterError && (
-              <ModalNote tone="warn"><Trans>The chapter page did not load: {site.chapterError}</Trans></ModalNote>
-            )}
+            {site.chapterError && (<ModalNote tone="warn"><Trans>The chapter page did not load: {site.chapterError}</Trans></ModalNote>)}
             {site.hostTaken && (
               <ModalNote tone="warn">
                 <Group justify="space-between" gap="xs">
                   <span><Trans>{site.hostTaken.displayName} already reads this site.</Trans></span>
                   {site.hostTaken.custom && onEditExisting && (
-                    <Button size="compact-xs" variant="default" onClick={() => onEditExisting(site.hostTaken!.custom!)}>
-                      <Trans>Edit {site.hostTaken.displayName}</Trans>
-                    </Button>
+                    <Button size="compact-xs" variant="default" onClick={() => onEditExisting(site.hostTaken!.custom!)}><Trans>Edit {site.hostTaken.displayName}</Trans></Button>
                   )}
                 </Group>
               </ModalNote>
             )}
-            {site.engine && (
-              <ModalNote tone="info">
-                <Trans>This site runs {siteEngine}, which Maki already knows how to read. The next steps are filled in.</Trans>
-              </ModalNote>
-            )}
+            {site.engine && (<ModalNote tone="info"><Trans>This site runs {siteEngine}, which Maki already knows how to read. The next steps are filled in.</Trans></ModalNote>)}
           </Stack>
         )}
       </Stack>
     ),
     chapters: engine ? presetNote : (
       <Stack gap="sm">
-        {site && site.chapters.length === 0 && (
-          <ModalNote tone="warn">
-            <Trans>Maki could not find a chapter list on the series page. Describe it under Advanced.</Trans>
-          </ModalNote>
-        )}
+        {site && site.chapters.length === 0 && (<ModalNote tone="warn"><Trans>Maki could not find a chapter list on the series page. Describe it under Advanced.</Trans></ModalNote>)}
         {site && site.chapters.length > 1 && (
           <Radio.Group value={String(choice)} onChange={(v) => chooseChapters(Number(v))} label={t`Which list holds this series' chapters?`}>
             <Stack gap={4} mt={4}>
-              {site.chapters.map((guess, i) => (
-                <Radio key={i} value={String(i)} label={t`${guess.count} links, starting with ${guess.rows[0]?.text ?? guess.rows[0]?.link ?? ''}`} />
-              ))}
+              {site.chapters.map((guess, i) => (<Radio key={i} value={String(i)} label={t`${guess.count} links, starting with ${guess.rows[0]?.text ?? guess.rows[0]?.link ?? ''}`} />))}
             </Stack>
           </Radio.Group>
         )}
-        {site?.chapters[choice] && !report && (
-          <ChapterTable rows={site.chapters[choice].rows} count={site.chapters[choice].count} />
-        )}
+        {site?.chapters[choice] && !report && (<ChapterTable rows={site.chapters[choice].rows} count={site.chapters[choice].count} />)}
         {report && <Report report={report} only={['series', 'chapters']} />}
-        <Advanced
-          label={t`Chapters section`}
-          value={definition?.chapters}
-          onApply={(section) => update({ chapters: section ?? {} })}
-        />
+        <Advanced label={t`Chapters section`} value={definition?.chapters} onApply={(section) => update({ chapters: section ?? {} })} />
         <Group justify="flex-end">
-          <Button size="xs" variant="default" onClick={runTest} loading={test.isPending} disabled={!definition}>
-            <Trans>Check against the site</Trans>
-          </Button>
+          <Button size="xs" variant="default" onClick={runTest} loading={test.isPending} disabled={!definition}><Trans>Check against the site</Trans></Button>
         </Group>
       </Stack>
     ),
@@ -438,17 +301,11 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
         )}
         {site?.pages && !report && (
           <Stack gap="xs">
-            <Text size="sm">
-              <Plural value={site.pages.count} one="# page on the sample chapter." other="# pages on the sample chapter." />
-            </Text>
+            <Text size="sm"><Plural value={site.pages.count} one="# page on the sample chapter." other="# pages on the sample chapter." /></Text>
             <Group gap="xs">
               {site.pages.preview.map((url) => (
                 <img
-                  key={url}
-                  src={url}
-                  alt=""
-                  referrerPolicy="no-referrer"
-                  loading="lazy"
+                  key={url} src={url} alt="" referrerPolicy="no-referrer" loading="lazy"
                   style={{ width: 72, height: 104, objectFit: 'cover', borderRadius: 4, background: 'var(--surface-2)' }}
                   onError={(e) => { e.currentTarget.style.visibility = 'hidden' }}
                 />
@@ -462,9 +319,7 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
         {report && <Report report={report} only={['pages', 'image']} />}
         <Advanced label={t`Pages section`} value={definition?.pages} onApply={(section) => update({ pages: section ?? {} })} />
         <Group justify="flex-end">
-          <Button size="xs" variant="default" onClick={runTest} loading={test.isPending} disabled={!definition}>
-            <Trans>Check against the site</Trans>
-          </Button>
+          <Button size="xs" variant="default" onClick={runTest} loading={test.isPending} disabled={!definition}><Trans>Check against the site</Trans></Button>
         </Group>
       </Stack>
     ),
@@ -472,15 +327,10 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
       <Stack gap="sm">
         <Group align="flex-end" gap="xs" wrap="nowrap">
           <TextInput
-            style={{ flex: 1 }}
-            label={t`Search for`}
-            description={t`The sample series' title. Maki looks for a search that finds it.`}
-            value={query}
-            onChange={(e) => setQuery(e.currentTarget.value)}
+            style={{ flex: 1 }} label={t`Search for`} description={t`The sample series' title. Maki looks for a search that finds it.`}
+            value={query} onChange={(e) => setQuery(e.currentTarget.value)}
           />
-          <Button onClick={findSearch} loading={probeSearch.isPending} disabled={!query.trim() || !definition}>
-            <Trans>Find search</Trans>
-          </Button>
+          <Button onClick={findSearch} loading={probeSearch.isPending} disabled={!query.trim() || !definition}><Trans>Find search</Trans></Button>
         </Group>
         {probeSearch.error && <ModalNote tone="danger">{errorText(probeSearch.error)}</ModalNote>}
         {found && (
@@ -489,16 +339,12 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
               {(found.search || found.catalogue) && (
                 <Radio
                   value="found"
-                  label={found.search
-                    ? t`Use the site's search (${found.results} results for this title)`
-                    : t`Use the series list page (${found.results} series), matched by title`}
+                  label={found.search ? t`Use the site's search (${found.results} results for this title)` : t`Use the series list page (${found.results} series), matched by title`}
                   description={found.titles.slice(0, 3).join(', ')}
                 />
               )}
               <Radio
-                value="none"
-                label={t`No search`}
-                description={t`Maki won't find series on this site by itself. You'll link each series by pasting its address on the series page.`}
+                value="none" label={t`No search`} description={t`Maki won't find series on this site by itself. You'll link each series by pasting its address on the series page.`}
               />
             </Stack>
           </Radio.Group>
@@ -506,14 +352,11 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
         {found && !found.search && !found.catalogue && (
           <ModalNote tone="warn">
             <Text size="sm" fw={600}>{t`No search found`}</Text>
-            <List size="xs" spacing={2}>
-              {found.tried.map((a) => <List.Item key={a.url}>{a.url}{a.error ? `: ${a.error}` : ''}</List.Item>)}
-            </List>
+            <List size="xs" spacing={2}>{found.tried.map((a) => <List.Item key={a.url}>{a.url}{a.error ? `: ${a.error}` : ''}</List.Item>)}</List>
           </ModalNote>
         )}
         <Advanced
-          label={t`Search section`}
-          value={definition?.catalogue ? { catalogue: definition.catalogue } : { search: definition?.search ?? null }}
+          label={t`Search section`} value={definition?.catalogue ? { catalogue: definition.catalogue } : { search: definition?.search ?? null }}
           onApply={(section) => update({ search: (section?.search as Section) ?? null, catalogue: (section?.catalogue as Section) ?? null })}
         />
       </Stack>
@@ -549,39 +392,23 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
         {identityChangeOf(revert.error) && (
           <ModalNote tone="warn">
             <Text size="sm" fw={600}>{identityChangeOf(revert.error)!.error}</Text>
-            <List size="sm" spacing={2}>
-              {identityChangeOf(revert.error)!.reasons.map((r) => <List.Item key={r}>{reasonLabels[r] ?? r}</List.Item>)}
-            </List>
+            <List size="sm" spacing={2}>{identityChangeOf(revert.error)!.reasons.map((r) => <List.Item key={r}>{reasonLabels[r] ?? r}</List.Item>)}</List>
             <Group justify="flex-end" mt="xs">
-              <Button size="xs" variant="default" loading={revert.isPending} onClick={() => runRevert(true)}>
-                <Trans>Revert anyway</Trans>
-              </Button>
+              <Button size="xs" variant="default" loading={revert.isPending} onClick={() => runRevert(true)}><Trans>Revert anyway</Trans></Button>
             </Group>
           </ModalNote>
         )}
         {jsonMode ? (
           <Stack gap="xs">
             <Group justify="space-between">
-              <Text size="sm" c="var(--ink-3)">
-                <Trans>Paste a definition or open a .json file. A definition only describes where Maki reads the site; nothing in it runs.</Trans>
-              </Text>
+              <Text size="sm" c="var(--ink-3)"><Trans>Paste a definition or open a .json file. A definition only describes where Maki reads the site; nothing in it runs.</Trans></Text>
               <FileButton onChange={(file) => void file?.text().then(applyJson)} accept="application/json,.json">
-                {(props) => (
-                  <Button {...props} variant="default" size="xs" leftSection={<IconFileImport size={16} />}>
-                    <Trans>Open file</Trans>
-                  </Button>
-                )}
+                {(props) => (<Button {...props} variant="default" size="xs" leftSection={<IconFileImport size={16} />}><Trans>Open file</Trans></Button>)}
               </FileButton>
             </Group>
             <Textarea
-              value={jsonText}
-              onChange={(e) => applyJson(e.currentTarget.value)}
-              autosize
-              minRows={14}
-              maxRows={24}
-              spellCheck={false}
-              aria-label={t`Definition`}
-              styles={{ input: { fontFamily: 'var(--mantine-font-family-monospace)', fontSize: 'var(--type-micro)' } }}
+              value={jsonText} onChange={(e) => applyJson(e.currentTarget.value)} autosize minRows={14} maxRows={24} spellCheck={false}
+              aria-label={t`Definition`} styles={{ input: { fontFamily: 'var(--mantine-font-family-monospace)', fontSize: 'var(--type-micro)' } }}
               error={parseJson(jsonText).invalid ? t`This is not valid JSON.` : undefined}
             />
           </Stack>
@@ -590,11 +417,8 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
             <div className="settings-field-grid" data-pairs>
               <TextInput label={t`Name`} value={definition?.name ?? ''} onChange={(e) => update({ name: e.currentTarget.value })} />
               <TextInput
-                label={t`Id`}
-                description={editingId ? t`Fixed once saved.` : t`Lowercase letters, digits and dashes.`}
-                value={definition?.id ?? ''}
-                disabled={editingId !== null}
-                onChange={(e) => update({ id: e.currentTarget.value })}
+                label={t`Id`} description={editingId ? t`Fixed once saved.` : t`Lowercase letters, digits and dashes.`}
+                value={definition?.id ?? ''} disabled={editingId !== null} onChange={(e) => update({ id: e.currentTarget.value })}
               />
             </div>
             <div className="settings-field-grid" data-pairs>
@@ -606,20 +430,9 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
                 searchable
                 allowDeselect={false}
               />
-              <Input.Wrapper label={t`Kind`}>
-                <SegmentedControl
-                  fullWidth
-                  mt={4}
-                  aria-label={t`Kind`}
-                  data={[
-                    { value: 'scanlator', label: t`Scanlation group` },
-                    { value: 'aggregator', label: t`Aggregator` },
-                    { value: 'official', label: t`Official publisher` },
-                  ]}
-                  value={definition?.kind ?? 'scanlator'}
-                  onChange={(v) => update({ kind: v })}
-                />
-              </Input.Wrapper>
+              <ChoiceField label={t`Kind`} fullWidth ariaLabel={t`Kind`} data={[
+                { value: 'scanlator', label: t`Scanlation group` }, { value: 'aggregator', label: t`Aggregator` }, { value: 'official', label: t`Official publisher` },
+              ]} value={definition?.kind ?? 'scanlator'} onChange={(v) => update({ kind: v })} />
             </div>
             {languageOff && (
               <Text size="xs" c="var(--warn)">
@@ -630,52 +443,25 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
               <MultiSelect
                 label={t`Content`}
                 data={[
-                  { value: 'manga', label: t`Manga` },
-                  { value: 'manhwa', label: t`Manhwa` },
-                  { value: 'manhua', label: t`Manhua` },
-                  { value: 'webtoon', label: t`Webtoon` },
-                  { value: 'doujinshi', label: t`Doujinshi` },
+                  { value: 'manga', label: t`Manga` }, { value: 'manhwa', label: t`Manhwa` }, { value: 'manhua', label: t`Manhua` },
+                  { value: 'webtoon', label: t`Webtoon` }, { value: 'doujinshi', label: t`Doujinshi` },
                 ]}
-                value={definition?.content ?? ['manga']}
-                onChange={(v) => update({ content: v })}
+                value={definition?.content ?? ['manga']} onChange={(v) => update({ content: v })}
               />
-              <Input.Wrapper label={t`Rating`}>
-                <SegmentedControl
-                  fullWidth
-                  mt={4}
-                  aria-label={t`Rating`}
-                  data={[
-                    { value: 'general', label: t`General` },
-                    { value: 'mature', label: t`Mature` },
-                    { value: 'adult', label: t`Adult` },
-                  ]}
-                  value={definition?.rating ?? 'general'}
-                  onChange={(v) => update({ rating: v })}
-                />
-              </Input.Wrapper>
+              <ChoiceField label={t`Rating`} fullWidth ariaLabel={t`Rating`} data={[{ value: 'general', label: t`General` }, { value: 'mature', label: t`Mature` }, { value: 'adult', label: t`Adult` },]} value={definition?.rating ?? 'general'} onChange={(v) => update({ rating: v })} />
             </div>
             <div className="settings-field-grid" data-pairs data-align="end">
               <NumberInput
-                label={t`Time between requests (ms)`}
-                min={250}
-                max={60000}
-                step={250}
-                value={definition?.minIntervalMs ?? 1000}
+                label={t`Time between requests (ms)`} min={250} max={60000} step={250} value={definition?.minIntervalMs ?? 1000}
                 onChange={(v) => typeof v === 'number' && update({ minIntervalMs: v })}
               />
-              <Switch
-                label={t`Needs FlareSolverr`}
-                checked={definition?.flareSolverr ?? false}
-                onChange={(e) => update({ flareSolverr: e.currentTarget.checked })}
-                mb={8}
-              />
+              <Switch label={t`Needs FlareSolverr`} checked={definition?.flareSolverr ?? false} onChange={(e) => update({ flareSolverr: e.currentTarget.checked })} mb={8} />
             </div>
           </Stack>
         )}
         <Group justify="flex-end">
           <Button
-            variant="subtle"
-            size="compact-xs"
+            variant="subtle" size="compact-xs"
             onClick={() => {
               if (!jsonMode) setJsonText(pretty(draft))
               setJsonMode((m) => !m)
@@ -684,17 +470,11 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
             {jsonMode ? <Trans>Edit as a form</Trans> : <Trans>Edit as JSON</Trans>}
           </Button>
         </Group>
-        {idChanged && (
-          <ModalNote tone="danger">
-            <Trans>The id of a saved source can't change. Import it as a new source instead.</Trans>
-          </ModalNote>
-        )}
+        {idChanged && (<ModalNote tone="danger"><Trans>The id of a saved source can't change. Import it as a new source instead.</Trans></ModalNote>)}
         {problems && (
           <ModalNote tone="danger">
             <Text size="sm" fw={600}>{t`The definition has problems`}</Text>
-            <List size="sm" spacing={2}>
-              {problems.map((p, i) => <List.Item key={`${p.code}-${i}`}>{p.error}</List.Item>)}
-            </List>
+            <List size="sm" spacing={2}> {problems.map((p, i) => <List.Item key={`${p.code}-${i}`}>{p.error}</List.Item>)} </List>
           </ModalNote>
         )}
         {otherError && <ModalNote tone="danger">{errorText(otherError)}</ModalNote>}
@@ -702,87 +482,40 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
         {identity && (
           <ModalNote tone="warn">
             <Text size="sm" fw={600}>{identity.error}</Text>
-            <List size="sm" spacing={2}>
-              {identity.reasons.map((r) => <List.Item key={r}>{reasonLabels[r] ?? r}</List.Item>)}
-            </List>
-            <Group justify="flex-end" mt="xs">
-              <Button size="xs" variant="default" loading={save.isPending} onClick={() => runSave(true)}>
-                <Trans>Save anyway</Trans>
-              </Button>
-            </Group>
+            <List size="sm" spacing={2}> {identity.reasons.map((r) => <List.Item key={r}>{reasonLabels[r] ?? r}</List.Item>)} </List>
+            <Group justify="flex-end" mt="xs"><Button size="xs" variant="default" loading={save.isPending} onClick={() => runSave(true)}><Trans>Save anyway</Trans></Button></Group>
           </ModalNote>
         )}
       </Stack>
     ),
   }
-
-  const stepLabels: Record<(typeof STEPS)[number], string> = {
-    site: t`Site`,
-    chapters: t`Chapters`,
-    pages: t`Pages`,
-    search: t`Search`,
-    details: t`Details and test`,
-  }
-  // Without a draft there is nothing past the first step yet; an engine fills the middle three.
+  const stepLabels: Record<(typeof STEPS)[number], string> = { site: t`Site`, chapters: t`Chapters`, pages: t`Pages`, search: t`Search`, details: t`Details and test`, }
   const reachable = (index: number) => index === 0 || (definition !== null && (!engine || index === DETAILS || index === 0))
   const nextStep = () => setStep((s) => (engine && s === 0 ? DETAILS : Math.min(DETAILS, s + 1)))
   const previousStep = () => setStep((s) => (engine && s === DETAILS ? 0 : Math.max(0, s - 1)))
-
   const title = mode === 'edit' ? <Trans>Edit custom source</Trans> : mode === 'import' ? <Trans>Import a custom source</Trans> : <Trans>Set up a site</Trans>
-
   const stepsDone = (i: number) => (i < step ? 'done' : i === step ? 'current' : 'todo')
   return (
-    <Modal
-      opened={opened}
-      onClose={onClose}
-      size={MODAL_SIZE.wide}
-      closeButtonProps={{ 'aria-label': t`Close` }}
-      title={<ModalHeading title={title} />}
-    >
-      <Stack gap="md">
-        <StepStrip
-          label={t`Steps`}
-          steps={STEPS.map((name, i) => ({
-            label: stepLabels[name],
-            state: stepsDone(i),
-            disabled: !reachable(i) || (mode === 'setup' && i > step),
-          }))}
-          onSelect={setStep}
-        />
-        {stepBody[STEPS[step]]}
-      </Stack>
-      <CustomSourceUpdateDialog
-        id={updateOpen ? editingId : null}
-        opened={updateOpen}
-        onClose={() => setUpdateOpen(false)}
-        onApplied={finishedElsewhere}
-      />
-      <ModalFooter
-        status={
-          step === DETAILS && mode !== 'edit' && definition && !report?.passed
-            ? <Trans>Saving a new source needs a test that passes.</Trans>
-            : null
-        }
-      >
-        {step > 0 && (
-          <Button variant="default" onClick={previousStep}><Trans>Back</Trans></Button>
-        )}
+    <FormModal opened={opened} onClose={onClose} size={MODAL_SIZE.wide} closeButtonProps={{ 'aria-label': t`Close` }} title={title} gap={false} status={
+          step === DETAILS && mode !== 'edit' && definition && !report?.passed ? <Trans>Saving a new source needs a test that passes.</Trans> : null
+        } actions={<>{step > 0 && (<Button variant="default" onClick={previousStep}><Trans>Back</Trans></Button>)}
         <Button variant="default" onClick={onClose}><Trans>Cancel</Trans></Button>
-        {step < DETAILS ? (
-          <Button onClick={nextStep} disabled={!definition || (mode === 'setup' && step === 0 && !site)}>
-            <Trans>Continue</Trans>
-          </Button>
-        ) : (
+        {step < DETAILS ? (<Button onClick={nextStep} disabled={!definition || (mode === 'setup' && step === 0 && !site)}><Trans>Continue</Trans></Button>) : (
           <>
-            <Button variant="default" onClick={runTest} disabled={!definition} loading={test.isPending}>
-              <Trans>Test</Trans>
-            </Button>
+            <Button variant="default" onClick={runTest} disabled={!definition} loading={test.isPending}><Trans>Test</Trans></Button>
             <Button onClick={() => runSave(false)} disabled={!canSave || identity !== null} loading={save.isPending && !identity}>
               {mode === 'edit' && report && !report.passed ? <Trans>Save anyway</Trans> : <Trans>Save</Trans>}
             </Button>
           </>
-        )}
-      </ModalFooter>
-    </Modal>
+        )}</>}>
+      <Stack gap="md">
+        <StepStrip
+          label={t`Steps`} steps={STEPS.map((name, i) => ({ label: stepLabels[name], state: stepsDone(i), disabled: !reachable(i) || (mode === 'setup' && i > step) }))}
+          onSelect={setStep}
+        />
+        {stepBody[STEPS[step]]}
+      </Stack>
+      <CustomSourceUpdateDialog id={updateOpen ? editingId : null} opened={updateOpen} onClose={() => setUpdateOpen(false)} onApplied={finishedElsewhere} />
+    </FormModal>
   )
 }

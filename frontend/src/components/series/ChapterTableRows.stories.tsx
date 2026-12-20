@@ -35,7 +35,6 @@ const baseRow: RowProps = {
   renderLabel: (label) => (typeof label === 'string' ? label : (label.message ?? '')), actions,
 }
 const tableOf = (body: ReactNode) => <Table><Table.Tbody>{body}</Table.Tbody></Table>
-
 const meta = {
   component: ChapterRow,
   tags: ['ai-generated'],
@@ -49,7 +48,6 @@ const meta = {
   ),
 } satisfies Meta<typeof ChapterRow>
 export default meta
-
 type Story = StoryObj<typeof meta>
 const row = (args: Partial<RowProps>, play?: Story['play']): Story => (play ? { args, play } : { args })
 const chRow = (n: number, patch?: Partial<ChapterDto>, extra?: Partial<RowProps>, play?: Story['play']): Story => row({ chapter: ch(n, patch), ...extra }, play)
@@ -57,7 +55,6 @@ const delisted = (n: number, status: string) => chRow(n, { delistedAt: hoursAgo(
   await expect(await canvas.findByText('Delisted')).toBeInTheDocument()
   await expect(canvas.getByText(status)).toBeInTheDocument()
 })
-
 export const WithNotes: Story = row({ noteCounts: { chapterId: ch(5).id, mine: 2, shared: 3, total: 4 } }, async ({ args, canvas, canvasElement, userEvent }) => {
   const name = /^Notes on .*Ch\. 5: 2 yours, 3 shared$/
   await userEvent.hover(await canvas.findByRole('button', { name }))
@@ -111,7 +108,6 @@ export const RowActionsMenu: Story = {
     await expect(await bodyOf(canvasElement).findByRole('menu')).toBeInTheDocument()
   },
 }
-
 const season: AnimeSpan = { key: 's1', label: 'S1', from: 1, to: 6, openEnded: false, lane: 0 }
 const spanStory = (extra: Partial<ComponentProps<typeof ChapterSpanRow>> = {}): StoryObj<typeof ChapterSpanRow> => ({
   render: () => tableOf(<ChapterSpanRow span={season} rows={chapters.slice(0, 6)} readProgress={progress} hasAnimeMarkers readTracking canEditMetadata wantedPending={false} actions={{ applyWanted: fn(), applyReadState: fn(), selectChapters: fn(), toggleSpanFold: fn() }} {...extra} />),
@@ -121,14 +117,12 @@ export const FoldedSeasonMixedWanted = spanStory({
   span: { ...season, label: 'Film + OVA', openEnded: true }, rows: chapters.slice(0, 6).map((c, i) => ({ ...c, wanted: i % 2 === 0 })),
   readProgress: new Map(), readTracking: false, canEditMetadata: false,
 })
-
 const volActions = (): ChapterVolumeRowActions => ({ applyWanted: fn(), applyReadState: fn(), download: fn(), selectChapters: fn(), toggleVolume: fn() })
 const volumeStory = (group: { volume: number | null; chapters: ChapterDto[] }, extra: Partial<ComponentProps<typeof ChapterVolumeRow>> = {}, play?: StoryObj<typeof ChapterVolumeRow>['play']): StoryObj<typeof ChapterVolumeRow> => ({
   render: () => tableOf(
     <ChapterVolumeRow
-      group={{ key: group.volume === null ? 'none' : `v${group.volume}`, ...group }} collapsed={false} readProgress={progress} queueStates={new Map()}
-      seasons={[]} readTracking nameSpan={3} progressSpan={2} columnCount={7} gapBefore={false} canEditMetadata canDownload downloadDisabled={false}
-      wantedPending={false} downloadPending={false} actions={volActions()} {...extra}
+      group={{ key: group.volume === null ? 'none' : `v${group.volume}`, ...group }} collapsed={false} readProgress={progress} queueStates={new Map()} seasons={[]} readTracking nameSpan={3}
+      progressSpan={2} columnCount={7} gapBefore={false} canEditMetadata canDownload downloadDisabled={false} wantedPending={false} downloadPending={false} actions={volActions()} {...extra}
     />,
   ),
   ...(play ? { play } : {}),
@@ -142,8 +136,7 @@ export const VolumeHeaderQueueAndFileMissing = volumeStory(
   { queueStates: new Map([[chapters[3].id, 'active'], [chapters[4].id, 'failed'], [chapters[6].id, 'held']]) },
 )
 export const VolumeHeaderDownloadCountPlay: StoryObj<typeof ChapterVolumeRow> = {
-  ...VolumeHeaderQueueAndFileMissing,
-  play: async ({ canvas }) => { await seeRole(canvas, 'button', 'Download 1 missing chapter in Volume 3'); await seeText(canvas, '1 queued', '1 removed') },
+  ...VolumeHeaderQueueAndFileMissing, play: async ({ canvas }) => { await seeRole(canvas, 'button', 'Download 1 missing chapter in Volume 3'); await seeText(canvas, '1 queued', '1 removed') },
 }
 export const VolumeHeaderWithSeasons = volumeStory(vol1, {
   seasons: [season, { key: 'mv', label: 'Movie', from: 5, to: 7, openEnded: false }, { key: 'ova', label: 'OVA', from: 3, to: 3, openEnded: false }, { ...season, key: 's2', label: 'S2', from: 20, to: 30 }],

@@ -12,21 +12,14 @@ const meta = {
   component: DiscoverDetailModal, tags: ['ai-generated'], beforeEach: resetTabState,
   args: {
     item: catalogueItem(0), inLibrarySeriesId: null, onClose: fn(), feedbackContext: { surface: 'browse' },
-    rootFolders: [
-      { id: 1, path: '/library/manga', freeSpace: 412_000_000_000, accessible: true },
-      { id: 2, path: '/library/manhwa', freeSpace: 96_000_000_000, accessible: true },
-    ],
+    rootFolders: [{ id: 1, path: '/library/manga', freeSpace: 412_000_000_000, accessible: true }, { id: 2, path: '/library/manhwa', freeSpace: 96_000_000_000, accessible: true }],
   },
   parameters: { layout: 'fullscreen', msw: discoverPage() },
 } satisfies Meta<typeof DiscoverDetailModal>
 export default meta
 type Story = StoryObj<typeof meta>
-
-const detailMsw = (patch: Record<string, unknown>) =>
-  discoverPage(http.get(api('/recommendations/detail/:id'), ({ params }) => HttpResponse.json({ ...detailFor(String(params.id)), ...patch })))
-const LONG_TITLE =
-  "I Was Reborn as the Lighthouse Keeper's Overly Honest Cartographer, and Now the Whole Salt Coast Wants Me to Redraw Every Border Before the Tide Comes In"
-
+const detailMsw = (patch: Record<string, unknown>) => discoverPage(http.get(api('/recommendations/detail/:id'), ({ params }) => HttpResponse.json({ ...detailFor(String(params.id)), ...patch })))
+const LONG_TITLE = "I Was Reborn as the Lighthouse Keeper's Overly Honest Cartographer, and Now the Whole Salt Coast Wants Me to Redraw Every Border Before the Tide Comes In"
 export const Default: Story = {
   play: async ({ canvasElement }) => {
     const d = await dialogOf(undefined, canvasElement)
@@ -45,16 +38,14 @@ export const LongTitle: Story = {
   },
 }
 export const OneShot: Story = {
-  args: { item: { ...catalogueItem(0), status: 'Completed', totalChapters: 1 } },
-  parameters: { msw: detailMsw({ status: 'Completed', totalChapters: 1, finalVolume: null }) },
+  args: { item: { ...catalogueItem(0), status: 'Completed', totalChapters: 1 } }, parameters: { msw: detailMsw({ status: 'Completed', totalChapters: 1, finalVolume: null }) },
   play: async ({ canvasElement }) => { await seeText(await dialogOf(undefined, canvasElement), 'One-shot') },
 }
 export const AllSites: Story = {
   args: { item: { ...catalogueItem(0), title: LONG_TITLE } },
   parameters: {
     msw: detailMsw({
-      title: LONG_TITLE,
-      romanizedTitle: 'Toudai Mori no Bakashoujiki na Chizushi ni Tensei Shita no de, Shio no Kaigan Zenbu ga Kokkyou wo Hikinaose to Iu',
+      title: LONG_TITLE, romanizedTitle: 'Toudai Mori no Bakashoujiki na Chizushi ni Tensei Shita no de, Shio no Kaigan Zenbu ga Kokkyou wo Hikinaose to Iu',
       links: ['mangabaka', 'anilist', 'myanimelist', 'kitsu', 'mangaupdates'].map((site) => ({ site, url: `https://${site}.example/1` })),
       sourceRatings: [{ source: 'AniList', rating: 67 }, { source: 'MyAnimeList', rating: 67 }, { source: 'MangaUpdates', rating: 68 }],
     }),
@@ -72,23 +63,19 @@ export const CollapsedBar: Story = {
     await seeRole(within(bar as HTMLElement), 'button', 'Add to library')
   },
 }
-
 const starterProfiles = [
-  ['Best copy from any source', 'Takes the sharpest copy from any site and keeps looking.'],
-  ['Never upgrade', 'Keeps the first copy. Pin a series here to skip upgrades.'],
-  ['Replace aggregator copies', 'Takes a scanlator or official copy, then stops.'],
-  ['Upgrade to digital volumes', 'Needs an indexer and a torrent client. Volumes lag by months.'],
+  ['Best copy from any source', 'Takes the sharpest copy from any site and keeps looking.'], ['Never upgrade', 'Keeps the first copy. Pin a series here to skip upgrades.'],
+  ['Replace aggregator copies', 'Takes a scanlator or official copy, then stops.'], ['Upgrade to digital volumes', 'Needs an indexer and a torrent client. Volumes lag by months.'],
   ['Upgrade to official releases', 'Replaces scanlations once MANGA Plus or Webtoons has it.'],
 ].map(([name, description], i) => ({ ...upgradeProfiles[0], id: 10 + i, name, description }))
-
 export const QualityProfilePage: Story = {
   parameters: { msw: discoverPage(getJson('/upgrade-profiles', starterProfiles)) },
   play: async ({ canvasElement }) => {
     const dialog = await bodyOf(canvasElement).findByRole('dialog')
     const d = within(dialog)
     await d.findByRole('heading', { name: 'The Salt Cartographer' })
-    const root = dialog.querySelector<HTMLElement>('.discover-modal-root')!
-    const band = dialog.querySelector<HTMLElement>('.series-hero')!
+    const root = dialog.querySelector('.discover-modal-root') as HTMLElement
+    const band = dialog.querySelector('.series-hero') as HTMLElement
     await d.findByText('quietpageturner')
     await waitFor(() => expect(root).toHaveAttribute('data-card-rest'))
     let bandHeight = 0
@@ -106,10 +93,8 @@ export const QualityProfilePage: Story = {
     await waitFor(() => expect(root).not.toHaveAttribute('data-card-deep'))
   },
 }
-
 const scoreStory = (rating: number, type: string, scoreStanding: ReturnType<typeof standingFor>, check: (dialog: HTMLElement) => Promise<unknown>): Story => ({
-  parameters: { msw: detailMsw({ rating, type, scoreStanding }) },
-  play: async ({ canvasElement }) => { await check(await bodyOf(canvasElement).findByRole('dialog')) },
+  parameters: { msw: detailMsw({ rating, type, scoreStanding }) }, play: async ({ canvasElement }) => { await check(await bodyOf(canvasElement).findByRole('dialog')) },
 })
 export const ScoreWithStanding = scoreStory(86, 'manhwa', { group: 'manhwa', groupSize: 3227, percentile: 99.7, histogram: [8, 34, 199, 839, 1228, 693, 209, 15, 2, 0] }, async (dialog) => {
   await seeText(within(dialog), 'Top 1% of popular manhwa')

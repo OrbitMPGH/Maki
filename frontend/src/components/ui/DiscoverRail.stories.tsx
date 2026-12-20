@@ -17,18 +17,11 @@ const listRow = (density: 'compact' | 'default' | 'comfortable', ownedId: number
 const engineStory = (pick: (typeof recommendedPicks)[number], play?: Story['play'], ownedId: number | null = null, seed?: string | null): Story => ({
   render: (a) => <EngineCard item={pick} inLibrarySeriesId={ownedId} onOpen={a.onOpen} seedCoverUrl={seed} />, ...(play && { play }),
 })
-const wide = (render: Story['render'], play?: Story['play']): Story => ({
-  parameters: { layout: 'padded' }, decorators: [withBox({ width: '100%' })], render, ...(play && { play }),
-})
-
-const meta = {
-  component: RecommendationCard, tags: ['ai-generated'],
-  args: { item, inLibrarySeriesId: null, onOpen: fn() }, parameters: { layout: 'centered' }, decorators: [withWidth(200)],
-} satisfies Meta<typeof RecommendationCard>
+const wide = (render: Story['render'], play?: Story['play']): Story => ({ parameters: { layout: 'padded' }, decorators: [withBox({ width: '100%' })], render, ...(play && { play }) })
+const meta = { component: RecommendationCard, tags: ['ai-generated'], args: { item, inLibrarySeriesId: null, onOpen: fn() }, parameters: { layout: 'centered' }, decorators: [withWidth(200)] } satisfies Meta<typeof RecommendationCard>
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const NotInLibrary: Story = {
   play: async ({ args, canvas, userEvent }) => { await clickBtn(canvas, userEvent, `View and add ${item.title}`); await calledWith(args.onOpen, item) },
 }
@@ -83,7 +76,6 @@ export const EngineCardWithReasons: Story = engineStory(recommendedPicks[2], asy
   await seeText(canvas, 'Fans of'); await expect(await canvas.findByTitle(/Readers who finished .* also finished this/)).toBeVisible()
 })
 export const EngineCardAuthorMatch: Story = engineStory(recommendedPicks[1], textPlay('By an author you read'), 7)
-
 const longCoRead = 'The Shy Transfer Student Keeps Leaving Notes in My Locker and I Cannot Tell Who'
 const longFeel = 'I Was Engaged to the Rival Heiress Who Hates Me More Than Anyone in Class'
 const seedPicks = [
@@ -94,7 +86,6 @@ const seedPicks = [
   { item: catalogueItem(35, { authorMatch: true, becauseOfTitle: null }), seed: null },
 ]
 const sharedSeedPicks = [40, 41, 42, 43, 44].map((n) => catalogueItem(n, { coRead: true, coReadWithTitle: 'Lanterns Over Kasumi', becauseOfTitle: null, authorMatch: false }))
-
 export const EngineCardSeedCoverCoRead: Story = engineStory(seedPicks[0].item, async ({ canvas, canvasElement }) => {
   await seeText(canvas, 'Fans of', longCoRead); await waitFor(() => expect(canvasElement.querySelector('.engine-why-seed')).toBeVisible())
 }, null, seedPicks[0].seed)

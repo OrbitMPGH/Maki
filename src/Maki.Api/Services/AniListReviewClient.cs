@@ -1,16 +1,8 @@
-using System.Globalization;
-using System.Net;
-using System.Net.Http.Json;
-using System.Text.Json;
-using System.Text.RegularExpressions;
-
 namespace Maki.Api.Services;
 
-public partial class AniListReviewClient(IHttpClientFactory httpClientFactory, ILogger<AniListReviewClient> logger)
-{
+public partial class AniListReviewClient(IHttpClientFactory httpClientFactory, ILogger<AniListReviewClient> logger) {
     public const string HttpClientName = "anilist-reviews";
     private const int MaxReviews = 3;
-
     // Fetch 6 spares because spoiler-only reviews clean down to empty.
     private const string Query = """
         query ($id: Int, $idMal: Int) {
@@ -21,80 +13,64 @@ public partial class AniListReviewClient(IHttpClientFactory httpClientFactory, I
           }
         }
         """;
-
     private readonly ReviewCache<string> _cache = new(TimeSpan.FromHours(12));
-
     internal int DropExpired() => _cache.DropExpired();
-
-    public Task<IReadOnlyList<MangaReview>?> GetReviewsAsync(int? aniListId, int? malId, CancellationToken ct = default)
-    {
+    public Task<IReadOnlyList<MangaReview>?> GetReviewsAsync(int? aniListId, int? malId, CancellationToken ct = default) {
         if (aniListId is null && malId is null) return Task.FromResult<IReadOnlyList<MangaReview>?>([]);
         var key = aniListId is int al ? $"al:{al}" : $"mal:{malId}";
         return _cache.GetOrFetchAsync(key, () => FetchAsync(aniListId, malId, ct));
     }
 
-    private async Task<IReadOnlyList<MangaReview>?> FetchAsync(int? aniListId, int? malId, CancellationToken ct)
-    {
+    private async Task<IReadOnlyList<MangaReview>?> FetchAsync(int? aniListId, int? malId, CancellationToken ct) {
         var variables = aniListId is int al
             ? new Dictionary<string, int> { ["id"] = al }
             : new Dictionary<string, int> { ["idMal"] = malId!.Value };
-        try
-        {
+        try {
             var client = httpClientFactory.CreateClient(HttpClientName);
             using var response = await client.PostAsJsonAsync(string.Empty, new { query = Query, variables }, ct);
             var body = await response.Content.ReadAsStringAsync(ct);
-
             // Unknown id returns 404 with "Media":null -> empty, not outage.
             if (response.StatusCode == HttpStatusCode.NotFound && body.Contains("\"Media\":null", StringComparison.Ordinal))
                 return [];
-            if (!response.IsSuccessStatusCode)
-            {
+            if (!response.IsSuccessStatusCode) {
                 logger.LogWarning("AniList reviews for {Key} returned {Status}", aniListId ?? malId, (int)response.StatusCode);
                 return null;
             }
             return ParseReviews(body);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or JsonException || (ex is TaskCanceledException && !ct.IsCancellationRequested))
-        {
+        } catch (Exception ex) when (ex is HttpRequestException or JsonException || (ex is TaskCanceledException && !ct.IsCancellationRequested)) {
             logger.LogWarning(ex, "Fetching AniList reviews for {Key} failed", aniListId ?? malId);
             return null;
         }
     }
 
-    internal static List<MangaReview> ParseReviews(string json)
-    {
+    internal static List<MangaReview> ParseReviews(string json) {
         using var doc = JsonDocument.Parse(json);
         List<MangaReview> reviews = [];
-        if (!doc.RootElement.TryGetProperty("data", out var data) ||
-            !data.TryGetProperty("Media", out var media) || media.ValueKind != JsonValueKind.Object ||
+        if (!doc.RootElement.TryGetProperty("data", out var data) || !data.TryGetProperty("Media", out var media) || media.ValueKind != JsonValueKind.Object ||
             !media.TryGetProperty("reviews", out var page) || page.ValueKind != JsonValueKind.Object ||
             !page.TryGetProperty("nodes", out var nodes) || nodes.ValueKind != JsonValueKind.Array)
             return reviews;
-
-        foreach (var node in nodes.EnumerateArray())
-        {
+        foreach (var node in nodes.EnumerateArray()) {
             if (reviews.Count >= MaxReviews) break;
             var title = ReviewText.JsonString(node, "summary")?.Trim();
             var text = CleanBody(ReviewText.JsonString(node, "body") ?? string.Empty);
             if (title is { Length: > 0 } && text.StartsWith(title, StringComparison.OrdinalIgnoreCase))
                 text = text[title.Length..].TrimStart();
             if (string.IsNullOrWhiteSpace(text)) continue;
-
             double? score = ReviewText.JsonInt(node, "score") is int s and > 0 ? s / 10.0 : null;
             var date = ReviewText.JsonInt(node, "createdAt") is int unix
                 ? DateTimeOffset.FromUnixTimeSeconds(unix).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null;
             var author = node.TryGetProperty("user", out var user) && user.ValueKind == JsonValueKind.Object
                 ? ReviewText.JsonString(user, "name") : null;
-
-            reviews.Add(new MangaReview(
-                author, score, ReviewText.Truncate(text), ReviewText.JsonString(node, "siteUrl"),
-                date, [], ReviewSource.AniList, title, ReviewText.JsonInt(node, "rating")));
+            reviews.Add(
+                new MangaReview(
+                author, score, ReviewText.Truncate(text), ReviewText.JsonString(node, "siteUrl"), date, [], ReviewSource.AniList,
+                title, ReviewText.JsonInt(node, "rating")));
         }
         return reviews;
     }
 
-    internal static string CleanBody(string body)
-    {
+    internal static string CleanBody(string body) {
         var text = SpoilerRegex().Replace(body, string.Empty);
         text = EmbedRegex().Replace(text, string.Empty);
         text = LineBreakTagRegex().Replace(text, "\n");

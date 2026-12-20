@@ -8529,6 +8529,7 @@ msgstr "Anmeldung mit den gespeicherten Daten nicht möglich."
 
 #: src/components/DiscoverPresets.tsx
 #: src/components/EditChaptersModal.tsx
+#: src/components/FormModal.tsx
 #: src/components/import/ImportMatchFinder.tsx
 #: src/components/import/MihonImport.tsx
 #: src/components/layout/LayoutEditSurface.tsx
@@ -8689,16 +8690,13 @@ msgstr "CBZ erstellt"
 msgid "ch {maxChapter}"
 msgstr "Kap. {maxChapter}"
 
-#. placeholder {0}: o.chapter
 #. placeholder {0}: outcome.chapter
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
 msgid "ch. {0}"
 msgstr "Kap. {0}"
 
-#. placeholder {0}: o.chapter
 #. placeholder {0}: outcome.chapter
-#. placeholder {1}: o.volume
 #. placeholder {1}: outcome.volume
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
@@ -27564,6 +27562,7 @@ msgstr "Deine Wiederherstellungscodes speichern"
 #: src/components/settings/UpgradeProfilesSection.tsx
 #: src/components/settings/useIndexerForm.ts
 #: src/components/SetupWizard.tsx
+#: src/lib/toast.tsx
 #: src/pages/SeriesDetailPage.tsx
 #: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/DropFolderSection.tsx
@@ -27574,7 +27573,6 @@ msgstr "Deine Wiederherstellungscodes speichern"
 #: src/pages/settings/PageConversionSection.tsx
 #: src/pages/settings/ReadingCards.tsx
 #: src/pages/settings/SettingsSection.tsx
-#: src/pages/settings/sharedRecord.ts
 #: src/pages/settings/SystemCards.tsx
 #: src/pages/settings/UpscalingSection.tsx
 #: src/pages/settings/UpscalingSectionSetup.tsx

@@ -18,7 +18,6 @@ let connection: HubConnection | null = null
 let connectionPromise: Promise<HubConnection> | null = null
 let generation = 0
 let connected = false
-
 const reconnectListeners = new Set<() => void>()
 const connectedListeners = new Set<() => void>()
 const latestStackToast = new Map<string, number>()
@@ -28,31 +27,17 @@ function setConnected(next: boolean) {
   connected = next
   for (const listener of connectedListeners) listener()
 }
-
-export interface PageEnhancedEvent {
-  chapterId: number
-  page: number
-  model: string
-  state: 'ready' | 'failed' | 'skipped'
-}
-
+export interface PageEnhancedEvent { chapterId: number; page: number; model: string; state: 'ready' | 'failed' | 'skipped' }
 export const PAGE_ENHANCED = 'pageEnhanced'
-
 const RETRY_DELAYS_MS = [0, 2000, 5000, 10000, 30000]
-const retryDelay = (attempt: number) =>
-  RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)] + Math.floor(Math.random() * 1000)
-
+const retryDelay = (attempt: number) => RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)] + Math.floor(Math.random() * 1000)
 const checkSession = () => { void api('/auth/me').catch(() => {}) }
 
 async function build(): Promise<HubConnection> {
   const { HubConnectionBuilder, LogLevel } = await import('@microsoft/signalr')
-  const conn = new HubConnectionBuilder()
-    .withUrl('/signalr/events')
+  const conn = new HubConnectionBuilder() .withUrl('/signalr/events')
     .withAutomaticReconnect({
-      nextRetryDelayInMilliseconds: (ctx) => {
-        checkSession()
-        return retryDelay(ctx.previousRetryCount)
-      },
+      nextRetryDelayInMilliseconds: (ctx) => { checkSession(); return retryDelay(ctx.previousRetryCount) },
     })
     .configureLogging(LogLevel.Warning)
     .build()
@@ -107,11 +92,7 @@ export function stopConnection(): void {
   if (conn) void conn.stop()
 }
 
-function watchConnected(listener: () => void) {
-  connectedListeners.add(listener)
-  return () => { connectedListeners.delete(listener) }
-}
-
+function watchConnected(listener: () => void) { connectedListeners.add(listener); return () => { connectedListeners.delete(listener) } }
 export const useHubConnected = (): boolean => useSyncExternalStore(watchConnected, () => connected)
 
 function subscribe(cb: (conn: HubConnection) => void): () => void {
@@ -123,10 +104,7 @@ function subscribe(cb: (conn: HubConnection) => void): () => void {
 export function onHubEvent<T>(event: string, handler: (payload: T) => void): () => void {
   const listener = (payload: T) => handler(payload)
   const unsubscribe = subscribe((conn) => conn.on(event, listener))
-  return () => {
-    unsubscribe()
-    connection?.off(event, listener)
-  }
+  return () => { unsubscribe(); connection?.off(event, listener) }
 }
 
 export function useHubEvent<T>(event: string, handler: (payload: T) => void) {
@@ -134,18 +112,14 @@ export function useHubEvent<T>(event: string, handler: (payload: T) => void) {
   handlerRef.current = handler
   useEffect(() => onHubEvent<T>(event, (payload) => handlerRef.current(payload)), [event])
 }
-
 const RECONNECT_KEYS = [
-  ['queue'], ['queue-summary'], ['queue-history'], ['queue-pause'], ['queue-eta'],
-  ['inbox'], ['notes'], ['series'], ['series-files'], ['chapters'],
-  ['reader-continue'], ['reader-ending'], ['reader-progress'], ['progress'],
-  ['sourcemappings'], ['sourcenearmisses'], ['source-order'], ['sourcematch-progress'],
-  ['requests'], ['home'], ['system', 'update'], ['settings', 'metadata'],
+  ['queue'], ['queue-summary'], ['queue-history'], ['queue-pause'], ['queue-eta'], ['inbox'], ['notes'], ['series'], ['series-files'],
+  ['chapters'], ['reader-continue'], ['reader-ending'], ['reader-progress'], ['progress'], ['sourcemappings'], ['sourcenearmisses'],
+  ['source-order'], ['sourcematch-progress'], ['requests'], ['home'], ['system', 'update'], ['settings', 'metadata'],
 ] as const
 
 export function useLiveEvents() {
   const qc = useQueryClient()
-
   useEffect(() => {
     const seriesList = createSeriesListRefresher(qc)
     const timers: ReturnType<typeof setTimeout>[] = []
@@ -158,30 +132,20 @@ export function useLiveEvents() {
       }
       return { schedule, clear: () => { if (id !== null) { clearTimeout(id); id = null } } }
     }
-
     const queueRefetch = makeCoalescer(2000, () => void qc.invalidateQueries({ queryKey: ['queue'] }))
     const historyRefetch = makeCoalescer(1500, () => void qc.invalidateQueries({ queryKey: ['queue-history'] }))
     const summaryRefetch = makeCoalescer(1000, () => void qc.invalidateQueries({ queryKey: ['queue-summary'] }))
-
     let seriesTimer: ReturnType<typeof setTimeout> | null = null
     const importedSeries = new Set<number>()
-
-    // Keep completed items on the series queue until chapter rows receive the file.
     const held = new Map<number, Map<number, QueueItemDto>>()
     const heldTimers = new Map<number, ReturnType<typeof setTimeout>>()
     const releaseHeld = (seriesId: number, itemIds: number[]) => {
       const items = held.get(seriesId)
       if (!items || itemIds.length === 0) return
-      for (const id of itemIds) {
-        items.delete(id)
-        clearTimeout(heldTimers.get(id))
-        heldTimers.delete(id)
-      }
+      for (const id of itemIds) { items.delete(id); clearTimeout(heldTimers.get(id)); heldTimers.delete(id) }
       if (items.size === 0) held.delete(seriesId)
       const drop = new Set(itemIds)
-      qc.setQueryData<QueueHistoryDto>(['queue', 'series', seriesId], (old) =>
-        old && Array.isArray(old.items) ? { ...old, items: old.items.filter((q) => !drop.has(q.id)) } : old,
-      )
+      qc.setQueryData<QueueHistoryDto>(['queue', 'series', seriesId], (old) => old && Array.isArray(old.items) ? { ...old, items: old.items.filter((q) => !drop.has(q.id)) } : old)
     }
     const holdCompleted = (item: QueueItemDto, shown: QueueItemDto) => {
       let items = held.get(item.seriesId)
@@ -190,7 +154,6 @@ export function useLiveEvents() {
       clearTimeout(heldTimers.get(item.id))
       heldTimers.set(item.id, setTimeout(() => releaseHeld(item.seriesId, [item.id]), 30_000))
     }
-
     const unsubscribeCache = qc.getQueryCache().subscribe((event) => {
       if (event.type !== 'updated' || event.action.type !== 'success') return
       const [root, a, b] = event.query.queryKey as unknown[]
@@ -202,10 +165,7 @@ export function useLiveEvents() {
         releaseHeld(
           a,
           [...items.values()]
-            .filter((q) => {
-              const ch = q.chapterId == null ? undefined : byId.get(q.chapterId)
-              return !ch || ch.hasFile
-            })
+            .filter((q) => { const ch = q.chapterId == null ? undefined : byId.get(q.chapterId); return !ch || ch.hasFile })
             .map((q) => q.id),
         )
       } else if (root === 'queue' && a === 'series' && typeof b === 'number') {
@@ -217,36 +177,24 @@ export function useLiveEvents() {
         if (missing.length > 0) qc.setQueryData<QueueHistoryDto>(['queue', 'series', b], { ...data, items: [...missing, ...data.items] })
       }
     })
-
     const flushSeriesRefresh = () => {
       if (isPageScrolling()) { seriesTimer = setTimeout(flushSeriesRefresh, 250); return }
       seriesTimer = null
       const ids = [...importedSeries]
       importedSeries.clear()
-      for (const id of ids) {
-        invalidateAll(qc, [['chapters', id], ['series-files', id], ['reader-continue', id], ['reader-ending', id]])
-      }
+      for (const id of ids) { invalidateAll(qc, [['chapters', id], ['series-files', id], ['reader-continue', id], ['reader-ending', id]]) }
       if (ids.length > 0) void qc.invalidateQueries({ queryKey: ['home', 'recently-added'] })
       seriesList.flush()
     }
-    const scheduleSeriesRefresh = () => {
-      seriesTimer ??= setTimeout(flushSeriesRefresh, 3000)
-    }
-
+    const scheduleSeriesRefresh = () => { seriesTimer ??= setTimeout(flushSeriesRefresh, 3000) }
     const onReconnected = () => invalidateAll(qc, RECONNECT_KEYS)
     reconnectListeners.add(onReconnected)
-
     const registered: Array<[string, Parameters<HubConnection['off']>[1]]> = []
     let liveConn: HubConnection | null = null
-    const listen = (conn: HubConnection, name: string, handler: Parameters<HubConnection['on']>[1]) => {
-      conn.on(name, handler)
-      registered.push([name, handler])
-    }
-
+    const listen = (conn: HubConnection, name: string, handler: Parameters<HubConnection['on']>[1]) => { conn.on(name, handler); registered.push([name, handler]) }
     const unsubscribe = subscribe((conn) => {
       liveConn = conn
       invalidateAll(qc, [['queue-summary'], ['queue-pause']])
-
       listen(conn, 'queueUpdated', (item: QueueItemDto) => {
         const isDone = item.status === 'Completed' || item.status === 'Cancelled'
         if (!isDone && isQueueRemovalPending(item.id)) return
@@ -261,18 +209,10 @@ export function useLiveEvents() {
         if (isDone) historyRefetch.schedule()
         summaryRefetch.schedule()
       })
-
       listen(conn, 'queuePauseChanged', () => invalidateAll(qc, [['queue-pause'], ['queue-eta']]))
       listen(conn, 'queueReordered', () => void qc.invalidateQueries({ queryKey: ['queue'] }))
-
-      listen(conn, 'chapterImported', ({ seriesId }: { seriesId: number }) => {
-        importedSeries.add(seriesId)
-        seriesList.mark(seriesId)
-        scheduleSeriesRefresh()
-      })
-
+      listen(conn, 'chapterImported', ({ seriesId }: { seriesId: number }) => { importedSeries.add(seriesId); seriesList.mark(seriesId); scheduleSeriesRefresh() })
       const matchGeneration = new Map<number, number>()
-
       listen(conn, 'sourceMatchFinished', ({ seriesId, failedSources }: { seriesId: number; failedSources?: string[] }) => {
         const gen = matchGeneration.get(seriesId) ?? 0
         qc.setQueryData(['sourcematch-failed', seriesId], failedSources ?? [])
@@ -280,44 +220,28 @@ export function useLiveEvents() {
         seriesList.mark(seriesId)
         scheduleSeriesRefresh()
         void Promise.allSettled([
-          qc.invalidateQueries({ queryKey: ['sourcemappings', seriesId] }),
-          qc.invalidateQueries({ queryKey: ['sourcenearmisses', seriesId] }),
-          qc.invalidateQueries({ queryKey: ['source-order', seriesId] }),
-          qc.invalidateQueries({ queryKey: ['series', seriesId] }),
-        ]).finally(() => {
-          if ((matchGeneration.get(seriesId) ?? 0) === gen) qc.setQueryData(['sourcematch-progress', seriesId], {})
-        })
+          qc.invalidateQueries({ queryKey: ['sourcemappings', seriesId] }), qc.invalidateQueries({ queryKey: ['sourcenearmisses', seriesId] }),
+          qc.invalidateQueries({ queryKey: ['source-order', seriesId] }), qc.invalidateQueries({ queryKey: ['series', seriesId] }),
+        ]).finally(() => { if ((matchGeneration.get(seriesId) ?? 0) === gen) qc.setQueryData(['sourcematch-progress', seriesId], {}) })
       })
-
       listen(conn, 'seriesFilesLinked', ({ seriesId }: { seriesId: number }) => {
         invalidateAll(qc, [['chapters', seriesId], ['series-files', seriesId], ['series', seriesId]])
         seriesList.mark(seriesId)
         scheduleSeriesRefresh()
       })
-
       listen(conn, 'sourceMatchProgress', ({ seriesId, sourceName, state }: { seriesId: number; sourceName: string; state: SourceMatchState }) => {
         if (state === 'Searching') matchGeneration.set(seriesId, (matchGeneration.get(seriesId) ?? 0) + 1)
-        qc.setQueryData<SourceMatchProgress>(['sourcematch-progress', seriesId], (prev) =>
-          state === 'Searching' && prev?.[sourceName] ? prev : { ...prev, [sourceName]: state },
-        )
+        qc.setQueryData<SourceMatchProgress>(['sourcematch-progress', seriesId], (prev) => state === 'Searching' && prev?.[sourceName] ? prev : { ...prev, [sourceName]: state })
         if (state === 'Searching') qc.setQueryData(['sourcematch-failed', seriesId], [])
       })
-
       listen(conn, 'readProgressChanged', ({ seriesId }: { seriesId: number }) => {
-        invalidateAll(qc, [
-          ['reader-progress', seriesId], ['reader-continue', seriesId],
-          ['chapters', seriesId, 'summary'], ['series', seriesId], ['home'], ['progress'],
-        ])
+        invalidateAll(qc, [['reader-progress', seriesId], ['reader-continue', seriesId], ['chapters', seriesId, 'summary'], ['series', seriesId], ['home'], ['progress']])
         seriesList.mark(seriesId)
         scheduleSeriesRefresh()
       })
-
-      listen(conn, 'chapterNotesChanged', ({ seriesId, chapterId }: { seriesId: number; chapterId: number }) =>
-        refreshNotes(qc, seriesId, chapterId),
-      )
+      listen(conn, 'chapterNotesChanged', ({ seriesId, chapterId }: { seriesId: number; chapterId: number }) => refreshNotes(qc, seriesId, chapterId))
       listen(conn, 'updateAvailable', () => void qc.invalidateQueries({ queryKey: ['system', 'update'] }))
       listen(conn, 'seriesRequested', () => void qc.invalidateQueries({ queryKey: ['requests'] }))
-
       listen(conn, 'inboxNotification', async (item: InboxPush) => {
         qc.setQueryData(['inbox', 'unread'], { count: item.unread })
         void qc.invalidateQueries({ queryKey: ['inbox', 'feed'] })
@@ -330,14 +254,11 @@ export function useLiveEvents() {
           latestStackToast.set(item.stack, item.id)
         }
         notifications.show({
-          id: item.stack ? `inbox-${item.stack}` : `inbox-${item.id}`,
-          title: createElement(InboxToastTitle, { title: item.title, count: item.repeatCount }),
-          message: item.body,
-          color: item.level === 'error' ? 'var(--danger)' : item.level === 'warning' ? 'var(--warn)' : undefined,
+          id: item.stack ? `inbox-${item.stack}` : `inbox-${item.id}`, title: createElement(InboxToastTitle, { title: item.title, count: item.repeatCount }),
+          message: item.body, color: item.level === 'error' ? 'var(--danger)' : item.level === 'warning' ? 'var(--warn)' : undefined,
         })
       })
     })
-
     return () => {
       unsubscribe()
       reconnectListeners.delete(onReconnected)

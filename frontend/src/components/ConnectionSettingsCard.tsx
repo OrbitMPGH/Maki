@@ -5,78 +5,29 @@ import { SettingsSection } from '../pages/settings/SettingsSection'
 import { SaveButton } from './settings/SaveButton'
 import { FieldAction } from './settings/FieldAction'
 import { ConnectionStatus, ConnectionTestDetail } from './ConnectionSettingsCardStatus'
-import { notifications } from '../lib/toast'
+import { okToast } from '../lib/toast'
 import { Trans } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
-import {
-  useConnectionSettings,
-  useSaveConnectionSettings,
-  useTestConnectionSettings,
-  type ConnectionName,
-} from '../api/hooks'
+import { useConnectionSettings, useSaveConnectionSettings, useTestConnectionSettings, type ConnectionName } from '../api/hooks'
 
 export interface ConnectionField {
-  key: string
-  label: string
-  placeholder?: string
-  description?: string
-  secret?: boolean
-  /** Renders a Select instead of a text input. */
-  options?: { value: string; label: string }[]
+  key: string; label: string; placeholder?: string; description?: string; secret?: boolean; options?: { value: string; label: string }[];
 }
-
 type FieldValues = Record<string, string | null>
-
-/** A static list, or one that depends on the current form values (a field that appears or changes placeholder with another field). */
 export type ConnectionFields = ConnectionField[] | ((values: FieldValues) => ConnectionField[])
+export interface SaveGroup { dirty: boolean; saving: boolean; commit: () => Promise<unknown>; reset: () => void }
+const savedToast = () => okToast(now`Saved`)
 
-export interface SaveGroup {
-  dirty: boolean
-  saving: boolean
-  /** Saves without a toast of its own; rejects on failure (the global mutation handler reports it). */
-  commit: () => Promise<unknown>
-  reset: () => void
-}
-
-const savedToast = () => notifications.show({ message: now`Saved`, color: 'var(--ok)' })
-
-/** Generic URL+credentials settings card with Test/Save, used for every external service connection. */
-export function ConnectionSettingsCard({
-  name,
-  title,
-  description,
-  fields,
-  extra,
-  children,
-}: {
-  name: ConnectionName
-  title: string
-  description?: string
-  fields: ConnectionFields
-  /** A second set of fields in the same card that saves through its own endpoint. */
-  extra?: SaveGroup
-  children?: ReactNode
-}) {
+export function ConnectionSettingsCard({ name, title, description, fields, extra, children }:  { name: ConnectionName; title: string; description?: string; fields: ConnectionFields; extra?: SaveGroup; children?: ReactNode }) {
   const form = useConnectionForm(name, title, fields)
   const extraDirty = extra?.dirty ?? false
   const testKey = name === 'indexer' ? undefined : name
-
   return (
     <SettingsSection
-      id={name}
-      title={title}
-      description={description}
-      status={form.loaded && <ConnectionStatus testKey={testKey} configured={form.configured} />}
-      dirty={form.dirty || extraDirty}
-      saving={form.saving || (extra?.saving ?? false)}
-      onSave={() => {
-        const jobs = [form.dirty && form.commit(), extraDirty && extra?.commit()].filter((j) => j instanceof Promise)
-        Promise.all(jobs).then(savedToast, () => {})
-      }}
-      onDiscard={() => {
-        form.reset()
-        extra?.reset()
-      }}
+      id={name} title={title} description={description} status={form.loaded && <ConnectionStatus testKey={testKey} configured={form.configured} />}
+      dirty={form.dirty || extraDirty} saving={form.saving || (extra?.saving ?? false)}
+      onSave={() => { const jobs = [form.dirty && form.commit(), extraDirty && extra?.commit()].filter((j) => j instanceof Promise); Promise.all(jobs).then(savedToast, () => {}) }}
+      onDiscard={() => { form.reset(); extra?.reset() }}
     >
       <ConnectionFieldRow form={form} />
       <ConnectionTestDetail testKey={testKey} />
@@ -85,22 +36,9 @@ export function ConnectionSettingsCard({
   )
 }
 
-/** The fields and Test/Save row on their own, for surfaces that frame a connection differently (the setup guide). */
-export function ConnectionForm({
-  name,
-  title,
-  fields,
-}: {
-  name: ConnectionName
-  title: string
-  fields: ConnectionFields
-}) {
+export function ConnectionForm({ name, title, fields }:  { name: ConnectionName; title: string; fields: ConnectionFields }) {
   const form = useConnectionForm(name, title, fields)
-  return (
-    <ConnectionFieldRow form={form}>
-      <SaveButton dirty={form.dirty} loading={form.saving} onClick={form.save} onDiscard={form.reset} />
-    </ConnectionFieldRow>
-  )
+  return <ConnectionFieldRow form={form}> <SaveButton dirty={form.dirty} loading={form.saving} onClick={form.save} onDiscard={form.reset} /> </ConnectionFieldRow>
 }
 
 function useConnectionForm(name: ConnectionName, title: string, allFields: ConnectionFields) {
@@ -110,8 +48,6 @@ function useConnectionForm(name: ConnectionName, title: string, allFields: Conne
   const [values, setValues] = useState<Record<string, string>>({})
   const [discarded, discard] = useReducer((n: number) => n + 1, 0)
   const resolve = (v: FieldValues) => (typeof allFields === 'function' ? allFields(v) : allFields)
-  // Loaded during render rather than in an effect, which left one commit with empty fields against
-  // the saved ones: the card flashed Unsaved, Discard and Save as it arrived.
   const [loadedFrom, setLoadedFrom] = useState<{ saved: typeof saved; discarded: number } | null>(null)
   if (saved && (loadedFrom?.saved !== saved || loadedFrom.discarded !== discarded)) {
     const next: Record<string, string> = {}
@@ -120,38 +56,16 @@ function useConnectionForm(name: ConnectionName, title: string, allFields: Conne
     setValues(next)
   }
   const fields = resolve(values)
-
   const dirty = saved !== undefined && fields.some((f) => (values[f.key] ?? '') !== (saved[f.key] ?? ''))
-
-  const payload = () =>
-    Object.fromEntries(fields.map((f) => [f.key, values[f.key] || null]))
-
+  const payload = () => Object.fromEntries(fields.map((f) => [f.key, values[f.key] || null]))
   return {
-    fields,
-    values,
-    loaded: saved !== undefined,
-    configured: Boolean(saved?.url),
-    setValue: (key: string, value: string) => setValues((v) => ({ ...v, [key]: value })),
-    dirty,
-    saving: save.isPending,
-    save: () => save.mutate(payload(), { onSuccess: savedToast }),
-    commit: () => save.mutateAsync(payload()),
-    reset: discard,
-    testing: test.isPending,
-    test: () =>
-      test.mutate(payload(), {
-        onSuccess: () => notifications.show({ message: now`${title} is reachable`, color: 'var(--ok)' }),
-      }),
+    fields, values, loaded: saved !== undefined, configured: Boolean(saved?.url), setValue: (key: string, value: string) => setValues((v) => ({ ...v, [key]: value })), dirty,
+    saving: save.isPending, save: () => save.mutate(payload(), { onSuccess: savedToast }), commit: () => save.mutateAsync(payload()), reset: discard, testing: test.isPending,
+    test: () => test.mutate(payload(), { onSuccess: () => okToast(now`${title} is reachable`), }),
   }
 }
 
-function ConnectionFieldRow({
-  form,
-  children,
-}: {
-  form: ReturnType<typeof useConnectionForm>
-  children?: ReactNode
-}) {
+function ConnectionFieldRow({ form, children }:  { form: ReturnType<typeof useConnectionForm>; children?: ReactNode }) {
   return (
     <Group align="flex-end" wrap="wrap" className="settings-field-row">
       {form.fields.map((f) =>
@@ -169,34 +83,17 @@ function ConnectionFieldRow({
           />
         ) : f.secret ? (
           <PasswordInput
-            key={f.key}
-            autoComplete="new-password"
-            label={f.label}
-            description={f.description}
-            placeholder={f.placeholder}
-            value={form.values[f.key] ?? ''}
-            onChange={(e) => form.setValue(f.key, e.currentTarget.value)}
-            style={{ flex: 1, minWidth: 180 }}
+            key={f.key} autoComplete="new-password" label={f.label} description={f.description} placeholder={f.placeholder}
+            value={form.values[f.key] ?? ''} onChange={(e) => form.setValue(f.key, e.currentTarget.value)} style={{ flex: 1, minWidth: 180 }}
           />
         ) : (
           <TextInput
-            key={f.key}
-            autoComplete="off"
-            label={f.label}
-            description={f.description}
-            placeholder={f.placeholder}
-            value={form.values[f.key] ?? ''}
-            onChange={(e) => form.setValue(f.key, e.currentTarget.value)}
-            style={{ flex: 1, minWidth: 180 }}
+            key={f.key} autoComplete="off" label={f.label} description={f.description} placeholder={f.placeholder}
+            value={form.values[f.key] ?? ''} onChange={(e) => form.setValue(f.key, e.currentTarget.value)} style={{ flex: 1, minWidth: 180 }}
           />
         ),
       )}
-      <FieldAction>
-        <Button variant="default" loading={form.testing} onClick={form.test}>
-          <Trans>Test</Trans>
-        </Button>
-        {children}
-      </FieldAction>
+      <FieldAction><Button variant="default" loading={form.testing} onClick={form.test}><Trans>Test</Trans></Button>{children}</FieldAction>
     </Group>
   )
 }

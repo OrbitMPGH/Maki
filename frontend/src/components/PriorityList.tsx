@@ -6,46 +6,18 @@ import { announce } from '../lib/announce'
 import { useReorderFocus } from '../lib/reorder'
 
 interface PriorityListProps {
-  /** Ids in rank order, switched-off ones included. */
-  items: string[]
-  /** The subset of `items` that is switched off. */
-  disabled: string[]
-  onChange: (order: string[], disabled: string[]) => void
-  renderLabel: (id: string) => string
-  /** Badges and hints shown after the label. */
-  renderExtra?: (id: string) => ReactNode
-  toggleLabel: (id: string) => string
-  /** Replaces the row's on/off switch, for a list that shows only the rows that are on. */
-  renderAction?: (id: string, label: string) => ReactNode
-  /** Tighter rows, for a list inside a card that holds more than the list. */
-  dense?: boolean
+  items: string[]; disabled: string[]; onChange: (order: string[], disabled: string[]) => void; renderLabel: (id: string) => string;
+  renderExtra?: (id: string) => ReactNode; toggleLabel: (id: string) => string; renderAction?: (id: string, label: string) => ReactNode;
+  dense?: boolean;
 }
 
-/**
- * A drag-ordered list with a per-row on/off switch, shared by the source and language sections of
- * Settings. A row stays in the order while switched off, so turning it back on returns it to
- * exactly the rank it had.
- */
-export function PriorityList({
-  items,
-  disabled,
-  onChange,
-  renderLabel,
-  renderExtra,
-  toggleLabel,
-  renderAction,
-  dense,
-}: PriorityListProps) {
+export function PriorityList({ items, disabled, onChange, renderLabel, renderExtra, toggleLabel, renderAction, dense }: PriorityListProps) {
   const { t } = useLingui()
   const moveButton = useReorderFocus()
-  // The real order only changes on drop. While dragging, rows are shifted purely
-  // visually (transform) to open a gap; reordering the DOM mid-drag made rows
-  // slide past the stationary cursor and re-trigger, causing a feedback loop.
   const [dragFromIndex, setDragFromIndex] = useState<number | null>(null)
   const [hoverIndex, setHoverIndex] = useState<number | null>(null)
   const [rowHeight, setRowHeight] = useState(0)
   const containerRef = useRef<HTMLDivElement>(null)
-
   function handleContainerDragOver(e: DragEvent) {
     e.preventDefault()
     if (dragFromIndex === null || !containerRef.current || rowHeight === 0) return
@@ -54,8 +26,6 @@ export function PriorityList({
     const clamped = Math.min(Math.max(rawIndex, 0), items.length - 1)
     setHoverIndex(clamped)
   }
-
-  // Only a drop on the list reorders it: dragend also fires for Escape and for a release outside.
   function commitDrag(e: DragEvent) {
     e.preventDefault()
     if (dragFromIndex !== null && hoverIndex !== null && dragFromIndex !== hoverIndex) {
@@ -66,13 +36,7 @@ export function PriorityList({
     }
     endDrag()
   }
-
-  function endDrag() {
-    setDragFromIndex(null)
-    setHoverIndex(null)
-  }
-
-  // Dragging needs a mouse; these buttons are the keyboard and touch path to the same order.
+  function endDrag() { setDragFromIndex(null); setHoverIndex(null) }
   function move(index: number, delta: number, label: string) {
     const next = [...items]
     const [moved] = next.splice(index, 1)
@@ -82,11 +46,7 @@ export function PriorityList({
     const total = next.length
     announce(t`${label} moved to position ${position} of ${total}`)
   }
-
-  function toggle(id: string, on: boolean) {
-    onChange(items, on ? disabled.filter((n) => n !== id) : [...disabled, id])
-  }
-
+  function toggle(id: string, on: boolean) { onChange(items, on ? disabled.filter((n) => n !== id) : [...disabled, id]) }
   return (
     <Stack gap={0} mb={dense ? 0 : 'md'} ref={containerRef} onDragOver={handleContainerDragOver} onDrop={commitDrag}>
       {items.map((id, i) => {
@@ -98,26 +58,15 @@ export function PriorityList({
         const label = renderLabel(id)
         return (
           <div
-            key={id}
-            className="priority-row"
+            key={id} className="priority-row"
             style={{
-              position: 'relative',
-              transform: shift ? `translateY(${shift * rowHeight}px)` : undefined,
-              transition: 'transform var(--dur-base) var(--ease)',
+              position: 'relative', transform: shift ? `translateY(${shift * rowHeight}px)` : undefined, transition: 'transform var(--dur-base) var(--ease)',
               pointerEvents: dragFromIndex !== null && i !== dragFromIndex ? 'none' : undefined,
             }}
           >
             <Group
-              justify="space-between"
-              align="center"
-              wrap="nowrap"
-              py={dense ? 8 : 12}
-              px={4}
-              draggable
+              justify="space-between" align="center" wrap="nowrap" py={dense ? 8 : 12} px={4} draggable
               onDragStart={(e) => {
-                // setDragImage on the live node still tracks it, so the ghost goes
-                // invisible along with the row once opacity flips to 0. Use a detached
-                // clone instead, it's an independent snapshot.
                 const original = e.currentTarget
                 const clone = original.cloneNode(true) as HTMLElement
                 clone.style.position = 'fixed'
@@ -132,57 +81,32 @@ export function PriorityList({
                 setHoverIndex(i)
                 setRowHeight(original.getBoundingClientRect().height)
               }}
-              onDragEnd={endDrag}
-              style={{
-                cursor: 'grab',
-                borderRadius: 'var(--mantine-radius-xs)',
-                opacity: dragFromIndex === i ? 0 : 1,
-              }}
+              onDragEnd={endDrag} style={{ cursor: 'grab', borderRadius: 'var(--mantine-radius-xs)', opacity: dragFromIndex === i ? 0 : 1 }}
             >
-              {/* Takes what the controls leave: a long name ends in an ellipsis and the extras
-                  wrap under it, so the switch and the arrows stay on the row. */}
               <Group gap="sm" wrap="nowrap" miw={0} style={{ flex: 1 }}>
                 <IconGripVertical size={16} opacity={0.5} style={{ flexShrink: 0 }} />
-                <Text size="sm" c="var(--ink-3)" w={20} style={{ flexShrink: 0 }}>
-                  {i + 1}
-                </Text>
+                <Text size="sm" c="var(--ink-3)" w={20} style={{ flexShrink: 0 }}> {i + 1} </Text>
                 <Group gap="xs" miw={0} style={{ rowGap: 4 }}>
-                  <Text size="sm" fw={500} truncate miw={0} maw="100%" c={disabled.includes(id) ? 'var(--ink-3)' : undefined}>
-                    {label}
-                  </Text>
+                  <Text size="sm" fw={500} truncate miw={0} maw="100%" c={disabled.includes(id) ? 'var(--ink-3)' : undefined}> {label} </Text>
                   {renderExtra?.(id)}
                 </Group>
               </Group>
               <Group gap={4} wrap="nowrap">
                 <span className="priority-moves">
-                  <ActionIcon
-                    variant="subtle" color="var(--neutral)"
-                    aria-label={t`Move ${label} up`}
-                    {...moveButton(`${id}:up`, i === 0, () => move(i, -1, label))}
-                    draggable={false}
-                  >
+                  <ActionIcon variant="subtle" color="var(--neutral)" aria-label={t`Move ${label} up`} {...moveButton(`${id}:up`, i === 0, () => move(i, -1, label))} draggable={false}>
                     <IconChevronUp size={16} />
                   </ActionIcon>
                   <ActionIcon
-                    variant="subtle" color="var(--neutral)"
-                    aria-label={t`Move ${label} down`}
-                    {...moveButton(`${id}:down`, i === items.length - 1, () => move(i, 1, label))}
-                    draggable={false}
+                    variant="subtle" color="var(--neutral)" aria-label={t`Move ${label} down`}
+                    {...moveButton(`${id}:down`, i === items.length - 1, () => move(i, 1, label))} draggable={false}
                   >
                     <IconChevronDown size={16} />
                   </ActionIcon>
                 </span>
-                {renderAction ? (
-                  renderAction(id, label)
-                ) : (
+                {renderAction ? (renderAction(id, label)) : (
                   <Switch
-                    size="xs"
-                    checked={!disabled.includes(id)}
-                    onChange={(e) => toggle(id, e.currentTarget.checked)}
-                    aria-label={toggleLabel(id)}
-                    // The row is draggable; without this a drag started on the switch swallows the click.
-                    onMouseDown={(e) => e.stopPropagation()}
-                    draggable={false}
+                    size="xs" checked={!disabled.includes(id)} onChange={(e) => toggle(id, e.currentTarget.checked)}
+                    aria-label={toggleLabel(id)} onMouseDown={(e) => e.stopPropagation()} draggable={false}
                   />
                 )}
               </Group>

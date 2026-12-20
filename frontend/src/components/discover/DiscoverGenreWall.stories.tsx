@@ -4,12 +4,9 @@ import { genreRails } from '../../../.storybook/mocks/discover'
 import { calledWith, clickBtn } from '../../../.storybook/storyHelpers'
 import { DiscoverGenreWall } from './DiscoverGenreWall'
 
-const meta = {
-  component: DiscoverGenreWall, tags: ['ai-generated'], args: { rails: genreRails, onOpen: fn() }, parameters: { layout: 'padded' },
-} satisfies Meta<typeof DiscoverGenreWall>
+const meta = { component: DiscoverGenreWall, tags: ['ai-generated'], args: { rails: genreRails, onOpen: fn() }, parameters: { layout: 'padded' } } satisfies Meta<typeof DiscoverGenreWall>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await clickBtn(canvas, userEvent, /Fantasy/)

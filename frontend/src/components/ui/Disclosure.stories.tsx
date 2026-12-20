@@ -13,7 +13,6 @@ const meta = {
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Closed: Story = {
   args: { count: 1, countLabel: '1 filter set', summary: 'Ongoing' },
   play: async ({ canvas, userEvent }) => {

@@ -4,16 +4,12 @@ import { seeText } from '../../../.storybook/storyHelpers'
 import PageScrubber from './PageScrubber'
 
 const meta = {
-  component: PageScrubber,
-  tags: ['ai-generated'],
-  parameters: { layout: 'padded' },
-  args: { count: 18, page: 5, shownTo: 5, rtl: false, onSeek: fn(), thumbs: [] },
+  component: PageScrubber, tags: ['ai-generated'], parameters: { layout: 'padded' }, args: { count: 18, page: 5, shownTo: 5, rtl: false, onSeek: fn(), thumbs: [] },
   decorators: [(Story) => <div className="reader-root" style={{ position: 'relative', height: 80, padding: '24px 16px' }}><div style={{ display: 'flex' }}><Story /></div></div>],
 } satisfies Meta<typeof PageScrubber>
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const BookmarksAndNotes: Story = {
   args: { bookmarked: new Set([3, 9]), noted: new Set([9, 12]) },
   play: async ({ canvas }) => {
@@ -23,14 +19,9 @@ export const BookmarksAndNotes: Story = {
     await expect(slider.querySelectorAll('.reader-scrub-segment[data-bookmarked][data-noted]')).toHaveLength(1)
   },
 }
-
 export const NoBookmarks: Story = {
-  play: async ({ canvas }) => {
-    const slider = await canvas.findByRole('slider', { name: 'Page' })
-    await expect(slider.querySelectorAll('.reader-scrub-segment[data-bookmarked]')).toHaveLength(0)
-  },
+  play: async ({ canvas }) => { const slider = await canvas.findByRole('slider', { name: 'Page' }); await expect(slider.querySelectorAll('.reader-scrub-segment[data-bookmarked]')).toHaveLength(0) },
 }
-
 export const HoverPreviewGlides: Story = {
   play: async ({ canvas, canvasElement }) => {
     const slider = await canvas.findByRole('slider', { name: 'Page' })

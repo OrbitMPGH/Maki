@@ -6,16 +6,9 @@ import { loadDiscoverDetailModal } from './discoverDetailModalChunk'
 
 const Modal = retryableLazy(() => loadDiscoverDetailModal().then((m) => ({ default: m.DiscoverDetailModal })))
 
-/** `DiscoverDetailModal` for pages in the startup bundle: loaded on first open. */
 export function LazyDiscoverDetailModal(props: ComponentProps<typeof DiscoverDetailModal>) {
   return (
-    <LazyOverlay
-      open={props.item !== null}
-      onFailed={() => {
-        Modal.reset()
-        props.onClose()
-      }}
-    >
+    <LazyOverlay open={props.item !== null} onFailed={() => { Modal.reset(); props.onClose() }}>
       {(committed) => <Modal {...props} item={committed ? props.item : null} />}
     </LazyOverlay>
   )

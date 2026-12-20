@@ -19,7 +19,6 @@ const meta = {
 } satisfies Meta<typeof MihonReview>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const AllMatched: Story = { play: textPlay('Moth Orchard') }
 export const FilterWithNoRows: Story = {
   play: async ({ canvas, userEvent }) => { await clickBtn(canvas, userEvent, 'Not found (0)'); await seeText(canvas, 'Nothing matches this filter'); await noRole(canvas, 'table') },

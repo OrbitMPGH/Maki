@@ -5,13 +5,9 @@ import { discoverPage, readingBehaviourEmpty, resetTabState, tasteInsightsUnavai
 import { clickText, seeText, textPlay } from '../../../.storybook/storyHelpers'
 import { TasteTab } from './TasteTab'
 
-const meta = {
-  component: TasteTab, tags: ['ai-generated'], beforeEach: resetTabState,
-  parameters: { layout: 'padded', msw: discoverPage() },
-} satisfies Meta<typeof TasteTab>
+const meta = { component: TasteTab, tags: ['ai-generated'], beforeEach: resetTabState, parameters: { layout: 'padded', msw: discoverPage() } } satisfies Meta<typeof TasteTab>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = {
   play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByText('How you read', {}, { timeout: 8000 })).toBeVisible()
@@ -29,9 +25,7 @@ export const Default: Story = {
 export const ShelfView: Story = {
   play: async ({ canvas, userEvent }) => { await clickText(canvas, userEvent, 'Everything you own'); await seeText(canvas, /across all 10 series you own/) },
 }
-export const Loading: Story = {
-  parameters: { msw: discoverPage(...['/recommendations/taste-insights', '/recommendations/reading-behaviour', '/recommendations/taste-profile'].map(getHang)) },
-}
+export const Loading: Story = { parameters: { msw: discoverPage(...['/recommendations/taste-insights', '/recommendations/reading-behaviour', '/recommendations/taste-profile'].map(getHang)) } }
 export const ProfileError: Story = {
   parameters: { msw: discoverPage(getFail('/recommendations/taste-profile', 500, 'The profile service is down')) },
   play: async ({ canvas }) => { await seeText(canvas, "Couldn't read your profile"); await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible() },
@@ -39,14 +33,11 @@ export const ProfileError: Story = {
 export const NothingYet: Story = {
   parameters: {
     msw: discoverPage(...getRoutes({
-      '/recommendations/taste-profile': tasteProfileEmpty,
-      '/recommendations/taste-insights': tasteInsightsUnavailable,
-      '/recommendations/reading-behaviour': readingBehaviourEmpty,
+      '/recommendations/taste-profile': tasteProfileEmpty, '/recommendations/taste-insights': tasteInsightsUnavailable, '/recommendations/reading-behaviour': readingBehaviourEmpty,
     })),
   },
   play: textPlay('Nothing to profile yet'),
 }
 export const IndexNotBuilt: Story = {
-  parameters: { msw: discoverPage(getJson('/recommendations/taste-insights', tasteInsightsUnavailable)) },
-  play: textPlay(/embedding index is not built yet/),
+  parameters: { msw: discoverPage(getJson('/recommendations/taste-insights', tasteInsightsUnavailable)) }, play: textPlay(/embedding index is not built yet/),
 }

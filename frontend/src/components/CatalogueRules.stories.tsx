@@ -11,19 +11,16 @@ import { FilterMatchCount, TermFilters, TermPicker, useTermFilters } from './Cat
 function Harness({ initial }: { initial?: RecommendationFilters }) { return <TermFilters controls={useTermFilters(null, initial)} /> }
 const meta = {
   component: TermFilters, tags: ['ai-generated'], beforeEach: resetTabState, args: { controls: undefined as never },
-  render: (_args, { parameters }) => <Harness initial={parameters.initial as RecommendationFilters | undefined} />,
-  parameters: { layout: 'padded', msw: discoverPage() },
+  render: (_args, { parameters }) => <Harness initial={parameters.initial as RecommendationFilters | undefined} />, parameters: { layout: 'padded', msw: discoverPage() },
 } satisfies Meta<typeof TermFilters>
 export default meta
 type Story = StoryObj<typeof meta>
 type Rules = NonNullable<RecommendationFilters['rules']>
-
 const tag = (name: string, extra?: Partial<CatalogueTerm>): CatalogueTerm => ({ kind: 'tag', name, ...extra })
 const genre = (name: string): CatalogueTerm => ({ kind: 'genre', name })
 const rulesStory = (play: Story['play'], ...rules: Rules): Story => ({ ...(rules.length ? { parameters: { initial: { rules } satisfies RecommendationFilters } } : {}), play })
 const levelIs = async (c: Scope, name: string, level: string) => isChecked(within(await c.findByRole('radiogroup', { name: `How strongly ${name} must apply` })), 'radio', level)
 const waitVisible = async (c: Scope, ...texts: TextMatch[]) => { for (const t of texts) await waitFor(() => expect(c.getByText(t)).toBeVisible()) }
-
 export const SimpleView = rulesStory(async ({ canvas }) => { await isChecked(canvas, 'radio', 'Simple') })
 export const SimpleWithSelections = rulesStory(textPlay('Found Family'), { mode: 'all', terms: [genre('Fantasy')] }, { mode: 'all', terms: [tag('Found Family'), tag('Travel')] }, { mode: 'none', terms: [genre('Horror'), tag('Gore')] })
 export const RulesView = rulesStory(async ({ canvas }) => { await isChecked(canvas, 'radio', 'Rules') }, { mode: 'any', terms: [genre('Fantasy'), genre('Sci-Fi')] }, { mode: 'all', terms: [tag('School', { subtags: true })] }, { mode: 'none', terms: [tag('Gore', { level: 'defining' })] })
@@ -36,11 +33,7 @@ export const RulesTagPage = rulesStory(async ({ canvas, userEvent }) => {
   await isChecked(canvas, 'radio', 'Rules')
 }, { mode: 'any', terms: [genre('Fantasy'), genre('Sci-Fi')] }, { mode: 'all', terms: [tag('School', { subtags: true })] })
 export const SwitchToRules = rulesStory(async ({ canvas, userEvent }) => { await clickText(canvas, userEvent, 'Rules'); await isChecked(canvas, 'radio', 'Rules') })
-export const TagLevels = rulesStory(async ({ canvas }) => {
-  await seeText(canvas, '+2', 'Genre')
-  await levelIs(canvas, 'Revenge', 'Core')
-  await levelIs(canvas, 'Gore', 'Defining')
-}, { mode: 'all', terms: [tag('Romance', { level: 'defining' }), tag('Revenge', { level: 'core' }), tag('Magic', { subtags: true })] }, { mode: 'none', terms: [tag('Gore', { central: true })] })
+export const TagLevels = rulesStory(async ({ canvas }) => { await seeText(canvas, '+2', 'Genre'); await levelIs(canvas, 'Revenge', 'Core'); await levelIs(canvas, 'Gore', 'Defining') }, { mode: 'all', terms: [tag('Romance', { level: 'defining' }), tag('Revenge', { level: 'core' }), tag('Magic', { subtags: true })] }, { mode: 'none', terms: [tag('Gore', { central: true })] })
 export const GenreChipPicksTheTag = rulesStory(async ({ canvas, userEvent }) => {
   const search = await canvas.findByRole('textbox', { name: 'Search tags' })
   await userEvent.type(search, 'roma')
@@ -90,7 +83,6 @@ export const MoveReplacesTheOtherLevel = rulesStory(async ({ canvas, userEvent }
   await waitFor(() => expect(canvas.getAllByRole('radiogroup', { name: 'How strongly School must apply' })).toHaveLength(1))
   await levelIs(canvas, 'School', 'Defining')
 }, { mode: 'all', terms: [tag('School', { level: 'defining' })] }, { mode: 'none', terms: [tag('School')] })
-
 const countStory = (filters: RecommendationFilters, text?: string, msw?: ReturnType<typeof discoverPage>): StoryObj => ({
   render: () => <FilterMatchCount filters={filters} />, ...(msw ? { parameters: { msw } } : {}),
   ...(text ? { play: async ({ canvas }) => { await expect(await canvas.findByText(text, {}, { timeout: 3000 })).toBeVisible() } } : {}),

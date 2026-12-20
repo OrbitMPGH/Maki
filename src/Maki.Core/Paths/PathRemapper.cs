@@ -1,12 +1,8 @@
 namespace Maki.Core.Paths;
 
-public static class PathRemapper
-{
-    public static string Map(string path, string? mapFrom, string? mapTo)
-    {
-        if (string.IsNullOrWhiteSpace(mapFrom) || string.IsNullOrWhiteSpace(mapTo))
-            return path;
-
+public static class PathRemapper {
+    public static string Map(string path, string? mapFrom, string? mapTo) {
+        if (string.IsNullOrWhiteSpace(mapFrom) || string.IsNullOrWhiteSpace(mapTo)) return path;
         var from = mapFrom.TrimEnd('/', '\\');
         var normPath = path.Replace('\\', '/');
         var normFrom = from.Replace('\\', '/');
@@ -14,7 +10,6 @@ public static class PathRemapper
         if (!normPath.StartsWith(normFrom, StringComparison.OrdinalIgnoreCase)
             || (path.Length > from.Length && normPath[from.Length] != '/'))
             return path;
-
         var sep = mapTo.Contains('/') ? '/' : '\\';
         var tail = path[from.Length..].TrimStart('/', '\\').Replace(sep == '/' ? '\\' : '/', sep);
         var to = mapTo.TrimEnd('/', '\\');

@@ -10,14 +10,10 @@ const meta = {
     label: 'Series folder format', description: 'Used when adding a series, importing one, or renaming its folder',
     value: '{Series TitleYear}', example: 'Lanterns Over Kasumi (2021)', onChange: () => {}, onCommit: fn(),
   },
-  render: function Render(args) {
-    const [value, setValue] = useState(args.value)
-    return <NamingFormatInput {...args} value={value} onChange={setValue} />
-  },
+  render: function Render(args) { const [value, setValue] = useState(args.value); return <NamingFormatInput {...args} value={value} onChange={setValue} /> },
 } satisfies Meta<typeof NamingFormatInput>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const WithExample: Story = { play: textPlay('Example: Lanterns Over Kasumi (2021)') }
 export const WithError: Story = { args: { value: '{Series Title', example: undefined, error: 'The token is not closed.' }, play: textPlay('The token is not closed.') }
 export const CommitsOnBlur: Story = {

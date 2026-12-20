@@ -13,9 +13,7 @@ function withMotion() {
   const realMatchMedia = window.matchMedia.bind(window)
   window.matchMedia = (q: string) => {
     const list = realMatchMedia(q)
-    return q === '(prefers-reduced-motion: reduce)'
-      ? ({ ...list, matches: false, addEventListener: () => {}, removeEventListener: () => {} } as MediaQueryList)
-      : list
+    return q === '(prefers-reduced-motion: reduce)' ? ({ ...list, matches: false, addEventListener: () => {}, removeEventListener: () => {} } as MediaQueryList) : list
   }
   return () => { window.matchMedia = realMatchMedia }
 }
@@ -44,14 +42,9 @@ async function navClearOfText(el: HTMLElement, user: ClickUser) {
     await user.click(next)
   }
 }
-
-const meta = {
-  component: RewindIntro, tags: ['ai-generated'], parameters: { layout: 'fullscreen' },
-  args: { stats: richStats, label: '2026', onClose: fn() },
-} satisfies Meta<typeof RewindIntro>
+const meta = { component: RewindIntro, tags: ['ai-generated'], parameters: { layout: 'fullscreen' }, args: { stats: richStats, label: '2026', onClose: fn() } } satisfies Meta<typeof RewindIntro>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = {
   play: async ({ canvasElement }) => { const b = bodyOf(canvasElement); await seeRole(b, 'dialog', '2026 Rewind'); await seeText(b, 'Your 2026') },
 }
@@ -123,10 +116,7 @@ export const EscapeCloses: Story = {
   },
 }
 export const CloseButton: Story = {
-  play: async ({ canvasElement, userEvent, args }) => {
-    await clickBtn(bodyOf(canvasElement), userEvent, 'Close Rewind')
-    await expect(args.onClose).toHaveBeenCalledOnce()
-  },
+  play: async ({ canvasElement, userEvent, args }) => { await clickBtn(bodyOf(canvasElement), userEvent, 'Close Rewind'); await expect(args.onClose).toHaveBeenCalledOnce() },
 }
 export const QuietYear: Story = {
   args: { stats: activityFor('2026-01-01', '2026-12-31', 'untracked') },

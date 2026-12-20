@@ -11,12 +11,10 @@ const modal = (el: HTMLElement) => dialogOf('Manage tags', el)
 const meta = { component: TagManagerModal, tags: ['ai-generated'], args: { opened: true, onClose: fn() }, parameters: { layout: 'fullscreen', msw: libraryHandlers } } satisfies Meta<typeof TagManagerModal>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = { play: async ({ canvasElement }) => { await seeText(await modal(canvasElement), 'Favourites', 'Waiting for volume', '0 series') } }
 export const Empty: Story = { ...tagMsw(getJson('/tags', [])), play: async ({ canvasElement }) => { await seeText(await modal(canvasElement), 'No tags yet') } }
 export const Loading: Story = {
-  ...tagMsw(getHang('/tags')),
-  play: async ({ canvasElement }) => { const d = await modal(canvasElement); await seeRole(d, 'textbox', 'New tag…'); await noText(d, 'No tags yet') },
+  ...tagMsw(getHang('/tags')), play: async ({ canvasElement }) => { const d = await modal(canvasElement); await seeRole(d, 'textbox', 'New tag…'); await noText(d, 'No tags yet') },
 }
 export const LoadFailed: Story = {
   ...tagMsw(getFail('/tags', 500)),

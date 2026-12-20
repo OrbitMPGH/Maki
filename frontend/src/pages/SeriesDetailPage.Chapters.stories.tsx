@@ -6,17 +6,10 @@ import { bodyOf, clickBtn, clickRole, dialogOf, noText, route, seeRole, seeText 
 import SeriesDetailPage from './SeriesDetailPage'
 
 const at = (id: number, query = '') => route('/series/:id', [`/series/${id}${query}`])
-
-const meta = {
-  title: 'Pages/SeriesDetailPage/Chapters',
-  component: SeriesDetailPage,
-  tags: ['ai-generated'],
-  parameters: { layout: 'fullscreen', ...at(1, '?tab=chapters'), msw: seriesMsw() },
-} satisfies Meta<typeof SeriesDetailPage>
+const meta = { title: 'Pages/SeriesDetailPage/Chapters', component: SeriesDetailPage, tags: ['ai-generated'], parameters: { layout: 'fullscreen', ...at(1, '?tab=chapters'), msw: seriesMsw() } } satisfies Meta<typeof SeriesDetailPage>
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const ChaptersTab: Story = {
   play: async ({ canvas, userEvent }) => {
     await seeRole(canvas, 'heading', 'Chapters')
@@ -24,7 +17,6 @@ export const ChaptersTab: Story = {
     await waitFor(() => expect(canvas.getAllByText(/52/).length).toBeGreaterThan(0))
   },
 }
-
 export const ChaptersLoadFailed: Story = {
   parameters: { msw: seriesMsw(getFail('/chapter', 500, 'The database is busy')) },
   play: async ({ canvas }) => {
@@ -36,7 +28,6 @@ export const ChaptersLoadFailed: Story = {
     await noText(canvas, 'No chapters known.')
   },
 }
-
 export const ShowInChaptersKeepsTheSavedFilter: Story = {
   parameters: at(1),
   beforeEach: () => {
@@ -52,14 +43,12 @@ export const ShowInChaptersKeepsTheSavedFilter: Story = {
     await expect(localStorage.getItem('series-chapter-filter')).toBe('downloaded')
   },
 }
-
 export const ChapterFilterMissing: Story = {
   play: async ({ canvas, userEvent }) => {
     await clickRole(canvas, userEvent, 'radio', /^Not downloaded/)
     await expect((await canvas.findAllByText(/Ch\. 17\b/))[0]).toBeVisible()
   },
 }
-
 export const ChapterColumnsHidden: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await seeRole(canvas, 'columnheader', /^Source/)
@@ -73,7 +62,6 @@ export const ChapterColumnsHidden: Story = {
     await expect(canvas.getByRole('columnheader', { name: /^Status/ })).toBeVisible()
   },
 }
-
 export const ChapterSortedByReleaseDate: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await clickBtn(canvas, userEvent, 'Sort and columns')
@@ -84,7 +72,6 @@ export const ChapterSortedByReleaseDate: Story = {
     await waitFor(() => expect(canvas.getAllByRole('row')[1]).toHaveTextContent(new RegExp(`Ch\\. ${newest}(?![\\d.])`)))
   },
 }
-
 export const ChaptersGroupedByVolume: Story = {
   play: async ({ canvas, userEvent }) => {
     const header = await seeRole(canvas, 'button', 'Collapse Volume 1')
@@ -94,7 +81,6 @@ export const ChaptersGroupedByVolume: Story = {
     await noText(canvas, 'Chapter 2')
   },
 }
-
 export const ChaptersUngroupedByRelease: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await seeRole(canvas, 'button', 'Collapse Volume 1')
@@ -105,7 +91,6 @@ export const ChaptersUngroupedByRelease: Story = {
     await seeText(picker, /grouping is off while sorting by release date/)
   },
 }
-
 export const ChaptersGroupingOff: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await seeRole(canvas, 'button', 'Collapse Volume 1')
@@ -114,7 +99,6 @@ export const ChaptersGroupingOff: Story = {
     await waitFor(() => expect(canvas.queryByRole('button', { name: /^Collapse Volume / })).toBeNull())
   },
 }
-
 export const VolumeShiftRangeAcrossGroups: Story = {
   play: async ({ canvas, userEvent }) => {
     await clickBtn(canvas, userEvent, 'Select')

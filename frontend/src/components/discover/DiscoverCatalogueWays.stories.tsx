@@ -10,7 +10,6 @@ const meta = {
 } satisfies Meta<typeof DiscoverCatalogueWays>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = { play: textPlay('The catalogue feeds') }
 export const ChooseAWay: Story = {
   play: async ({ canvas, userEvent }) => {
@@ -21,8 +20,5 @@ export const ChooseAWay: Story = {
   },
 }
 export const ChooseAGenre: Story = {
-  play: async ({ canvas, userEvent }) => {
-    const chip = await clickBtn(canvas, userEvent, 'Mystery')
-    await waitFor(() => expect(chip).toHaveAttribute('aria-pressed', 'true'))
-  },
+  play: async ({ canvas, userEvent }) => { const chip = await clickBtn(canvas, userEvent, 'Mystery'); await waitFor(() => expect(chip).toHaveAttribute('aria-pressed', 'true')) },
 }

@@ -5,14 +5,8 @@ import { IconArrowLeft, IconBell, IconBellCheck } from '../lib/icons'
 import { useLingui } from '@lingui/react/macro'
 import { msg, plural } from '@lingui/core/macro'
 import {
-  useCreator,
-  useRootFolders,
-  useSeriesIdLookup,
-  type BrowseSort,
-  type CatalogueCredit,
-  type RecommendationFilters,
-  type RecommendationItem,
-  recommendationStub,
+  useCreator, useRootFolders, useSeriesIdLookup, type BrowseSort, type CatalogueCredit, type RecommendationFilters,
+  type RecommendationItem, recommendationStub,
 } from '../api/hooks'
 import { ApiError } from '../api/client'
 import { useFollowToggle } from '../api/following'
@@ -53,19 +47,13 @@ export default function CreatorPage() {
   const role = searchParams.get('role')
   const roleKey = role?.trim().toLowerCase() || null
   const openId = searchParams.get('open')
-  // React Router already decodes path params; re-decoding throws on names with literal '%'.
   const decoded = name.trim()
-
   usePageLabel(decoded)
   useDocumentTitle(decoded)
   const back = useBackTarget(DISCOVER_FALLBACK)
   const backLink = (
-    <Text component={Link} to={back.to} onClick={back.onClick} className="page-back-link" mb="sm" size="sm" fw={600}>
-      <IconArrowLeft size={16} />
-      {renderLabel(back.label)}
-    </Text>
+    <Text component={Link} to={back.to} onClick={back.onClick} className="page-back-link" mb="sm" size="sm" fw={600}><IconArrowLeft size={16} />{renderLabel(back.label)}</Text>
   )
-
   const prefs = useViewPrefs('discover')
   const scope = `creator:${decoded}:${role ?? ''}`
   const catalogue = useCatalogueFilters(undefined, scope)
@@ -74,44 +62,26 @@ export default function CreatorPage() {
   const [pages, setPages] = usePageState(`${scope}:pages`, 1)
   useLiveApply(catalogue.build, setApplied)
   const filterSlots = useCatalogueFilterSlots(catalogue.controls, { creators: true })
-
   const filtersAsMounted = useUnchangedSinceMount([applied])
-  useEffect(() => {
-    if (!filtersAsMounted) setPages(1)
-  }, [filtersAsMounted, applied, setPages])
-
+  useEffect(() => { if (!filtersAsMounted) setPages(1) }, [filtersAsMounted, applied, setPages])
   const [detailItem, setDetailItem] = useState<RecommendationItem | null>(null)
   const savedFrom = useMemo<ShortlistSource>(() => ({ savedFrom: 'creator', savedFromDetail: decoded }), [decoded])
-
-  // Navigating between creators reuses this route instance; clear any open modal from the previous creator.
   const sameCreator = useUnchangedSinceMount([decoded, role])
-  useEffect(() => {
-    if (!sameCreator) setDetailItem(null)
-  }, [sameCreator, decoded, role])
-
+  useEffect(() => { if (!sameCreator) setDetailItem(null) }, [sameCreator, decoded, role])
   const appliedCount = Object.keys(applied).length
   const request = useMemo(
-    () => ({
-      name: decoded,
-      role,
-      filters: appliedCount > 0 ? applied : undefined,
-      sort,
-      limit: Math.min(MAX_WORKS, PAGE_SIZE * pages),
-    }),
+    () => ({ name: decoded, role, filters: appliedCount > 0 ? applied : undefined, sort, limit: Math.min(MAX_WORKS, PAGE_SIZE * pages) }),
     [decoded, role, applied, appliedCount, sort, pages],
   )
-
   const { data, isFetching, isPlaceholderData, error, refetch } = useCreator(decoded.length > 0 ? request : null)
   const followRole = roleKey === 'author' || roleKey === 'artist' || roleKey === 'studio' ? roleKey : null
   const followCredit: CatalogueCredit | null = data ? { name: data.name, role: followRole } : null
   const follow = useFollowToggle(followCredit)
   const { data: rootFolders } = useRootFolders()
   const seriesIdFor = useSeriesIdLookup()
-
   useEffect(() => {
     if (openId && /^\d+$/.test(openId)) setDetailItem(recommendationStub(openId))
   }, [openId])
-
   const closeDetail = () => {
     setDetailItem(null)
     if (!openId) return
@@ -119,13 +89,8 @@ export default function CreatorPage() {
     next.delete('open')
     setSearchParams(next, { replace: true })
   }
-
-  // Header figures need all works; reuse the page response if unfiltered & complete, else fetch an unfiltered overview.
   const pageCoversAll = appliedCount === 0 && data != null && !isPlaceholderData && data.items.length < request.limit
-  const overviewRequest = useMemo(
-    () => (decoded.length > 0 ? { name: decoded, role, sort: 'popular' as BrowseSort, limit: MAX_WORKS } : null),
-    [decoded, role],
-  )
+  const overviewRequest = useMemo(() => (decoded.length > 0 ? { name: decoded, role, sort: 'popular' as BrowseSort, limit: MAX_WORKS } : null), [decoded, role])
   const { data: overview, isError: overviewFailed } = useCreator(pageCoversAll || data == null ? null : overviewRequest)
   const works = pageCoversAll ? data.items : overview && overview.items.length < MAX_WORKS ? overview.items : null
   const figuresLoading = !data || (!pageCoversAll && overviewRequest != null && overview === undefined && !overviewFailed)
@@ -144,31 +109,23 @@ export default function CreatorPage() {
     const years = works.map((w) => w.year).filter((y): y is number => y != null && y > 0)
     if (years.length > 0) list.push({ label: t`Active since`, value: String(Math.min(...years)) })
     const ratings = works.map((w) => w.rating).filter((r): r is number => r != null)
-    if (ratings.length > 0) {
-      const mean = ratings.reduce((a, b) => a + b, 0) / ratings.length
-      list.push({ label: t`Average score`, value: formatFixedDecimal(mean / 10, 1) })
-    }
+    if (ratings.length > 0) { const mean = ratings.reduce((a, b) => a + b, 0) / ratings.length; list.push({ label: t`Average score`, value: formatFixedDecimal(mean / 10, 1) }) }
     return list
   }, [data, works, figuresLoading, seriesIdFor, t])
-
   const items = data?.items ?? []
   const canLoadMore = items.length >= PAGE_SIZE * (isPlaceholderData ? pages - 1 : pages) && items.length < MAX_WORKS
   const loadingMore = canLoadMore && isFetching && items.length < PAGE_SIZE * pages
   const hasMore = canLoadMore && !isFetching && !isPlaceholderData
-
   const [sentinel, setSentinel] = useState<HTMLDivElement | null>(null)
   useEffect(() => {
     if (!sentinel || !hasMore) return
     const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) setPages((p) => p + 1)
-      },
+      (entries) => { if (entries.some((e) => e.isIntersecting)) setPages((p) => p + 1) },
       { root: pageScroller(), rootMargin: '0px 0px 600px 0px' },
     )
     observer.observe(sentinel)
     return () => observer.disconnect()
   }, [sentinel, hasMore, setPages, items.length])
-
   if (decoded.length === 0 || error) {
     const notFound = error instanceof ApiError && error.status === 404
     return (
@@ -177,37 +134,20 @@ export default function CreatorPage() {
         <PageHeader title={decoded || t`Creator`} />
         {decoded.length === 0 ? (
           <EmptyState
-            art="missing"
-            title={t`Not a valid creator name`}
-            description={t`This link is missing the creator's name.`}
-            actionLabel={t`Back to Discover`}
-            actionTo="/discover"
+            art="missing" title={t`Not a valid creator name`} description={t`This link is missing the creator's name.`} actionLabel={t`Back to Discover`} actionTo="/discover"
           />
         ) : notFound ? (
           <EmptyState
-            art="missing"
-            title={t`No such creator`}
-            description={t`Nobody by that name is credited in the local MangaBaka database.`}
-            actionLabel={t`Back to Discover`}
-            actionTo="/discover"
+            art="missing" title={t`No such creator`} description={t`Nobody by that name is credited in the local MangaBaka database.`}
+            actionLabel={t`Back to Discover`} actionTo="/discover"
           />
-        ) : (
-          <EmptyState
-            title={t`Failed to load this creator`}
-            description={<ErrorMessage error={error} />}
-            actionLabel={t`Retry`}
-            onAction={() => void refetch()}
-          />
-        )}
+        ) : (<EmptyState title={t`Failed to load this creator`} description={<ErrorMessage error={error} />} actionLabel={t`Retry`} onAction={() => void refetch()} />)}
       </SurfaceFrame>
     )
   }
-
-  // Named for Lingui so plural() extracts named placeholders instead of {0}.
   const workCount = data?.workCount ?? 0
   const shownCount = items.length
   const following = Boolean(data && follow.following)
-
   return (
     <SurfaceFrame width="full" pageStyle="editorial">
       {backLink}
@@ -227,67 +167,33 @@ export default function CreatorPage() {
                 )
               })}
             </span>
-          ) : (
-            <span className="creator-header-meta" aria-hidden style={{ visibility: 'hidden' }}>
-              <TagChip size="sm">{'\u00a0'}</TagChip>
-            </span>
-          )
+          ) : (<span className="creator-header-meta" aria-hidden style={{ visibility: 'hidden' }}> <TagChip size="sm">{'\u00a0'}</TagChip> </span>)
         }
         actions={
           <Button
-            variant={following ? 'light' : 'default'}
-            leftSection={following ? <IconBellCheck size={16} /> : <IconBell size={16} />}
-            loading={Boolean(data && follow.pending)}
-            disabled={!data || !follow.ready}
-            onClick={data ? follow.toggle : undefined}
-            title={
-              data
-                ? follow.following
-                  ? t`Stop showing their new titles on Home and Discover`
-                  : t`Show their newest titles in a rail on Home and Discover`
-                : undefined
-            }
+            variant={following ? 'light' : 'default'} leftSection={following ? <IconBellCheck size={16} /> : <IconBell size={16} />} loading={Boolean(data && follow.pending)}
+            disabled={!data || !follow.ready} onClick={data ? follow.toggle : undefined}
+            title={ data ? follow.following ? t`Stop showing their new titles on Home and Discover` : t`Show their newest titles in a rail on Home and Discover` : undefined }
           >
             {following ? t`Following` : t`Follow`}
           </Button>
         }
       />
-
       <FigureStrip className="creator-figures" figures={figures} loading={figuresLoading} />
-
       <CatalogueFilterBar
-        slots={filterSlots}
-        isCustomized={catalogue.isCustomized || appliedCount > 0}
-        onReset={() => {
-          catalogue.reset()
-          setApplied({})
-        }}
+        slots={filterSlots} isCustomized={catalogue.isCustomized || appliedCount > 0} onReset={() => { catalogue.reset(); setApplied({}) }}
         saved={
-          <PresetMenu
-            compact
-            current={catalogue.build}
-            onLoad={(f) => {
-              catalogue.hydrate(f)
-              setApplied(f)
-              setPages(1)
-            }}
-          />
+          <PresetMenu compact current={catalogue.build} onLoad={(f) => { catalogue.hydrate(f); setApplied(f); setPages(1) }} />
         }
       />
-      <Group gap="xs" mb="md" justify="flex-end">
-        <SortControl value={sort} options={sortOptions} onChange={setSort} />
-        <ViewPrefsControls prefs={prefs} />
-      </Group>
-
+      <Group gap="xs" mb="md" justify="flex-end"><SortControl value={sort} options={sortOptions} onChange={setSort} /><ViewPrefsControls prefs={prefs} /></Group>
       {isFetching && !data && <PosterSkeletons density={prefs.density} viewMode={prefs.viewMode} />}
-
       {data && items.length === 0 && (
         <EmptyState
           title={appliedCount > 0 ? t`No matches` : t`Nothing to show`}
           description={appliedCount > 0 ? undefined : t`Nothing of theirs is in the searchable part of the catalogue.`}
         />
       )}
-
       {items.length > 0 && (
         <div className="filter-results" data-stale={(!loadingMore && isPlaceholderData) || undefined}>
           <Results items={items} prefs={prefs} seriesIdFor={seriesIdFor} onOpen={setDetailItem} savedFrom={savedFrom} />
@@ -295,7 +201,6 @@ export default function CreatorPage() {
           {hasMore && <div ref={setSentinel} className="recommended-stream-sentinel" aria-hidden />}
         </div>
       )}
-
       {appliedCount > 0 && data && items.length > 0 && items.length < data.workCount && !canLoadMore && (
         <Callout tone="neutral" mt="md">
           <Text size="sm">
@@ -306,14 +211,7 @@ export default function CreatorPage() {
           </Text>
         </Callout>
       )}
-
-      <LazyDiscoverDetailModal
-        item={detailItem}
-        inLibrarySeriesId={detailItem ? seriesIdFor(detailItem) : null}
-        rootFolders={rootFolders}
-        onClose={closeDetail}
-        savedFrom={savedFrom}
-      />
+      <LazyDiscoverDetailModal item={detailItem} inLibrarySeriesId={detailItem ? seriesIdFor(detailItem) : null} rootFolders={rootFolders} onClose={closeDetail} savedFrom={savedFrom} />
     </SurfaceFrame>
   )
 }

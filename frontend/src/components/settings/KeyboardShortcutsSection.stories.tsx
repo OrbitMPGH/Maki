@@ -2,10 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor } from 'storybook/test'
 import type { HttpHandler } from 'msw'
 import { getFail, getJson } from '../../../.storybook/mocks/api'
-import {
-  bodyOf, clickBtn, dialogOf, isEnabled, noRole, seeRole, seeText,
-  type ClickUser, type Scope,
-} from '../../../.storybook/storyHelpers'
+import { bodyOf, clickBtn, dialogOf, isEnabled, noRole, seeRole, seeText, type ClickUser, type Scope } from '../../../.storybook/storyHelpers'
 import { KeyboardShortcutsSection } from './KeyboardShortcutsSection'
 
 const meta = { component: KeyboardShortcutsSection, tags: ['ai-generated'] } satisfies Meta<typeof KeyboardShortcutsSection>
@@ -14,11 +11,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
 
-async function addKey(c: Scope, label: string) {
-  const btn = await c.findByRole('button', { name: `Add a key to ${label}` })
-  await waitFor(() => expect(btn).toBeEnabled())
-  return btn
-}
+async function addKey(c: Scope, label: string) { const btn = await c.findByRole('button', { name: `Add a key to ${label}` }); await waitFor(() => expect(btn).toBeEnabled()); return btn }
 const recorder = (c: Scope, label: string) => c.findByRole('button', { name: new RegExp(`^Press a key, Esc cancels.*${label}`) })
 const row = (c: Scope, label: string) => c.getByText(label, { selector: '.shortcut-label' }).closest('li') as HTMLElement
 const rowHas = (c: Scope, label: string, text: string) => waitFor(() => expect(row(c, label)).toHaveTextContent(text))
@@ -31,8 +24,7 @@ async function openList(c: Scope, u: ClickUser) {
   return dialogOf('Keyboard shortcuts')
 }
 const listStory = (run: (list: Scope, ctx: PlayCtx) => Promise<void>, ...h: HttpHandler[]): Story => ({
-  ...(h.length ? { parameters: { msw: h } } : {}),
-  play: async (ctx) => run(await openList(ctx.canvas, ctx.userEvent), ctx),
+  ...(h.length ? { parameters: { msw: h } } : {}), play: async (ctx) => run(await openList(ctx.canvas, ctx.userEvent), ctx),
 })
 async function recordKey(list: Scope, u: PlayCtx['userEvent'], label: string, key: string) {
   await u.click(await addKey(list, label))
@@ -40,7 +32,6 @@ async function recordKey(list: Scope, u: PlayCtx['userEvent'], label: string, ke
   await u.keyboard(key)
   return rec
 }
-
 export const Defaults: Story = {
   play: async ({ canvas, userEvent }) => {
     await seeText(canvas, 'Every key is the default')
@@ -126,8 +117,5 @@ export const EscapeCancels = listStory(async (list, { userEvent }) => {
 })
 export const LoadFailed: Story = {
   parameters: { msw: [getFail('/settings/shortcuts', 500, 'Down')] },
-  play: async ({ canvas }) => {
-    await seeText(canvas, "Couldn't load your shortcuts.")
-    await noRole(canvas, 'button', 'Edit shortcuts')
-  },
+  play: async ({ canvas }) => { await seeText(canvas, "Couldn't load your shortcuts."); await noRole(canvas, 'button', 'Edit shortcuts') },
 }

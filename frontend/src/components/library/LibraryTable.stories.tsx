@@ -13,8 +13,7 @@ const noop = () => {}
 const q = (el: ParentNode, sel: string) => el.querySelector<HTMLElement>(sel)!
 const rows: SeriesDto[] = [
   { ...librarySeries[0], sources: ['mangadex', 'comick', 'weebcentral', 'mangapill'], enabledSources: ['mangadex', 'weebcentral'], tagIds: allTags },
-  { ...librarySeries[1], sources: ['mangadex'], enabledSources: [], tagIds: allTags.slice(0, 1) },
-  { ...librarySeries[2], sources: ['mangadex'], enabledSources: ['mangadex'] },
+  { ...librarySeries[1], sources: ['mangadex'], enabledSources: [], tagIds: allTags.slice(0, 1) }, { ...librarySeries[2], sources: ['mangadex'], enabledSources: ['mangadex'] },
 ]
 const Table = ({ selectedId, selectMode = false }: { selectedId?: number; selectMode?: boolean }) => (
   <LibraryTableFrame columns={columns} selectMode={selectMode}>
@@ -30,7 +29,6 @@ const Table = ({ selectedId, selectMode = false }: { selectedId?: number; select
 const meta = { component: Table, tags: ['ai-generated'], parameters: { layout: 'padded' } } satisfies Meta<typeof Table>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const ChipOverflow: Story = {
   play: async ({ canvasElement }) => {
     const [sources, tags] = canvasElement.querySelectorAll<HTMLElement>('.library-table-row[data-series-id] .library-table-chips')

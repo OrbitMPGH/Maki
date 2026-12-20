@@ -1,28 +1,13 @@
-﻿using Maki.Api.Localization;
-using System.Collections.Concurrent;
-using System.Text.Json;
-using Maki.Core.Entities;
-using Maki.Data;
-using Microsoft.EntityFrameworkCore;
-using Quartz;
 using Quartz.Listener;
-using Maki.Core.Inbox;
-using Maki.Core.Notifications;
 namespace Maki.Api.Services;
-public class HealthJobListener(
-    IServiceScopeFactory scopes, ILogger<HealthJobListener> logger, TimeProvider? time = null) : JobListenerSupport
-{
+public class HealthJobListener(IServiceScopeFactory scopes, ILogger<HealthJobListener> logger, TimeProvider? time = null) : JobListenerSupport {
     private static readonly TimeSpan RestampAfter = TimeSpan.FromMinutes(5);
-
     // What each job's row was last seen to hold, so a run that changes nothing returns before it
     // opens a scope and reads the row: about eight reads a minute on an idle instance.
     private readonly ConcurrentDictionary<string, (string Status, DateTime CheckedAt)> _seen = new();
-
     public override string Name => "health-job-history";
-    public override async Task JobWasExecuted(IJobExecutionContext context, JobExecutionException? jobException, CancellationToken cancellationToken = default)
-    {
-        try
-        {
+    public override async Task JobWasExecuted(IJobExecutionContext context, JobExecutionException? jobException, CancellationToken cancellationToken = default) {
+        try {
             JobOutcome.Forget(context);
             if (JobOutcome.WasInterrupted(context)) return;
             var failed = JobOutcome.Failed(context, jobException);
@@ -36,8 +21,7 @@ public class HealthJobListener(
             if (row == null) { row = new HealthCheckRecord { Id = id, Category = "job" }; db.HealthChecks.Add(row); }
             var previous = row.Status;
             // The 15 second poll would otherwise commit a write per run to restamp the same row.
-            if (previous == status && now - row.CheckedAt < RestampAfter)
-            {
+            if (previous == status && now - row.CheckedAt < RestampAfter) {
                 _seen[id] = (status, row.CheckedAt);
                 return;
             }
@@ -48,38 +32,25 @@ public class HealthJobListener(
             row.Message = string.Empty;
             // Some jobs run every 15 seconds; a row per run buried the history in thousands of pages.
             if (previous != status && !(previous == "unchecked" && status == "healthy"))
-                db.HealthHistory.Add(new()
-                {
-                    Kind = "job",
-                    MessageKey = row.MessageKey,
-                    ParamsJson = row.ParamsJson,
-                });
+                db.HealthHistory.Add(new() { Kind = "job", MessageKey = row.MessageKey, ParamsJson = row.ParamsJson, });
             await db.SaveChangesAsync(cancellationToken);
             _seen[id] = (status, row.CheckedAt);
-            if (notify)
-            {
+            if (notify) {
                 var recovered = !failed;
                 scope.ServiceProvider.GetRequiredService<InboxService>().Raise(
-                    InboxEventType.HealthIssue,
-                    new InboxMessage(
-                        Key: recovered ? "inbox.job.recovered" : "inbox.job.failed",
-                        Params: InboxMessage.Args(new { job }),
-                        Url: "/health"),
-                    InboxAudience.Admins);
-
+        InboxEventType.HealthIssue,
+        new InboxMessage(Key: recovered ? "inbox.job.recovered" : "inbox.job.failed", Params: InboxMessage.Args(new { job }), Url: "/health"),
+        InboxAudience.Admins);
                 // Outbound to a chat channel, which has no language of its own to consult.
                 var localizer = scope.ServiceProvider.GetRequiredService<IMessageCatalog>();
-                var locale = await scope.ServiceProvider.GetRequiredService<IUserLocaleResolver>()
-                    .DefaultAsync(cancellationToken);
+                var locale = await scope.ServiceProvider.GetRequiredService<IUserLocaleResolver>().DefaultAsync(cancellationToken);
                 scope.ServiceProvider.GetRequiredService<NotificationService>().Dispatch(
                     NotificationEventType.HealthIssue,
-                    new(NotificationEventType.HealthIssue,
-                        localizer.GetFor(locale, recovered ? "notify.job.recovered.title" : "notify.job.failed.title"),
-                        localizer.GetFor(locale, recovered ? "notify.job.recovered.body" : "notify.job.failed.body",
-                            new { job = localizer.GetForOrKey(locale, job) })));
+                    new(
+                    NotificationEventType.HealthIssue,
+                    localizer.GetFor(locale, recovered ? "notify.job.recovered.title" : "notify.job.failed.title"),
+                    localizer.GetFor(locale, recovered ? "notify.job.recovered.body" : "notify.job.failed.body", new { job = localizer.GetForOrKey(locale, job) })));
             }
-        }
-        catch (Exception ex) { logger.LogWarning(ex, "Could not record job health"); }
+        } catch (Exception ex) { logger.LogWarning(ex, "Could not record job health"); }
     }
 }
-

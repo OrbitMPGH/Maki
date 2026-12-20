@@ -12,7 +12,6 @@ const meta = {
 } satisfies Meta<typeof DiscoverCatalogue>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = {
   play: async ({ canvas }) => { const [first] = await canvas.findAllByRole('tab'); await waitFor(() => expect(first).toHaveAttribute('aria-selected', 'true')) },
 }

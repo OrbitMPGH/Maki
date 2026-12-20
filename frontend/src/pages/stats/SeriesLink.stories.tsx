@@ -8,13 +8,9 @@ import { SeriesLink, SeriesThumb } from './SeriesLink'
 const meta = { component: SeriesLink, tags: ['ai-generated'], args: { id: 1, title: 'Lanterns Over Kasumi' } } satisfies Meta<typeof SeriesLink>
 export default meta
 type Story = StoryObj<typeof meta>
-
-export const Linked: Story = {
-  play: async ({ canvas }) => { await waitFor(() => expect(canvas.getByRole('link', { name: 'Lanterns Over Kasumi' })).toHaveAttribute('href', '/series/1')) },
-}
+export const Linked: Story = { play: async ({ canvas }) => { await waitFor(() => expect(canvas.getByRole('link', { name: 'Lanterns Over Kasumi' })).toHaveAttribute('href', '/series/1')) } }
 export const Removed: Story = {
-  args: { id: null, title: 'Under the Willow Gate' },
-  play: async ({ canvas }) => { await noRole(canvas, 'link'); await seeText(canvas, 'Under the Willow Gate') },
+  args: { id: null, title: 'Under the Willow Gate' }, play: async ({ canvas }) => { await noRole(canvas, 'link'); await seeText(canvas, 'Under the Willow Gate') },
 }
 export const OpensInDiscover: Story = {
   args: { id: null, title: 'Under the Willow Gate', onOpen: fn() },

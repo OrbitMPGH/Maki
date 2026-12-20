@@ -1,15 +1,7 @@
 import { QualityFormatsSection, UpgradeProfilesSection } from '../../../components/settings/UpgradeProfilesSection'
 import {
-  DownloadClientCard,
-  DownloadQueueSection,
-  FlareSolverrCard,
-  IndexerSection,
-  ReadFileCleanupSection,
-  SourceLanguageSection,
-  SourcePrioritySection,
-  SourceProxyCard,
-  UpgradeScanSection,
-  VolumeReleasesSection,
+  DownloadClientCard, DownloadQueueSection, FlareSolverrCard, IndexerSection, ReadFileCleanupSection, SourceLanguageSection,
+  SourcePrioritySection, SourceProxyCard, UpgradeScanSection, VolumeReleasesSection,
 } from '../DownloadCards'
 
 export default function DownloadsTabSection({ id }: { id: string }) {

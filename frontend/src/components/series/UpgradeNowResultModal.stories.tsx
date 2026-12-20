@@ -17,7 +17,6 @@ const noUpgrade = (patch: Partial<UpgradeScanResultDto>): UpgradeScanResultDto =
 const meta = { component: UpgradeNowResultModal, tags: ['ai-generated'], args: { opened: true, onClose: fn(), result: won }, parameters: { msw: seriesMsw() } } satisfies Meta<typeof UpgradeNowResultModal>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Queued: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await bodyOf(canvasElement).findByRole('dialog')

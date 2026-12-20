@@ -8,9 +8,7 @@ async function upscaledPage(factor: number): Promise<HTMLImageElement> {
   ctx.fillStyle = '#fff'
   ctx.fillRect(0, 0, 600, 900)
   ctx.fillStyle = '#111'
-  for (let y = 0; y < 900; y += 30) {
-    for (let x = (y / 30) % 2 ? 0 : 15; x < 600; x += 30) ctx.fillRect(x, y, 3, 27)
-  }
+  for (let y = 0; y < 900; y += 30) { for (let x = (y / 30) % 2 ? 0 : 15; x < 600; x += 30) ctx.fillRect(x, y, 3, 27) }
   const big = Object.assign(document.createElement('canvas'), { width: 600 * factor, height: 900 * factor })
   const scaled = big.getContext('2d')!
   scaled.imageSmoothingQuality = 'high'
@@ -20,10 +18,8 @@ async function upscaledPage(factor: number): Promise<HTMLImageElement> {
   await image.decode()
   return image
 }
-
 const meta: Meta = { title: 'Lib/Enhance/Softness', render: () => <div /> }
 export default meta
-
 export const JudgedAtTheShownSize: StoryObj = {
   play: async () => {
     const [crisp, doubled] = await Promise.all([upscaledPage(1), upscaledPage(2)])

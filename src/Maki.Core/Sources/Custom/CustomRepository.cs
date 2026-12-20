@@ -1,7 +1,6 @@
 namespace Maki.Core.Sources.Custom;
 
-public sealed record CustomRepository
-{
+public sealed record CustomRepository {
     public string Url { get; init; } = "";
     public string Name { get; init; } = "";
     public bool AutoUpdate { get; init; }
@@ -14,15 +13,13 @@ public sealed record CustomRepository
 
 public sealed record CustomRepositoryError(string Key, Dictionary<string, string>? Args = null);
 
-public sealed record CustomRepositoryIndex
-{
+public sealed record CustomRepositoryIndex {
     public const int MaxBytes = 256 * 1024;
     public string Name { get; init; } = "";
     public List<CustomRepositoryEntry> Definitions { get; init; } = [];
 }
 
-public sealed record CustomRepositoryEntry
-{
+public sealed record CustomRepositoryEntry {
     public string Id { get; init; } = "";
     public string Name { get; init; } = "";
     public string Language { get; init; } = "en";

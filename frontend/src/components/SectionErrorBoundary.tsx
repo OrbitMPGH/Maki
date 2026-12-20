@@ -2,46 +2,17 @@ import { Component, type ReactNode } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import { EmptyState } from './ui/EmptyState'
 
-/**
- * Catches a render error in one section of a page (a Home rail) so a malformed payload takes down
- * that section alone, with a small inline error in its place, rather than the whole page. Retry
- * remounts the section, which refetches anything it owns.
- */
 export class SectionErrorBoundary extends Component<
-  {
-    /** The section's name, so the notice says which one failed. */
-    label?: string
-    children: ReactNode
-  },
+   { label?: string; children: ReactNode },
   { failed: boolean }
 > {
   state = { failed: false }
-
-  static getDerivedStateFromError() {
-    return { failed: true }
-  }
-
-  componentDidCatch(error: unknown) {
-    console.error('Section render failed', error)
-  }
-
-  render() {
-    return this.state.failed ? (
-      <SectionErrorNotice label={this.props.label} onRetry={() => this.setState({ failed: false })} />
-    ) : (
-      this.props.children
-    )
-  }
+  static getDerivedStateFromError() { return { failed: true } }
+  componentDidCatch(error: unknown) { console.error('Section render failed', error) }
+  render() { return this.state.failed ? (<SectionErrorNotice label={this.props.label} onRetry={() => this.setState({ failed: false })} />) : (this.props.children) }
 }
 
 function SectionErrorNotice({ label, onRetry }: { label?: string; onRetry: () => void }) {
   const { t } = useLingui()
-  return (
-    <EmptyState
-      compact
-      title={label ? t`Couldn't load ${label}` : t`Couldn't load this section`}
-      actionLabel={t`Retry`}
-      onAction={onRetry}
-    />
-  )
+  return <EmptyState compact title={label ? t`Couldn't load ${label}` : t`Couldn't load this section`} actionLabel={t`Retry`} onAction={onRetry} />
 }

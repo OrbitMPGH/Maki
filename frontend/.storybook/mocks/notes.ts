@@ -6,26 +6,18 @@ const me = { id: adminMe.id, name: adminMe.displayName }
 const rin = { id: 2, name: 'Rin' }
 const nameless = { id: 3, name: null }
 export const NOTES_CHAPTER = 1132
-
-interface NoteInit extends Partial<NoteDto> {
-  id: number
-  body: string
-}
+interface NoteInit extends Partial<NoteDto> { id: number; body: string }
 
 export function note(init: NoteInit): NoteDto {
   const author = init.author === undefined ? me : init.author
   const isMine = author !== null && author.id === me.id
   const deleted = init.deleted ?? null
   return {
-    chapterId: NOTES_CHAPTER, parentId: null, pageIndex: null, visibility: 'private', isMine,
-    canEdit: isMine && deleted === null, canDelete: isMine && deleted === null,
-    createdAt: hoursAgo(2), editedAt: null, deleted, ...init, author,
+    chapterId: NOTES_CHAPTER, parentId: null, pageIndex: null, visibility: 'private', isMine, canEdit: isMine && deleted === null,
+    canDelete: isMine && deleted === null, createdAt: hoursAgo(2), editedAt: null, deleted, ...init, author,
   }
 }
-
-const reply = (id: number, parentId: number, init: Partial<NoteDto> & { body: string }): NoteDto =>
-  note({ id, parentId, visibility: 'shared', ...init })
-
+const reply = (id: number, parentId: number, init: Partial<NoteDto> & { body: string }): NoteDto => note({ id, parentId, visibility: 'shared', ...init })
 export const readerNotes: NoteDto[] = [
   note({ id: 7, visibility: 'shared', body: '', author: rin, deleted: 'author', createdAt: hoursAgo(48), replies: [reply(8, 7, { body: 'I wrote this one down before it went.', author: nameless, createdAt: hoursAgo(47) })] }),
   note({ id: 1, pageIndex: 1, body: 'The tea cups on this page come back in chapter 140.', createdAt: hoursAgo(30) }),
@@ -36,17 +28,10 @@ export const readerNotes: NoteDto[] = [
   }),
   note({ id: 3, visibility: 'shared', author: nameless, body: 'The last line reads differently in the two sources.\nWorth comparing before the next chapter.', createdAt: hoursAgo(5) }),
 ]
-
-export const noteCounts: NoteCountDto[] = [
-  { chapterId: 1020, mine: 1, shared: 2, total: 3 },
-  { chapterId: 1030, mine: 0, shared: 1, total: 1 },
-  { chapterId: 1050, mine: 2, shared: 0, total: 2 },
-]
-
+export const noteCounts: NoteCountDto[] = [{ chapterId: 1020, mine: 1, shared: 2, total: 3 }, { chapterId: 1030, mine: 0, shared: 1, total: 1 }, { chapterId: 1050, mine: 2, shared: 0, total: 2 }]
 let nextId = 900
 const built = (chapterId: number, body: { body: string; pageIndex: number | null; visibility: NoteVisibility }): NoteDto =>
   note({ id: nextId++, chapterId, ...body, createdAt: hoursAgo(0), replies: body.visibility === 'shared' ? [] : undefined })
-
 export const notesHandlers: HttpHandler[] = [
   http.get(api('/chapters/:id/notes'), ({ params }) => HttpResponse.json(Number(params.id) === NOTES_CHAPTER ? readerNotes : ([] satisfies NoteDto[]))),
   getJson('/series/:id/notes/counts', [] satisfies NoteCountDto[]),
@@ -91,8 +76,7 @@ export function statefulNotes(initial: NoteDto[] = readerNotes, chapterId = NOTE
       const found = find(Number(params.id))
       if (!found) return failWith(404, 'Note not found')
       const patch = (await request.json()) as NotePatch
-      if (patch.visibility === 'private' && found.root.replies?.some((r) => !r.isMine))
-        return failWith(409, 'Other people replied, so this note has to stay shared.', 'error.notes.hasReplies')
+      if (patch.visibility === 'private' && found.root.replies?.some((r) => !r.isMine)) return failWith(409, 'Other people replied, so this note has to stay shared.', 'error.notes.hasReplies')
       if (patch.body !== undefined) { found.item.body = patch.body; found.item.editedAt = hoursAgo(0) }
       if (patch.visibility) found.item.visibility = patch.visibility
       if (patch.clearPage) found.item.pageIndex = null
@@ -104,9 +88,7 @@ export function statefulNotes(initial: NoteDto[] = readerNotes, chapterId = NOTE
       const found = find(noteId)
       if (!found) return failWith(404, 'Note not found')
       if (found.item === found.root) {
-        if ((found.root.replies ?? []).some((r) => !r.isMine)) {
-          Object.assign(found.root, { deleted: 'author', body: '', canEdit: false, canDelete: false })
-        } else live.splice(live.indexOf(found.root), 1)
+        if ((found.root.replies ?? []).some((r) => !r.isMine)) { Object.assign(found.root, { deleted: 'author', body: '', canEdit: false, canDelete: false }) } else live.splice(live.indexOf(found.root), 1)
       } else found.root.replies = (found.root.replies ?? []).filter((r) => r.id !== noteId)
       return new HttpResponse(null, { status: 204 })
     }),

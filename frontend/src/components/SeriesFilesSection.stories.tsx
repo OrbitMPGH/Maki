@@ -27,7 +27,6 @@ const checkNoClip = (selector: string): Story['play'] => async ({ canvasElement,
 const meta = { component: SeriesFilesSection, tags: ['ai-generated'], args: { seriesId: 1 }, parameters: { layout: 'padded', msw: seriesMsw() } } satisfies Meta<typeof SeriesFilesSection>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = {
   play: async ({ canvas }) => {
     await seeText(canvas, monoText(/Bonus booklet/), 'Vol. 3')
@@ -67,8 +66,7 @@ export const VolumeChapterRuns: Story = {
 export const Empty: Story = { ...filesMsw(getJson('/series/:id/files', [])), play: textPlay('No files in the series folder.') }
 export const Scanning: Story = { ...filesMsw(getHang('/series/:id/files')), play: textPlay(/Scanning folder/) }
 export const Reader: Story = {
-  parameters: { auth: 'reader', msw: seriesMsw() },
-  play: async ({ canvas }) => { await seeText(canvas, monoText(/Bonus booklet/)); await noRole(canvas, 'button', 'Relink files') },
+  parameters: { auth: 'reader', msw: seriesMsw() }, play: async ({ canvas }) => { await seeText(canvas, monoText(/Bonus booklet/)); await noRole(canvas, 'button', 'Relink files') },
 }
 export const FolderNotFound: Story = {
   ...filesMsw(getFail('/series/:id/files', 404, 'Series folder not found')),

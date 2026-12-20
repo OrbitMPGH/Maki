@@ -4,7 +4,6 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import puppeteer, { KnownDevices } from 'puppeteer-core'
 import { findChrome } from './chrome.mjs'
-
 const here = dirname(fileURLToPath(import.meta.url))
 const rawDir = join(here, 'raw')
 const base = (process.env.MAKI_URL ?? 'http://localhost:8990').replace(/\/$/, '')
@@ -15,18 +14,12 @@ const version = process.env.MAKI_VERSION
 const accent = process.env.MAKI_ACCENT ?? 'blush'
 const only = process.argv.slice(2)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-
-if (!key) {
-  console.error('Set MAKI_API_KEY to a Full API key, or build the showcase config so .screenshots/credentials.json exists.')
-  process.exit(1)
-}
-
+if (!key) { console.error('Set MAKI_API_KEY to a Full API key, or build the showcase config so .screenshots/credentials.json exists.'); process.exit(1) }
 async function api(path) {
   const res = await fetch(`${base}/api/v1${path}`, { headers: { 'X-Api-Key': key } })
   if (!res.ok) throw new Error(`GET ${path} returned ${res.status}`)
   return res.json()
 }
-
 const wanted = (process.env.MAKI_SERIES ?? 'Dandadan').toLowerCase()
 const series = await api('/series')
 const match = series.find((s) => s.displayTitle.toLowerCase().includes(wanted)) ?? series[0]
@@ -34,20 +27,16 @@ if (!match) throw new Error('The library has no series.')
 const showcase = { seriesId: match.id, chapterId: Number(process.env.MAKI_READER_CHAPTER) || null, title: match.displayTitle }
 console.log(`Series page: ${showcase.title}`)
 if (!showcase.chapterId) console.warn('MAKI_READER_CHAPTER is not set, so the reader shot is skipped.')
-
 const TILE = { width: 1400, height: 756 }
 const SHOTS = [
   { name: 'desktop-library', device: 'desktop', path: '/library', accent: 'blush', session: { 'library:sort': 'read' } },
   { name: 'desktop-discover', device: 'desktop', path: '/discover', accent: 'blush', viewport: { width: 1600, height: 864 } },
   { name: 'desktop-scrobble', device: 'desktop', path: '/scrobble', accent: 'indigo', viewport: TILE, trackersConnected: true },
   { name: 'desktop-series', device: 'desktop', path: `/series/${showcase.seriesId}`, accent: 'emerald', viewport: TILE, click: 'Chapters', scrollY: 300 },
-  { name: 'desktop-stats', device: 'desktop', path: '/stats', accent: 'amber', viewport: TILE },
-  { name: 'phone-home', device: 'phone', path: '/home', accent: 'blush' },
+  { name: 'desktop-stats', device: 'desktop', path: '/stats', accent: 'amber', viewport: TILE }, { name: 'phone-home', device: 'phone', path: '/home', accent: 'blush' },
   showcase.chapterId && { name: 'phone-reader', device: 'phone', path: `/read/${showcase.chapterId}`, accent: 'blush', settleMs: 1500, keys: ['ArrowLeft', 'ArrowLeft'] },
-  { name: 'phone-discover', device: 'phone', path: '/discover/recommended', accent: 'blush', scrollY: 205 },
-  { name: 'phone-stats', device: 'phone', path: '/stats', accent: 'amber' },
+  { name: 'phone-discover', device: 'phone', path: '/discover/recommended', accent: 'blush', scrollY: 205 }, { name: 'phone-stats', device: 'phone', path: '/stats', accent: 'amber' },
 ].filter(Boolean)
-
 function rewriteFor(shot, path) {
   if (path === '/api/v1/system/status' && version) return (body) => ({ ...body, version })
   if (path === '/api/v1/scrobble/status' && shot.trackersConnected) {
@@ -55,10 +44,8 @@ function rewriteFor(shot, path) {
   }
   return null
 }
-
 await mkdir(rawDir, { recursive: true })
 const browser = await puppeteer.launch({ executablePath: findChrome(), headless: true })
-
 try {
   for (const shot of SHOTS.filter((s) => !only.length || only.includes(s.name))) {
     const page = await browser.newPage()
@@ -77,7 +64,6 @@ try {
         return write ? Promise.resolve(new Response(null, { status: 204 })) : realFetch(input, init)
       }
     }, background, shot.accent ?? accent, shot.session ?? {})
-
     await page.setRequestInterception(true)
     page.on('request', async (req) => {
       const url = new URL(req.url())
@@ -85,15 +71,10 @@ try {
       if (req.method() !== 'GET' && req.method() !== 'HEAD' && url.pathname.startsWith('/api/') && !readOnlyPost) return req.respond({ status: 204, body: '' })
       const rewrite = req.method() === 'GET' ? rewriteFor(shot, url.pathname) : null
       if (!rewrite) return req.continue()
-      try {
-        const res = await fetch(req.url(), { headers: { 'X-Api-Key': key } })
-        await req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(rewrite(await res.json())) })
-      } catch (err) { console.warn(`Could not rewrite ${req.url()}: ${err}`); await req.continue() }
+      try { const res = await fetch(req.url(), { headers: { 'X-Api-Key': key } }); await req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(rewrite(await res.json())) }) } catch (err) { console.warn(`Could not rewrite ${req.url()}: ${err}`); await req.continue() }
     })
-
     if (shot.device === 'phone') await page.emulate(KnownDevices['iPhone 13'])
     else await page.setViewport({ ...(shot.viewport ?? { width: 1600, height: 1000 }), deviceScaleFactor: 2 })
-
     await page.goto(base + shot.path, { waitUntil: 'networkidle2', timeout: 60000 })
     if (/\/(login|setup)/.test(new URL(page.url()).pathname)) throw new Error(`${shot.name} landed on ${page.url()}. Is the API key valid and Full scope?`)
     await page.addStyleTag({ content: '.mantine-Notifications-root, [data-version], .star-nudge { display: none !important; }' })
@@ -108,10 +89,7 @@ try {
       await page.mouse.wheel({ deltaY: height * shot.wheelScreens })
       await page.waitForNetworkIdle({ idleTime: 800, timeout: 20000 }).catch(() => {})
     }
-    if (shot.click) {
-      await page.evaluate((label) => [...document.querySelectorAll('[role="tab"], button, a, label')].find((e) => e.textContent?.trim().startsWith(label))?.click(), shot.click)
-      await sleep(800)
-    }
+    if (shot.click) { await page.evaluate((label) => [...document.querySelectorAll('[role="tab"], button, a, label')].find((e) => e.textContent?.trim().startsWith(label))?.click(), shot.click); await sleep(800) }
     if (shot.scrollY) {
       await page.evaluate((y) => {
         for (const el of [document.scrollingElement, ...document.querySelectorAll('main, [class*="main"]')]) if (el && el.scrollHeight > el.clientHeight + 50) el.scrollTo(0, y)
@@ -124,6 +102,4 @@ try {
     console.log(`Captured ${shot.name}`)
     await page.close()
   }
-} finally {
-  await browser.close()
-}
+} finally { await browser.close() }

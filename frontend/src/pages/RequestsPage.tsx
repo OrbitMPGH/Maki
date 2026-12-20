@@ -4,15 +4,9 @@ import { archivedExistsSeriesId } from '../api/client'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { ActionIcon, Badge, Button, Group, Modal, NumberInput, Tabs, Select, Skeleton, Stack, Text, Textarea, Divider } from '@mantine/core'
-import { notifications } from '../lib/toast'
-import {
-  IconCheck,
-  IconExternalLink,
-  IconPencil,
-  IconTrash,
-  IconX,
-} from '../lib/icons'
+import { ActionIcon, Badge, Button, Group, NumberInput, Tabs, Select, Skeleton, Stack, Text, Textarea, Divider } from '@mantine/core'
+import { notifications, okToast } from '../lib/toast'
+import { IconCheck, IconExternalLink, IconPencil, IconTrash, IconX } from '../lib/icons'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { t as now, plural, msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
@@ -20,21 +14,13 @@ import { useLibrarySettings, useRootFolders } from '../api/hooks'
 import { useRootFolderRoute } from '../api/rootFolderRules'
 import { MONITOR_OPTIONS } from '../components/series/SeriesActionsMenu'
 import {
-  chapterRangeInline,
-  chapterRangeLabel,
-  useApproveSeriesRequest,
-  useDeleteSeriesRequest,
-  useEditSeriesRequest,
-  useRejectSeriesRequest,
-  useSeriesRequests,
-  seriesRequestsQuery,
-  type RequestFilter,
-  type SeriesRequest,
+  chapterRangeInline, chapterRangeLabel, useApproveSeriesRequest, useDeleteSeriesRequest, useEditSeriesRequest, useRejectSeriesRequest,
+  useSeriesRequests, seriesRequestsQuery, type RequestFilter, type SeriesRequest,
 } from '../api/requests'
 import { useAuth } from '../auth/AuthProvider'
 import { RestoreArchivedButton } from '../components/discover/ArchivedRestore'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
-import { ModalFooter, ModalHeading } from '../components/ui/ModalShell'
+import { ModalFooter } from '../components/ui/ModalShell'
 import { MODAL_SIZE } from '../components/ui/modalSizes'
 import { EmptyState } from '../components/ui/EmptyState'
 import { ListError, StaleNote, listState } from '../components/ui/ListState'
@@ -47,20 +33,11 @@ import { Thumb } from '../components/ui/Thumb'
 import { TimeAgo } from '../components/ui/TimeAgo'
 import { Callout } from '../components/ui/Callout'
 import { Tooltip } from '../components/ui/Tooltip'
+import { FormModal } from '../components/FormModal'
 
-const STATUS_COLOR: Record<SeriesRequest['status'], string> = {
-  Pending: 'var(--warn)',
-  Processing: 'var(--info)',
-  Approved: 'var(--ok)',
-  Rejected: 'var(--danger)',
-}
-
-/** Descriptors, not strings: this table is built once, when the module loads. */
+const STATUS_COLOR: Record<SeriesRequest['status'], string> = { Pending: 'var(--warn)', Processing: 'var(--info)', Approved: 'var(--ok)', Rejected: 'var(--danger)' }
 const STATUS_LABEL: Record<SeriesRequest['status'], MessageDescriptor> = {
-  Pending: msg`Pending`,
-  Processing: msg`Approval in progress`,
-  Approved: msg`Approved`,
-  Rejected: msg`Rejected`,
+  Pending: msg`Pending`, Processing: msg`Approval in progress`, Approved: msg`Approved`, Rejected: msg`Rejected`,
 }
 
 export default function RequestsPage() {
@@ -68,78 +45,48 @@ export default function RequestsPage() {
   const isAdmin = can('Admin')
   const { t } = useLingui()
   const renderLabel = useLabel()
-
   const [filter, setFilter] = useState<RequestFilter>('pending')
   const requestsQuery = useSeriesRequests(filter)
   const { data: requests, error, refetch } = requestsQuery
   const phase = listState(requestsQuery)
-  // The tabs hold different requests, so holding this tab's rows during a switch would show the
-  // wrong ones. Fetching the other two once this one lands makes the switch instant instead.
   const queryClient = useQueryClient()
   const landed = phase === 'ready' || phase === 'empty'
   useEffect(() => {
     if (!landed) return
-    for (const other of ['pending', 'resolved', 'all'] as const) {
-      if (other !== filter) void queryClient.prefetchQuery({ ...seriesRequestsQuery(other), staleTime: 30_000 })
-    }
+    for (const other of ['pending', 'resolved', 'all'] as const) { if (other !== filter) void queryClient.prefetchQuery({ ...seriesRequestsQuery(other), staleTime: 30_000 }) }
   }, [landed, filter, queryClient])
   const { data: rootFolders } = useRootFolders()
   const noRootFolders = rootFolders?.length === 0
   const { data: librarySettings } = useLibrarySettings()
-
   const approve = useApproveSeriesRequest()
   const reject = useRejectSeriesRequest()
   const remove = useDeleteSeriesRequest()
   const edit = useEditSeriesRequest()
-
-  /** The request an admin is approving; the root folder is only asked for when one is needed. */
   const [approving, setApproving] = useState<SeriesRequest | null>(null)
   const approvingTitle = approving?.title ?? ''
   const approvingRange = chapterRangeLabel(approving?.chapterStart ?? null, approving?.chapterEnd ?? null)
   const [rootFolderId, setRootFolderId] = useState<string | null>(null)
-  // A folder deleted elsewhere while the dialog is open leaves a stale id; it must not be submitted.
   const rootFolderValid = rootFolderId != null && !!rootFolders?.some((f) => String(f.id) === rootFolderId)
-  /** Set once the admin picks a folder, so the rule's answer arriving late can't undo it. */
   const [rootFolderPinned, setRootFolderPinned] = useState(false)
   const [approveNote, setApproveNote] = useState('')
   const [monitorNewItems, setMonitorNewItems] = useState<string | null>(null)
-
   const [rejecting, setRejecting] = useState<SeriesRequest | null>(null)
   const [removing, setRemoving] = useState<SeriesRequest | null>(null)
   const removingTitle = removing?.title ?? ''
   const [rejectNote, setRejectNote] = useState('')
-
   const [editing, setEditing] = useState<SeriesRequest | null>(null)
   const [editStart, setEditStart] = useState<number | ''>('')
   const [editEnd, setEditEnd] = useState<number | ''>('')
-
-  const openEdit = (request: SeriesRequest) => {
-    setEditing(request)
-    setEditStart(request.chapterStart ?? '')
-    setEditEnd(request.chapterEnd ?? '')
-  }
-
+  const openEdit = (request: SeriesRequest) => { setEditing(request); setEditStart(request.chapterStart ?? ''); setEditEnd(request.chapterEnd ?? '') }
   const submitEdit = () => {
     if (!editing) return
     edit.mutate(
+      { id: editing.id, chapterStart: editStart === '' ? null : editStart, chapterEnd: editEnd === '' ? null : editEnd },
       {
-        id: editing.id,
-        chapterStart: editStart === '' ? null : editStart,
-        chapterEnd: editEnd === '' ? null : editEnd,
-      },
-      {
-        onSuccess: (result) => {
-          setEditing(null)
-          const range = chapterRangeInline(result.chapterStart, result.chapterEnd)
-          notifications.show({
-            message: now`Now ${range}`,
-            color: 'var(--ok)',
-          })
-        },
+        onSuccess: (result) => { setEditing(null); const range = chapterRangeInline(result.chapterStart, result.chapterEnd); okToast(now`Now ${range}`) },
       },
     )
   }
-
   const openApprove = (request: SeriesRequest) => {
     approve.reset()
     setApproving(request)
@@ -148,108 +95,58 @@ export default function RequestsPage() {
     setRootFolderId(rootFolders && rootFolders.length > 0 ? String(rootFolders[0].id) : null)
     setRootFolderPinned(false)
   }
-
-  // A new-series request has to land somewhere; a chapter request already has its series.
   const needsRootFolder = approving?.kind === 'NewSeries' && approving.seriesId == null
-
   // A root folder rule that matches the requested series preselects its folder.
-  const { data: route } = useRootFolderRoute(
-    needsRootFolder ? approving?.metadataProviderId : null,
-    'request',
-    approving?.userId,
-  )
+  const { data: route } = useRootFolderRoute(needsRootFolder ? approving?.metadataProviderId : null, 'request', approving?.userId)
   const routedFolderId = route?.rootFolderId
-  useEffect(() => {
-    if (!rootFolderPinned && routedFolderId != null && rootFolders?.some((f) => f.id === routedFolderId)) {
-      setRootFolderId(String(routedFolderId))
-    }
-  }, [routedFolderId, rootFolders, rootFolderPinned])
-
-  // The modal offers Restore for this one, so the page-level alert would only repeat it.
+  useEffect(() => { if (!rootFolderPinned && routedFolderId != null && rootFolders?.some((f) => f.id === routedFolderId)) { setRootFolderId(String(routedFolderId)) } }, [routedFolderId, rootFolders, rootFolderPinned])
   const archivedSeriesId = archivedExistsSeriesId(approve.error)
   const shownApproveError = approve.isError && archivedSeriesId == null ? approve.error : null
-
   const submitApprove = () => {
     if (!approving) return
     approve.mutate(
       {
-        id: approving.id,
-        rootFolderId: needsRootFolder && rootFolderId ? Number(rootFolderId) : null,
-        monitorNewItems: needsRootFolder ? (monitorNewItems ?? librarySettings?.newSeriesMonitorMode ?? undefined) : undefined,
-        note: approveNote.trim() || null,
+        id: approving.id, rootFolderId: needsRootFolder && rootFolderId ? Number(rootFolderId) : null,
+        monitorNewItems: needsRootFolder ? (monitorNewItems ?? librarySettings?.newSeriesMonitorMode ?? undefined) : undefined, note: approveNote.trim() || null,
       },
       {
         onSuccess: (result) => {
           setApproving(null)
-          notifications.show({
-            message:
-              result.queuedCount && result.queuedCount > 0
+          okToast(result.queuedCount && result.queuedCount > 0
                 ? plural(result.queuedCount, {
                     one: 'Approved, queued # chapter',
                     other: 'Approved, queued # chapters',
                   })
-                : now`Approved`,
-            color: 'var(--ok)',
-          })
+                : now`Approved`)
         },
       },
     )
   }
-
   const submitReject = () => {
     if (!rejecting) return
     reject.mutate(
       { id: rejecting.id, note: rejectNote.trim() || null },
       {
-        onSuccess: () => {
-          setRejecting(null)
-          notifications.show({ message: now`Request rejected`, color: 'var(--neutral)' })
-        },
+        onSuccess: () => { setRejecting(null); notifications.show({ message: now`Request rejected`, color: 'var(--neutral)' }) },
       },
     )
   }
-
   const editingTitle = editing?.title
-  const editingAskedFor = chapterRangeInline(
-    editing?.originalChapterStart ?? editing?.chapterStart ?? null,
-    editing?.originalChapterEnd ?? editing?.chapterEnd ?? null,
-  )
-
+  const editingAskedFor = chapterRangeInline(editing?.originalChapterStart ?? editing?.chapterStart ?? null, editing?.originalChapterEnd ?? editing?.chapterEnd ?? null)
   const tabFade = useTabFade(filter)
-
   return (
     <SurfaceFrame pageStyle="operational">
-      <PageHeader
-        compact
-        title={t`Requests`}
-        description={isAdmin ? t`Approving adds the series and queues the chapters.` : undefined}
-      />
-
-      <Tabs
-        value={filter}
-        onChange={(v) => v && setFilter(v as RequestFilter)}
-        variant="unstyled"
-        classNames={{ list: 'series-tabs page-tabs', tab: 'series-tab' }}
-      >
+      <PageHeader compact title={t`Requests`} description={isAdmin ? t`Approving adds the series and queues the chapters.` : undefined} />
+      <Tabs value={filter} onChange={(v) => v && setFilter(v as RequestFilter)} variant="unstyled" classNames={{ list: 'series-tabs page-tabs', tab: 'series-tab' }}>
         <Tabs.List>
-          <Tabs.Tab value="pending">
-            <Trans>Pending</Trans>
-          </Tabs.Tab>
-          <Tabs.Tab value="resolved">
-            <Trans>Resolved</Trans>
-          </Tabs.Tab>
-          <Tabs.Tab value="all">
-            <Trans>All</Trans>
-          </Tabs.Tab>
+          <Tabs.Tab value="pending"><Trans>Pending</Trans></Tabs.Tab>
+          <Tabs.Tab value="resolved"><Trans>Resolved</Trans></Tabs.Tab>
+          <Tabs.Tab value="all"><Trans>All</Trans></Tabs.Tab>
         </Tabs.List>
       </Tabs>
-
       {(shownApproveError || reject.isError || remove.isError || edit.isError) && (
-        <Callout tone="danger" role="alert" mb="md">
-          {errorText(shownApproveError ?? reject.error ?? remove.error ?? edit.error)}
-        </Callout>
+        <Callout tone="danger" role="alert" mb="md"> {errorText(shownApproveError ?? reject.error ?? remove.error ?? edit.error)} </Callout>
       )}
-
       <div className="tab-panel-stage" {...tabFade}>
         <StaleNote query={requestsQuery} />
         {phase === 'pending' ? (
@@ -258,87 +155,44 @@ export default function RequestsPage() {
               <Panel key={i} p="sm">
                 <div className="requests-row">
                   <Skeleton w={56} h={84} radius="var(--radius-thumb)" />
-                  <div className="requests-row-main">
-                    <Skeleton h={18} w="45%" />
-                    <Skeleton h={14} w="65%" mt={10} />
-                  </div>
+                  <div className="requests-row-main"> <Skeleton h={18} w="45%" /> <Skeleton h={14} w="65%" mt={10} /> </div>
                 </div>
               </Panel>
             ))}
           </Stack>
-        ) : phase === 'offline' ? (
-          <EmptyState compact framed title={t`Not available offline`} />
-        ) : phase === 'error' ? (
+        ) : phase === 'offline' ? (<EmptyState compact framed title={t`Not available offline`} />) : phase === 'error' ? (
           <ListError title={t`Couldn't load requests`} error={error} onRetry={refetch} retrying={requestsQuery.isFetching} />
         ) : phase === 'empty' ? (
           <EmptyState
-            compact
-            framed
-            mood={filter === 'pending' && isAdmin ? 'pleased' : 'asleep'}
-            title={
-              filter === 'pending'
-                ? t`No pending requests`
-                : filter === 'resolved'
-                  ? t`No resolved requests`
-                  : t`No requests yet`
-            }
+            compact framed mood={filter === 'pending' && isAdmin ? 'pleased' : 'asleep'}
+            title={ filter === 'pending' ? t`No pending requests` : filter === 'resolved' ? t`No resolved requests` : t`No requests yet` }
           />
         ) : (
           <Stack gap="xs">
             {requests?.map((r) => {
-              // Named locals, because a placeholder Lingui numbers `{0}` tells a translator nothing.
               const askedFor = chapterRangeInline(r.originalChapterStart, r.originalChapterEnd)
               const { title, editedBy, resolvedBy, requestedBy, resolutionNote } = r
               const outcome =
-                r.status === 'Processing' ? (
-                  resolutionNote
-                ) : resolvedBy ? (
-                  r.status === 'Approved' ? (
-                    <Trans>Approved by {resolvedBy}</Trans>
-                  ) : (
-                    <Trans>Rejected by {resolvedBy}</Trans>
-                  )
-                ) : (
-                  renderLabel(STATUS_LABEL[r.status])
-                )
-              const queued =
-                r.queuedCount != null && r.status === 'Approved' ? (
-                  <Plural value={r.queuedCount} one="queued # chapter" other="queued # chapters" />
-                ) : null
+                r.status === 'Processing' ? (resolutionNote) : resolvedBy ? (r.status === 'Approved' ? (<Trans>Approved by {resolvedBy}</Trans>) : (<Trans>Rejected by {resolvedBy}</Trans>)) : (renderLabel(STATUS_LABEL[r.status]))
+              const queued = r.queuedCount != null && r.status === 'Approved' ? (<Plural value={r.queuedCount} one="queued # chapter" other="queued # chapters" />) : null
               const outcomeLine = queued ? (
                 <Trans context="request outcome">
                   {outcome}, {queued}
                 </Trans>
-              ) : (
-                outcome
-              )
+              ) : (outcome)
               return (
                 <Panel key={r.id} p="sm">
                   <div className="requests-row">
                     <Thumb src={r.coverUrl} size="lg" data-series-cover={r.seriesId ?? undefined} />
-
                     <div className="requests-row-main">
                       <Group gap="xs">
-                        <Text className="series-title">
-                          {r.title}
-                        </Text>
-                        {r.year && (
-                          <Text size="sm" c="var(--ink-3)" className="tnum">
-                            {r.year}
-                          </Text>
-                        )}
-                        <Badge size="sm" variant="light" color={STATUS_COLOR[r.status]}>
-                          {renderLabel(STATUS_LABEL[r.status])}
-                        </Badge>
-                        <Badge size="sm" variant="light" color="var(--neutral)">
-                          {r.kind === 'NewSeries' ? t`New series` : t`Chapters`}
-                        </Badge>
+                        <Text className="series-title"> {r.title} </Text>
+                        {r.year && (<Text size="sm" c="var(--ink-3)" className="tnum"> {r.year} </Text>)}
+                        <Badge size="sm" variant="light" color={STATUS_COLOR[r.status]}> {renderLabel(STATUS_LABEL[r.status])} </Badge>
+                        <Badge size="sm" variant="light" color="var(--neutral)">{r.kind === 'NewSeries' ? t`New series` : t`Chapters`}</Badge>
                       </Group>
-
                       <Group gap="xs" mt={4}>
-                        <Text size="sm" c={r.editedAt ? undefined : 'var(--ink-3)'} fw={r.editedAt ? 600 : undefined}>
-                          {chapterRangeLabel(r.chapterStart, r.chapterEnd)}
-                        </Text>
+                        <Text size="sm" c={r.editedAt ? undefined : 'var(--ink-3)'} fw={r.editedAt ? 600 : undefined}>{chapterRangeLabel(r.chapterStart, r.chapterEnd)}</Text>
                         <Divider orientation="vertical" />
                         <Text size="sm" c="var(--ink-3)">
                           <Trans context="request byline">
@@ -346,51 +200,30 @@ export default function RequestsPage() {
                           </Trans>
                         </Text>
                       </Group>
-
-                      {/* The admin's range is what will be queued, so it leads, but what was actually
-                          asked for has to stay visible, or a trimmed request reads as the requester's
-                          own. */}
                       {r.editedAt && (
                         <Text size="xs" c="var(--ink-3)" mt={2}>
                           {editedBy ? (
                             <Trans>
                               Adjusted by {editedBy}, asked for {askedFor}
                             </Trans>
-                          ) : (
-                            <Trans>Adjusted, asked for {askedFor}</Trans>
-                          )}
+                          ) : (<Trans>Adjusted, asked for {askedFor}</Trans>)}
                         </Text>
                       )}
-
-                      {r.note && (
-                        <Text size="sm" mt={4} style={{ whiteSpace: 'pre-line' }}>
-                          {r.note}
-                        </Text>
-                      )}
-
+                      {r.note && (<Text size="sm" mt={4} style={{ whiteSpace: 'pre-line' }}> {r.note} </Text>)}
                       {r.status !== 'Pending' && (r.status !== 'Processing' || r.resolutionNote) && (
                         <Text size="xs" c="var(--ink-3)" mt={4}>
                           {resolutionNote && r.status !== 'Processing' ? (
                             <Trans context="request outcome">
                               {outcomeLine}. {resolutionNote}
                             </Trans>
-                          ) : (
-                            outcomeLine
-                          )}
+                          ) : (outcomeLine)}
                         </Text>
                       )}
                     </div>
-
                     <div className="requests-row-actions">
                       {r.seriesId != null && (
                         <Tooltip label={t`Open series`}>
-                          <ActionIcon
-                            component={Link}
-                            to={`/series/${r.seriesId}`}
-                            variant="subtle"
-                            color="var(--neutral)"
-                            aria-label={t`Open ${title}`}
-                          >
+                          <ActionIcon component={Link} to={`/series/${r.seriesId}`} variant="subtle" color="var(--neutral)" aria-label={t`Open ${title}`}>
                             <IconExternalLink size={17} />
                           </ActionIcon>
                         </Tooltip>
@@ -398,35 +231,16 @@ export default function RequestsPage() {
                       {isAdmin && r.status === 'Pending' && (
                         <>
                           <Tooltip label={t`Change the chapter range`}>
-                            <ActionIcon
-                              variant="subtle"
-                              color="var(--neutral)"
-                              aria-label={t`Edit request for ${title}`}
-                              onClick={() => openEdit(r)}
-                            >
+                            <ActionIcon variant="subtle" color="var(--neutral)" aria-label={t`Edit request for ${title}`} onClick={() => openEdit(r)}>
                               <IconPencil size={17} />
                             </ActionIcon>
                           </Tooltip>
-                          <Button
-                            size="xs"
-                            variant="light"
-                            color="var(--ok)"
-                            leftSection={<IconCheck size={16} />}
-                            onClick={() => openApprove(r)}
-                            aria-label={t`Approve ${title}`}
-                          >
+                          <Button size="xs" variant="light" color="var(--ok)" leftSection={<IconCheck size={16} />} onClick={() => openApprove(r)} aria-label={t`Approve ${title}`}>
                             <Trans>Approve</Trans>
                           </Button>
                           <Button
-                            size="xs"
-                            variant="subtle"
-                            color="var(--danger)"
-                            leftSection={<IconX size={16} />}
-                            onClick={() => {
-                              setRejecting(r)
-                              setRejectNote('')
-                            }}
-                            aria-label={t`Reject ${title}`}
+                            size="xs" variant="subtle" color="var(--danger)" leftSection={<IconX size={16} />}
+                            onClick={() => { setRejecting(r); setRejectNote('') }} aria-label={t`Reject ${title}`}
                           >
                             <Trans>Reject</Trans>
                           </Button>
@@ -435,11 +249,8 @@ export default function RequestsPage() {
                       {((isAdmin && r.status !== 'Processing') || r.status === 'Pending') && (
                         <Tooltip label={isAdmin ? t`Delete request` : t`Cancel request`}>
                           <ActionIcon
-                            variant="subtle"
-                            color="var(--danger)"
-                            aria-label={isAdmin ? t`Delete request for ${title}` : t`Cancel request for ${title}`}
-                            onClick={() => setRemoving(r)}
-                            loading={remove.isPending && remove.variables === r.id}
+                            variant="subtle" color="var(--danger)" aria-label={isAdmin ? t`Delete request for ${title}` : t`Cancel request for ${title}`}
+                            onClick={() => setRemoving(r)} loading={remove.isPending && remove.variables === r.id}
                           >
                             <IconTrash size={17} />
                           </ActionIcon>
@@ -453,26 +264,14 @@ export default function RequestsPage() {
           </Stack>
         )}
       </div>
-
-      <Modal
-        opened={approving !== null}
-        onClose={() => setApproving(null)}
-        size={MODAL_SIZE.default}
-        title={
-          <ModalHeading
-            title={t`Approve request`}
-            description={
+      <FormModal opened={approving !== null} onClose={() => setApproving(null)} size={MODAL_SIZE.default} title={t`Approve request`} description={
               <>
                 <Trans context="request and chapter range">
                   {approvingTitle}: {approvingRange}
                 </Trans>
               </>
-            }
-          />
-        }
-      >
-        <Stack gap="sm">
-          {needsRootFolder && (
+            }>
+        {needsRootFolder && (
             <Select
               label={t`Root folder`}
               description={noRootFolders ? t`Add a root folder first, in Settings under Library.` : t`The requester doesn't choose this.`}
@@ -486,7 +285,6 @@ export default function RequestsPage() {
               }}
             />
           )}
-
           {needsRootFolder && (
             <Select
               label={t`New chapters`}
@@ -496,7 +294,6 @@ export default function RequestsPage() {
               allowDeselect={false}
             />
           )}
-
           {archivedSeriesId != null && (
             <Callout tone="warn" role="alert">
               <Stack gap="xs" align="flex-start">
@@ -505,124 +302,48 @@ export default function RequestsPage() {
               </Stack>
             </Callout>
           )}
-
           <Textarea
-            label={t`Note (optional)`}
-            placeholder={t`Shown to whoever asked`}
-            value={approveNote}
-            onChange={(e) => setApproveNote(e.currentTarget.value)}
-            autosize
-            minRows={2}
+            label={t`Note (optional)`} placeholder={t`Shown to whoever asked`} value={approveNote} onChange={(e) => setApproveNote(e.currentTarget.value)} autosize minRows={2}
           />
-
-          <ModalFooter
-            status={needsRootFolder ? <Trans>Adds the series to your library, then queues the chapters.</Trans> : null}
-          >
-            <Button variant="default" onClick={() => setApproving(null)}>
-              <Trans>Cancel</Trans>
-            </Button>
-            <Button
-              color="var(--ok)"
-              vars={okButtonVars}
-              onClick={submitApprove}
-              loading={approve.isPending}
-              disabled={needsRootFolder && !rootFolderValid}
-            >
+          <ModalFooter status={needsRootFolder ? <Trans>Adds the series to your library, then queues the chapters.</Trans> : null}>
+            <Button variant="default" onClick={() => setApproving(null)}><Trans>Cancel</Trans></Button>
+            <Button color="var(--ok)" vars={okButtonVars} onClick={submitApprove} loading={approve.isPending} disabled={needsRootFolder && !rootFolderValid}>
               <Trans>Approve and queue</Trans>
             </Button>
           </ModalFooter>
-        </Stack>
-      </Modal>
-
-      <Modal
-        opened={editing !== null}
-        onClose={() => setEditing(null)}
-        size={MODAL_SIZE.default}
-        title={
-          <ModalHeading
-            title={t`Edit request`}
-            description={
+      </FormModal>
+      <FormModal opened={editing !== null} onClose={() => setEditing(null)} size={MODAL_SIZE.default} title={t`Edit request`} description={
               <Trans>
                 {editingTitle}, asked for {editingAskedFor}
               </Trans>
-            }
-          />
-        }
-      >
-        <Stack
-          component="form"
-          gap="sm"
-          onSubmit={(e: FormEvent) => {
-            e.preventDefault()
-            submitEdit()
-          }}
-        >
+            } gap={false}>
+        <Stack component="form" gap="sm" onSubmit={(e: FormEvent) => { e.preventDefault(); submitEdit() }}>
           <Group gap="sm" align="flex-end" className="requests-form-range">
             <NumberInput
-              className="requests-form-field"
-              label={t`From`}
-              placeholder={t`first`}
-              value={editStart}
-              onChange={(v) => setEditStart(typeof v === 'number' ? v : '')}
-              min={0}
-              step={1}
-              decimalScale={3}
+              className="requests-form-field" label={t`From`} placeholder={t`first`} value={editStart}
+              onChange={(v) => setEditStart(typeof v === 'number' ? v : '')} min={0} step={1} decimalScale={3}
             />
             <NumberInput
-              className="requests-form-field"
-              label={t`To`}
-              placeholder={t`latest`}
-              value={editEnd}
-              onChange={(v) => setEditEnd(typeof v === 'number' ? v : '')}
-              min={0}
-              step={1}
-              decimalScale={3}
+              className="requests-form-field" label={t`To`} placeholder={t`latest`} value={editEnd}
+              onChange={(v) => setEditEnd(typeof v === 'number' ? v : '')} min={0} step={1} decimalScale={3}
             />
           </Group>
-
           <ModalFooter status={<Trans>Leave a field blank for no bound. Approving queues exactly this range.</Trans>}>
-            <Button variant="default" onClick={() => setEditing(null)}>
-              <Trans>Cancel</Trans>
-            </Button>
-            <Button type="submit" loading={edit.isPending}>
-              <Trans>Save range</Trans>
-            </Button>
+            <Button variant="default" onClick={() => setEditing(null)}><Trans>Cancel</Trans></Button>
+            <Button type="submit" loading={edit.isPending}><Trans>Save range</Trans></Button>
           </ModalFooter>
         </Stack>
-      </Modal>
-
-      <Modal
-        opened={rejecting !== null}
-        onClose={() => setRejecting(null)}
-        size={MODAL_SIZE.narrow}
-        title={<ModalHeading title={t`Reject request`} description={rejecting?.title} />}
-      >
-        <Stack gap="sm">
-          <Textarea
-            label={t`Reason (optional)`}
-            placeholder={t`Shown to whoever asked`}
-            value={rejectNote}
-            onChange={(e) => setRejectNote(e.currentTarget.value)}
-            autosize
-            minRows={2}
-          />
+      </FormModal>
+      <FormModal opened={rejecting !== null} onClose={() => setRejecting(null)} size={MODAL_SIZE.narrow} title={t`Reject request`} description={rejecting?.title}>
+        <Textarea label={t`Reason (optional)`} placeholder={t`Shown to whoever asked`} value={rejectNote} onChange={(e) => setRejectNote(e.currentTarget.value)} autosize minRows={2} />
           <ModalFooter>
-            <Button variant="default" onClick={() => setRejecting(null)}>
-              <Trans>Cancel</Trans>
-            </Button>
-            <Button color="var(--danger-fill)" onClick={submitReject} loading={reject.isPending}>
-              <Trans>Reject</Trans>
-            </Button>
+            <Button variant="default" onClick={() => setRejecting(null)}><Trans>Cancel</Trans></Button>
+            <Button color="var(--danger-fill)" onClick={submitReject} loading={reject.isPending}><Trans>Reject</Trans></Button>
           </ModalFooter>
-        </Stack>
-      </Modal>
-
+      </FormModal>
       <ConfirmDialog
-        opened={removing !== null}
-        onClose={() => setRemoving(null)}
-        title={isAdmin ? <Trans>Delete this request?</Trans> : <Trans>Cancel this request?</Trans>}
-        confirmLabel={isAdmin ? t`Delete request` : t`Cancel request`}
-        loading={remove.isPending}
+        opened={removing !== null} onClose={() => setRemoving(null)} title={isAdmin ? <Trans>Delete this request?</Trans> : <Trans>Cancel this request?</Trans>}
+        confirmLabel={isAdmin ? t`Delete request` : t`Cancel request`} loading={remove.isPending}
         onConfirm={() => removing && remove.mutate(removing.id, { onSuccess: () => setRemoving(null) })}
       >
         <Trans>The request for {removingTitle} is removed. This can't be undone.</Trans>

@@ -6,13 +6,9 @@ import { activityHandler, insightsHandler, sectionProps, standingHandler } from 
 import { clickRole, isChecked, noText, seeText, textPlay } from '../../../../.storybook/storyHelpers'
 import ReadingSection from './ReadingSection'
 
-const meta = {
-  component: ReadingSection, tags: ['ai-generated'], parameters: { layout: 'padded' },
-  decorators: [(Story) => <div className="stats-layout"><Story /></div>], args: sectionProps,
-} satisfies Meta<typeof ReadingSection>
+const meta = { component: ReadingSection, tags: ['ai-generated'], parameters: { layout: 'padded' }, decorators: [(Story) => <div className="stats-layout"><Story /></div>], args: sectionProps } satisfies Meta<typeof ReadingSection>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = {
   play: async ({ canvas, userEvent }) => {
     await seeText(canvas, 'Day by day', 'Most read', 'Activity feed')
@@ -25,8 +21,7 @@ export const AllTime: Story = {
   play: async ({ canvas, canvasElement }) => { await seeText(canvas, 'Day by day'); await expect(canvasElement.querySelector('.figure-strip-delta')).toBeNull() },
 }
 export const NewReader: Story = {
-  parameters: { msw: [activityHandler('sparse'), insightsHandler('sparse'), standingHandler('sparse')] },
-  play: textPlay('Day by day', 'Nothing sits half read right now.'),
+  parameters: { msw: [activityHandler('sparse'), insightsHandler('sparse'), standingHandler('sparse')] }, play: textPlay('Day by day', 'Nothing sits half read right now.'),
 }
 export const ReadTrackingOff: Story = { parameters: { msw: [activityHandler('untracked')] }, play: textPlay('No reading tracked yet') }
 export const Loading: Story = { parameters: { msw: [getHang('/stats/activity')] } }

@@ -12,7 +12,6 @@ const meta = {
 } satisfies Meta<typeof HourMatrix>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Evenings: Story = {
   play: async ({ canvasElement, canvas }) => {
     await waitFor(() => expect(canvasElement.querySelectorAll('.stats-matrix-cell')).toHaveLength(168))

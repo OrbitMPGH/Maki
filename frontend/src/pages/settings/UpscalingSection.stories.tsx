@@ -12,17 +12,11 @@ import type { UpscalingState } from '../../api/upscaling'
 import { UpscalingSection } from './UpscalingSection'
 import { SETTINGS_TARGET_EVENT } from '../../components/settings/SettingsDrill'
 
-const meta = {
-  component: UpscalingSection,
-  tags: ['ai-generated'],
-  parameters: { layout: 'padded', msw: settingsMsw() },
-  decorators: [withMaxWidth(860)],
-} satisfies Meta<typeof UpscalingSection>
+const meta = { component: UpscalingSection, tags: ['ai-generated'], parameters: { layout: 'padded', msw: settingsMsw() }, decorators: [withMaxWidth(860)] } satisfies Meta<typeof UpscalingSection>
 
 export default meta
 type Story = StoryObj<typeof meta>
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
-
 const openModels = (c: Scope, u: ClickUser) => openDialog(c, u, 'Manage models', 'Upscaling models')
 const openAdvanced = (c: Scope, u: ClickUser) => openDialog(c, u, 'Advanced', 'Advanced')
 const openPage = async (c: Scope, u: ClickUser, row: RegExp) => {
@@ -34,30 +28,18 @@ const openWizard = async (c: Scope, u: ClickUser) => {
   return dialogOf('Set up server upscaling')
 }
 const next = async (w: Scope, u: ClickUser, steps = 1) => {
-  for (let i = 0; i < steps; i++) {
-    const b = await w.findByRole('button', { name: 'Next' })
-    await waitFor(() => expect(b).toBeEnabled())
-    await u.click(b)
-  }
+  for (let i = 0; i < steps; i++) { const b = await w.findByRole('button', { name: 'Next' }); await waitFor(() => expect(b).toBeEnabled()); await u.click(b) }
 }
-
 const hasVal = (s: Scope, role: string, name: TextMatch, v: string) => waitFor(() => expect(s.getByRole(role, { name })).toHaveValue(v))
 const labelVal = (s: Scope, label: TextMatch, v: string) => waitFor(() => expect(s.getByLabelText(label)).toHaveValue(v))
-const radioChecked = (s: Scope, name: TextMatch, checked = true) =>
-  waitFor(() => expect(s.getByRole('radio', { name })).toHaveAttribute('aria-checked', String(checked)))
+const radioChecked = (s: Scope, name: TextMatch, checked = true) => waitFor(() => expect(s.getByRole('radio', { name })).toHaveAttribute('aria-checked', String(checked)))
 type Json = Parameters<typeof HttpResponse.json>[0]
-const statusMsw = (state?: Json | null, ...extra: HttpHandler[]) =>
-  state || extra.length ? { parameters: { msw: settingsMsw(...(state ? [getJson('/upscaling', state)] : []), ...extra) } } : {}
-
-const story = (state: Json | null, fn: (ctx: PlayCtx) => Promise<unknown>, ...extra: HttpHandler[]): Story => ({
-  ...statusMsw(state, ...extra),
-  play: async (ctx) => { await fn(ctx) },
-})
+const statusMsw = (state?: Json | null, ...extra: HttpHandler[]) => state || extra.length ? { parameters: { msw: settingsMsw(...(state ? [getJson('/upscaling', state)] : []), ...extra) } } : {}
+const story = (state: Json | null, fn: (ctx: PlayCtx) => Promise<unknown>, ...extra: HttpHandler[]): Story => ({ ...statusMsw(state, ...extra), play: async (ctx) => { await fn(ctx) } })
 const adv = (state: Json | null, fn: (a: Scope, c: Scope, u: ClickUser) => Promise<unknown>): Story =>
   story(state, async ({ canvas, userEvent }) => fn(await openAdvanced(canvas, userEvent), canvas, userEvent))
 const models = (state: Json | null, fn: (m: Scope, c: Scope, u: ClickUser) => Promise<unknown>, ...extra: HttpHandler[]): Story =>
   story(state, async ({ canvas, userEvent }) => fn(await openModels(canvas, userEvent), canvas, userEvent), ...extra)
-
 const flipAdv = (
   before: Json, after: Json, method: 'post' | 'delete', path: string,
   fn: (a: Scope, c: Scope, u: ClickUser) => Promise<unknown>,
@@ -74,23 +56,15 @@ const flipAdv = (
     play: async ({ canvas, userEvent }) => { await fn(await openAdvanced(canvas, userEvent), canvas, userEvent) },
   }
 }
-
 const setupCalls: { starts: string[]; cancels: string[] } = { starts: [], cancels: [] }
-
 const wizard = (state: UpscalingState, steps: number, fn: (w: Scope, c: Scope, u: ClickUser) => Promise<unknown>): Story => {
   let runId: string | null = null
-  const answer = () => HttpResponse.json(
-    state.setup?.measure && runId ? { ...state, setup: { ...state.setup, measure: { ...state.setup.measure, id: runId } } } : state,
-  )
+  const answer = () => HttpResponse.json(state.setup?.measure && runId ? { ...state, setup: { ...state.setup, measure: { ...state.setup.measure, id: runId } } } : state)
   return {
     parameters: {
       msw: settingsMsw(
         http.get(api('/upscaling'), answer),
-        http.post(api('/upscaling/setup/measure'), async ({ request }) => {
-          runId = ((await request.json()) as { runId: string }).runId
-          setupCalls.starts.push(runId)
-          return answer()
-        }),
+        http.post(api('/upscaling/setup/measure'), async ({ request }) => { runId = ((await request.json()) as { runId: string }).runId; setupCalls.starts.push(runId); return answer() }),
         http.post(api('/upscaling/setup/measure/skip'), answer),
         http.delete(api('/upscaling/setup/measure'), ({ request }) => {
           const id = new URL(request.url).searchParams.get('runId')
@@ -102,14 +76,9 @@ const wizard = (state: UpscalingState, steps: number, fn: (w: Scope, c: Scope, u
       ),
     },
     beforeEach: () => { runId = null; setupCalls.starts = []; setupCalls.cancels = [] },
-    play: async ({ canvas, userEvent }) => {
-      const w = await openWizard(canvas, userEvent)
-      await next(w, userEvent, steps)
-      await fn(w, canvas, userEvent)
-    },
+    play: async ({ canvas, userEvent }) => { const w = await openWizard(canvas, userEvent); await next(w, userEvent, steps); await fn(w, canvas, userEvent) },
   }
 }
-
 export const ReadyAndDownloading = story(null, async ({ canvas, userEvent }) => {
   await isChecked(canvas, 'switch', /Enable server upscaling/)
   await seeText(canvas, /^Maki 2x, SPAN-S,? and Real-ESRGAN$/, 'Runs on the CPU with OpenVINO')
@@ -125,31 +94,22 @@ export const ReadyAndDownloading = story(null, async ({ canvas, userEvent }) => 
   await expect(m.getAllByRole('button', { name: /^Delete / })).toHaveLength(1)
   await isEnabled(m, 'button', 'Delete SPAN-S')
   await isEnabled(m, 'button', 'Test speed of Maki 2x')
-  await expect(m.getByRole('link', { name: 'Third-party notices' })).toHaveAttribute(
-    'href', 'https://github.com/OrbitMPGH/Maki/blob/main/THIRD_PARTY_NOTICES.md',
-  )
+  await expect(m.getByRole('link', { name: 'Third-party notices' })).toHaveAttribute('href', 'https://github.com/OrbitMPGH/Maki/blob/main/THIRD_PARTY_NOTICES.md')
 })
 export const Loading = story(null, async ({ canvas }) => {
   await seeRole(canvas, 'heading', 'Server upscaling')
   await noRole(canvas, 'switch', /Enable server upscaling/)
 }, getHang('/upscaling'))
-export const LoadFailed = story(null, async ({ canvas }) => {
-  await seeText(canvas, "Couldn't load the upscaling settings")
-  await seeRole(canvas, 'button', 'Retry')
-}, getFail('/upscaling'))
-
+export const LoadFailed = story(null, async ({ canvas }) => { await seeText(canvas, "Couldn't load the upscaling settings"); await seeRole(canvas, 'button', 'Retry') }, getFail('/upscaling'))
 export const SummaryDoneOnCpu = story(null, async ({ canvas }) => {
   await seeText(canvas, 'Runs on the CPU with OpenVINO', 'OpenVINO measured 1.4 times as fast as ONNX Runtime on this server. About 1.2 s a page with Maki 2x.')
   await seeRole(canvas, 'button', 'Run setup again')
 })
-export const SummaryDoneOnGpu = story(d.upscalingSetupGpu, textPlay(
-  'Runs on Intel Arc A310 LP', 'About 0.31 s a page with Maki 2x. The CPU takes over whenever the GPU cannot be used.',
-))
+export const SummaryDoneOnGpu = story(d.upscalingSetupGpu, textPlay('Runs on Intel Arc A310 LP', 'About 0.31 s a page with Maki 2x. The CPU takes over whenever the GPU cannot be used.'))
 export const SummarySetupNotRun = story(d.upscalingSetupNotRun, async ({ canvas }) => {
   await seeText(canvas, 'Runs on the CPU with ONNX Runtime', 'Setup not run', 'Not measured on this server yet. Setup checks whether another engine is faster here.')
   await seeRole(canvas, 'button', 'Run setup')
 })
-
 export const AdvancedModal = adv(null, async (a, _, u) => {
   await hasVal(a, 'textbox', 'Threads per page', '2')
   await labelVal(a, /^CPU engine/, 'Automatic')
@@ -188,15 +148,11 @@ export const SwitchingOnAfterSetupMarksUnsaved = story({ ...d.upscalingOff, setu
   const m = await openModels(canvas, userEvent)
   await isChecked(m, 'checkbox', 'SPAN-S', false)
   const unsized = (await m.findByRole('link', { name: 'xinntao (Real-ESRGAN)' })).closest('.meta-list')!
-  await waitFor(() => {
-    expect(unsized).toHaveTextContent('BSD-3-Clause')
-    expect([...unsized.children].every((item) => item.textContent?.trim())).toBe(true)
-  })
+  await waitFor(() => { expect(unsized).toHaveTextContent('BSD-3-Clause'); expect([...unsized.children].every((item) => item.textContent?.trim())).toBe(true) })
   await clickRole(m, userEvent, 'checkbox', 'SPAN-S')
   await clickBtn(m, userEvent, 'Done')
   await isEnabled(canvas, 'button', 'Save')
 })
-
 export const UntickingAModelMarksUnsaved = models(null, async (m, c, u) => {
   await isChecked(m, 'checkbox', 'SPAN-S')
   await clickRole(m, u, 'checkbox', 'SPAN-S')
@@ -264,9 +220,7 @@ export const GpuInUse = story(d.upscalingGpu, async ({ canvas, userEvent }) => {
   await userEvent.click(a.getByLabelText(/^Runs on/))
   await seeRoles(bodyOf(), 'option', 'Intel Arc A310 LP', 'Intel UHD 770', 'CPU')
 })
-export const GpuRuntimeDownloading = adv(d.upscalingGpuInstalling, (a) =>
-  seeText(a, "Downloading Intel's GPU runtime, 42%. Pages run on the CPU until it is ready."),
-)
+export const GpuRuntimeDownloading = adv(d.upscalingGpuInstalling, (a) => seeText(a, "Downloading Intel's GPU runtime, 42%. Pages run on the CPU until it is ready."))
 export const GpuRuntimeFailed = flipAdv(d.upscalingGpuRuntimeFailed, d.upscalingGpuInstalling, 'post', '/upscaling/gpu-runtime/install', async (a, _, u) => {
   await seeText(a, /^Intel's GPU runtime could not be downloaded\. Pages run on the CPU\./)
   await clickBtn(a, u, 'Try again')
@@ -286,8 +240,7 @@ export const RuntimeOnDiskOnCpu = flipAdv(d.upscalingGpuOnCpu, d.upscalingGpuRem
 export const PickingTheGpuNamesTheDownload = adv({
   ...d.upscalingGpuOnCpu,
   engine: {
-    ...d.upscalingGpuOnCpu.engine,
-    gpus: [{ kind: 'discrete', name: null, problem: null }],
+    ...d.upscalingGpuOnCpu.engine, gpus: [{ kind: 'discrete', name: null, problem: null }],
     gpuRuntime: { state: 'notNeeded', percent: null, version: null, source: null, bytes: null, problem: null },
   },
 }, async (a, c, u) => {
@@ -301,7 +254,6 @@ export const TestSpeedOnGpu = models(d.upscalingGpu, async (m, _, u) => {
   await clickBtn(m, u, 'Test speed of Maki 2x')
   await seeRole(m, 'button', '0.8 s per sample page on Arc A310 LP. Test Maki 2x again')
 }, postJson('/upscaling/benchmark', { seconds: 0.8, engine: 'openvino-gpu', device: 'Intel(R) Arc(TM) A310 LP Graphics (dGPU)' }))
-
 export const SetupGpuAvailable = wizard(d.setupGpuAvailable, 0, async (w) => {
   await radioChecked(w, /Intel graphics card/, true)
   await radioChecked(w, /^CPU/, false)
@@ -337,13 +289,8 @@ export const SetupMeasuringCpu = wizard(d.setupCpuMeasuring, 1, async (w) => {
   await seeText(w, 'Measuring this server', '1.7 s a page', '46%', "A reader's page always goes first. Measuring pauses while someone reads.")
   await isDisabled(w, 'button', 'Next')
 })
-export const SetupPausedForAReader = wizard(d.setupCpuPaused, 1, async (w) => {
-  await seeText(w, 'Paused while someone is reading')
-  await seeRole(w, 'button', 'Continue with ONNX Runtime')
-})
-export const SetupMeasuringGpu = wizard(d.setupGpuMeasuring, 1, (w) =>
-  seeText(w, 'Setting up Intel graphics card', "Download Intel's GPU runtime", '62%'),
-)
+export const SetupPausedForAReader = wizard(d.setupCpuPaused, 1, async (w) => { await seeText(w, 'Paused while someone is reading'); await seeRole(w, 'button', 'Continue with ONNX Runtime') })
+export const SetupMeasuringGpu = wizard(d.setupGpuMeasuring, 1, (w) => seeText(w, 'Setting up Intel graphics card', "Download Intel's GPU runtime", '62%'))
 export const SetupMeasureFailed = wizard(d.setupGpuFailed, 1, async (w) => {
   await seeText(w, "Intel graphics card can't be used: it crashed in a test run.", 'Installed, 409 MB')
   await seeRoles(w, 'button', 'Try again', 'Use the CPU instead')

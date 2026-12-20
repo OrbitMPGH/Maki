@@ -1,26 +1,18 @@
 using Maki.Core.Download;
-using Maki.Core.Images;
 
 namespace Maki.Core.Reading;
 
-/// <summary>Reads upright page dimensions from entry header bytes without decoding images or loading libvips.</summary>
-public static class PageSizeReader
-{
+public static class PageSizeReader {
     public const int FirstBytes = 16 * 1024;
     public const int MaxBytes = 256 * 1024;
-
-    public static (int Width, int Height)? Read(ZipArchive archive, string entryName, byte[] buffer)
-    {
-        try
-        {
+    public static (int Width, int Height)? Read(ZipArchive archive, string entryName, byte[] buffer) {
+        try {
             using var stream = CbzReader.OpenEntry(archive, entryName);
             return stream is null ? null : Read(stream, buffer);
-        }
-        catch (InvalidDataException) { return null; }
+        } catch (InvalidDataException) { return null; }
     }
 
-    internal static (int Width, int Height)? Read(Stream stream, byte[] buffer)
-    {
+    internal static (int Width, int Height)? Read(Stream stream, byte[] buffer) {
         var length = stream.ReadAtLeast(buffer.AsSpan(0, FirstBytes), FirstBytes, throwOnEndOfStream: false);
         var prefix = buffer.AsSpan(0, length);
         if (ImageCodec.TryUprightSize(prefix) is { } size) return size;

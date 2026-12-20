@@ -1,44 +1,11 @@
 namespace Maki.Metadata.Embedding;
 
-public enum SeedSelection
-{
-    Farthest,
-    Weight,
-    Medoid,
-    WeightedFarthest,
-}
-
-public enum QueryAttribution
-{
-    RawCosine,
-    Standardized,
-    StandardizedLabelOnly,
-}
-
-public enum AttributionScale
-{
-    Absolute,
-    PoolRelative,
-}
-
-public enum AvoidBlend
-{
-    Semantic,
-    Tag,
-    Product,
-    Gate,
-}
-
-public enum AvoidNeutralize
-{
-    None,
-    Relative,
-    PopResidual,
-    Standardized,
-}
-
-public sealed record RecommenderTuning
-{
+public enum SeedSelection { Farthest, Weight, Medoid, WeightedFarthest }
+public enum QueryAttribution { RawCosine, Standardized, StandardizedLabelOnly }
+public enum AttributionScale { Absolute, PoolRelative }
+public enum AvoidBlend { Semantic, Tag, Product, Gate }
+public enum AvoidNeutralize { None, Relative, PopResidual, Standardized }
+public sealed record RecommenderTuning {
     public static readonly RecommenderTuning Default = new();
     public double CosineFloor { get; init; } = 0.30;
     public bool CrowdBypassesCosineFloor { get; init; } = true;

@@ -6,7 +6,6 @@ import { EmptyState } from './EmptyState'
 const meta = { component: EmptyState, tags: ['ai-generated'] } satisfies Meta<typeof EmptyState>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Inline: Story = { args: { title: 'Nothing in the queue', description: 'Downloads you start, and new chapters Maki finds, show up here.' } }
 export const Compact: Story = {
   args: { title: 'No failed downloads', compact: true, mood: 'pleased' },
@@ -20,9 +19,8 @@ export const WithMood: Story = {
 }
 export const EmptyLibrary: Story = {
   args: {
-    art: 'shelf', headingOrder: 1, title: 'Your library is empty', description: 'Add a series to start tracking new chapters.',
-    actionLabel: 'Add series', actionTo: '/add', actionIcon: <IconPlus size={16} />,
-    secondaryActionLabel: 'Import a folder', secondaryActionTo: '/import',
+    art: 'shelf', headingOrder: 1, title: 'Your library is empty', description: 'Add a series to start tracking new chapters.', actionLabel: 'Add series',
+    actionTo: '/add', actionIcon: <IconPlus size={16} />, secondaryActionLabel: 'Import a folder', secondaryActionTo: '/import',
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { level: 1, name: /library is empty/i })).toBeVisible()

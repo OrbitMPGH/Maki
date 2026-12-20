@@ -1,16 +1,11 @@
 #!/usr/bin/env node
-// Guards against UI token, mobile modal, and main-thread performance drift in frontend/src/.
-// Usage: node scripts/frontend/check-design-drift.mjs [src-dir]
-
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..')
 const SRC = process.argv[2] ?? join(ROOT, 'frontend', 'src')
 const ts = createRequire(join(ROOT, 'frontend', 'package.json'))('typescript')
-
 function loadPhosphorIconNames() {
   const iconsFile = join(ROOT, 'frontend', 'src', 'lib', 'icons.tsx')
   const names = new Set()
@@ -24,26 +19,20 @@ function loadPhosphorIconNames() {
   }
   return names
 }
-
-/** Strips CSS block comments while preserving quotes and newlines so line numbers stay accurate. */
 const stripCssComments = (source) =>
   source.replace(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|\/\*[\s\S]*?\*\//g, (m) =>
     m.startsWith('/*') ? m.replace(/[^\n]/g, ' ') : m,
   )
-
 const lineOfOffset = (src, idx) => src.slice(0, idx).split('\n').length
 const lineOfNode = (sf, node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1
 const unwrapParens = (expr) => { while (ts.isParenthesizedExpression(expr)) expr = expr.expression; return expr }
 const propNameText = (n) => (ts.isIdentifier(n) || ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) ? n.text : null
 const jsxTagName = (n) => ts.isIdentifier(n) ? n.text : ts.isPropertyAccessExpression(n) ? `${jsxTagName(n.expression)}.${n.name.text}` : null
-
 function isDocumentExpr(expr) {
   expr = unwrapParens(expr)
   if (ts.isIdentifier(expr)) return expr.text === 'document'
-  return ts.isPropertyAccessExpression(expr) && expr.name.text === 'document' &&
-    ts.isIdentifier(expr.expression) && (expr.expression.text === 'window' || expr.expression.text === 'globalThis')
+  return ts.isPropertyAccessExpression(expr) && expr.name.text === 'document' && ts.isIdentifier(expr.expression) && (expr.expression.text === 'window' || expr.expression.text === 'globalThis')
 }
-
 function astSome(node, match, skip) {
   let found = false
   const visit = (n) => {
@@ -54,7 +43,6 @@ function astSome(node, match, skip) {
   visit(node)
   return found
 }
-
 const exprHasString = (node, pred) => astSome(node, (n) =>
   ((ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) && pred(n.text)) ||
   (ts.isTemplateExpression(n) && (pred(n.head.text) || n.templateSpans.some((s) => pred(s.literal.text)))),
@@ -65,12 +53,9 @@ const exprHasIconOffGridSize = (node) => astSome(
   (n) => ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n) || ts.isJsxFragment(n),
 )
 const exprReferencesXwide = (node, xwideVars) => astSome(node, (n) =>
-  (ts.isPropertyAccessExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'MODAL_SIZE' && n.name.text === 'xwide') ||
-  (ts.isIdentifier(n) && xwideVars.has(n.text)),
+  (ts.isPropertyAccessExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'MODAL_SIZE' && n.name.text === 'xwide') || (ts.isIdentifier(n) && xwideVars.has(n.text)),
 )
-const isLiterallyFalse = (attr) =>
-  Boolean(attr.initializer && ts.isJsxExpression(attr.initializer) && attr.initializer.expression && unwrapParens(attr.initializer.expression).kind === ts.SyntaxKind.FalseKeyword)
-
+const isLiterallyFalse = (attr) => Boolean(attr.initializer && ts.isJsxExpression(attr.initializer) && attr.initializer.expression && unwrapParens(attr.initializer.expression).kind === ts.SyntaxKind.FalseKeyword)
 const phosphorIcons = loadPhosphorIconNames()
 const files = []
 const walk = (dir) => {
@@ -82,7 +67,6 @@ const walk = (dir) => {
   }
 }
 walk(SRC)
-
 const failures = []
 for (const { full, rel } of files) {
   const raw = readFileSync(full, 'utf8')
@@ -93,7 +77,6 @@ for (const { full, rel } of files) {
     }
     continue
   }
-
   const sf = ts.createSourceFile(full, raw, ts.ScriptTarget.Latest, true, rel.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS)
   const xwideVars = new Set()
   const collectXwide = (n) => {
@@ -101,7 +84,6 @@ for (const { full, rel } of files) {
     ts.forEachChild(n, collectXwide)
   }
   collectXwide(sf)
-
   const inReader = rel.startsWith('pages/reader/')
   const visit = (node) => {
     if (ts.isPropertyAssignment(node)) {
@@ -110,7 +92,6 @@ for (const { full, rel } of files) {
         failures.push(`frontend/src/${rel}:${lineOfNode(sf, node)}: frosted-glass backdrop blur is banned by the design system. Use an opaque surface token instead.`)
       }
     }
-
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'getAnimations' && isDocumentExpr(node.expression.expression)) {
       for (const arg of node.arguments) {
         if (!ts.isObjectLiteralExpression(arg)) continue
@@ -121,15 +102,11 @@ for (const { full, rel } of files) {
         }
       }
     }
-
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const tag = jsxTagName(node.tagName)
       const attrs = new Map(node.attributes.properties.filter((p) => ts.isJsxAttribute(p) && ts.isIdentifier(p.name)).map((p) => [p.name.text, p]))
-
       const cAttr = attrs.get('c')
-      if (cAttr?.initializer && exprHasString(cAttr.initializer, (s) => s === 'dimmed')) {
-        failures.push(`frontend/src/${rel}:${lineOfNode(sf, cAttr)}: use c="var(--ink-3)" instead of c="dimmed".`)
-      }
+      if (cAttr?.initializer && exprHasString(cAttr.initializer, (s) => s === 'dimmed')) { failures.push(`frontend/src/${rel}:${lineOfNode(sf, cAttr)}: use c="var(--ink-3)" instead of c="dimmed".`) }
       if (!inReader) {
         const colorAttr = attrs.get('color')
         if (colorAttr?.initializer && exprHasString(colorAttr.initializer, (s) => s === 'gray')) {
@@ -153,7 +130,6 @@ for (const { full, rel } of files) {
   }
   visit(sf)
 }
-
 if (failures.length) {
   console.error('\nFrontend design/perf drift check failed:\n')
   for (const msg of failures) console.error(`  - ${msg}`)

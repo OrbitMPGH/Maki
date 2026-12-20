@@ -44,21 +44,14 @@ import { useShortcut } from './lib/shortcuts'
 import { Tooltip } from './components/ui/Tooltip'
 
 const cat = (g: CatalogGroup, soft = false) => (soft ? ensureCatalogGroup(g).catch(() => {}) : ensureCatalogGroup(g))
-const withDeps = <T,>(load: () => Promise<T>, ...deps: (() => Promise<unknown>)[]) => () =>
-  Promise.all([load(), ...deps.map((d) => d())]).then(([m]) => m)
+const withDeps = <T,>(load: () => Promise<T>, ...deps: (() => Promise<unknown>)[]) => () => Promise.all([load(), ...deps.map((d) => d())]).then(([m]) => m)
 const named = <K extends string, T extends Record<K, ComponentType>>(
   load: () => Promise<T>,
   key: K,
   ...deps: (() => Promise<unknown>)[]
 ) => () => Promise.all([load(), ...deps.map((d) => d())]).then(([m]) => ({ default: m[key] }))
-
-const loadHomePage = withDeps(
-  () => import('./pages/HomePage'),
-  () => import('./styles/home.css'),
-  () => import('./styles/hero-views.css'),
-)
+const loadHomePage = withDeps(() => import('./pages/HomePage'), () => import('./styles/home.css'), () => import('./styles/hero-views.css'))
 if (typeof window !== 'undefined' && /^\/(home\/?)?$/.test(window.location.pathname)) void loadHomePage().catch(() => {})
-
 const HomePage = lazyRoute(loadHomePage, '/home')
 const LibraryPage = lazyRoute(withDeps(() => import('./pages/LibraryPage'), () => import('./styles/library.css')), '/library')
 const LoginPage = retryableLazy(named(() => import('./pages/LoginPage'), 'LoginPage', () => cat('setup', true)))
@@ -67,7 +60,6 @@ const SetupAccountPage = retryableLazy(named(() => import('./pages/SetupAccountP
 const MetadataGatePage = retryableLazy(withDeps(() => import('./pages/MetadataGatePage'), () => cat('setup', true)))
 const LanguageAnnouncementModal = retryableLazy(() => import('./components/LanguageAnnouncementModal'))
 const AppearanceAnnouncementModal = retryableLazy(() => import('./components/AppearanceAnnouncementModal'))
-
 const SeriesDetailPage = lazyRoute(
   withDeps(
     () => import('./pages/SeriesDetailPage'),
@@ -82,86 +74,39 @@ const SeriesDetailPage = lazyRoute(
 )
 const AddSeriesPage = lazyRoute(withDeps(() => import('./pages/AddSeriesPage'), () => cat('glossary', true)), '/add')
 const CreatorPage = lazyRoute(withDeps(() => import('./pages/CreatorPage'), () => cat('glossary', true)), '/creator/')
-const ActivityPage = lazyRoute(
-  withDeps(() => import('./pages/ActivityPage'), () => import('./styles/activity.css'), () => cat('activity', true)),
-  '/activity',
-  { idle: 'later' },
-)
+const ActivityPage = lazyRoute(withDeps(() => import('./pages/ActivityPage'), () => import('./styles/activity.css'), () => cat('activity', true)), '/activity', { idle: 'later' })
 const RequestsPage = lazyRoute(() => import('./pages/RequestsPage'), '/requests')
-const DiscoverPage = lazyRoute(
-  withDeps(() => import('./pages/DiscoverPage'), () => cat('discover'), () => cat('glossary')),
-  '/discover',
-  { idle: true },
-)
+const DiscoverPage = lazyRoute(withDeps(() => import('./pages/DiscoverPage'), () => cat('discover'), () => cat('glossary')), '/discover', { idle: true })
 const ImportPage = lazyRoute(withDeps(() => import('./pages/ImportPage'), () => cat('ops')), '/import')
-const ScrobblePage = lazyRoute(
-  withDeps(() => import('./pages/ScrobblePage'), () => import('./styles/scrobble.css'), () => cat('ops')),
-  '/scrobble',
-)
+const ScrobblePage = lazyRoute(withDeps(() => import('./pages/ScrobblePage'), () => import('./styles/scrobble.css'), () => cat('ops')), '/scrobble')
 const StatsPage = lazyRoute(withDeps(() => import('./pages/StatsPage'), () => cat('stats')), '/stats', { idle: 'later' })
 const NotificationsPage = lazyRoute(() => import('./pages/NotificationsPage'), '/notifications')
 const SettingsPage = lazyRoute(
-  withDeps(
-    () => import('./pages/SettingsPage'),
-    () => cat('settings'),
-    () => import('./pages/settings/tabChunks').then((m) => m.settingsTabReady()),
-  ),
+  withDeps(() => import('./pages/SettingsPage'), () => cat('settings'), () => import('./pages/settings/tabChunks').then((m) => m.settingsTabReady())),
   '/settings',
   { idle: 'later' },
 )
 const HealthPage = lazyRoute(withDeps(() => import('./pages/HealthPage'), () => cat('health')), '/health', { idle: 'later' })
-const PageConversionWizardPage = lazyRoute(
-  withDeps(() => import('./pages/PageConversionWizardPage'), () => cat('settings')),
-  '/settings/page-conversion',
-)
+const PageConversionWizardPage = lazyRoute(withDeps(() => import('./pages/PageConversionWizardPage'), () => cat('settings')), '/settings/page-conversion')
 const ReaderPage = lazyRoute(withDeps(() => import('./pages/reader/ReaderPage'), () => cat('reader', true)), '/read/', { idle: true })
 const CommandPaletteModal = retryableLazy(() => loadCommandPalette().then((m) => ({ default: m.CommandPaletteModal })))
-const SetupWizard = retryableLazy(
-  withDeps(() => import('./components/SetupWizard'), () => cat('settings', true), () => cat('setup', true)),
-)
-
+const SetupWizard = retryableLazy(withDeps(() => import('./components/SetupWizard'), () => cat('settings', true), () => cat('setup', true)))
 const NAV_COLLAPSED_KEY = 'sidebar-collapsed'
 function readNavChoice(): boolean | null {
-  try {
-    const s = localStorage.getItem(NAV_COLLAPSED_KEY)
-    return s === '1' ? true : s === '0' ? false : null
-  } catch {
-    return null
-  }
+  try { const s = localStorage.getItem(NAV_COLLAPSED_KEY); return s === '1' ? true : s === '0' ? false : null } catch { return null }
 }
 
 function NotFoundPage() {
   const { t } = useLingui()
-  return (
-    <EmptyState
-      art="missing"
-      headingOrder={1}
-      title={t`Page not found`}
-      actionLabel={t`Go to start page`}
-      actionTo="/"
-      actionIcon={<IconArrowLeft size={16} />}
-    />
-  )
+  return <EmptyState art="missing" headingOrder={1} title={t`Page not found`} actionLabel={t`Go to start page`} actionTo="/" actionIcon={<IconArrowLeft size={16} />} />
 }
 
-function RouteFallback() {
-  return <DelayedLoader />
-}
+function RouteFallback() { return <DelayedLoader /> }
 
 function BrandMark({ className, hidden }: { className?: string; hidden?: boolean }) {
   const { t } = useLingui()
   const label = t`Manga manager`
-  return (
-    <span
-      className={className ? `brand-mark ${className}` : 'brand-mark'}
-      role="img"
-      aria-label={label}
-      title={label}
-      aria-hidden={hidden || undefined}
-    >
-      <IconBrandMark />
-    </span>
-  )
+  return <span className={className ? `brand-mark ${className}` : 'brand-mark'} role="img" aria-label={label} title={label} aria-hidden={hidden || undefined}><IconBrandMark /></span>
 }
 
 function useScrollMore() {
@@ -182,15 +127,7 @@ function useScrollMore() {
   return { viewportRef, more, update }
 }
 
-function NavLinks({
-  sections,
-  onNavigate,
-  badges,
-}: {
-  sections: ReturnType<typeof navSections>
-  onNavigate?: () => void
-  badges?: Record<string, { count: number; tone?: 'warn' | 'danger' }>
-}) {
+function NavLinks({ sections, onNavigate, badges }:  { sections: ReturnType<typeof navSections>; onNavigate?: () => void; badges?: Record<string, { count: number; tone?: 'warn' | 'danger' }> }) {
   const { pathname } = useLocation()
   const { _ } = useLinguiReact()
   return (
@@ -204,21 +141,10 @@ function NavLinks({
             const current = isActive(item, pathname)
             const active = isInSection(item, pathname)
             return (
-              <Link
-                key={item.path}
-                to={item.path}
-                className="nav-link"
-                data-active={active}
-                aria-current={current ? 'page' : active ? 'true' : undefined}
-                onClick={onNavigate}
-              >
+              <Link key={item.path} to={item.path} className="nav-link" data-active={active} aria-current={current ? 'page' : active ? 'true' : undefined} onClick={onNavigate}>
                 <item.icon size={18} className="nav-icon" />
                 {_(item.label)}
-                {count > 0 && (
-                  <span className="nav-count tnum" data-tone={badge?.tone}>
-                    {count > 99 ? '99+' : count}
-                  </span>
-                )}
+                {count > 0 && (<span className="nav-count tnum" data-tone={badge?.tone}> {count > 99 ? '99+' : count} </span>)}
               </Link>
             )
           })}
@@ -228,17 +154,7 @@ function NavLinks({
   )
 }
 
-function App() {
-  return (
-    <AuthProvider>
-      <NavHistoryProvider>
-        <ScrollMemory />
-        <AuthGate />
-        <TipLayer />
-      </NavHistoryProvider>
-    </AuthProvider>
-  )
-}
+function App() { return <AuthProvider> <NavHistoryProvider> <ScrollMemory /> <AuthGate /> <TipLayer /> </NavHistoryProvider> </AuthProvider> }
 
 function AuthGate() {
   const { pathname } = useLocation()
@@ -246,7 +162,6 @@ function AuthGate() {
   if (loading) return <RouteFallback />
   if (setupNeeded) return <Suspense fallback={<RouteFallback />}><SetupAccountPage /></Suspense>
   if (!me) return <Suspense fallback={<RouteFallback />}>{offline ? <OfflineStartPage /> : <LoginPage />}</Suspense>
-
   return (
     <DocumentTitleProvider>
       <LiveEvents />
@@ -255,21 +170,12 @@ function AuthGate() {
       <DocumentTitle />
       <MetadataGate>
         {pathname.startsWith('/read/') ? (
-          <RouteErrorBoundary>
-            <Suspense fallback={<RouteFallback />}>
-              <Routes>
-                <Route path="/read/:chapterId" element={<ReaderPage />} />
-              </Routes>
-            </Suspense>
-          </RouteErrorBoundary>
-        ) : (
-          <AppShellRoutes />
-        )}
+          <RouteErrorBoundary><Suspense fallback={<RouteFallback />}> <Routes> <Route path="/read/:chapterId" element={<ReaderPage />} /> </Routes> </Suspense></RouteErrorBoundary>
+        ) : (<AppShellRoutes />)}
       </MetadataGate>
     </DocumentTitleProvider>
   )
 }
-
 const openToAdminsWithoutDump = (p: string) => p === '/settings' || p.startsWith('/settings/') || p === '/health' || p.startsWith('/health/')
 
 function MetadataGate({ children }: { children: ReactNode }) {
@@ -283,10 +189,7 @@ function MetadataGate({ children }: { children: ReactNode }) {
   return <Suspense fallback={<RouteFallback />}><MetadataGatePage /></Suspense>
 }
 
-function LiveEvents() {
-  useLiveEvents()
-  return null
-}
+function LiveEvents() { useLiveEvents(); return null }
 
 function usePageTitleAway(active: boolean, pathname: string) {
   const [away, setAway] = useState(false)
@@ -317,7 +220,6 @@ function AppShellRoutes() {
   usePrefetchRoutesDataOnHover()
   useEffect(() => preloadRoutes(), [])
   useEffect(() => preloadRoutesOnIntent(), [])
-
   const [pinned, { open: openPinned, close: closePinned }] = useDisclosure()
   const [peeking, setPeeking] = useState(false)
   const [reveal, setReveal] = useState<'hover' | 'press'>('press')
@@ -325,7 +227,6 @@ function AppShellRoutes() {
   const navbarRef = useRef<HTMLDivElement>(null)
   const burgerRef = useRef<HTMLButtonElement>(null)
   const opened = pinned || peeking
-
   const close = () => { window.clearTimeout(peekTimer.current); setPeeking(false); closePinned() }
   const toggle = () => {
     if (pinned) close()
@@ -347,7 +248,6 @@ function AppShellRoutes() {
     peekTimer.current = window.setTimeout(endPeek, 250)
   }
   useEffect(() => () => window.clearTimeout(peekTimer.current), [])
-
   const [navChoice, setNavChoice] = useState(readNavChoice)
   const midWidth = useMediaQuery('(min-width: 48em) and (max-width: 63.9375em)', false, { getInitialValueInEffect: false })
   const phone = useMediaQuery('(max-width: 47.9375em)', false, { getInitialValueInEffect: false })
@@ -366,7 +266,6 @@ function AppShellRoutes() {
     close()
     try { localStorage.setItem(NAV_COLLAPSED_KEY, next ? '1' : '0') } catch { /* private mode */ }
   }
-
   const drawerClosed = (navCollapsed || phone) && !opened
   const { viewportRef: navViewportRef, more: navMore, update: updateNavMore } = useScrollMore()
   const { data: setup } = useSetupStatus()
@@ -381,17 +280,13 @@ function AppShellRoutes() {
   const { t } = useLingui()
   const { _ } = useLinguiReact()
   useLanguageSync(ui?.language)
-
   const discoverAvailable = metadata ? metadata.dumpPresent : !metadataFailed
   const homeEnabled = ui ? ui.homeLayout.enabled : true
   const isAdmin = can('Admin')
   const canAdd = can('AddSeries')
   const canImport = can('ImportLibrary')
   const canTrack = can('UseTrackers')
-  const sections = navSections({
-    isAdmin, discoverAvailable, homeEnabled, canAdd, canImport, canTrack,
-    requestsVisible: !singleUser && (isAdmin || !canAdd || !can('DownloadChapters')),
-  })
+  const sections = navSections({ isAdmin, discoverAvailable, homeEnabled, canAdd, canImport, canTrack, requestsVisible: !singleUser && (isAdmin || !canAdd || !can('DownloadChapters')) })
   const allItems = sections.flatMap((s) => s.items)
   const quickItems = allItems.filter((i) => ['/home', '/library', '/discover'].includes(i.path))
   const { data: pendingRequests } = usePendingRequestCount(isAdmin && !singleUser)
@@ -405,17 +300,8 @@ function AppShellRoutes() {
   const pageName = usePageName()
   const titleAway = usePageTitleAway(phone, pathname)
   const showScrolledTitle = Boolean(phone && pageName && titleAway)
-
-  useEffect(() => {
-    if ((!discoverAvailable && pathname.startsWith('/discover')) || (!homeEnabled && pathname.startsWith('/home'))) {
-      navigate('/', { replace: true })
-    }
-  }, [discoverAvailable, homeEnabled, pathname, navigate])
-
-  useEffect(() => {
-    if (pinned) navbarRef.current?.querySelector<HTMLElement>('a.nav-link[href]')?.focus()
-  }, [pinned])
-
+  useEffect(() => { if ((!discoverAvailable && pathname.startsWith('/discover')) || (!homeEnabled && pathname.startsWith('/home'))) { navigate('/', { replace: true }) } }, [discoverAvailable, homeEnabled, pathname, navigate])
+  useEffect(() => { if (pinned) navbarRef.current?.querySelector<HTMLElement>('a.nav-link[href]')?.focus() }, [pinned])
   const focusedPath = useRef(pathname)
   useEffect(() => {
     if (focusedPath.current === pathname) return
@@ -425,7 +311,6 @@ function AppShellRoutes() {
     if (!main || (active && active !== document.body && main.contains(active))) return
     main.focus({ preventScroll: true })
   }, [pathname])
-
   useEffect(() => {
     if (!opened) return
     const navbar = navbarRef.current
@@ -441,39 +326,21 @@ function AppShellRoutes() {
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [opened, closePinned])
-
-  const routes: [string, ReactNode][] = [
-    ['/', <StartPageRedirect discoverAvailable={discoverAvailable} discoverKnown={metadata !== undefined || metadataFailed} />],
-    ['/home', homeEnabled ? null : <Navigate to="/library" replace />],
-    ['/library', null],
-    ['/library/archived', null],
-    ['/series/:id', <SeriesDetailPage />],
-    ['/add', <AddSeriesPage />],
-    ['/creator/:name', <CreatorPage />],
-    ['/discover/:tab?', null],
-    ['/import', canImport ? <ImportPage /> : <Navigate to="/" replace />],
-    ['/activity', <ActivityPage />],
-    ['/requests', <RequestsPage />],
-    ['/scrobble', canTrack ? <ScrobblePage /> : <Navigate to="/" replace />],
-    ['/stats', <StatsPage />],
-    ['/notifications', <NotificationsPage />],
-    ['/rewind', <Navigate replace to="/stats" />],
-    ['/settings', <SettingsPage />],
-    ['/settings/page-conversion', isAdmin ? <PageConversionWizardPage /> : <Navigate to="/" replace />],
-    ['/health', isAdmin ? <HealthPage /> : <Navigate to="/" replace />],
-    ['*', <NotFoundPage />],
+  const routes: [string, () => ReactNode][] = [
+    ['/', () => <StartPageRedirect discoverAvailable={discoverAvailable} discoverKnown={metadata !== undefined || metadataFailed} />],
+    ['/home', () => (homeEnabled ? null : <Navigate to="/library" replace />)], ['/library', () => null], ['/library/archived', () => null],
+    ['/series/:id', () => <SeriesDetailPage />], ['/add', () => <AddSeriesPage />], ['/creator/:name', () => <CreatorPage />], ['/discover/:tab?', () => null],
+    ['/import', () => (canImport ? <ImportPage /> : <Navigate to="/" replace />)], ['/activity', () => <ActivityPage />], ['/requests', () => <RequestsPage />],
+    ['/scrobble', () => (canTrack ? <ScrobblePage /> : <Navigate to="/" replace />)], ['/stats', () => <StatsPage />],
+    ['/notifications', () => <NotificationsPage />], ['/rewind', () => <Navigate replace to="/stats" />], ['/settings', () => <SettingsPage />],
+    ['/settings/page-conversion', () => (isAdmin ? <PageConversionWizardPage /> : <Navigate to="/" replace />)],
+    ['/health', () => (isAdmin ? <HealthPage /> : <Navigate to="/" replace />)], ['*', () => <NotFoundPage />],
   ]
-
   const sidebarToggleLabel = navCollapsed ? t`Keep sidebar open` : t`Collapse sidebar`
-
   return (
     <AppShell
-      header={{ height: navCollapsed ? 58 : { base: 58, sm: 0 } }}
-      navbar={{ width: 232, breakpoint: navCollapsed ? 100000 : 'sm', collapsed: { mobile: !opened } }}
-      transitionDuration={reduceMotion() ? 0 : pacedMs(DUR.medium)}
-      transitionTimingFunction={EASE_CSS}
-      padding="lg"
-      className={navCollapsed ? 'nav-collapsed' : undefined}
+      header={{ height: navCollapsed ? 58 : { base: 58, sm: 0 } }} navbar={{ width: 232, breakpoint: navCollapsed ? 100000 : 'sm', collapsed: { mobile: !opened } }}
+      transitionDuration={reduceMotion() ? 0 : pacedMs(DUR.medium)} transitionTimingFunction={EASE_CSS} padding="lg" className={navCollapsed ? 'nav-collapsed' : undefined}
       data-nav-moving={navMoving || undefined}
     >
       <a href="#main" className="skip-link" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus() }}>
@@ -484,20 +351,9 @@ function AppShellRoutes() {
           <Group gap="sm" wrap="nowrap" className="app-header-lead">
             <span className="burger-wrap">
               <Burger
-                ref={burgerRef}
-                opened={opened}
-                onClick={toggle}
-                onPointerEnter={peekEnter}
-                onPointerMove={peeking ? undefined : peekEnter}
-                onPointerLeave={peekLeave}
-                size="sm"
-                aria-label={
-                  healthIssues > 0 && !opened
-                    ? plural(healthIssues, { one: 'Menu, # health problem', other: 'Menu, # health problems' })
-                    : t`Menu`
-                }
-                aria-expanded={opened}
-                aria-controls="app-navbar"
+                ref={burgerRef} opened={opened} onClick={toggle} onPointerEnter={peekEnter} onPointerMove={peeking ? undefined : peekEnter} onPointerLeave={peekLeave} size="sm"
+                aria-label={ healthIssues > 0 && !opened ? plural(healthIssues, { one: 'Menu, # health problem', other: 'Menu, # health problems' }) : t`Menu` }
+                aria-expanded={opened} aria-controls="app-navbar"
               />
               {healthIssues > 0 && !opened && <span className="burger-dot" data-tone={healthTone} aria-hidden />}
             </span>
@@ -506,132 +362,63 @@ function AppShellRoutes() {
                 <BrandMark className="app-header-brand" hidden={showScrolledTitle} />
                 <span className="app-header-title" aria-hidden={!showScrolledTitle || undefined}>{pageName ?? ''}</span>
               </span>
-            ) : (
-              <BrandMark />
-            )}
+            ) : (<BrandMark />)}
             {navCollapsed && (
               <Group component="nav" gap={4} wrap="nowrap" visibleFrom="sm" aria-label={t`Quick links`}>
                 {quickItems.map((item) => (
-                  <Link key={item.path} to={item.path} className="app-header-link" data-active={isInSection(item, pathname)}>
-                    <item.icon size={18} />
-                    {_(item.label)}
-                  </Link>
+                  <Link key={item.path} to={item.path} className="app-header-link" data-active={isInSection(item, pathname)}><item.icon size={18} />{_(item.label)}</Link>
                 ))}
               </Group>
             )}
           </Group>
           <Group gap={4} wrap="nowrap" className="app-header-actions">
-            {navCollapsed && (
-              <Box visibleFrom="sm" className="app-header-search">
-                <CommandPaletteTrigger onOpen={openPalette} />
-              </Box>
-            )}
-            <Box hiddenFrom={navCollapsed ? 'sm' : undefined}>
-              <CommandPaletteTrigger onOpen={openPalette} variant="icon" />
-            </Box>
+            {navCollapsed && (<Box visibleFrom="sm" className="app-header-search"> <CommandPaletteTrigger onOpen={openPalette} /> </Box>)}
+            <Box hiddenFrom={navCollapsed ? 'sm' : undefined}> <CommandPaletteTrigger onOpen={openPalette} variant="icon" /> </Box>
             <ActivityButton />
             <NotificationBell />
           </Group>
         </Group>
       </AppShell.Header>
-
-      <Box
-        className="nav-scrim"
-        hiddenFrom={navCollapsed ? undefined : 'sm'}
-        data-open={pinned || undefined}
-        aria-hidden
-        onClick={close}
-      />
-
+      <Box className="nav-scrim" hiddenFrom={navCollapsed ? undefined : 'sm'} data-open={pinned || undefined} aria-hidden onClick={close} />
       <AppShell.Navbar
-        ref={navbarRef}
-        id="app-navbar"
-        aria-label={t`Main`}
-        className="app-navbar"
-        inert={drawerClosed}
-        data-reveal={navCollapsed || phone ? reveal : undefined}
-        data-open={opened || undefined}
-        onPointerEnter={peeking ? peekEnter : undefined}
-        onPointerLeave={peeking ? peekLeave : undefined}
+        ref={navbarRef} id="app-navbar" aria-label={t`Main`} className="app-navbar" inert={drawerClosed} data-reveal={navCollapsed || phone ? reveal : undefined}
+        data-open={opened || undefined} onPointerEnter={peeking ? peekEnter : undefined} onPointerLeave={peeking ? peekLeave : undefined}
       >
         <Group gap={10} mt={4} mb={14} px={4} mih={44} wrap="nowrap" className="nav-brand-row">
           <BrandMark />
           <Text fz="var(--type-section)" lh={1} c="var(--ink-hi)" className="brand-wordmark">Maki</Text>
           <Tooltip label={sidebarToggleLabel}>
-            <ActionIcon
-              visibleFrom="sm"
-              variant="subtle"
-              color="var(--neutral)"
-              className="nav-collapse-toggle"
-              onClick={toggleNavCollapsed}
-              aria-label={sidebarToggleLabel}
-            >
+            <ActionIcon visibleFrom="sm" variant="subtle" color="var(--neutral)" className="nav-collapse-toggle" onClick={toggleNavCollapsed} aria-label={sidebarToggleLabel}>
               {navCollapsed ? <IconLayoutSidebarLeftExpand size={19} /> : <IconLayoutSidebarLeftCollapse size={19} />}
             </ActionIcon>
           </Tooltip>
         </Group>
-        {!navCollapsed && (
-          <Box visibleFrom="sm">
-            <CommandPaletteTrigger onOpen={openPalette} />
-          </Box>
-        )}
-        <AppShell.Section
-          grow
-          ref={navViewportRef}
-          mt={{ base: 8, sm: 14 }}
-          className="nav-scroll"
-          onScroll={updateNavMore}
-          data-fade-end={navMore || undefined}
-        >
-          <NavLinks
-            sections={sections}
-            onNavigate={close}
-            badges={{ '/requests': { count: pendingRequests?.count ?? 0 }, '/health': { count: healthIssues, tone: healthTone } }}
-          />
+        {!navCollapsed && (<Box visibleFrom="sm"> <CommandPaletteTrigger onOpen={openPalette} /> </Box>)}
+        <AppShell.Section grow ref={navViewportRef} mt={{ base: 8, sm: 14 }} className="nav-scroll" onScroll={updateNavMore} data-fade-end={navMore || undefined}>
+          <NavLinks sections={sections} onNavigate={close} badges={{ '/requests': { count: pendingRequests?.count ?? 0 }, '/health': { count: healthIssues, tone: healthTone } }} />
         </AppShell.Section>
         <AppShell.Section>
           <SidebarFooter
             onNavigate={close}
             actions={
-              navCollapsed ? undefined : (
-                <Group gap={2} wrap="nowrap" visibleFrom="sm">
-                  <ActivityButton position="top-start" />
-                  <NotificationBell position="top-start" />
-                </Group>
-              )
+              navCollapsed ? undefined : (<Group gap={2} wrap="nowrap" visibleFrom="sm"><ActivityButton position="top-start" /><NotificationBell position="top-start" /></Group>)
             }
           />
         </AppShell.Section>
       </AppShell.Navbar>
-
-      <AppShell.Main
-        className={heroPage ? 'app-main-hero' : undefined}
-        data-series-full-width={heroPage && fullWidthSeriesPage ? '' : undefined}
-        id="main"
-        tabIndex={-1}
-      >
+      <AppShell.Main className={heroPage ? 'app-main-hero' : undefined} data-series-full-width={heroPage && fullWidthSeriesPage ? '' : undefined} id="main" tabIndex={-1}>
         {!heroPage && <OfflineBanner />}
         <RouteErrorBoundary>
           <Suspense fallback={<RouteFallback />}>
             <KeptPages homeEnabled={homeEnabled} Home={HomePage} Library={LibraryPage} Discover={DiscoverPage} />
-            <Routes>
-              {routes.map(([path, element]) => (
-                <Route key={path} path={path} element={element} />
-              ))}
-            </Routes>
+            <Routes> {routes.map(([path, render]) => (<Route key={path} path={path} element={render()} />))} </Routes>
           </Suspense>
         </RouteErrorBoundary>
       </AppShell.Main>
-
       <LazyOverlay open={paletteOpened} onFailed={() => { CommandPaletteModal.reset(); closePalette() }}>
         {(committed) => <CommandPaletteModal navItems={allItems} opened={committed && paletteOpened} onClose={closePalette} />}
       </LazyOverlay>
-
-      {isAdmin && wizardWanted && (
-        <LazyBoundary onError={SetupWizard.reset}>
-          <Suspense fallback={null}><SetupWizard /></Suspense>
-        </LazyBoundary>
-      )}
+      {isAdmin && wizardWanted && (<LazyBoundary onError={SetupWizard.reset}> <Suspense fallback={null}><SetupWizard /></Suspense> </LazyBoundary>)}
       {setup?.completed && langAnnounced && <Suspense fallback={null}><LanguageAnnouncementModal /></Suspense>}
       {setup?.completed && appearanceAnnounced && <Suspense fallback={null}><AppearanceAnnouncementModal /></Suspense>}
       {isAdmin && <MetadataDumpProgress quiet={!setup?.completed} />}

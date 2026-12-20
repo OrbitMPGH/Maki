@@ -1,7 +1,6 @@
 namespace Maki.Metadata.Taste;
 
-public sealed record TasteVectorTuning
-{
+public sealed record TasteVectorTuning {
     public static readonly TasteVectorTuning Default = new();
     public double Weight { get; init; } = 2.5;
     public int MaxSeedQueries { get; init; }

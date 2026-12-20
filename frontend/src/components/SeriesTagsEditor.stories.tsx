@@ -10,7 +10,6 @@ import { SeriesTagsEditor } from './SeriesTagsEditor'
 const meta = { component: SeriesTagsEditor, tags: ['ai-generated'], args: { seriesId: 1, tagIds: [1, 2] }, parameters: { msw: seriesMsw() } } satisfies Meta<typeof SeriesTagsEditor>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const WithTags: Story = { play: async ({ canvas }) => { await seeText(canvas, 'Favourites', 'Reading now'); await seeRole(canvas, 'button', 'Edit') } }
 export const NoTags: Story = { args: { tagIds: [] }, play: rolePlay('button', '+ Add tags') }
 export const Editing: Story = {

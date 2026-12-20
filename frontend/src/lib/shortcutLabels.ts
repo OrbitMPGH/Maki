@@ -24,7 +24,6 @@ const KEY_NAMES: Record<string, MessageDescriptor> = {
     comment: 'The arrow key that points against the reading direction',
   }),
 }
-
 const MODIFIER_NAMES: Record<string, MessageDescriptor> = {
   Win: msg({ message: 'Win', comment: 'The Windows logo key on a Windows keyboard' }),
   Super: msg({ message: 'Super', comment: 'The logo key on a Linux keyboard (the Windows key on Windows)' }),
@@ -41,27 +40,9 @@ const MODIFIER_NAMES: Record<string, MessageDescriptor> = {
     comment: 'The Shift key as printed on keyboards in this language',
   }),
 }
+const GLYPHS: Record<string, string> = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', '-': '−' }
+const MAC_MODIFIERS: Record<string, string> = { Mod: '⌘', Ctrl: '⌃', Alt: '⌥', Shift: '⇧' }
 
-const GLYPHS: Record<string, string> = {
-  ArrowLeft: '←',
-  ArrowRight: '→',
-  ArrowUp: '↑',
-  ArrowDown: '↓',
-  '-': '−',
-}
-
-const MAC_MODIFIERS: Record<string, string> = {
-  Mod: '⌘',
-  Ctrl: '⌃',
-  Alt: '⌥',
-  Shift: '⇧',
-}
-
-/**
- * Words a stored key as the keyboard prints it. With `rtl` given, the reading-direction arrows show
- * as the arrow they stand for; without it (Settings) they keep their names. `compact` drops the plus
- * signs, for a hint inside a button.
- */
 export function useFormatCombo(): (combo: string, options?: { rtl?: boolean; compact?: boolean }) => string {
   const { _ } = useLingui()
   return useCallback(
@@ -69,16 +50,9 @@ export function useFormatCombo(): (combo: string, options?: { rtl?: boolean; com
       const { mods, key } = parseCombo(combo)
       const mac = isMac()
       let keyName: string
-      if ((key === 'Forward' || key === 'Back') && rtl !== undefined) {
-        keyName = (key === 'Forward') === rtl ? '←' : '→'
-      } else if (KEY_NAMES[key]) {
-        keyName = _(KEY_NAMES[key])
-      } else {
-        keyName = GLYPHS[key] ?? (key.length === 1 ? key.toUpperCase() : key)
-      }
+      if ((key === 'Forward' || key === 'Back') && rtl !== undefined) { keyName = (key === 'Forward') === rtl ? '←' : '→' } else if (KEY_NAMES[key]) { keyName = _(KEY_NAMES[key]) } else { keyName = GLYPHS[key] ?? (key.length === 1 ? key.toUpperCase() : key) }
       const order = MODIFIER_ORDER.filter((mod) => mods.has(mod))
-      if (mac)
-        return order.map((mod) => MAC_MODIFIERS[mod] ?? mod).join('') + (compact && order.length ? ' ' : '') + keyName
+      if (mac) return order.map((mod) => MAC_MODIFIERS[mod] ?? mod).join('') + (compact && order.length ? ' ' : '') + keyName
       const names = order.map((mod) => {
         if (mod === 'Mod') return _(MODIFIER_NAMES.Ctrl)
         if (mod === 'Meta') return _(/Win/i.test(navigator.platform) ? MODIFIER_NAMES.Win : MODIFIER_NAMES.Super)

@@ -6,25 +6,16 @@ import { bodyOf, calledTimes, clickBtn, clickRole, dialogOf, isChecked, isDisabl
 import type { UndoConversionRequest } from '../../api/pageConversion'
 import { UndoConversionModal } from './UndoConversionModal'
 
-const meta = {
-  component: UndoConversionModal,
-  tags: ['ai-generated'],
-  args: { opened: true, onClose: fn(), seriesId: 1, history: seriesConversionRestorable },
-} satisfies Meta<typeof UndoConversionModal>
+const meta = { component: UndoConversionModal, tags: ['ai-generated'], args: { opened: true, onClose: fn(), seriesId: 1, history: seriesConversionRestorable } } satisfies Meta<typeof UndoConversionModal>
 export default meta
-
 type Story = StoryObj<typeof meta>
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
 const NEVER = 'Also set this series to Never'
 let sent: UndoConversionRequest | null = null
-const inUndo = (run: (d: Scope, ctx: PlayCtx) => Promise<void>, extra?: Partial<Story>): Story => ({
-  ...extra, play: async (ctx) => run(await dialogOf('Undo conversion', ctx.canvasElement), ctx),
-})
+const inUndo = (run: (d: Scope, ctx: PlayCtx) => Promise<void>, extra?: Partial<Story>): Story => ({ ...extra, play: async (ctx) => run(await dialogOf('Undo conversion', ctx.canvasElement), ctx) })
 const undoStory = (res: { restored: number; skipped: number; reasons: string[] }, run: (d: Scope, ctx: PlayCtx) => Promise<void>): Story => inUndo(run, {
-  parameters: { msw: [spyJson<UndoConversionRequest>('post', '/series/:id/pageconversion/undo', (b) => { sent = b }, res)] },
-  beforeEach: () => { sent = null },
+  parameters: { msw: [spyJson<UndoConversionRequest>('post', '/series/:id/pageconversion/undo', (b) => { sent = b }, res)] }, beforeEach: () => { sent = null },
 })
-
 export const RestoreOriginals = undoStory({ restored: 48, skipped: 0, reasons: [] }, async (d, { args, canvasElement, userEvent }) => {
   await seeText(d, '48 files have their original in the trash (2.5 GB).', 'The others were converted on download or their original has been purged.', 'Converted with')
   for (const s of ['WebP, High', 'AVIF, Balanced, PNG lossless']) await expect(d.getByText(s, { exact: true })).toBeVisible()
@@ -56,8 +47,5 @@ export const NothingRestored = undoStory(
   { restored: 0, skipped: 48, reasons: ['A download is in flight for this series.'] },
   async (d, { canvasElement, userEvent }) => { await clickBtn(d, userEvent, 'Undo'); await seeText(bodyOf(canvasElement), 'Nothing was restored', 'A download is in flight for this series.') },
 )
-export const SingleFile = inUndo(async (d) => {
-  await seeText(d, '1 file has its original in the trash (50 MB).')
-  await expect(d.getByText('Lossless', { exact: true })).toBeVisible()
-}, { args: { history: { ...seriesConversionRestorable, restorableFiles: 1, restorableBytes: 52_428_800, checkedWith: ['lossless'] } } })
+export const SingleFile = inUndo(async (d) => { await seeText(d, '1 file has its original in the trash (50 MB).'); await expect(d.getByText('Lossless', { exact: true })).toBeVisible() }, { args: { history: { ...seriesConversionRestorable, restorableFiles: 1, restorableBytes: 52_428_800, checkedWith: ['lossless'] } } })
 export const Cancel = inUndo(async (d, { args, userEvent }) => { await clickBtn(d, userEvent, 'Cancel'); await calledTimes(args.onClose, 1) })

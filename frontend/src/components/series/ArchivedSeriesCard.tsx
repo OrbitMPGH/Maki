@@ -16,15 +16,6 @@ import { countSkipped } from './chapterTable'
 import { LightBadge } from './lightMantine'
 
 export type ArchivedCardAction = 'restore' | 'removeFiles' | 'delete'
-
-/**
- * A library poster in the Archived view: the normal poster, with the reader's own rating,
- * when it was archived and whether its files are gone, on one wrapping line. How far they read is
- * on the cover already. The actions menu is a
- * sibling of the card's link, never inside it, so picking an item does not also open the series.
- *
- * Memoized like the cards it wraps; keep `onRate` and `onAction` stable at the call site.
- */
 export const ArchivedSeriesCard = memo(function ArchivedSeriesCard({
   series,
   selectMode,
@@ -37,26 +28,16 @@ export const ArchivedSeriesCard = memo(function ArchivedSeriesCard({
   canDelete,
   onRate,
   onAction,
-}: {
-  series: SeriesDto
-  selectMode: boolean
-  selected: boolean
-  readTracking: boolean
-  onToggle: (id: number, shiftKey?: boolean) => void
-  offline?: OfflineAvailability
-  canRestore: boolean
-  canRemoveFiles: boolean
-  canDelete: boolean
-  onRate: (seriesId: number, rating: number | null) => void
-  onAction: (action: ArchivedCardAction, series: SeriesDto) => void
+}:  {
+  series: SeriesDto; selectMode: boolean; selected: boolean; readTracking: boolean; onToggle: (id: number, shiftKey?: boolean) => void;
+  offline?: OfflineAvailability; canRestore: boolean; canRemoveFiles: boolean; canDelete: boolean;
+  onRate: (seriesId: number, rating: number | null) => void; onAction: (action: ArchivedCardAction, series: SeriesDto) => void;
 }) {
   const { t } = useLingui()
   const { displayTitle } = series
   const read = series.readChapterCount ?? 0
   const date = series.archivedAt ? formatDate(series.archivedAt) : ''
   const filesRemoved = series.chapterFileCount === 0 && series.removedChapterCount > 0
-
-  // Skipped chapters need a finished one to be skipped past, so a series with nothing read asks for neither list.
   const wantsSkipped = readTracking && read > 0
   const { data: chapters } = useChapters(series.id, wantsSkipped)
   const { data: progressRows } = useSeriesReadProgress(series.id, wantsSkipped)
@@ -64,115 +45,47 @@ export const ArchivedSeriesCard = memo(function ArchivedSeriesCard({
     if (!chapters || !progressRows) return 0
     return countSkipped(chapters, new Map(progressRows.map((p) => [p.chapterId, p])), null)
   }, [chapters, progressRows])
-
   const menu = !selectMode && (
     <Menu withinPortal position="bottom-end" shadow="md">
-      <Menu.Target>
-        <OverflowButton size="sm" aria-label={t`Actions for ${displayTitle}`} />
-      </Menu.Target>
+      <Menu.Target><OverflowButton size="sm" aria-label={t`Actions for ${displayTitle}`} /></Menu.Target>
       <Menu.Dropdown>
-        <Menu.Item component={Link} to={`/series/${series.id}`} leftSection={<IconArrowRight size={16} />}>
-          <Trans>Open</Trans>
-        </Menu.Item>
-        {canRestore && (
-          <Menu.Item leftSection={<IconArchiveOff size={16} />} onClick={() => onAction('restore', series)}>
-            <Trans context="series">Restore to library</Trans>
-          </Menu.Item>
-        )}
+        <Menu.Item component={Link} to={`/series/${series.id}`} leftSection={<IconArrowRight size={16} />}><Trans>Open</Trans></Menu.Item>
+        {canRestore && (<Menu.Item leftSection={<IconArchiveOff size={16} />} onClick={() => onAction('restore', series)}><Trans context="series">Restore to library</Trans></Menu.Item>)}
         {canRemoveFiles && series.chapterFileCount > 0 && (
-          <Menu.Item leftSection={<IconTrashX size={16} />} onClick={() => onAction('removeFiles', series)}>
-            <Trans>Remove files</Trans>
-          </Menu.Item>
+          <Menu.Item leftSection={<IconTrashX size={16} />} onClick={() => onAction('removeFiles', series)}><Trans>Remove files</Trans></Menu.Item>
         )}
         {canDelete && (
-          <>
-            <Menu.Divider />
-            <Menu.Item
-              color="var(--danger)"
-              leftSection={<IconTrash size={16} />}
-              onClick={() => onAction('delete', series)}
-            >
-              <Trans>Delete</Trans>
-            </Menu.Item>
-          </>
+          <><Menu.Divider /><Menu.Item color="var(--danger)" leftSection={<IconTrash size={16} />} onClick={() => onAction('delete', series)}><Trans>Delete</Trans></Menu.Item></>
         )}
       </Menu.Dropdown>
     </Menu>
   )
-
   const score = shownRating(series)
   const rating = (
     <Group gap={2} wrap="nowrap">
       <RatingPanelOpener
-        panel={{
-          seriesId: series.id,
-          value: score,
-          soFar: isProvisional(series),
-          finished: false,
-          breakdown: undefined,
-          onChange: (v) => onRate(series.id, v),
-        }}
-        target={(toggle, opened) => (
-          <RatingPill
-            size="sm"
-            value={score}
-            soFar={isProvisional(series)}
-            opened={opened}
-            disabled={selectMode}
-            onClick={toggle}
-          />
-        )}
+        panel={{ seriesId: series.id, value: score, soFar: isProvisional(series), finished: false, breakdown: undefined, onChange: (v) => onRate(series.id, v) }}
+        target={(toggle, opened) => (<RatingPill size="sm" value={score} soFar={isProvisional(series)} opened={opened} disabled={selectMode} onClick={toggle} />)}
       />
       {score && !selectMode ? (
-        <ActionIcon
-          size="xs"
-          variant="subtle"
-          color="var(--neutral)"
-          onClick={() => onRate(series.id, null)}
-          aria-label={t`Clear rating`}
-          data-tip={t`Clear rating`}
-        >
+        <ActionIcon size="xs" variant="subtle" color="var(--neutral)" onClick={() => onRate(series.id, null)} aria-label={t`Clear rating`} data-tip={t`Clear rating`}>
           <IconX size={12} />
         </ActionIcon>
       ) : null}
     </Group>
   )
-
   const facts = (
     <>
-      {date && (
-        <Text size="xs" c="var(--ink-3)">
-          {t({ message: `Archived ${date}`, context: 'series' })}
-        </Text>
-      )}
-      {filesRemoved && (
-        <LightBadge color="var(--neutral)">
-          <Trans>Files removed</Trans>
-        </LightBadge>
-      )}
-      {skipped > 0 && (
-        <LightBadge color="var(--neutral)">
-          <Plural value={skipped} one="# skipped" other="# skipped" />
-        </LightBadge>
-      )}
+      {date && (<Text size="xs" c="var(--ink-3)">{t({ message: `Archived ${date}`, context: 'series' })}</Text>)}
+      {filesRemoved && (<LightBadge color="var(--neutral)"><Trans>Files removed</Trans></LightBadge>)}
+      {skipped > 0 && (<LightBadge color="var(--neutral)"><Plural value={skipped} one="# skipped" other="# skipped" /></LightBadge>)}
     </>
   )
-
   return (
     <div className="archived-card">
-      <CoverCard
-        series={series}
-        selectMode={selectMode}
-        selected={selected}
-        readTracking={readTracking}
-        onToggle={onToggle}
-        offline={offline}
-      />
+      <CoverCard series={series} selectMode={selectMode} selected={selected} readTracking={readTracking} onToggle={onToggle} offline={offline} />
       <Group mt={8} gap={4} wrap="nowrap" align="flex-start" justify="space-between">
-        <Group className="archived-card-facts" gap={6} wrap="wrap" mih={26} style={{ minWidth: 0, rowGap: 2 }}>
-          {rating}
-          {facts}
-        </Group>
+        <Group className="archived-card-facts" gap={6} wrap="wrap" mih={26} style={{ minWidth: 0, rowGap: 2 }}> {rating} {facts} </Group>
         {menu}
       </Group>
     </div>

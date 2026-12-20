@@ -1,18 +1,10 @@
 import { afterPaint } from './afterPaint'
 
-// Sideways strips (tab rows, the stats range, saved filters) clip on a phone with no hint that more
-// sits off screen. This marks each strip's overflowing edges so theme.css can fade them, and on
-// first sight scrolls the active item into view so a deep tab is never hidden past the edge.
-const STRIPS =
-  '.series-tabs, .stats-range, .stats-rail-links, .library-saved-filters, .discover-seeds-row, .discover-taste-chips'
+const STRIPS = '.series-tabs, .stats-range, .stats-rail-links, .library-saved-filters, .discover-seeds-row, .discover-taste-chips'
 const ACTIVE = '[aria-selected="true"], [data-active="true"], [data-active=""], [aria-current="page"]'
-
 const seen = new WeakSet<HTMLElement>()
 const activeStrips = new Map<HTMLElement, Element | null>()
 const targetToStrip = new WeakMap<Element, HTMLElement>()
-
-// A strip sized to its content can still report a few pixels of overflow from subpixel rounding at
-// some zoom levels, which faded the last item of a row that fits (the stats range's "All").
 const SLACK = 4
 
 function setFadeAttr(el: HTMLElement, attr: 'fadeStart' | 'fadeEnd', on: boolean) {
@@ -23,45 +15,26 @@ function setFadeAttr(el: HTMLElement, attr: 'fadeStart' | 'fadeEnd', on: boolean
 
 function measureFade(el: HTMLElement) {
   const max = el.scrollWidth - el.clientWidth
-  return {
-    el,
-    start: max > SLACK && el.scrollLeft > 1,
-    end: max > SLACK && el.scrollLeft < max - 1,
-  }
+  return { el, start: max > SLACK && el.scrollLeft > 1, end: max > SLACK && el.scrollLeft < max - 1 }
 }
 
 function markMany(els: Iterable<HTMLElement>) {
   const results: Array<{ el: HTMLElement; start: boolean; end: boolean }> = []
-  for (const el of els) {
-    if (el.isConnected) results.push(measureFade(el))
-  }
-  for (const r of results) {
-    setFadeAttr(r.el, 'fadeStart', r.start)
-    setFadeAttr(r.el, 'fadeEnd', r.end)
-  }
+  for (const el of els) { if (el.isConnected) results.push(measureFade(el)) }
+  for (const r of results) { setFadeAttr(r.el, 'fadeStart', r.start); setFadeAttr(r.el, 'fadeEnd', r.end) }
 }
-
 const pendingMarks = new Set<HTMLElement>()
 let markFrame = 0
 function scheduleMark(el: HTMLElement) {
   pendingMarks.add(el)
   if (markFrame) return
-  markFrame = requestAnimationFrame(() => {
-    markFrame = 0
-    const batch = [...pendingMarks]
-    pendingMarks.clear()
-    markMany(batch)
-  })
+  markFrame = requestAnimationFrame(() => { markFrame = 0; const batch = [...pendingMarks]; pendingMarks.clear(); markMany(batch) })
 }
-
 const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver((entries) => {
   for (const entry of entries) {
     const target = entry.target as HTMLElement
     const strip = targetToStrip.get(target) ?? target
-    if (!strip.isConnected) {
-      unobserveStrip(strip)
-      continue
-    }
+    if (!strip.isConnected) { unobserveStrip(strip); continue }
     scheduleMark(strip)
   }
 })
@@ -69,41 +42,28 @@ const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver
 function unobserveStrip(strip: HTMLElement) {
   const child = activeStrips.get(strip) ?? null
   resize?.unobserve(strip)
-  if (child) {
-    resize?.unobserve(child)
-    targetToStrip.delete(child)
-  }
+  if (child) { resize?.unobserve(child); targetToStrip.delete(child) }
   activeStrips.delete(strip)
 }
 
 export function adopt() {
   for (const [el, child] of activeStrips) {
-    if (!el.isConnected) {
-      unobserveStrip(el)
-    } else if (child && (!child.isConnected || el.firstElementChild !== child)) {
+    if (!el.isConnected) { unobserveStrip(el) } else if (child && (!child.isConnected || el.firstElementChild !== child)) {
       resize?.unobserve(child)
       targetToStrip.delete(child)
       activeStrips.set(el, null)
     }
   }
-
   const fresh: HTMLElement[] = []
   for (const el of document.querySelectorAll<HTMLElement>(STRIPS)) {
     if (activeStrips.has(el)) {
       const nextChild = el.firstElementChild
-      if (nextChild && activeStrips.get(el) !== nextChild) {
-        targetToStrip.set(nextChild, el)
-        resize?.observe(nextChild)
-        activeStrips.set(el, nextChild)
-        scheduleMark(el)
-      }
+      if (nextChild && activeStrips.get(el) !== nextChild) { targetToStrip.set(nextChild, el); resize?.observe(nextChild); activeStrips.set(el, nextChild); scheduleMark(el) }
       continue
     }
     fresh.push(el)
   }
   if (fresh.length === 0) return
-
-  // Read phase: compute active scroll offsets and fades for every new strip before writing DOM.
   const scrollWrites: Array<{ el: HTMLElement; nextScrollLeft: number }> = []
   const fadeWrites: Array<{ el: HTMLElement; start: boolean; end: boolean }> = []
   for (const el of fresh) {
@@ -122,28 +82,18 @@ export function adopt() {
         if (scrollLeft !== el.scrollLeft) scrollWrites.push({ el, nextScrollLeft: scrollLeft })
       }
     }
-    fadeWrites.push({
-      el,
-      start: max > SLACK && scrollLeft > 1,
-      end: max > SLACK && scrollLeft < max - 1,
-    })
+    fadeWrites.push({ el, start: max > SLACK && scrollLeft > 1, end: max > SLACK && scrollLeft < max - 1 })
   }
-
-  // Write phase + attach observers.
   for (const w of scrollWrites) w.el.scrollLeft = w.nextScrollLeft
   for (const f of fadeWrites) {
     setFadeAttr(f.el, 'fadeStart', f.start)
     setFadeAttr(f.el, 'fadeEnd', f.end)
     resize?.observe(f.el)
     const child = f.el.firstElementChild
-    if (child) {
-      targetToStrip.set(child, f.el)
-      resize?.observe(child)
-    }
+    if (child) { targetToStrip.set(child, f.el); resize?.observe(child) }
     activeStrips.set(f.el, child)
   }
 }
-
 if (typeof document !== 'undefined') {
   document.addEventListener(
     'scroll',
@@ -156,9 +106,6 @@ if (typeof document !== 'undefined') {
   let cancelAdopt: (() => void) | null = null
   new MutationObserver(() => {
     if (cancelAdopt) return
-    cancelAdopt = afterPaint(() => {
-      cancelAdopt = null
-      adopt()
-    })
+    cancelAdopt = afterPaint(() => { cancelAdopt = null; adopt() })
   }).observe(document.documentElement, { childList: true, subtree: true })
 }

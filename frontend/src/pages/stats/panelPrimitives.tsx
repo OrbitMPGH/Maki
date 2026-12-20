@@ -8,17 +8,8 @@ import { PanelTitle } from '../../components/ui/PanelTitle'
 import { ChartSkeleton } from './ChartSkeleton'
 import { StatsFailed } from './StatsFailed'
 
-export function isFailedQuery(query: { data: unknown; isError: boolean }): boolean {
-  const phase = listState(query)
-  return phase === 'error' || phase === 'offline'
-}
-
-export interface LegendItem {
-  key?: string
-  color: string
-  label: ReactNode
-  value?: string
-}
+export function isFailedQuery(query: { data: unknown; isError: boolean }): boolean { const phase = listState(query); return phase === 'error' || phase === 'offline' }
+export interface LegendItem { key?: string; color: string; label: ReactNode; value?: string }
 
 export function StatsLegend({ items }: { items: LegendItem[] }) {
   return (
@@ -49,40 +40,16 @@ export function StatsPanel({
   emptyText,
   children,
   ...panelProps
-}: Omit<ComponentProps<typeof Panel>, 'title'> & {
-  icon?: Icon
-  title: ReactNode
-  subtitle?: ReactNode
-  headerEnd?: ReactNode
-  headerMb?: ComponentProps<typeof Group>['mb']
-  loading?: boolean
-  skeletonH?: number
-  failed?: ListQuery | null
-  failedTitle?: string
-  empty?: boolean
-  emptyMood?: EmptyMood
-  emptyText?: string
+}: Omit<ComponentProps<typeof Panel>, 'title'> &  {
+  icon?: Icon; title: ReactNode; subtitle?: ReactNode; headerEnd?: ReactNode; headerMb?: ComponentProps<typeof Group>['mb'];
+  loading?: boolean; skeletonH?: number; failed?: ListQuery | null; failedTitle?: string; empty?: boolean; emptyMood?: EmptyMood;
+  emptyText?: string;
 }) {
   return (
     <Panel p="md" {...panelProps}>
-      {headerEnd ? (
-        <Group justify="space-between" align="flex-start" mb={headerMb}>
-          <PanelTitle icon={icon}>{title}</PanelTitle>
-          {headerEnd}
-        </Group>
-      ) : (
-        <PanelTitle icon={icon}>{title}</PanelTitle>
-      )}
+      {headerEnd ? (<Group justify="space-between" align="flex-start" mb={headerMb}> <PanelTitle icon={icon}>{title}</PanelTitle> {headerEnd} </Group>) : (<PanelTitle icon={icon}>{title}</PanelTitle>)}
       {subtitle && <p className="stats-panel-sub">{subtitle}</p>}
-      {failed && failedTitle ? (
-        <StatsFailed inCard title={failedTitle} query={failed} />
-      ) : loading ? (
-        <ChartSkeleton h={skeletonH} />
-      ) : empty && emptyText ? (
-        <EmptyState compact mood={emptyMood} title={emptyText} />
-      ) : (
-        children
-      )}
+      {failed && failedTitle ? (<StatsFailed inCard title={failedTitle} query={failed} />) : loading ? (<ChartSkeleton h={skeletonH} />) : empty && emptyText ? (<EmptyState compact mood={emptyMood} title={emptyText} />) : (children)}
     </Panel>
   )
 }

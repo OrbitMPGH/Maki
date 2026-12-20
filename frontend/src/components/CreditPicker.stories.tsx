@@ -18,7 +18,6 @@ const meta = {
 } satisfies Meta<typeof CreditPicker>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Empty: Story = {}
 export const SearchAndPick: Story = {
   play: async ({ args, canvas, canvasElement, userEvent }) => {

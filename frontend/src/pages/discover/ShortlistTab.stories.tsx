@@ -9,15 +9,12 @@ import { ShortlistTab } from './ShortlistTab'
 const filled = shortlistMock(shortlistEntries)
 const empty = shortlistMock([])
 const requester = shortlistMock(shortlistEntries)
-
 const meta = {
-  component: ShortlistTab, tags: ['ai-generated'],
-  beforeEach: () => { resetTabState(); for (const m of [filled, empty, requester]) m.reset() },
+  component: ShortlistTab, tags: ['ai-generated'], beforeEach: () => { resetTabState(); for (const m of [filled, empty, requester]) m.reset() },
   parameters: { layout: 'padded', msw: discoverPage(...filled.handlers) },
 } satisfies Meta<typeof ShortlistTab>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Filled: Story = {
   play: async ({ canvas }) => {
     await seeRoles(canvas, 'heading', 'Changed since you saved them', 'Waiting for you')
@@ -91,10 +88,7 @@ export const Empty: Story = {
 }
 export const EmptyDisclosureOpen: Story = {
   parameters: { msw: discoverPage(...empty.handlers) },
-  play: async ({ canvas, userEvent }) => {
-    await clickBtn(canvas, userEvent, 'How the shortlist differs from your library')
-    await seeRole(canvas, 'rowheader', 'Stats, Rewind, XP')
-  },
+  play: async ({ canvas, userEvent }) => { await clickBtn(canvas, userEvent, 'How the shortlist differs from your library'); await seeRole(canvas, 'rowheader', 'Stats, Rewind, XP') },
 }
 export const NoDump: Story = {
   parameters: { msw: discoverPage(...shortlistNoDumpHandlers) },
@@ -105,11 +99,9 @@ export const Requester: Story = {
     auth: 'reader',
     msw: discoverPage(
       getJson('/requests', [{
-        id: 5, kind: 'NewSeries', status: 'Pending', userId: 2, requestedBy: 'reader',
-        metadataProviderId: String(shortlistEntries[2].item?.providerId), seriesId: null,
-        title: shortlistEntries[2].item?.title, coverUrl: null, year: null, chapterStart: null, chapterEnd: null,
-        note: null, created: new Date().toISOString(), resolvedAt: null, resolvedBy: null, resolutionNote: null,
-        queuedCount: null, editedAt: null, editedBy: null, originalChapterStart: null, originalChapterEnd: null,
+        id: 5, kind: 'NewSeries', status: 'Pending', userId: 2, requestedBy: 'reader', metadataProviderId: String(shortlistEntries[2].item?.providerId), seriesId: null,
+        title: shortlistEntries[2].item?.title, coverUrl: null, year: null, chapterStart: null, chapterEnd: null, note: null, created: new Date().toISOString(), resolvedAt: null,
+        resolvedBy: null, resolutionNote: null, queuedCount: null, editedAt: null, editedBy: null, originalChapterStart: null, originalChapterEnd: null,
       }]),
       ...requester.handlers,
     ),
@@ -121,7 +113,4 @@ export const Requester: Story = {
   },
 }
 export const Loading: Story = { parameters: { msw: discoverPage(getHang('/shortlist')) } }
-export const LoadError: Story = {
-  parameters: { msw: discoverPage(getFail('/shortlist', 500, 'The shortlist could not be read')) },
-  play: textPlay('Could not load your shortlist'),
-}
+export const LoadError: Story = { parameters: { msw: discoverPage(getFail('/shortlist', 500, 'The shortlist could not be read')) }, play: textPlay('Could not load your shortlist') }

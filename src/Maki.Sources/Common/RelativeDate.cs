@@ -1,25 +1,18 @@
 namespace Maki.Sources.Common;
 
-public static partial class RelativeDate
-{
+public static partial class RelativeDate {
     [GeneratedRegex(@"^(\d+|an?|one)\s+(min|mins|minute|minutes|hour|hours|hr|hrs|day|days|week|weeks|month|months|year|years)(?:\s+ago)?$",
         RegexOptions.IgnoreCase)]
     private static partial Regex Pattern();
-
-    public static DateTime? Parse(string? text, DateTime? now = null)
-    {
+    public static DateTime? Parse(string? text, DateTime? now = null) {
         if (string.IsNullOrWhiteSpace(text)) return null;
         var match = Pattern().Match(text.Trim());
         if (!match.Success) return null;
-
-        var count = match.Groups[1].Value.ToLowerInvariant() switch
-        {
+        var count = match.Groups[1].Value.ToLowerInvariant() switch {
             "a" or "an" or "one" => 1,
             var digits => int.Parse(digits, CultureInfo.InvariantCulture)
         };
-
-        TimeSpan? delta = match.Groups[2].Value.ToLowerInvariant() switch
-        {
+        TimeSpan? delta = match.Groups[2].Value.ToLowerInvariant() switch {
             "min" or "mins" or "minute" or "minutes" => TimeSpan.FromMinutes(count),
             "hour" or "hours" or "hr" or "hrs" => TimeSpan.FromHours(count),
             "day" or "days" => TimeSpan.FromDays(count),
@@ -28,7 +21,6 @@ public static partial class RelativeDate
             "year" or "years" => TimeSpan.FromDays(count * 365),
             _ => null
         };
-
         return delta is null ? null : (now ?? DateTime.UtcNow) - delta.Value;
     }
 }

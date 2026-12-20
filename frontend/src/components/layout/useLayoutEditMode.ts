@@ -16,9 +16,5 @@ export function useLayoutEditMode(allowed = true) {
       ),
     [setParams],
   )
-  return {
-    editing: allowed && params.get('edit') === '1',
-    enter: useCallback(() => setEdit(true), [setEdit]),
-    exit: useCallback(() => setEdit(false), [setEdit]),
-  }
+  return { editing: allowed && params.get('edit') === '1', enter: useCallback(() => setEdit(true), [setEdit]), exit: useCallback(() => setEdit(false), [setEdit]) }
 }

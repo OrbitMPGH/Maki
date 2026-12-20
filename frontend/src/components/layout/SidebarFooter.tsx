@@ -2,15 +2,7 @@ import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Menu, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import {
-  IconArrowUpRight,
-  IconBook,
-  IconBug,
-  IconChevronUp,
-  IconHelpCircle,
-  IconMegaphone,
-  IconMessages,
-  IconStarFilled,
-  IconX,
+  IconArrowUpRight, IconBook, IconBug, IconChevronUp, IconHelpCircle, IconMegaphone, IconMessages, IconStarFilled, IconX,
 } from '../../lib/icons'
 import { useAppVersion, useUpdateStatus } from '../../api/hooks'
 import { useAuth } from '../../auth/AuthProvider'
@@ -21,9 +13,7 @@ import { Tooltip } from '../ui/Tooltip'
 const REPO_URL = 'https://github.com/OrbitMPGH/Maki'
 const STAR_DISMISSED_KEY = 'star-nudge-dismissed'
 
-function readStarDismissed(): boolean {
-  try { return localStorage.getItem(STAR_DISMISSED_KEY) === '1' } catch { return false }
-}
+function readStarDismissed(): boolean { try { return localStorage.getItem(STAR_DISMISSED_KEY) === '1' } catch { return false } }
 
 export default function SidebarFooter({ onNavigate, actions }: { onNavigate?: () => void; actions?: ReactNode }) {
   const { t } = useLingui()
@@ -32,69 +22,39 @@ export default function SidebarFooter({ onNavigate, actions }: { onNavigate?: ()
   const { data: update } = useUpdateStatus(can('Admin'))
   const skipped = useSyncExternalStore(subscribeSkippedVersion, getSkippedVersion)
   const [starDismissed, setStarDismissed] = useState(readStarDismissed)
-
   const latestVersion = update?.latestVersion ?? null
   const updateAvailable = can('Admin') && !!update?.updateAvailable && !!latestVersion
   const isSkipped = updateAvailable && skipped === latestVersion
   const showUpdate = updateAvailable && !isSkipped
   const showStar = !showUpdate && !starDismissed
-
   const dismissStar = () => {
     setStarDismissed(true)
     try { localStorage.setItem(STAR_DISMISSED_KEY, '1') } catch { /* private mode */ }
   }
-
   const unofficial = version ? /-(dev|nightly)/.test(version) : false
   const notice = showUpdate && latestVersion
     ? {
-        href: update?.releaseUrl ?? `${REPO_URL}/releases`,
-        label: <Trans>Update {latestVersion} available</Trans>,
-        dismissLabel: t`Skip ${latestVersion}`,
-        onDismiss: () => setSkippedVersion(latestVersion),
-      }
+      href: update?.releaseUrl ?? `${REPO_URL}/releases`, label: <Trans>Update {latestVersion} available</Trans>,
+      dismissLabel: t`Skip ${latestVersion}`, onDismiss: () => setSkippedVersion(latestVersion),
+    }
     : showStar
       ? {
-          href: REPO_URL,
-          icon: <IconStarFilled size={13} className="nav-footer-star" />,
-          label: <Trans>Star on GitHub</Trans>,
-          dismissLabel: t`Dismiss`,
-          onClick: dismissStar,
-          onDismiss: dismissStar,
-        }
+        href: REPO_URL, icon: <IconStarFilled size={13} className="nav-footer-star" />, label: <Trans>Star on GitHub</Trans>,
+        dismissLabel: t`Dismiss`, onClick: dismissStar, onDismiss: dismissStar,
+      }
       : null
-
   return (
     <div className="nav-footer">
-      <div className="nav-footer-account">
-        <UserMenu onNavigate={onNavigate} />
-        {actions}
-      </div>
-
+      <div className="nav-footer-account"> <UserMenu onNavigate={onNavigate} /> {actions} </div>
       {notice && (
         <div className="nav-footer-notice">
-          <a href={notice.href} target="_blank" rel="noreferrer" className="nav-footer-link" onClick={notice.onClick}>
-            {notice.icon}
-            {notice.label}
-            <IconArrowUpRight size={16} />
-          </a>
-          <button
-            type="button"
-            className="nav-footer-dismiss"
-            aria-label={notice.dismissLabel}
-            title={notice.dismissLabel}
-            onClick={notice.onDismiss}
-          >
-            <IconX size={12} />
-          </button>
+          <a href={notice.href} target="_blank" rel="noreferrer" className="nav-footer-link" onClick={notice.onClick}>{notice.icon} {notice.label}<IconArrowUpRight size={16} /></a>
+          <button type="button" className="nav-footer-dismiss" aria-label={notice.dismissLabel} title={notice.dismissLabel} onClick={notice.onDismiss}><IconX size={12} /></button>
         </div>
       )}
-
       <HelpMenu version={version && !unofficial ? version : null} runningVersion={version ?? null} />
-
       {version && (
-        <div className="nav-footer-row">
-          <VersionLabel version={version} unofficial={unofficial} latestVersion={updateAvailable ? latestVersion : null} isSkipped={isSkipped} />
-        </div>
+        <div className="nav-footer-row"><VersionLabel version={version} unofficial={unofficial} latestVersion={updateAvailable ? latestVersion : null} isSkipped={isSkipped} /></div>
       )}
     </div>
   )
@@ -111,7 +71,6 @@ function HelpMenu({ version, runningVersion }: { version: string | null; running
       {description && <Text fz="xs" c="var(--ink-3)" lh={1.3}>{description}</Text>}
     </Menu.Item>
   )
-
   return (
     <Menu position="top-start" withArrow offset={6} width={228}>
       <Menu.Target>
@@ -135,22 +94,14 @@ function HelpMenu({ version, runningVersion }: { version: string | null; running
   )
 }
 
-function VersionLabel({ version, unofficial, latestVersion, isSkipped }: {
-  version: string
-  unofficial: boolean
-  latestVersion: string | null
-  isSkipped: boolean
+function VersionLabel({ version, unofficial, latestVersion, isSkipped }:  {
+  version: string; unofficial: boolean; latestVersion: string | null; isSkipped: boolean;
 }) {
   const { t } = useLingui()
   const shown = version.replace(/-nightly\.\d+-/, '-nightly ')
   const tooltip = unofficial
     ? `${t`Unofficial build (not a tagged release)`}: v${version}`
-    : latestVersion && isSkipped
-      ? t`${latestVersion} available, skipped`
-      : latestVersion
-        ? t`Maki ${latestVersion} available`
-        : t`Maki ${version}`
-
+    : latestVersion && isSkipped ? t`${latestVersion} available, skipped` : latestVersion ? t`Maki ${latestVersion} available` : t`Maki ${version}`
   return (
     <Tooltip label={tooltip}>
       {latestVersion ? (
@@ -158,11 +109,7 @@ function VersionLabel({ version, unofficial, latestVersion, isSkipped }: {
           <span className="nav-footer-dot" />
           <span className="nav-footer-version-text">v{shown}</span>
         </button>
-      ) : (
-        <span className="nav-footer-version">
-          <span className="nav-footer-version-text">v{shown}</span>
-        </span>
-      )}
+      ) : (<span className="nav-footer-version"> <span className="nav-footer-version-text">v{shown}</span> </span>)}
     </Tooltip>
   )
 }

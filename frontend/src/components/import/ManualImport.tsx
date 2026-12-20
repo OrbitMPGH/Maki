@@ -1,32 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
-import {
-  Badge,
-  Button,
-  Checkbox,
-  Group,
-  Loader,
-  SegmentedControl,
-  Select,
-  Stack,
-  Table,
-  Text,
-  UnstyledButton,
-} from '@mantine/core'
+import { Badge, Button, Checkbox, Group, Loader, SegmentedControl, Select, Stack, Table, Text, UnstyledButton } from '@mantine/core'
 import { t as staticT } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { useSeries } from '../../api/hooks'
 import { useAuth } from '../../auth/AuthProvider'
 import { useDropFolderStatus, type DropFolderPending, type DropFolderPendingReason } from '../../api/dropFolder'
-import {
-  useManualImport,
-  useManualImportBrowse,
-  useManualImportPlan,
-  type ManualImportFile,
-} from '../../api/manualImport'
+import { useManualImport, useManualImportBrowse, useManualImportPlan, type ManualImportFile } from '../../api/manualImport'
 import { errorText } from '../../api/errorText'
 import { formatBytes } from '../../format'
 import { IconArrowUp, IconFileImport, IconFileZip, IconFolder, IconInbox } from '../../lib/icons'
-import { notifications } from '../../lib/toast'
+import { okToast } from '../../lib/toast'
 import { useShownInline } from '../../lib/inlineErrors'
 import { DelayedLoader } from '../ui/DelayedLoader'
 import { EmptyState } from '../ui/EmptyState'
@@ -50,7 +33,6 @@ function PendingReason({ reason }: { reason: DropFolderPendingReason }) {
   }
 }
 
-/** What the drop folder left for a person: each opens in the picker above. */
 function DropFolderWaiting({ onOpen }: { onOpen: (entry: DropFolderPending) => void }) {
   const { t } = useLingui()
   const { me } = useAuth()
@@ -63,18 +45,14 @@ function DropFolderWaiting({ onOpen }: { onOpen: (entry: DropFolderPending) => v
         {status.pending.map((p) => (
           <Group key={p.path} justify="space-between" wrap="nowrap" gap="sm">
             <Stack gap={0} style={{ minWidth: 0 }}>
-              <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
-                {p.name}
-              </Text>
+              <Text size="sm" style={{ overflowWrap: 'anywhere' }}> {p.name} </Text>
               <Text size="xs" c={p.reason === 'failed' ? 'var(--danger)' : 'var(--ink-3)'}>
                 <PendingReason reason={p.reason} />
                 {p.seriesTitles.length > 0 && `: ${p.seriesTitles.join(', ')}`}
                 {p.detail && ` (${p.detail})`}
               </Text>
             </Stack>
-            <Button size="xs" variant="light" onClick={() => onOpen(p)}>
-              <Trans>Review</Trans>
-            </Button>
+            <Button size="xs" variant="light" onClick={() => onOpen(p)}><Trans>Review</Trans></Button>
           </Group>
         ))}
       </Stack>
@@ -83,19 +61,13 @@ function DropFolderWaiting({ onOpen }: { onOpen: (entry: DropFolderPending) => v
 }
 
 function fileLabel(f: ManualImportFile) {
-  const volume =
-    f.volume === null ? null : f.volumeEnd !== null && f.volumeEnd !== f.volume ? `${f.volume}-${f.volumeEnd}` : `${f.volume}`
+  const volume = f.volume === null ? null : f.volumeEnd !== null && f.volumeEnd !== f.volume ? `${f.volume}-${f.volumeEnd}` : `${f.volume}`
   const chapterNumber = f.chapter
   if (volume && chapterNumber) return staticT`Vol. ${volume} Ch. ${chapterNumber}`
   if (volume) return staticT`Vol. ${volume}`
   return chapterNumber ? staticT`Ch. ${chapterNumber}` : ''
 }
 
-/**
- * Import comics from a folder or file anywhere the caller may read into a series they pick. The
- * server plans it with the same rules a parked torrent uses, so the review shows which chapters each
- * file covers and which existing files it would replace before anything is touched.
- */
 export function ManualImport({ initialPath = null }: { initialPath?: string | null }) {
   const { t } = useLingui()
   const [path, setPath] = useState<string | null>(initialPath)
@@ -110,141 +82,64 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
   const doImport = useManualImport()
   useShownInline(browse.error, browse.isError)
   useShownInline(plan.error, plan.isError && picked !== null && seriesId !== null)
-
   useEffect(() => setSkipped(new Set()), [plan.data])
-
-  const seriesOptions = useMemo(
-    () =>
-      (series ?? [])
-        .map((s) => ({ value: String(s.id), label: s.displayTitle ?? s.title }))
-        .sort((a, b) => a.label.localeCompare(b.label)),
-    [series],
-  )
-
+  const seriesOptions = useMemo(() => (series ?? []) .map((s) => ({ value: String(s.id), label: s.displayTitle ?? s.title })) .sort((a, b) => a.label.localeCompare(b.label)), [series])
   const listing = browse.data
-  const open = (next: string | null) => {
-    setPath(next)
-    setPicked(next || null)
-  }
-
-  const imported = (plan.data?.files ?? []).filter(
-    (f) => !skipped.has(f.fileName) && (mode === 'Replace' || f.replaces.length === 0 || f.newChapters.length > 0),
-  )
-
+  const open = (next: string | null) => { setPath(next); setPicked(next || null) }
+  const imported = (plan.data?.files ?? []).filter((f) => !skipped.has(f.fileName) && (mode === 'Replace' || f.replaces.length === 0 || f.newChapters.length > 0))
   const run = () => {
     if (!plan.data || seriesId === null) return
     doImport.mutate(
-      {
-        path: plan.data.path,
-        seriesId: Number(seriesId),
-        mode,
-        move,
-        skipFiles: [...skipped],
-        parsingFingerprint: plan.data.parsingFingerprint,
-      },
+      { path: plan.data.path, seriesId: Number(seriesId), mode, move, skipFiles: [...skipped], parsingFingerprint: plan.data.parsingFingerprint },
       {
         onSuccess: (r) => {
           const { imported: count, linked } = r
-          notifications.show({
-            color: 'var(--ok)',
-            message: t`Imported ${count} files, ${linked} linked to chapters`,
-          })
+          okToast(t`Imported ${count} files, ${linked} linked to chapters`)
           if (listing) setPath(listing.path || null)
         },
       },
     )
   }
-
   return (
     <Stack gap="xl">
       <DropFolderWaiting
         onOpen={(entry) => {
-          if (entry.isFolder) {
-            open(entry.path)
-          } else {
-            setPath(entry.folder)
-            setPicked(entry.path)
-          }
+          if (entry.isFolder) { open(entry.path) } else { setPath(entry.folder); setPicked(entry.path) }
         }}
       />
       <Panel p="md">
         <Stack gap="sm">
           <SectionHeader icon={IconFolder} title={t`Pick a folder or file`} />
           <Group gap="xs" wrap="nowrap">
-            <Button
-              size="xs"
-              variant="default"
-              leftSection={<IconArrowUp size={16} />}
-              disabled={!listing || listing.parent === null}
-              onClick={() => open(listing?.parent ?? null)}
-            >
+            <Button size="xs" variant="default" leftSection={<IconArrowUp size={16} />} disabled={!listing || listing.parent === null} onClick={() => open(listing?.parent ?? null)}>
               <Trans>Up</Trans>
             </Button>
-            <Text size="sm" className="modal-mono-text" style={{ overflowWrap: 'anywhere' }}>
-              {listing?.path || t`Top`}
-            </Text>
-            {browse.isFetching && (
-              <span className="delayed-fallback" style={{ display: 'inline-flex' }}>
-                <Loader size="xs" />
-              </span>
-            )}
+            <Text size="sm" className="modal-mono-text" style={{ overflowWrap: 'anywhere' }}>{listing?.path || t`Top`}</Text>
+            {browse.isFetching && (<span className="delayed-fallback" style={{ display: 'inline-flex' }}> <Loader size="xs" /> </span>)}
           </Group>
           {browse.isError && (
-            <Note
-              tone="danger"
-              role="alert"
-              action={
-                <Button size="xs" variant="default" onClick={() => void browse.refetch()}>
-                  <Trans>Retry</Trans>
-                </Button>
-              }
-            >
+            <Note tone="danger" role="alert" action={ <Button size="xs" variant="default" onClick={() => void browse.refetch()}><Trans>Retry</Trans></Button>}>
               {errorText(browse.error)}
             </Note>
           )}
           <Stack gap={2} className="manual-import-browser" style={{ maxHeight: 320, overflowY: 'auto' }}>
             {listing?.folders.map((f) => (
               <UnstyledButton key={f.path} onClick={() => open(f.path)} className="manual-import-entry">
-                <Group gap="xs" wrap="nowrap">
-                  <IconFolder size={16} color="var(--brand)" />
-                  <Text size="sm">{f.name}</Text>
-                </Group>
+                <Group gap="xs" wrap="nowrap"> <IconFolder size={16} color="var(--brand)" /> <Text size="sm">{f.name}</Text> </Group>
               </UnstyledButton>
             ))}
             {listing?.files.map((f) => (
-              <UnstyledButton
-                key={f.path}
-                onClick={() => setPicked(f.path)}
-                className="manual-import-entry"
-                data-active={picked === f.path || undefined}
-              >
+              <UnstyledButton key={f.path} onClick={() => setPicked(f.path)} className="manual-import-entry" data-active={picked === f.path || undefined}>
                 <Group gap="xs" wrap="nowrap" justify="space-between">
+                  <Group gap="xs" wrap="nowrap"><IconFileZip size={16} color="var(--ink-3)" /><Text size="sm" fw={picked === f.path ? 600 : undefined}> {f.name} </Text></Group>
                   <Group gap="xs" wrap="nowrap">
-                    <IconFileZip size={16} color="var(--ink-3)" />
-                    <Text size="sm" fw={picked === f.path ? 600 : undefined}>
-                      {f.name}
-                    </Text>
-                  </Group>
-                  <Group gap="xs" wrap="nowrap">
-                    {fileLabel(f) ? (
-                      <Badge size="sm" variant="light">
-                        {fileLabel(f)}
-                      </Badge>
-                    ) : (
-                      <Badge size="sm" variant="light" color="var(--warn)">
-                        <Trans>unrecognized</Trans>
-                      </Badge>
-                    )}
-                    <Text size="xs" c="var(--ink-3)">
-                      {formatBytes(f.size)}
-                    </Text>
+                    {fileLabel(f) ? (<Badge size="sm" variant="light"> {fileLabel(f)} </Badge>) : (<Badge size="sm" variant="light" color="var(--warn)"><Trans>unrecognized</Trans></Badge>)}
+                    <Text size="xs" c="var(--ink-3)"> {formatBytes(f.size)} </Text>
                   </Group>
                 </Group>
               </UnstyledButton>
             ))}
-            {listing && listing.folders.length === 0 && listing.files.length === 0 && (
-              <EmptyState compact framed mood="asleep" title={t`This folder is empty`} />
-            )}
+            {listing && listing.folders.length === 0 && listing.files.length === 0 && (<EmptyState compact framed mood="asleep" title={t`This folder is empty`} />)}
           </Stack>
           <Select
             searchable
@@ -257,33 +152,9 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
           />
         </Stack>
       </Panel>
-
-      {picked === null || seriesId === null ? (
-        <EmptyState
-          compact
-          framed
-          mood="asking"
-          title={t`Pick a path and a series`}
-        />
-      ) : plan.isLoading ? (
-        <DelayedLoader py={24} size="sm" />
-      ) : plan.isError ? (
-        <Note
-          tone="danger"
-          role="alert"
-          action={
-            <Button size="xs" variant="default" onClick={() => void plan.refetch()}>
-              <Trans>Retry</Trans>
-            </Button>
-          }
-        >
-          {errorText(plan.error)}
-        </Note>
-      ) : plan.data?.error ? (
-        <Note tone="danger" role="alert">
-          {plan.data.error}
-        </Note>
-      ) : (
+      {picked === null || seriesId === null ? (<EmptyState compact framed mood="asking" title={t`Pick a path and a series`} />) : plan.isLoading ? (<DelayedLoader py={24} size="sm" />) : plan.isError ? (
+        <Note tone="danger" role="alert" action={ <Button size="xs" variant="default" onClick={() => void plan.refetch()}><Trans>Retry</Trans></Button>}>{errorText(plan.error)}</Note>
+      ) : plan.data?.error ? (<Note tone="danger" role="alert"> {plan.data.error} </Note>) : (
         plan.data && (
           <Panel p="md">
             <Stack gap="sm">
@@ -307,15 +178,9 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
                   <Table.Thead>
                     <Table.Tr>
                       <Table.Th w={40} />
-                      <Table.Th>
-                        <Trans>File</Trans>
-                      </Table.Th>
-                      <Table.Th>
-                        <Trans>Chapters</Trans>
-                      </Table.Th>
-                      <Table.Th>
-                        <Trans>Effect</Trans>
-                      </Table.Th>
+                      <Table.Th><Trans>File</Trans></Table.Th>
+                      <Table.Th><Trans>Chapters</Trans></Table.Th>
+                      <Table.Th><Trans>Effect</Trans></Table.Th>
                     </Table.Tr>
                   </Table.Thead>
                   <Table.Tbody>
@@ -327,8 +192,7 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
                         <Table.Tr key={fileName}>
                           <Table.Td>
                             <Checkbox
-                              aria-label={t`Import ${fileName}`}
-                              checked={!skipped.has(fileName)}
+                              aria-label={t`Import ${fileName}`} checked={!skipped.has(fileName)}
                               onChange={(e) => {
                                 const checked = e.currentTarget.checked
                                 setSkipped((s) => {
@@ -340,33 +204,14 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
                               }}
                             />
                           </Table.Td>
+                          <Table.Td><Text size="sm">{fileName}</Text>{f.label && (<Text size="xs" c="var(--ink-3)"> {f.label} </Text>)}</Table.Td>
+                          <Table.Td> <Text size="sm">{f.chapters.join(', ') || '-'}</Text> </Table.Td>
                           <Table.Td>
-                            <Text size="sm">{fileName}</Text>
-                            {f.label && (
-                              <Text size="xs" c="var(--ink-3)">
-                                {f.label}
-                              </Text>
-                            )}
-                          </Table.Td>
-                          <Table.Td>
-                            <Text size="sm">{f.chapters.join(', ') || '-'}</Text>
-                          </Table.Td>
-                          <Table.Td>
-                            {f.chapters.length === 0 ? (
-                              <Badge size="sm" variant="light" color="var(--warn)">
-                                <Trans>no matching chapter</Trans>
-                              </Badge>
-                            ) : (
+                            {f.chapters.length === 0 ? (<Badge size="sm" variant="light" color="var(--warn)"><Trans>no matching chapter</Trans></Badge>) : (
                               <Group gap={4}>
-                                {newCount > 0 && (
-                                  <Badge size="sm" variant="light" color="var(--ok)">
-                                    <Plural value={newCount} one="# new" other="# new" />
-                                  </Badge>
-                                )}
+                                {newCount > 0 && (<Badge size="sm" variant="light" color="var(--ok)"><Plural value={newCount} one="# new" other="# new" /></Badge>)}
                                 {replaceCount > 0 && (
-                                  <Badge size="sm" variant="light" color="var(--warn)">
-                                    <Plural value={replaceCount} one="replaces # file" other="replaces # files" />
-                                  </Badge>
+                                  <Badge size="sm" variant="light" color="var(--warn)"><Plural value={replaceCount} one="replaces # file" other="replaces # files" /></Badge>
                                 )}
                               </Group>
                             )}
@@ -380,28 +225,14 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
               <Group gap="md" wrap="wrap" align="center">
                 {plan.data.hasConflicts && (
                   <SegmentedControl
-                    size="xs"
-                    value={mode}
-                    onChange={(v) => setMode(v as Mode)}
-                    data={[
-                      { value: 'SkipExisting', label: t`Only missing chapters` },
-                      { value: 'Replace', label: t`Replace existing files` },
-                    ]}
+                    size="xs" value={mode} onChange={(v) => setMode(v as Mode)}
+                    data={[{ value: 'SkipExisting', label: t`Only missing chapters` }, { value: 'Replace', label: t`Replace existing files` },]}
                   />
                 )}
-                <Checkbox
-                  label={t`Move the files instead of copying them`}
-                  checked={move}
-                  onChange={(e) => setMove(e.currentTarget.checked)}
-                />
+                <Checkbox label={t`Move the files instead of copying them`} checked={move} onChange={(e) => setMove(e.currentTarget.checked)} />
                 <Button
-                  ml="auto"
-                  color="var(--ok)"
-                  vars={okButtonVars}
-                  leftSection={<IconFileImport size={16} />}
-                  loading={doImport.isPending}
-                  disabled={imported.length === 0}
-                  onClick={run}
+                  ml="auto" color="var(--ok)" vars={okButtonVars} leftSection={<IconFileImport size={16} />} loading={doImport.isPending}
+                  disabled={imported.length === 0} onClick={run}
                 >
                   <Plural value={imported.length} one="Import # file" other="Import # files" />
                 </Button>

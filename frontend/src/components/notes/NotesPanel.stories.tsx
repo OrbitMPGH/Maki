@@ -4,8 +4,7 @@ import { adminMe, getFail, getHang, getJson, signedInAs } from '../../../.storyb
 import { NOTES_CHAPTER, statefulNotes } from '../../../.storybook/mocks/notes'
 import { layerHandlers } from '../../../.storybook/mocks/shell/use'
 import {
-  bodyOf, clickBtn, clickRole, clickText, isChecked, isDisabled, noRole, noText,
-  phoneViewport, seeRole, seeText, type Scope,
+  bodyOf, clickBtn, clickRole, clickText, isChecked, isDisabled, noRole, noText, phoneViewport, seeRole, seeText, type Scope,
 } from '../../../.storybook/storyHelpers'
 import NotesPanel from './NotesPanel'
 
@@ -17,12 +16,7 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
-
-const panelStory = (play: (b: Scope, ctx: PlayCtx) => Promise<unknown>, extra?: Partial<Story>): Story => ({
-  ...extra,
-  play: async (ctx) => { await play(bodyOf(ctx.canvasElement), ctx) },
-})
-
+const panelStory = (play: (b: Scope, ctx: PlayCtx) => Promise<unknown>, extra?: Partial<Story>): Story => ({ ...extra, play: async (ctx) => { await play(bodyOf(ctx.canvasElement), ctx) } })
 export const SeriesPage = panelStory(async (b) => {
   await seeRole(b, 'dialog', 'Notes, Chapter 132')
   await seeText(b, /tea cups/, 'Note deleted')
@@ -32,11 +26,7 @@ export const PhoneSheet = panelStory(async (b, { canvasElement }) => {
   const sheet = await b.findByRole('dialog', { name: 'Notes, Chapter 132' })
   await seeText(b, /Best fight so far/)
   const view = canvasElement.ownerDocument.defaultView!
-  await waitFor(() => {
-    const box = sheet.getBoundingClientRect()
-    expect(Math.round(box.width)).toBe(view.innerWidth)
-    expect(Math.round(box.bottom)).toBe(view.innerHeight)
-  })
+  await waitFor(() => { const box = sheet.getBoundingClientRect(); expect(Math.round(box.width)).toBe(view.innerWidth); expect(Math.round(box.bottom)).toBe(view.innerHeight) })
   const picker = b.getByRole('radio', { name: 'This page' }).closest('.mantine-SegmentedControl-root')!
   await expect(picker.getBoundingClientRect().top - picker.closest('.notes-panel')!.getBoundingClientRect().top).toBeGreaterThanOrEqual(12)
 }, { args: { inReader: true, page: 11, pinPage: 11, onGoToPage: fn() }, ...phoneViewport })
@@ -79,15 +69,6 @@ export const AddingAnUnpinnedNoteLeavesThePageFilter = panelStory(async (b, { us
 }, { beforeEach: stateful, args: { inReader: true, page: 6, pinPage: 6 } })
 export const NoNotesYet = panelStory((b) => seeText(b, 'No notes on this chapter yet.'), { parameters: { msw: [getJson('/chapters/:id/notes', [])] } })
 export const Loading = panelStory((b) => seeRole(b, 'dialog'), { parameters: { msw: [getHang('/chapters/:id/notes')] } })
-export const OfflineNeedsAConnection = panelStory(async (b) => {
-  await seeText(b, 'Notes need a connection')
-  await isDisabled(b, 'textbox', 'Write a note')
-}, { parameters: { msw: [getFail('/chapters/:id/notes', 503, 'Not available offline', 'offline.unavailable')] } })
-export const FailsToLoad = panelStory(async (b) => {
-  await seeText(b, "Couldn't load the notes")
-  await seeRole(b, 'button', 'Retry')
-}, { parameters: { msw: [getFail('/chapters/:id/notes')] } })
-export const SingleUserMode = panelStory(async (b) => {
-  await seeRole(b, 'textbox', 'Write a note')
-  await waitFor(() => expect(b.queryByRole('radio', { name: 'Shared' })).toBeNull())
-}, { parameters: { msw: [signedInAs({ ...adminMe, singleUser: true })] }, args: { chapterId: 5 } })
+export const OfflineNeedsAConnection = panelStory(async (b) => { await seeText(b, 'Notes need a connection'); await isDisabled(b, 'textbox', 'Write a note') }, { parameters: { msw: [getFail('/chapters/:id/notes', 503, 'Not available offline', 'offline.unavailable')] } })
+export const FailsToLoad = panelStory(async (b) => { await seeText(b, "Couldn't load the notes"); await seeRole(b, 'button', 'Retry') }, { parameters: { msw: [getFail('/chapters/:id/notes')] } })
+export const SingleUserMode = panelStory(async (b) => { await seeRole(b, 'textbox', 'Write a note'); await waitFor(() => expect(b.queryByRole('radio', { name: 'Shared' })).toBeNull()) }, { parameters: { msw: [signedInAs({ ...adminMe, singleUser: true })] }, args: { chapterId: 5 } })

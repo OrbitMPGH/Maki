@@ -1,13 +1,9 @@
-using System.Text.Json.Nodes;
-
 namespace Maki.Core.Sources.Custom;
 
-public sealed record CustomSourceDefinition
-{
+public sealed record CustomSourceDefinition {
     public const int CurrentSchema = 1;
     public const string NamePrefix = "custom-";
     public const int DefaultIntervalMs = 1000;
-
     public int Schema { get; init; } = CurrentSchema;
     public string Id { get; init; } = "";
     public string Name { get; init; } = "";
@@ -32,42 +28,31 @@ public sealed record CustomSourceDefinition
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Detached { get; init; }
     public JsonObject? Previous { get; init; }
-
     [JsonIgnore] public string SourceName => NamePrefix + Id;
     [JsonIgnore] public bool HasSearch => Engine is not null || Search is not null || Catalogue is not null;
-
     // Disallow unmapped members so field typos fail loudly instead of being ignored.
-    public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
-    {
+    public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) {
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-        WriteIndented = false
-    };
-
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, WriteIndented = false};
     public static CustomSourceDefinition Parse(string json) =>
         JsonSerializer.Deserialize<CustomSourceDefinition>(json, Json)
         ?? throw new JsonException("A custom source definition cannot be null");
-
     public static CustomSourceDefinition Parse(JsonElement json) =>
         json.Deserialize<CustomSourceDefinition>(Json)
         ?? throw new JsonException("A custom source definition cannot be null");
-
     public string ToJson() => JsonSerializer.Serialize(this, Json);
 }
 
-public static class CustomEngines
-{
+public static class CustomEngines {
     public const string Madara = "madara";
     public const string MangaThemesia = "mangathemesia";
     public const string Keyoapp = "keyoapp";
     public const string HeanCms = "heancms";
     public static readonly IReadOnlyList<string> All = [Madara, MangaThemesia, Keyoapp, HeanCms];
-
     public static string DefaultSeriesPath(string engine) => engine is Keyoapp or HeanCms ? "series" : "manga";
 }
 
-public sealed record CustomEngineOptions
-{
+public sealed record CustomEngineOptions {
     public const string Inline = "inline";
     public const string Ajax = "ajax";
     public string? SeriesPath { get; init; }
@@ -75,8 +60,7 @@ public sealed record CustomEngineOptions
     public string? ApiUrl { get; init; }
 }
 
-public sealed record CustomSearch
-{
+public sealed record CustomSearch {
     public string Url { get; init; } = "";
     public ListExtractor Item { get; init; } = new();
     public FieldExtractor Id { get; init; } = new();
@@ -84,8 +68,7 @@ public sealed record CustomSearch
     public FieldExtractor? Cover { get; init; }
 }
 
-public sealed record CustomCatalogue
-{
+public sealed record CustomCatalogue {
     public string Url { get; init; } = "";
     public ListExtractor Item { get; init; } = new();
     public FieldExtractor Id { get; init; } = new();
@@ -94,8 +77,7 @@ public sealed record CustomCatalogue
     public FieldExtractor? NextPage { get; init; }
 }
 
-public sealed record CustomSeries
-{
+public sealed record CustomSeries {
     public string Url { get; init; } = "";
     public FieldExtractor? Title { get; init; }
     public FieldExtractor? Cover { get; init; }
@@ -103,8 +85,7 @@ public sealed record CustomSeries
     public FieldExtractor? Status { get; init; }
 }
 
-public sealed record CustomChapters
-{
+public sealed record CustomChapters {
     public string? ListUrl { get; init; }
     public ListExtractor Item { get; init; } = new();
     public FieldExtractor Id { get; init; } = new();
@@ -118,45 +99,39 @@ public sealed record CustomChapters
     public FieldExtractor? Group { get; init; }
 }
 
-public sealed record CustomPages
-{
+public sealed record CustomPages {
     public string? Url { get; init; }
     public ListExtractor List { get; init; } = new();
     public FieldExtractor? Image { get; init; }
 }
 
-public sealed record CustomSample
-{
+public sealed record CustomSample {
     public string SeriesUrl { get; init; } = "";
     public string ChapterUrl { get; init; } = "";
     public string? Query { get; init; }
 }
 
-public sealed record CustomOrigin
-{
+public sealed record CustomOrigin {
     public string Repository { get; init; } = "";
     public int Version { get; init; }
     public int? SkipVersion { get; init; }
     public string? Sha256 { get; init; }
 }
 
-public sealed record ListExtractor
-{
+public sealed record ListExtractor {
     public string? Css { get; init; }
     public string? Regex { get; init; }
     public JsonExtractor? Json { get; init; }
 }
 
-public sealed record JsonExtractor
-{
+public sealed record JsonExtractor {
     public string Path { get; init; } = "";
     public string? Css { get; init; }
     public string? Attr { get; init; }
     public string? Regex { get; init; }
 }
 
-public record FieldExtractor
-{
+public record FieldExtractor {
     public string? Css { get; init; }
     public string? Attr { get; init; }
     public string? Regex { get; init; }
@@ -164,8 +139,7 @@ public record FieldExtractor
     public string? Value { get; init; }
 }
 
-public sealed record DateExtractor : FieldExtractor
-{
+public sealed record DateExtractor : FieldExtractor {
     public string Format { get; init; } = "relative";
     public string? Culture { get; init; }
 }

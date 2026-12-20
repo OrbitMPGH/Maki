@@ -4,13 +4,9 @@ import { continueReading } from '../../../.storybook/mocks/home'
 import { rolePlay, withBox } from '../../../.storybook/storyHelpers'
 import { NextUpList } from './NextUpList'
 
-const meta = {
-  component: NextUpList, tags: ['ai-generated'], args: { items: continueReading.slice(1) },
-  parameters: { layout: 'padded' }, decorators: [withBox({ maxWidth: 340, height: 420 })],
-} satisfies Meta<typeof NextUpList>
+const meta = { component: NextUpList, tags: ['ai-generated'], args: { items: continueReading.slice(1) }, parameters: { layout: 'padded' }, decorators: [withBox({ maxWidth: 340, height: 420 })] } satisfies Meta<typeof NextUpList>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = {
   play: async ({ canvas }) => {
     const list = within(await canvas.findByRole('region', { name: 'Next up' }))

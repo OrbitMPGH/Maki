@@ -9,18 +9,11 @@ import {
 } from '../../../.storybook/storyHelpers'
 import { ProgressSection } from './ProgressSection'
 
-const meta = {
-  component: ProgressSection,
-  tags: ['ai-generated'],
-  parameters: { layout: 'padded', msw: settingsMsw() },
-  decorators: [withMaxWidth(760)],
-} satisfies Meta<typeof ProgressSection>
+const meta = { component: ProgressSection, tags: ['ai-generated'], parameters: { layout: 'padded', msw: settingsMsw() }, decorators: [withMaxWidth(760)] } satisfies Meta<typeof ProgressSection>
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 const story = (play: Story['play'], ...h: HttpHandler[]): Story => ({ ...(h.length ? { parameters: { msw: settingsMsw(...h) } } : {}), play })
-
 export const WithGoals = story(async ({ canvas }) => {
   await seeText(canvas, /Every week: 40 chapters/, /Every month: 2 series finished/)
   await isChecked(canvas, 'switch', /^Track progress and achievements/)
@@ -39,10 +32,7 @@ export const TrackingOff = story(async ({ canvas }) => {
   await isDisabled(canvas, 'switch', /^Show reading streaks/)
   await isDisabled(canvas, 'button', 'Set goal')
 }, getJson('/progress/settings', { ...progressSettings, enabled: false }))
-export const NoGoals = story(async ({ canvas }) => {
-  await seeText(canvas, 'Reading goals')
-  await noRole(canvas, 'button', 'Remove goal')
-}, getJson('/progress/summary', { ...progressSummary, goals: [] }))
+export const NoGoals = story(async ({ canvas }) => { await seeText(canvas, 'Reading goals'); await noRole(canvas, 'button', 'Remove goal') }, getJson('/progress/summary', { ...progressSummary, goals: [] }))
 export const RemoveAGoal = story(async ({ canvas, canvasElement, userEvent }) => {
   await userEvent.click((await canvas.findAllByRole('button', { name: 'Remove goal' }))[0])
   const d = await dialogOf(undefined, canvasElement)

@@ -1,24 +1,16 @@
-// Guards against raw secure-context-only browser APIs and Mantine clipboard helpers outside their
-// HTTP-safe wrappers (browsers leave these APIs undefined on plain HTTP LAN addresses).
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..', 'frontend', 'src')
 const banned = [
-  [/\bcrypto\.randomUUID\b/, "randomUUID() from 'lib/uuid'", 'lib/uuid.ts'],
-  [/\bnavigator\.clipboard\b/, "copyText() from 'lib/clipboard'", 'lib/clipboard.ts'],
-  [/\bnavigator\.wakeLock\b/, "requestWakeLock() from 'lib/wakeLock'", 'lib/wakeLock.ts'],
-  [/\bcrypto\.subtle\b/, 'a JS fallback, subtle is undefined outside secure contexts', null],
-  [/\bnavigator\.serviceWorker\b/, "the helpers in 'lib/pwa/serviceWorker'", 'lib/pwa/'],
-  [/\bcaches\./, "the helpers in 'lib/pwa/cache'", 'lib/pwa/'],
-  [/\b(?:PushManager|pushManager)\b/, "the helpers in 'lib/pwa/push'", 'lib/pwa/'],
-  [/\bnavigator\.storage\b/, "the helpers in 'lib/pwa/storage'", 'lib/pwa/'],
+  [/\bcrypto\.randomUUID\b/, "randomUUID() from 'lib/uuid'", 'lib/uuid.ts'], [/\bnavigator\.clipboard\b/, "copyText() from 'lib/clipboard'", 'lib/clipboard.ts'],
+  [/\bnavigator\.wakeLock\b/, "requestWakeLock() from 'lib/wakeLock'", 'lib/wakeLock.ts'], [/\bcrypto\.subtle\b/, 'a JS fallback, subtle is undefined outside secure contexts', null],
+  [/\bnavigator\.serviceWorker\b/, "the helpers in 'lib/pwa/serviceWorker'", 'lib/pwa/'], [/\bcaches\./, "the helpers in 'lib/pwa/cache'", 'lib/pwa/'],
+  [/\b(?:PushManager|pushManager)\b/, "the helpers in 'lib/pwa/push'", 'lib/pwa/'], [/\bnavigator\.storage\b/, "the helpers in 'lib/pwa/storage'", 'lib/pwa/'],
   [/\bNotification\.(?:permission|requestPermission|maxActions)\b|\bnew Notification\(/, "the helpers in 'lib/pwa/push'", 'lib/pwa/', 'Notification'],
 ]
 const bannedImports = [['CopyButton', '@mantine/core'], ['useClipboard', '@mantine/hooks']]
 const importBlock = /import\s+(?:type\s+)?\{([^}]*)\}\s*from\s*['"](@mantine\/[\w-]+)['"]/g
-
 const files = []
 const walk = (dir) => {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -28,7 +20,6 @@ const walk = (dir) => {
   }
 }
 walk(root)
-
 const failures = []
 for (const file of files) {
   const rel = relative(root, file).split(sep).join('/')
@@ -51,6 +42,5 @@ for (const file of files) {
     }
   })
 }
-
 if (failures.length) { console.error(failures.join('\n')); process.exit(1) }
 console.log('No secure-context-only APIs outside their helpers.')

@@ -12,7 +12,6 @@ const listing = {
 const meta = { component: ManualImport, tags: ['ai-generated'], parameters: { layout: 'padded', msw: libraryHandlers } } satisfies Meta<typeof ManualImport>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const BrowseFailed: Story = {
   parameters: { msw: [getFail('/manualimport/browse', 500, 'Access to the path is denied.'), ...libraryHandlers] },
   play: async ({ canvas }) => { await expect(await canvas.findByRole('alert')).toHaveTextContent('Access to the path is denied.') },

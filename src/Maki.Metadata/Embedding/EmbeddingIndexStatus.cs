@@ -1,20 +1,10 @@
 namespace Maki.Metadata.Embedding;
 
 public record EmbeddingIndexSnapshot(
-    bool Running,
-    string Phase,
-    int Embedded,
-    int Scanned,
-    int? RecommendableTotal,
-    DateTime? StartedAt,
-    DateTime? FinishedAt,
-    int LastEmbedded,
-    int LastSkipped,
-    string? LastError,
-    int? EstimatedSecondsRemaining);
+    bool Running, string Phase, int Embedded, int Scanned, int? RecommendableTotal, DateTime? StartedAt, DateTime? FinishedAt,
+    int LastEmbedded, int LastSkipped, string? LastError, int? EstimatedSecondsRemaining);
 
-public class EmbeddingIndexStatus(Func<DateTime>? clock = null)
-{
+public class EmbeddingIndexStatus(Func<DateTime>? clock = null) {
     private const double RateSmoothing = 0.3;
     private readonly Func<DateTime> _clock = clock ?? (() => DateTime.UtcNow);
     private readonly object _gate = new();
@@ -31,19 +21,14 @@ public class EmbeddingIndexStatus(Func<DateTime>? clock = null)
     private int _lastEmbedded;
     private int _lastSkipped;
     private string? _lastError;
-
-    public bool Running
-    {
-        get
-        {
+    public bool Running {
+        get {
             lock (_gate) return _running;
         }
     }
 
-    public void Begin()
-    {
-        lock (_gate)
-        {
+    public void Begin() {
+        lock (_gate) {
             _running = true;
             _phase = "preparing";
             _embedded = 0;
@@ -57,34 +42,25 @@ public class EmbeddingIndexStatus(Func<DateTime>? clock = null)
         }
     }
 
-    public void SetPhase(string phase)
-    {
+    public void SetPhase(string phase) {
         lock (_gate) _phase = phase;
     }
 
-    public void SetTotal(int total)
-    {
+    public void SetTotal(int total) {
         lock (_gate) _total = total;
     }
 
-    public void Report(int scanned, int embedded)
-    {
-        lock (_gate)
-        {
+    public void Report(int scanned, int embedded) {
+        lock (_gate) {
             var now = _clock();
-            if (_lastReportAt is { } previous)
-            {
+            if (_lastReportAt is { } previous) {
                 var elapsed = (now - previous).TotalSeconds;
                 var rows = scanned - _lastReportScanned;
-                if (elapsed > 0 && rows > 0)
-                {
+                if (elapsed > 0 && rows > 0) {
                     var rate = rows / elapsed;
-                    _rowsPerSecond = _rowsPerSecond > 0
-                        ? (RateSmoothing * rate) + ((1 - RateSmoothing) * _rowsPerSecond)
-                        : rate;
+                    _rowsPerSecond = _rowsPerSecond > 0 ? (RateSmoothing * rate) + ((1 - RateSmoothing) * _rowsPerSecond) : rate;
                 }
             }
-
             _lastReportAt = now;
             _lastReportScanned = scanned;
             _scanned = scanned;
@@ -92,10 +68,8 @@ public class EmbeddingIndexStatus(Func<DateTime>? clock = null)
         }
     }
 
-    public void End(int embedded, int skipped, string? error)
-    {
-        lock (_gate)
-        {
+    public void End(int embedded, int skipped, string? error) {
+        lock (_gate) {
             _running = false;
             _phase = "idle";
             _embedded = embedded;
@@ -106,23 +80,17 @@ public class EmbeddingIndexStatus(Func<DateTime>? clock = null)
         }
     }
 
-    public EmbeddingIndexSnapshot Snapshot()
-    {
+    public EmbeddingIndexSnapshot Snapshot() {
         lock (_gate)
-        {
             return new EmbeddingIndexSnapshot(
-                _running, _phase, _embedded, _scanned, _total,
-                _startedAt, _finishedAt, _lastEmbedded, _lastSkipped, _lastError,
+                _running, _phase, _embedded, _scanned, _total, _startedAt, _finishedAt, _lastEmbedded, _lastSkipped, _lastError,
                 EstimateSecondsRemaining());
-        }
     }
 
-    private int? EstimateSecondsRemaining()
-    {
+    private int? EstimateSecondsRemaining() {
         if (!_running || _phase != "indexing" || _total is not { } total || _rowsPerSecond <= 0) return null;
         var remaining = total - _scanned;
         if (remaining <= 0) return 0;
-
         // Progress reports only land on a flush, so a long stretch of skipped rows leaves the
         // last one stale. Charge that silence against the estimate rather than reporting a
         // countdown that has visibly stopped moving.

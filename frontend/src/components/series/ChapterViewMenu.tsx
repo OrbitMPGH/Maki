@@ -4,40 +4,23 @@ import { IconColumns } from '../../lib/icons'
 import { HIDABLE_CHAPTER_COLUMNS, type HidableChapterColumn } from './chapterTable'
 
 type SortKey = 'number' | 'released'
-
-type GroupingControl = {
-  checked: boolean
-  blockedBy: 'release' | 'none' | null
-  onChange: (on: boolean) => void
-  active: boolean
-  onCollapseAll: () => void
-  onExpandAll: () => void
+type GroupingControl =  {
+  checked: boolean; blockedBy: 'release' | 'none' | null; onChange: (on: boolean) => void; active: boolean; onCollapseAll: () => void;
+  onExpandAll: () => void;
 }
-
-type ChapterViewMenuProps = {
-  sortKey: SortKey
-  onSortKey: (key: SortKey) => void
-  hidden: ReadonlySet<HidableChapterColumn>
-  onToggleColumn: (column: HidableChapterColumn) => void
-  grouping: GroupingControl
+type ChapterViewMenuProps =  {
+  sortKey: SortKey; onSortKey: (key: SortKey) => void; hidden: ReadonlySet<HidableChapterColumn>;
+  onToggleColumn: (column: HidableChapterColumn) => void; grouping: GroupingControl;
 }
 
 export function ChapterViewMenu({ sortKey, onSortKey, hidden, onToggleColumn, grouping }: ChapterViewMenuProps) {
   const { t } = useLingui()
-  const columnLabels: Record<HidableChapterColumn, string> = {
-    title: t`Title`,
-    released: t`Released`,
-    source: t`Source`,
-    status: t`Status`,
-  }
+  const columnLabels: Record<HidableChapterColumn, string> = { title: t`Title`, released: t`Released`, source: t`Source`, status: t`Status`, }
   const { blockedBy } = grouping
-
   return (
     <Popover position="bottom-end" shadow="md" withinPortal trapFocus returnFocus>
       <Popover.Target>
-        <ActionIcon size="input-xs" variant="default" aria-label={t`Sort and columns`} data-tip={t`Sort and columns`}>
-          <IconColumns size={16} />
-        </ActionIcon>
+        <ActionIcon size="input-xs" variant="default" aria-label={t`Sort and columns`} data-tip={t`Sort and columns`}><IconColumns size={16} /></ActionIcon>
       </Popover.Target>
       <Popover.Dropdown p="sm" maw="min(280px, calc(100vw - 2rem))">
         <Stack gap="md">
@@ -49,18 +32,10 @@ export function ChapterViewMenu({ sortKey, onSortKey, hidden, onToggleColumn, gr
           </Radio.Group>
           <Stack gap={6}>
             <Switch
-              size="xs"
-              label={<Trans>Group by volume</Trans>}
-              checked={grouping.checked}
-              disabled={blockedBy !== null}
-              onChange={(e) => grouping.onChange(e.currentTarget.checked)}
+              size="xs" label={<Trans>Group by volume</Trans>} checked={grouping.checked} disabled={blockedBy !== null} onChange={(e) => grouping.onChange(e.currentTarget.checked)}
             />
-            {blockedBy === 'release' && (
-              <Text size="xs" c="var(--ink-3)"><Trans>Volumes follow chapter order, so grouping is off while sorting by release date.</Trans></Text>
-            )}
-            {blockedBy === 'none' && (
-              <Text size="xs" c="var(--ink-3)"><Trans>No chapter in this series has a volume number.</Trans></Text>
-            )}
+            {blockedBy === 'release' && (<Text size="xs" c="var(--ink-3)"><Trans>Volumes follow chapter order, so grouping is off while sorting by release date.</Trans></Text>)}
+            {blockedBy === 'none' && (<Text size="xs" c="var(--ink-3)"><Trans>No chapter in this series has a volume number.</Trans></Text>)}
             {grouping.active && (
               <Group gap="xs">
                 <Button size="compact-xs" variant="default" onClick={grouping.onCollapseAll}><Trans>Collapse all</Trans></Button>
@@ -71,9 +46,7 @@ export function ChapterViewMenu({ sortKey, onSortKey, hidden, onToggleColumn, gr
           <div role="group" aria-labelledby="chapter-columns-label">
             <Text id="chapter-columns-label" size="sm" fw={500}><Trans>Columns</Trans></Text>
             <Stack gap={6} mt={6}>
-              {HIDABLE_CHAPTER_COLUMNS.map((col) => (
-                <Checkbox key={col} size="xs" label={columnLabels[col]} checked={!hidden.has(col)} onChange={() => onToggleColumn(col)} />
-              ))}
+              {HIDABLE_CHAPTER_COLUMNS.map((col) => (<Checkbox key={col} size="xs" label={columnLabels[col]} checked={!hidden.has(col)} onChange={() => onToggleColumn(col)} />))}
             </Stack>
           </div>
         </Stack>

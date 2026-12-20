@@ -14,11 +14,7 @@ export function underline(text: string, matches: readonly GlossaryMatch[], wrap:
   if (at < text.length) parts.push(text.slice(at))
   return parts
 }
-
-export interface GlossedName {
-  entries: GlossaryEntry[]
-  label: ReactNode
-}
+export interface GlossedName { entries: GlossaryEntry[]; label: ReactNode }
 
 export function glossName(name: string, options: GlossaryOptions | null, display: string = name): GlossedName {
   const matches = options ? matchTag(name, options) : []
@@ -29,6 +25,4 @@ export function glossName(name: string, options: GlossaryOptions | null, display
   return { entries, label: display === name ? underline(name, matches, word) : word(display) }
 }
 
-export function keyboardFocus(e: FocusEvent<HTMLElement>): boolean {
-  return e.target instanceof HTMLElement && e.target.matches(':focus-visible')
-}
+export function keyboardFocus(e: FocusEvent<HTMLElement>): boolean { return e.target instanceof HTMLElement && e.target.matches(':focus-visible') }

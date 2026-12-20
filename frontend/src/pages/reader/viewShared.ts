@@ -4,9 +4,7 @@ import { EnhanceScope, presetFor, useEnhanceEngine, type PageEnhance, type Stret
 import type { EnhanceFallback, EnhanceMethod, ReaderEnhance } from './prefs'
 import type { ServerEnhance } from './useServerEnhance'
 
-export function pageImageUrl(src: string, held: string | undefined, attempt: number) {
-  return attempt === 0 ? (held ?? src) : `${src}${src.includes('?') ? '&' : '?'}retry=${attempt}`
-}
+export function pageImageUrl(src: string, held: string | undefined, attempt: number) { return attempt === 0 ? (held ?? src) : `${src}${src.includes('?') ? '&' : '?'}retry=${attempt}` }
 
 export function useViewEnhance(
   enhance: ReaderEnhance,
@@ -27,17 +25,8 @@ export function useViewEnhance(
   stretchedRef.current = onStretched
   const sizedRef = useRef(onSized)
   sizedRef.current = onSized
-  const [scope] = useState(
-    () =>
-      new EnhanceScope(
-        onSized ? () => sizedRef.current?.() : undefined,
-        (wanted, plain) => stretchedRef.current?.(wanted, plain),
-      ),
-  )
-  useEffect(() => {
-    scope.attach(engine)
-    return () => scope.release()
-  }, [scope, engine, urls])
+  const [scope] = useState(() => new EnhanceScope(onSized ? () => sizedRef.current?.() : undefined, (wanted, plain) => stretchedRef.current?.(wanted, plain)))
+  useEffect(() => { scope.attach(engine); return () => scope.release() }, [scope, engine, urls])
   useEffect(() => () => scope.forgetPages(), [scope, urls])
   const serverOn = server !== null
   const pageEnhance = useMemo<PageEnhance | null>(

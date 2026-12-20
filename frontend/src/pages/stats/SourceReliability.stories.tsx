@@ -10,7 +10,6 @@ const meta = {
 } satisfies Meta<typeof SourceReliability>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = {
   play: async ({ canvas }) => { await seeRoles(canvas, 'columnheader', /^Success ?30 days$/, /^Median wait ?30 days$/); await seeText(canvas, 'MangaDex', 'Torrent') },
 }

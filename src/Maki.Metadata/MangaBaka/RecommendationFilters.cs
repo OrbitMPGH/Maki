@@ -1,192 +1,129 @@
-using Maki.Core.Recommendations;
-
 namespace Maki.Metadata.MangaBaka;
 
 public record RecommendationFilters(
-    int? YearMin = null,
-    int? YearMax = null,
-    IReadOnlyList<string>? Types = null,
-    IReadOnlyList<string>? Statuses = null,
-    double? MinRating = null,
-    IReadOnlyList<string>? Genres = null,
-    int? MinChapters = null,
-    int? MaxChapters = null,
-    IReadOnlyList<string>? Tags = null,
-    IReadOnlyList<string>? ContentRatings = null,
-    IReadOnlyList<CatalogueRule>? Rules = null,
-    IReadOnlyList<CatalogueTerm>? Hidden = null,
-    IReadOnlyList<CatalogueCredit>? Credits = null,
-    IReadOnlyList<long>? CreditIds = null)
-{
+    int? YearMin = null, int? YearMax = null, IReadOnlyList<string>? Types = null, IReadOnlyList<string>? Statuses = null,
+    double? MinRating = null, IReadOnlyList<string>? Genres = null, int? MinChapters = null, int? MaxChapters = null,
+    IReadOnlyList<string>? Tags = null, IReadOnlyList<string>? ContentRatings = null, IReadOnlyList<CatalogueRule>? Rules = null,
+    IReadOnlyList<CatalogueTerm>? Hidden = null, IReadOnlyList<CatalogueCredit>? Credits = null,
+    IReadOnlyList<long>? CreditIds = null) {
     public static readonly RecommendationFilters None = new();
-
     public bool NarrowsBeyondContentRatings =>
         YearMin is not null || YearMax is not null || Types is { Count: > 0 } || Statuses is { Count: > 0 } ||
         MinRating is not null || Genres is { Count: > 0 } || MinChapters is not null || MaxChapters is not null ||
         Tags is { Count: > 0 } || Rules is { Count: > 0 } || Hidden is { Count: > 0 } || Credits is { Count: > 0 } ||
         CreditIds is not null;
-
-    public static RecommendationFilters FromSpec(Maki.Core.Configuration.SearchDefaultsSpec? spec)
-    {
+    public static RecommendationFilters FromSpec(Maki.Core.Configuration.SearchDefaultsSpec? spec) {
         if (spec is null) return None;
         static IReadOnlyList<T>? NonEmpty<T>(IReadOnlyList<T>? values) => values is { Count: > 0 } ? values : null;
-
         return new RecommendationFilters(
-            spec.YearMin,
-            spec.YearMax,
-            NonEmpty(spec.Types),
-            NonEmpty(spec.Statuses),
-            spec.MinRating,
-            NonEmpty(spec.Genres),
-            spec.MinChapters,
-            spec.MaxChapters,
-            NonEmpty(spec.Tags),
-            NonEmpty(spec.ContentRatings),
-            NonEmpty(spec.Rules),
+            spec.YearMin, spec.YearMax, NonEmpty(spec.Types), NonEmpty(spec.Statuses), spec.MinRating, NonEmpty(spec.Genres),
+            spec.MinChapters, spec.MaxChapters, NonEmpty(spec.Tags), NonEmpty(spec.ContentRatings), NonEmpty(spec.Rules),
             Credits: NonEmpty(spec.Credits));
     }
 
-    public string BuildClause(SqliteCommand cmd, string alias, string prefix = "f")
-    {
+    public string BuildClause(SqliteCommand cmd, string alias, string prefix = "f") {
         var parts = new List<string>();
-
-        if (YearMin is int ymin)
-        {
+        if (YearMin is int ymin) {
             parts.Add($"{alias}.year >= ${prefix}_ymin");
             cmd.Parameters.AddWithValue($"${prefix}_ymin", ymin);
         }
-
-        if (YearMax is int ymax)
-        {
+        if (YearMax is int ymax) {
             parts.Add($"{alias}.year <= ${prefix}_ymax");
             cmd.Parameters.AddWithValue($"${prefix}_ymax", ymax);
         }
-
-        if (MinRating is double mr)
-        {
+        if (MinRating is double mr) {
             parts.Add($"{alias}.rating >= ${prefix}_mr");
             cmd.Parameters.AddWithValue($"${prefix}_mr", mr);
         }
-
         // total_chapters is TEXT and may be fractional; CAST for a numeric compare. Rows with a
         // null/blank count fall out of a bounded range, which is the sensible thing for a filter.
-        if (MinChapters is int cmin)
-        {
+        if (MinChapters is int cmin) {
             parts.Add($"CAST({alias}.total_chapters AS REAL) >= ${prefix}_cmin");
             cmd.Parameters.AddWithValue($"${prefix}_cmin", cmin);
         }
-
-        if (MaxChapters is int cmax)
-        {
+        if (MaxChapters is int cmax) {
             parts.Add($"CAST({alias}.total_chapters AS REAL) <= ${prefix}_cmax");
             cmd.Parameters.AddWithValue($"${prefix}_cmax", cmax);
         }
-
         // genres is a JSON array of quoted strings; a case-insensitive LIKE on the quoted name is
         // an exact membership test. All selected genres must be present (AND).
         if (Genres is { Count: > 0 })
-        {
-            for (var i = 0; i < Genres.Count; i++)
-            {
+            for (var i = 0; i < Genres.Count; i++) {
                 var name = $"${prefix}_g{i.ToString(CultureInfo.InvariantCulture)}";
                 parts.Add($"{alias}.genres LIKE {name}");
                 cmd.Parameters.AddWithValue(name, $"%\"{Genres[i]}\"%");
             }
-        }
-
         // Tags cannot be tested in SQL, so every rule is reduced to its genre terms in the direction
         // that widens: an "any" rule holding a tag is dropped whole, since its genres alone would
         // narrow it. Callers that need tags exact route through the vector index instead.
         var ruleIndex = 0;
-        foreach (var rule in Rules ?? [])
-        {
+        foreach (var rule in Rules ?? []) {
             var genres = rule.Terms.Where(t => t.Kind == CatalogueRules.Genre).Select(t => t.Name).ToList();
             if (genres.Count == 0 || (rule.Mode == CatalogueRules.Any && genres.Count != rule.Terms.Count)) continue;
             var tests = new List<string>(genres.Count);
-            for (var i = 0; i < genres.Count; i++)
-            {
+            for (var i = 0; i < genres.Count; i++) {
                 var name = $"${prefix}_r{ruleIndex.ToString(CultureInfo.InvariantCulture)}_{i.ToString(CultureInfo.InvariantCulture)}";
                 tests.Add($"{alias}.genres LIKE {name}");
                 cmd.Parameters.AddWithValue(name, $"%\"{genres[i]}\"%");
             }
-
-            parts.Add(rule.Mode switch
-            {
+            parts.Add(rule.Mode switch {
                 CatalogueRules.Any => $"({string.Join(" OR ", tests)})",
                 CatalogueRules.None => $"({alias}.genres IS NULL OR NOT ({string.Join(" OR ", tests)}))",
                 _ => string.Join(" AND ", tests),
             });
             ruleIndex++;
         }
-
         var hiddenGenres = (Hidden ?? []).Where(t => t.Kind == CatalogueRules.Genre).ToList();
-        for (var i = 0; i < hiddenGenres.Count; i++)
-        {
+        for (var i = 0; i < hiddenGenres.Count; i++) {
             var name = $"${prefix}_h{i.ToString(CultureInfo.InvariantCulture)}";
             parts.Add($"({alias}.genres IS NULL OR {alias}.genres NOT LIKE {name})");
             cmd.Parameters.AddWithValue(name, $"%\"{hiddenGenres[i].Name}\"%");
         }
-
         // One JSON parameter rather than an IN-list: a publisher's works run to thousands of ids,
         // past what a parameter list should carry.
-        if (CreditIds is not null)
-        {
+        if (CreditIds is not null) {
             parts.Add($"{alias}.id IN (SELECT value FROM json_each(${prefix}_cid))");
             cmd.Parameters.AddWithValue($"${prefix}_cid", System.Text.Json.JsonSerializer.Serialize(CreditIds));
         }
-
         AppendIn(cmd, parts, alias, "type", Types, $"{prefix}_t");
         AppendIn(cmd, parts, alias, "status", Statuses, $"{prefix}_s");
         AppendIn(
             cmd, parts, alias, "content_rating", ContentRating.CoversAll(ContentRatings) ? null : ContentRatings,
             $"{prefix}_cr", emptyMatchesNothing: true);
-
         return parts.Count > 0 ? " AND " + string.Join(" AND ", parts) : string.Empty;
     }
 
-    public bool MatchesNames(IReadOnlyCollection<string> genres, IReadOnlyCollection<string> tags)
-    {
+    public bool MatchesNames(IReadOnlyCollection<string> genres, IReadOnlyCollection<string> tags) {
         bool Held(CatalogueTerm term) =>
             (term.Kind == CatalogueRules.Genre ? genres : tags).Contains(term.Name, StringComparer.OrdinalIgnoreCase);
-
-        foreach (var rule in Rules ?? [])
-        {
-            var pass = rule.Mode switch
-            {
+        foreach (var rule in Rules ?? []) {
+            var pass = rule.Mode switch {
                 CatalogueRules.Any => rule.Terms.Any(Held),
                 CatalogueRules.None => !rule.Terms.Any(Held),
                 _ => rule.Terms.All(Held),
             };
             if (!pass) return false;
         }
-
         return Hidden is null || !Hidden.Any(Held);
     }
 
     public bool NeedsTags =>
-        Tags is { Count: > 0 } ||
-        (Rules?.Any(r => r.Terms.Any(t => t.Kind == CatalogueRules.Tag)) ?? false) ||
+        Tags is { Count: > 0 } || (Rules?.Any(r => r.Terms.Any(t => t.Kind == CatalogueRules.Tag)) ?? false) ||
         (Hidden?.Any(t => t.Kind == CatalogueRules.Tag) ?? false);
-
     private static void AppendIn(
         SqliteCommand cmd, List<string> parts, string alias, string column,
-        IReadOnlyList<string>? values, string prefix, bool emptyMatchesNothing = false)
-    {
+        IReadOnlyList<string>? values, string prefix, bool emptyMatchesNothing = false) {
         if (values is null) return;
-        if (values.Count == 0)
-        {
+        if (values.Count == 0) {
             if (emptyMatchesNothing) parts.Add("0");
             return;
         }
-
         var names = new List<string>(values.Count);
-        for (var i = 0; i < values.Count; i++)
-        {
+        for (var i = 0; i < values.Count; i++) {
             var name = $"${prefix}{i.ToString(CultureInfo.InvariantCulture)}";
             names.Add(name);
             cmd.Parameters.AddWithValue(name, values[i]);
         }
-
         parts.Add($"{alias}.{column} IN ({string.Join(",", names)})");
     }
 }

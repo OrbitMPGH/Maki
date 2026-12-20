@@ -1,7 +1,3 @@
-/**
- * Text matcher for a MonoValue: it draws its value as a head and a tail span so it can lose its
- * middle, so a plain `findByText` with the whole value finds neither half.
- */
 export const monoText =
   (value: string | RegExp) =>
   (_: string, el: Element | null): boolean => {

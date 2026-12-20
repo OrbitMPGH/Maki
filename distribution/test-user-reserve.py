@@ -1,17 +1,8 @@
-"""Tests for outer-reserve reader partitioning, C# FNV-1a parity, and sentinel exclusion."""
-
 from __future__ import annotations
-
-import sqlite3
-import subprocess
-import sys
-import tempfile
+import sqlite3, subprocess, sys, tempfile
 from pathlib import Path
-
 from dist_common import read_meta
 from user_partition import DEFAULT_RESERVE_SPEC, is_reserved, normalize_reserve_spec, parse_reserve_spec, user_fold
-
-
 def test_parse_and_normalize():
     for raw in (None, "", "none", "NONE"):
         assert parse_reserve_spec(raw) is None
@@ -24,8 +15,6 @@ def test_parse_and_normalize():
         except ValueError:
             continue
         raise AssertionError(f"expected ValueError for {bad!r}")
-
-
 def test_rate_and_orthogonality():
     n = 40_000
     reserved = [u for u in range(1, n + 1) if is_reserved(u, DEFAULT_RESERVE_SPEC)]
@@ -38,8 +27,6 @@ def test_rate_and_orthogonality():
         expected = len(reserved) / folds
         for b, cnt in enumerate(buckets):
             assert abs(cnt - expected) / expected < 0.08, f"bucket {b}/{folds} skewed: {cnt} vs expected {expected:.1f}"
-
-
 def test_csharp_parity():
     test_ids = [0, 1, 2, 7, 42, 100, 99999, 512345, 987654321, 2147483647, -1] + list(range(1000, 3000))
     py_bits = "".join("1" if is_reserved(u, DEFAULT_RESERVE_SPEC) else "0" for u in test_ids)
@@ -58,38 +45,26 @@ foreach (var id in ids) {{
 }}
 Console.WriteLine("BITS:" + sb);
 """,
-            encoding="utf-8",
-        )
+            encoding="utf-8",)
         res = subprocess.run(["dotnet", "run", str(cs_path)], capture_output=True, text=True, check=True)
         bits_lines = [ln[5:].strip() for ln in res.stdout.splitlines() if ln.startswith("BITS:")]
         assert bits_lines and bits_lines[-1] == py_bits, f"C# vs Python mismatch:\n{res.stdout}"
-
-
 def test_sentinel_exclusion_ease():
     reserved_uid = next(u for u in range(1000, 50000) if is_reserved(u, DEFAULT_RESERVE_SPEC))
     train_uids = [u for u in range(1000, 5000) if not is_reserved(u, DEFAULT_RESERVE_SPEC)][:25]
-
     with tempfile.TemporaryDirectory() as td:
         td_path = Path(td)
         dump, work, out_excl, out_all = (td_path / n for n in ("mangabaka.db", "coread-graph.db", "ease-excl.db", "ease-all.db"))
-
         d = sqlite3.connect(dump)
         d.execute("CREATE TABLE series (id INTEGER PRIMARY KEY, state TEXT, type TEXT, source_anilist_id INTEGER, popularity_global_current INTEGER)")
         d.executemany("INSERT INTO series VALUES (?, 'active', 'manga', ?, ?)", [(s, s * 10, s) for s in range(1, 13)])
         d.commit(); d.close()
-
         w = sqlite3.connect(work)
         w.execute("CREATE TABLE user_entry (user_id INTEGER, media_id INTEGER, score INTEGER, status TEXT)")
-        w.executemany(
-            "INSERT INTO user_entry VALUES (?, ?, 80, 'COMPLETED')",
-            [(uid, s * 10) for idx, uid in enumerate(train_uids) for s in range(1, 11) if (idx + s) % 3 != 0],
-        )
+        w.executemany("INSERT INTO user_entry VALUES (?, ?, 80, 'COMPLETED')", [(uid, s * 10) for idx, uid in enumerate(train_uids) for s in range(1, 11) if (idx + s) % 3 != 0],)
         w.executemany("INSERT INTO user_entry VALUES (?, ?, 90, 'COMPLETED')", [(reserved_uid, s * 10) for s in (1, 2, 3, 4, 11, 12)])
         w.commit(); w.close()
-
-        base_cmd = [sys.executable, str(Path(__file__).with_name("build-ease-table.py")),
-                    "--work", str(work), "--dump", str(dump), "--min-reader-entries", "3", "--items", "20", "--lam", "1.0"]
-
+        base_cmd = [sys.executable, str(Path(__file__).with_name("build-ease-table.py")), "--work", str(work), "--dump", str(dump), "--min-reader-entries", "3", "--items", "20", "--lam", "1.0"]
         subprocess.run([*base_cmd, "--out", str(out_excl), "--exclude-reserve", DEFAULT_RESERVE_SPEC], check=True, capture_output=True, text=True)
         meta = read_meta(out_excl)
         assert meta["reserveSpec"] == DEFAULT_RESERVE_SPEC and meta["formatVersion"] == "1", meta
@@ -97,22 +72,17 @@ def test_sentinel_exclusion_ease():
         sentinel_rows = conn.execute("SELECT COUNT(*) FROM weight WHERE seed_id IN (11, 12) OR item_id IN (11, 12)").fetchone()[0]
         conn.close()
         assert sentinel_rows == 0, f"sentinel items leaked into reserved-excluded EASE table ({sentinel_rows} rows)"
-
         subprocess.run([*base_cmd, "--out", str(out_all)], check=True, capture_output=True, text=True)
         assert read_meta(out_all)["reserveSpec"] == "none"
         conn = sqlite3.connect(out_all)
         ctrl_rows = conn.execute("SELECT COUNT(*) FROM weight WHERE (seed_id = 11 AND item_id = 12) OR (seed_id = 12 AND item_id = 11)").fetchone()[0]
         conn.close()
         assert ctrl_rows > 0, "control build without --exclude-reserve should contain sentinel pair"
-
-
 def main():
     test_parse_and_normalize()
     test_rate_and_orthogonality()
     test_csharp_parity()
     test_sentinel_exclusion_ease()
     print("OK: user_partition reserve tests passed (parse, rate, orthogonality, C# parity, sentinel exclusion)")
-
-
 if __name__ == "__main__":
     main()

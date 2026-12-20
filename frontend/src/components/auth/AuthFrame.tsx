@@ -27,12 +27,7 @@ function useAuthArt() {
   const [mosaicUrl, setMosaicUrl] = useState<string | null>(null)
   const modeRef = useRef(mode)
   const coversLoaded = useRef(false)
-
-  const commit = useCallback((next: ArtMode) => {
-    modeRef.current = next
-    setMode(next)
-  }, [])
-
+  const commit = useCallback((next: ArtMode) => { modeRef.current = next; setMode(next) }, [])
   useEffect(() => {
     let live = true
     let coversExpected = false
@@ -40,25 +35,15 @@ function useAuthArt() {
     getInitialize()
       .then((init) => {
         if (!live) return
-        if (init.signInCovers) {
-          coversExpected = true
-          setMosaicUrl(`${init.apiRoot}/signin/mosaic.webp`)
-        } else {
-          commit('shapes')
-          writeArt('shapes')
-        }
+        if (init.signInCovers) { coversExpected = true; setMosaicUrl(`${init.apiRoot}/signin/mosaic.webp`) } else { commit('shapes'); writeArt('shapes') }
       })
       .catch(() => { if (live) commit('shapes') })
     const timers = [
       window.setTimeout(() => { if (!coversExpected && modeRef.current === 'pending') fallBack() }, ART_PENDING_MS),
       window.setTimeout(() => { if (!coversLoaded.current) fallBack() }, ART_COVERS_MS),
     ]
-    return () => {
-      live = false
-      timers.forEach((id) => window.clearTimeout(id))
-    }
+    return () => { live = false; timers.forEach((id) => window.clearTimeout(id)) }
   }, [commit])
-
   return {
     mode,
     mosaicUrl,
@@ -80,52 +65,19 @@ function useAuthArt() {
   }
 }
 
-export function AuthBandShapes() {
-  return (
-    <div className="auth-band-shapes">
-      {SHAPES.map((shade, i) => <span key={i} style={{ '--shade': `${shade}%` } as CSSProperties} />)}
-    </div>
-  )
-}
+export function AuthBandShapes() { return <div className="auth-band-shapes"> {SHAPES.map((shade, i) => <span key={i} style={{ '--shade': `${shade}%` } as CSSProperties} />)} </div> }
 
-export function AuthFrame({
-  title,
-  subtitle,
-  children,
-  footer,
-  cardFooter,
-  mood = 'awake',
-}: {
-  title: string
-  subtitle?: ReactNode
-  children: ReactNode
-  footer?: ReactNode
-  cardFooter?: ReactNode
-  mood?: BrandMood
-}) {
+export function AuthFrame({ title, subtitle, children, footer, cardFooter, mood = 'awake' }:  { title: string; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; cardFooter?: ReactNode; mood?: BrandMood }) {
   const { mode, mosaicUrl, onCoversLoad, onCoversError } = useAuthArt()
   return (
     <div className="auth-frame" data-art={mode}>
       <div className="auth-band" aria-hidden>
         <AuthBandShapes />
-        {mosaicUrl && (
-          <img
-            className="auth-band-covers"
-            data-no-cover-fallback
-            src={mosaicUrl}
-            alt=""
-            decoding="async"
-            onLoad={onCoversLoad}
-            onError={onCoversError}
-          />
-        )}
+        {mosaicUrl && (<img className="auth-band-covers" data-no-cover-fallback src={mosaicUrl} alt="" decoding="async" onLoad={onCoversLoad} onError={onCoversError} />)}
         <div className="auth-band-scrim" />
       </div>
       <div className="auth-content">
-        <div className="auth-identity">
-          <MoodMark mood={mood} />
-          <h1 className="auth-wordmark">Maki</h1>
-        </div>
+        <div className="auth-identity"> <MoodMark mood={mood} /> <h1 className="auth-wordmark">Maki</h1> </div>
         <div className="auth-column">
           <div className="auth-panel auth-card">
             <header className="auth-card-head">
@@ -150,9 +102,7 @@ function MoodMark({ mood }: { mood: BrandMood }) {
     <span className="brand-mark auth-brand-mark">
       {faces.map((face) => (
         <span
-          key={face.key}
-          className="brand-mood"
-          data-leaving={face !== current || undefined}
+          key={face.key} className="brand-mood" data-leaving={face !== current || undefined}
           onAnimationEnd={face !== current ? () => setFaces((all) => all.filter((f) => f.key !== face.key)) : undefined}
         >
           <IconBrandMark mood={face.mood} />
@@ -162,6 +112,4 @@ function MoodMark({ mood }: { mood: BrandMood }) {
   )
 }
 
-export function AuthError({ children }: { children: ReactNode }) {
-  return <Callout tone="danger" role="alert">{children}</Callout>
-}
+export function AuthError({ children }: { children: ReactNode }) { return <Callout tone="danger" role="alert">{children}</Callout> }

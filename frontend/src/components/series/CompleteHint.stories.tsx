@@ -6,7 +6,6 @@ import { CompleteHint } from './CompleteHint'
 const meta = { component: CompleteHint, tags: ['ai-generated'], args: { leftOut: 3, onComplete: fn(), onDismiss: fn() } } satisfies Meta<typeof CompleteHint>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await seeText(canvas, "You've read every chapter you kept. 3 chapters were left out. Done with this series?")

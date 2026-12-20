@@ -1,11 +1,7 @@
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { api, apiPut } from './client'
 
-interface SettingsRecordOptions<T> {
-  optimistic?: boolean
-  merge?: (current: T, patch: Partial<T>) => T
-  meta?: Record<string, unknown>
-}
+interface SettingsRecordOptions<T> { optimistic?: boolean; merge?: (current: T, patch: Partial<T>) => T; meta?: Record<string, unknown> }
 
 export function useSaveSettingsRecord<T extends object>(
   queryKey: QueryKey,
@@ -27,12 +23,8 @@ export function useSaveSettingsRecord<T extends object>(
           return { previous }
         }
       : undefined,
-    onError: optimistic
-      ? (_error, _patch, ctx) => { if (!othersPending() && ctx?.previous) qc.setQueryData(queryKey, ctx.previous) }
-      : undefined,
-    onSettled: optimistic
-      ? () => { if (!othersPending()) void qc.invalidateQueries({ queryKey }) }
-      : undefined,
+    onError: optimistic ? (_error, _patch, ctx) => { if (!othersPending() && ctx?.previous) qc.setQueryData(queryKey, ctx.previous) } : undefined,
+    onSettled: optimistic ? () => { if (!othersPending()) void qc.invalidateQueries({ queryKey }) } : undefined,
     onSuccess: (saved) => {
       if (!optimistic || !othersPending()) qc.setQueryData(queryKey, saved)
       onSaved?.()

@@ -9,17 +9,14 @@ import { capture, openPage } from './lib/browser.mjs'
 import { markRunEnded, prepare } from './lib/prepare.mjs'
 import { build, isUp, start } from './lib/server.mjs'
 import { CHAPTERS, DEFAULTS, REWRITES, SERIES, SHOTS, STATES } from './manifest.mjs'
-
 const here = dirname(fileURLToPath(import.meta.url))
 const repo = resolve(here, '..', '..')
 const argv = process.argv.slice(2)
 const flag = (name) => argv.includes(name)
 const option = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined }
 const filters = argv.filter((a, i) => !a.startsWith('--') && !(i > 0 && ['--out', '--config'].includes(argv[i - 1])))
-
 if (flag('--help')) {
   console.log(`node shots.mjs [filter...] [--list] [--no-build] [--no-prepare] [--running] [--out dir] [--config dir]
-
   filter        shot names or prefixes to take, e.g. series/ reader/settings-panel
   --list        print the shot names and exit
   --no-build    skip dotnet build
@@ -29,66 +26,40 @@ if (flag('--help')) {
   --config      showcase config folder (default .screenshots)`)
   process.exit(0)
 }
-
 if (flag('--list')) {
   for (const s of SHOTS) console.log(s.name)
   process.exit(0)
 }
-
 const wanted = SHOTS.filter((s) => !filters.length || filters.some((f) => s.name === f || s.name.startsWith(f)))
-if (!wanted.length) {
-  console.error(`No shot matches ${filters.join(', ')}. Run with --list to see them.`)
-  process.exit(1)
-}
-
+if (!wanted.length) { console.error(`No shot matches ${filters.join(', ')}. Run with --list to see them.`); process.exit(1) }
 const configDir = resolve(repo, option('--config') ?? '.screenshots')
-if (!existsSync(join(configDir, '.showcase'))) {
-  console.error(`${configDir} is not a showcase config (no .showcase marker). See scripts/showcase/README.md.`)
-  process.exit(1)
-}
-
+if (!existsSync(join(configDir, '.showcase'))) { console.error(`${configDir} is not a showcase config (no .showcase marker). See scripts/showcase/README.md.`); process.exit(1) }
 const credentials = JSON.parse(readFileSync(join(configDir, 'credentials.json'), 'utf8'))
 const port = JSON.parse(readFileSync(join(configDir, 'config.json'), 'utf8')).Port ?? 8994
 const base = (process.env.MAKI_URL ?? `http://localhost:${port}`).replace(/\/$/, '')
 const outDir = resolve(option('--out') ?? join(here, 'out'))
 const sharedDumpDir = process.env.MAKI_SHARED_DUMP_DIR ?? (existsSync(join(configDir, 'mangabaka.db')) ? undefined : join(repo, '.simulated'))
-
 const releaseVersion = () => {
   if (process.env.MAKI_VERSION) return process.env.MAKI_VERSION
   try { return execSync('git describe --tags --abbrev=0 origin/main', { cwd: repo, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() }
   catch { return undefined }
 }
-
-const scrubPairs = () =>
-  [[join(configDir, 'library'), '/manga'], [configDir, '/config'], [repo, '/app']].flatMap(([from, to]) => [
-    [JSON.stringify(from).slice(1, -1), to],
-    [from.replaceAll('\\', '/'), to],
-  ])
-
+const scrubPairs = () => [[join(configDir, 'library'), '/manga'], [configDir, '/config'], [repo, '/app']].flatMap(([from, to]) => [[JSON.stringify(from).slice(1, -1), to], [from.replaceAll('\\', '/'), to]])
 async function api(path) {
   const res = await fetch(`${base}/api/v1${path}`, { headers: { 'X-Api-Key': credentials.apiKey } })
   if (!res.ok) throw new Error(`GET ${path} returned ${res.status}`)
   return res.json()
 }
-
 let server
 const useRunning = flag('--running')
-if (!useRunning && (await isUp(base))) {
-  console.error(`Something already answers on ${base}. Stop it, or pass --running to use it as is.`)
-  process.exit(1)
-}
-
+if (!useRunning && (await isUp(base))) { console.error(`Something already answers on ${base}. Stop it, or pass --running to use it as is.`); process.exit(1) }
 if (!useRunning) {
   if (!flag('--no-build')) build(repo)
-  if (!flag('--no-prepare')) {
-    const r = prepare(configDir, STATES)
-    console.log(`Moved ${r.shifted} timestamps forward by ${r.days.toFixed(1)} days; ${r.log.join('; ')}.`)
-  }
+  if (!flag('--no-prepare')) { const r = prepare(configDir, STATES); console.log(`Moved ${r.shifted} timestamps forward by ${r.days.toFixed(1)} days; ${r.log.join('; ')}.`) }
   await mkdir(outDir, { recursive: true })
   console.log(`Starting the backend on ${base} against ${relative(repo, configDir)}...`)
   server = await start({ repo, configDir, sharedDumpDir, base, logPath: join(here, 'backend.log') })
 }
-
 const { default: puppeteer } = await loadTool('puppeteer-core')
 const failed = []
 const taken = []
@@ -108,54 +79,36 @@ try {
     chapters[key] = hit.id
   }
   const data = { series, chapters, version: releaseVersion(), api }
-
   const client = new MakiClient(base)
   await client.post('/auth/login', { username: credentials.username, password: credentials.password })
   const cookies = [...client.cookies].map(([name, value]) => ({ name, value, domain: new URL(base).hostname, path: '/' }))
-
   const ctx = {
-    base, key: credentials.apiKey, scale: DEFAULTS.scale, background: DEFAULTS.background, accent: DEFAULTS.accent,
-    localStorage: DEFAULTS.localStorage, cookies, scrub: scrubPairs(), rewrites: REWRITES, data,
+    base, key: credentials.apiKey, scale: DEFAULTS.scale, background: DEFAULTS.background, accent: DEFAULTS.accent, localStorage: DEFAULTS.localStorage, cookies, scrub: scrubPairs(), rewrites: REWRITES, data,
   }
-
   if (!filters.length) await rm(outDir, { recursive: true, force: true }).catch(() => {})
   const browser = await puppeteer.launch({ executablePath: findChrome(), headless: true, args: ['--hide-scrollbars'] })
   try {
     for (const shot of wanted) {
       const file = join(outDir, `${shot.name}.png`)
       await mkdir(dirname(file), { recursive: true })
-      const resolved = {
-        ...shot,
-        path: typeof shot.path === 'function' ? shot.path(data) : shot.path,
-        steps: typeof shot.steps === 'function' ? shot.steps(data) : shot.steps,
-      }
+      const resolved = { ...shot, path: typeof shot.path === 'function' ? shot.path(data) : shot.path, steps: typeof shot.steps === 'function' ? shot.steps(data) : shot.steps }
       const page = await openPage(browser, ctx, resolved)
-      try {
-        await capture(page, ctx, resolved, file)
-        taken.push(shot)
-        console.log(`ok    ${shot.name}`)
-      } catch (err) {
+      try { await capture(page, ctx, resolved, file); taken.push(shot); console.log(`ok    ${shot.name}`) } catch (err) {
         failed.push({ name: shot.name, error: err.message })
         console.log(`FAIL  ${shot.name}: ${err.message}`)
         const debug = join(outDir, '_failed', `${shot.name}.png`)
         await mkdir(dirname(debug), { recursive: true })
         await page.screenshot({ path: debug }).catch(() => {})
-      } finally {
-        await page.close()
-      }
+      } finally { await page.close() }
     }
-  } finally {
-    await browser.close()
-  }
+  } finally { await browser.close() }
 } finally {
   if (server) { await server.stop(); markRunEnded(configDir) }
 }
-
 const groups = new Map()
 for (const s of SHOTS) {
   if (!existsSync(join(outDir, `${s.name}.png`))) continue
-  const g = s.name.includes('/') ? s.name.split('/')[0] : 'misc'
-  ;(groups.get(g) ?? groups.set(g, []).get(g)).push(s)
+  const g = s.name.includes('/') ? s.name.split('/')[0] : 'misc';(groups.get(g) ?? groups.set(g, []).get(g)).push(s)
 }
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 const sections = [...groups]

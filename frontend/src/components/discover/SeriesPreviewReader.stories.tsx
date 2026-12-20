@@ -13,10 +13,7 @@ const meta = {
 } satisfies Meta<typeof SeriesPreviewReader>
 export default meta
 type Story = StoryObj<typeof meta>
-
-const previewMsw = (build: (id: string) => unknown) =>
-  http.get(api('/preview/:id'), ({ params }) => HttpResponse.json(build(String(params.id))))
-
+const previewMsw = (build: (id: string) => unknown) => http.get(api('/preview/:id'), ({ params }) => HttpResponse.json(build(String(params.id)) as never))
 export const Ready: Story = {
   play: async ({ args, canvasElement, userEvent }) => {
     const b = bodyOf(canvasElement)
@@ -27,29 +24,16 @@ export const Ready: Story = {
   },
 }
 export const ScrollMode: Story = {
-  play: async ({ canvasElement, userEvent }) => {
-    const b = bodyOf(canvasElement)
-    await clickText(b, userEvent, 'Scroll')
-    await isChecked(b, 'radio', 'Scroll')
-  },
+  play: async ({ canvasElement, userEvent }) => { const b = bodyOf(canvasElement); await clickText(b, userEvent, 'Scroll'); await isChecked(b, 'radio', 'Scroll') },
 }
 export const StillFetching: Story = {
   parameters: { msw: discoverPage(previewMsw(previewFetching)) },
-  play: async ({ canvasElement }) => {
-    const b = bodyOf(canvasElement)
-    await seeRole(b, 'button', 'Close preview')
-    await seeText(b, 'Fetching, 3 of 8 pages')
-  },
+  play: async ({ canvasElement }) => { const b = bodyOf(canvasElement); await seeRole(b, 'button', 'Close preview'); await seeText(b, 'Fetching, 3 of 8 pages') },
 }
 export const Expired: Story = { parameters: { msw: discoverPage(getFail('/preview/:id', 404, 'That preview has expired')) } }
 export const NoSource: Story = { parameters: { msw: discoverPage(previewMsw(previewFailed)) } }
 export const ClaimedByReadingProfile: Story = {
   args: { seriesType: 'manhwa' },
-  parameters: {
-    msw: discoverPage(
-      getJson('/readingprofiles', [{ id: 1, name: 'Webtoon', seriesTypes: ['manhwa'], prefs: { mode: 'vertical' } }]),
-      previewMsw(previewReady),
-    ),
-  },
+  parameters: { msw: discoverPage(getJson('/readingprofiles', [{ id: 1, name: 'Webtoon', seriesTypes: ['manhwa'], prefs: { mode: 'vertical' } }]), previewMsw(previewReady)) },
   play: async ({ canvasElement }) => { const b = bodyOf(canvasElement); await seeRole(b, 'radio', 'Scroll'); await isChecked(b, 'radio', 'Scroll') },
 }

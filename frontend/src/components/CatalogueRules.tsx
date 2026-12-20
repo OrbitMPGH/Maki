@@ -21,16 +21,10 @@ import { glossName } from './glossary/glossName'
 type GenreState = 'include' | 'exclude'
 type TermGroup = 'in' | 'out' | number
 export type TermLevel = 'any' | 'defining' | 'core'
-
 export interface TermFilterState {
-  view: 'simple' | 'rules'
-  genres: Record<string, GenreState>
-  tagsIn: CatalogueTerm[]
-  tagMode: 'all' | 'any'
-  tagsOut: CatalogueTerm[]
-  rules: CatalogueRule[]
+  view: 'simple' | 'rules'; genres: Record<string, GenreState>; tagsIn: CatalogueTerm[]; tagMode: 'all' | 'any'; tagsOut: CatalogueTerm[];
+  rules: CatalogueRule[];
 }
-
 const EMPTY: TermFilterState = { view: 'simple', genres: {}, tagsIn: [], tagMode: 'all', tagsOut: [], rules: [] }
 const LEVELS: TermLevel[] = ['any', 'defining', 'core']
 const RESULT_LIMIT = 8
@@ -38,8 +32,7 @@ const genreTerm = (name: string): CatalogueTerm => ({ kind: 'genre', name })
 const tagTerm = (name: string): CatalogueTerm => ({ kind: 'tag', name })
 const termKey = (group: TermGroup, name: string) => `${group}:${name.toLowerCase()}`
 const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
-const without = (list: CatalogueTerm[], taken: CatalogueTerm[]) =>
-  list.filter((term) => !(term.kind === 'tag' && taken.some((t) => t.kind === 'tag' && sameName(t.name, term.name))))
+const without = (list: CatalogueTerm[], taken: CatalogueTerm[]) => list.filter((term) => !(term.kind === 'tag' && taken.some((t) => t.kind === 'tag' && sameName(t.name, term.name))))
 
 function compileSimple(s: TermFilterState): CatalogueRule[] {
   const rules: CatalogueRule[] = []
@@ -94,32 +87,18 @@ export function normalizeTerms(f: RecommendationFilters): RecommendationFilters 
   return rules.length ? { ...rest, rules } : rest
 }
 
-export function liveRules(s: TermFilterState): CatalogueRule[] {
-  return (s.view === 'simple' ? compileSimple(s) : s.rules).filter((r) => r.terms.length > 0)
-}
+export function liveRules(s: TermFilterState): CatalogueRule[] { return (s.view === 'simple' ? compileSimple(s) : s.rules).filter((r) => r.terms.length > 0) }
 
 export function useTermFilters(key: string | null, initial?: RecommendationFilters) {
   const [state, setState] = usePageState<TermFilterState>(key, () => fromFilters(initial))
   const rules = liveRules(state)
   const reset = useCallback(() => setState(EMPTY), [setState])
   const hydrate = useCallback((f: RecommendationFilters) => setState(fromFilters(f)), [setState])
-  return {
-    state,
-    setState,
-    rules,
-    isCustomized: rules.length > 0,
-    build: (): Pick<RecommendationFilters, 'rules'> => (rules.length ? { rules } : {}),
-    reset,
-    hydrate,
-  }
+  return { state, setState, rules, isCustomized: rules.length > 0, build: (): Pick<RecommendationFilters, 'rules'> => (rules.length ? { rules } : {}), reset, hydrate }
 }
-
 export type TermFilterControls = Pick<ReturnType<typeof useTermFilters>, 'state' | 'setState'>
 
-function useModeLabels(): Record<RuleMode, string> {
-  const { t } = useLingui()
-  return { all: t`Has all of`, any: t`Has any of`, none: t`Has none of` }
-}
+function useModeLabels(): Record<RuleMode, string> { const { t } = useLingui(); return { all: t`Has all of`, any: t`Has any of`, none: t`Has none of` } }
 
 export function levelOf(term: CatalogueTerm): TermLevel {
   if (term.level === 'core') return 'core'
@@ -138,10 +117,7 @@ export function useLevelLabels(): Record<TermLevel, string> {
   return { any: t({ message: 'Any', context: 'tag strength' }), defining: t`Defining`, core: t`Core` }
 }
 
-export function TierDot({ level }: { level: TermLevel }) {
-  return level === 'any' ? null : <span className="term-tier-dot" data-level={level} aria-hidden />
-}
-
+export function TierDot({ level }: { level: TermLevel }) { return level === 'any' ? null : <span className="term-tier-dot" data-level={level} aria-hidden /> }
 export const TermPageNest = createContext<((open: boolean) => void) | null>(null)
 
 function useTermPage(nested: boolean) {
@@ -151,36 +127,22 @@ function useTermPage(nested: boolean) {
   const from = useRef<string | null>(null)
   const nest = useContext(TermPageNest)
   const key = open ? termKey(open.group, open.name) : null
-
   useEffect(() => { if (nested) nest?.(key != null) }, [key, nest, nested])
   useEffect(() => () => { if (nested) nest?.(false) }, [nest, nested])
   useEffect(() => {
     if (key) backRef.current?.focus({ preventScroll: true })
     else if (from.current) {
-      const root = containerRef.current
-      ;(root?.querySelector<HTMLElement>(`[data-term-open="${CSS.escape(from.current)}"]`) ?? root?.querySelector<HTMLElement>('.term-search input'))?.focus({ preventScroll: true })
+      const root = containerRef.current;(root?.querySelector<HTMLElement>(`[data-term-open="${CSS.escape(from.current)}"]`) ?? root?.querySelector<HTMLElement>('.term-search input'))?.focus({ preventScroll: true })
     }
   }, [key])
-
   return {
-    open,
-    key,
-    containerRef,
-    backRef,
-    show: (group: TermGroup, name: string) => { from.current = termKey(group, name); setOpen({ group, name }) },
-    move: (group: TermGroup) => { if (!open) return; from.current = termKey(group, open.name); setOpen({ ...open, group }) },
-    close: () => setOpen(null),
+    open, key, containerRef, backRef, show: (group: TermGroup, name: string) => { from.current = termKey(group, name); setOpen({ group, name }) },
+    move: (group: TermGroup) => { if (!open) return; from.current = termKey(group, open.name); setOpen({ ...open, group }) }, close: () => setOpen(null),
   }
 }
 
 function TermPages({ pageKey, containerRef, main, tagPage }: { pageKey: string | null; containerRef: RefObject<HTMLDivElement | null>; main: ReactNode; tagPage: ReactNode }) {
-  return (
-    <div ref={containerRef}>
-      <DrillPanes page={pageKey ?? ''} depth={pageKey ? 1 : 0} bleed={4}>
-        {pageKey ? tagPage : main}
-      </DrillPanes>
-    </div>
-  )
+  return <div ref={containerRef}> <DrillPanes page={pageKey ?? ''} depth={pageKey ? 1 : 0} bleed={4}> {pageKey ? tagPage : main} </DrillPanes> </div>
 }
 
 export function TermFilters({ controls, heading = true }: { controls: TermFilterControls; heading?: boolean }) {
@@ -189,21 +151,17 @@ export function TermFilters({ controls, heading = true }: { controls: TermFilter
   const simpleShape = state.view === 'rules' ? toSimple(state.rules) : null
   const canSimplify = state.view === 'simple' || simpleShape != null
   const page = useTermPage(true)
-
   const switchView = (view: string) => {
     if (view === state.view) return
     if (view === 'rules') setState({ ...state, view: 'rules', rules: compileSimple(state) })
     else if (simpleShape) setState({ ...EMPTY, ...simpleShape, view: 'simple' })
   }
-
   const termsOf = (g: TermGroup) => (g === 'in' ? state.tagsIn : g === 'out' ? state.tagsOut : (state.rules[g]?.terms ?? []))
   const withTerms = (g: TermGroup, terms: CatalogueTerm[]): TermFilterState =>
     g === 'in' ? { ...state, tagsIn: terms } : g === 'out' ? { ...state, tagsOut: terms } : { ...state, rules: state.rules.map((r, i) => (i === g ? { ...r, terms } : r)) }
-
   const opened = page.open
   const openTerm = opened ? termsOf(opened.group).find((term) => term.kind === 'tag' && sameName(term.name, opened.name)) : undefined
   if (opened && !openTerm) page.close()
-
   let tagPage: ReactNode = null
   if (opened && openTerm) {
     const group = opened.group
@@ -212,11 +170,7 @@ export function TermFilters({ controls, heading = true }: { controls: TermFilter
     const flipTo = group === 'in' ? 'out' : group === 'out' ? 'in' : null
     tagPage = (
       <TagPage
-        backRef={page.backRef}
-        term={openTerm}
-        tone={tone}
-        allowHide
-        onBack={page.close}
+        backRef={page.backRef} term={openTerm} tone={tone} allowHide onBack={page.close}
         onChange={(next) => setState(withTerms(group, terms.map((x) => (x === openTerm ? next : x))))}
         onRemove={() => { setState(withTerms(group, terms.filter((x) => x !== openTerm))); page.close() }}
         onFlip={flipTo ? () => {
@@ -229,17 +183,13 @@ export function TermFilters({ controls, heading = true }: { controls: TermFilter
       />
     )
   }
-
   const main = (
     <Stack gap="sm">
       <Group justify={heading ? 'space-between' : 'flex-end'} wrap="nowrap">
         {heading && <Text size="sm" fw={500}><Trans>Genres and tags</Trans></Text>}
         <Tooltip label={t`These rules need the rules view. Remove some to switch back.`} disabled={canSimplify}>
           <SegmentedControl
-            aria-label={t`Rule editor view`}
-            size="xs"
-            value={state.view}
-            onChange={switchView}
+            aria-label={t`Rule editor view`} size="xs" value={state.view} onChange={switchView}
             data={[{ value: 'simple', label: t`Simple`, disabled: !canSimplify }, { value: 'rules', label: t`Rules` }]}
           />
         </Tooltip>
@@ -249,7 +199,6 @@ export function TermFilters({ controls, heading = true }: { controls: TermFilter
         : <RuleBuilder rules={state.rules} onChange={(rules) => setState({ ...state, rules })} onOpen={page.show} />}
     </Stack>
   )
-
   return <TermPages pageKey={openTerm ? page.key : null} containerRef={page.containerRef} main={main} tagPage={tagPage} />
 }
 
@@ -261,11 +210,9 @@ function SimpleTerms({ state, setState, onOpen }: TermFilterControls & { onOpen:
     const known = new Set(curated.map((o) => o.value.toLowerCase()))
     return [...curated, ...Object.keys(state.genres).filter((n) => !known.has(n.toLowerCase())).map((n) => ({ value: n, label: n }))]
   }, [curated, state.genres])
-
   const indexIn = (list: CatalogueTerm[], name: string) => list.findIndex((x) => x.kind === 'tag' && sameName(x.name, name))
   const chipState = (name: string): GenreState | undefined =>
     state.genres[name] ?? (indexIn(state.tagsIn, name) >= 0 ? 'include' : indexIn(state.tagsOut, name) >= 0 ? 'exclude' : undefined)
-
   const cycle = (name: string) => {
     const linked = state.genres[name] === undefined ? tagInfo.get(name) : undefined
     if (linked) {
@@ -282,7 +229,6 @@ function SimpleTerms({ state, setState, onOpen }: TermFilterControls & { onOpen:
     else delete next[name]
     setState({ ...state, genres: next })
   }
-
   return (
     <Stack gap="sm">
       <div>
@@ -292,14 +238,8 @@ function SimpleTerms({ state, setState, onOpen }: TermFilterControls & { onOpen:
             const mode = chipState(value)
             return (
               <button
-                key={value}
-                type="button"
-                className="tag-chip term-chip"
-                data-interactive
-                data-state={mode}
-                aria-pressed={Boolean(mode)}
-                aria-label={mode === 'include' ? t`${label}: required` : mode === 'exclude' ? t`${label}: excluded` : label}
-                onClick={() => cycle(value)}
+                key={value} type="button" className="tag-chip term-chip" data-interactive data-state={mode} aria-pressed={Boolean(mode)}
+                aria-label={mode === 'include' ? t`${label}: required` : mode === 'exclude' ? t`${label}: excluded` : label} onClick={() => cycle(value)}
               >
                 <span className="tag-chip-body">{mode === 'include' ? '+ ' : mode === 'exclude' ? '− ' : ''}{label}</span>
               </button>
@@ -310,9 +250,7 @@ function SimpleTerms({ state, setState, onOpen }: TermFilterControls & { onOpen:
       <div>
         <Text component="div" size="sm" fw={600} mb={6}><Trans>Tags</Trans></Text>
         <TermSearch
-          kinds={['tag']}
-          value={[...state.tagsIn, ...state.tagsOut]}
-          allowExclude
+          kinds={['tag']} value={[...state.tagsIn, ...state.tagsOut]} allowExclude
           onPick={(term, tone) => setState(tone === 'exclude' ? { ...state, tagsOut: [...state.tagsOut, term] } : { ...state, tagsIn: [...state.tagsIn, term] })}
           browse={[
             { tone: 'include', value: state.tagsIn, onChange: (tagsIn) => setState({ ...state, tagsIn, tagsOut: without(state.tagsOut, tagsIn) }) },
@@ -323,17 +261,11 @@ function SimpleTerms({ state, setState, onOpen }: TermFilterControls & { onOpen:
       {state.tagsIn.length > 0 && (
         <div>
           <Group className="term-section-head" justify="space-between" wrap="nowrap">
-            <Text component="div" size="sm" fw={600}>
-              <Trans>Include</Trans>
-              <span className="term-section-count">{formatNumber(state.tagsIn.length)}</span>
-            </Text>
+            <Text component="div" size="sm" fw={600}><Trans>Include</Trans><span className="term-section-count">{formatNumber(state.tagsIn.length)}</span></Text>
             {state.tagsIn.length > 1 && (
               <SegmentedControl
-                aria-label={t`Series need all of these tags, or any one`}
-                size="xs"
-                value={state.tagMode}
-                onChange={(v) => setState({ ...state, tagMode: v as 'all' | 'any' })}
-                data={[{ value: 'all', label: t`All` }, { value: 'any', label: t`Any` }]}
+                aria-label={t`Series need all of these tags, or any one`} size="xs" value={state.tagMode}
+                onChange={(v) => setState({ ...state, tagMode: v as 'all' | 'any' })} data={[{ value: 'all', label: t`All` }, { value: 'any', label: t`Any` }]}
               />
             )}
           </Group>
@@ -343,10 +275,7 @@ function SimpleTerms({ state, setState, onOpen }: TermFilterControls & { onOpen:
       {state.tagsOut.length > 0 && (
         <div>
           <Group className="term-section-head" wrap="nowrap">
-            <Text component="div" size="sm" fw={600}>
-              <Trans>Exclude</Trans>
-              <span className="term-section-count">{formatNumber(state.tagsOut.length)}</span>
-            </Text>
+            <Text component="div" size="sm" fw={600}><Trans>Exclude</Trans><span className="term-section-count">{formatNumber(state.tagsOut.length)}</span></Text>
           </Group>
           <TermRows group="out" tone="exclude" terms={state.tagsOut} markGenres onChange={(tagsOut) => setState({ ...state, tagsOut })} onOpen={(name) => onOpen('out', name)} />
         </div>
@@ -363,7 +292,6 @@ function RuleBuilder({ rules, onChange, onOpen }: { rules: CatalogueRule[]; onCh
   const nextKey = useRef(0)
   while (rowKeys.current.length < rules.length) rowKeys.current.push(nextKey.current++)
   rowKeys.current.length = rules.length
-
   return (
     <Stack gap="xs" className="rule-rows">
       {rules.length === 0 && <EmptyState compact mood="asleep" title={t`No rules yet`} description={t`A series has to pass every rule.`} />}
@@ -382,11 +310,7 @@ function RuleBuilder({ rules, onChange, onOpen }: { rules: CatalogueRule[]; onCh
             <TermPicker kinds={['genre', 'tag']} tone={rule.mode === 'none' ? 'exclude' : 'include'} value={rule.terms} onChange={(terms) => update(i, { ...rule, terms })} group={i} onOpen={(name) => onOpen(i, name)} />
           </div>
           <ActionIcon
-            className="rule-row-remove"
-            variant="subtle"
-            color="var(--danger)"
-            size="lg"
-            aria-label={t`Remove rule`}
+            className="rule-row-remove" variant="subtle" color="var(--danger)" size="lg" aria-label={t`Remove rule`}
             onClick={() => { rowKeys.current.splice(i, 1); onChange(rules.filter((_, j) => j !== i)) }}
           >
             <IconTrash size={16} />
@@ -402,26 +326,9 @@ function RuleBuilder({ rules, onChange, onOpen }: { rules: CatalogueRule[]; onCh
   )
 }
 
-export function TermPicker({
-  label,
-  kinds,
-  tone,
-  value,
-  onChange,
-  placeholder,
-  allowHide = true,
-  group = 0,
-  onOpen,
-}: {
-  label?: ReactNode
-  kinds: ('genre' | 'tag')[]
-  tone: 'include' | 'exclude'
-  value: CatalogueTerm[]
-  onChange: (terms: CatalogueTerm[]) => void
-  placeholder?: string
-  allowHide?: boolean
-  group?: number
-  onOpen?: (name: string) => void
+export function TermPicker({ label, kinds, tone, value, onChange, placeholder, allowHide = true, group = 0, onOpen }:  {
+  label?: ReactNode; kinds: ('genre' | 'tag')[]; tone: 'include' | 'exclude'; value: CatalogueTerm[];
+  onChange: (terms: CatalogueTerm[]) => void; placeholder?: string; allowHide?: boolean; group?: number; onOpen?: (name: string) => void;
 }) {
   const page = useTermPage(false)
   const main = (
@@ -432,50 +339,27 @@ export function TermPicker({
     </Stack>
   )
   if (onOpen) return main
-
   const opened = page.open
   const openTerm = opened ? value.find((x) => x.kind === 'tag' && sameName(x.name, opened.name)) : undefined
   if (opened && !openTerm) page.close()
-
   return (
     <TermPages
-      pageKey={openTerm ? page.key : null}
-      containerRef={page.containerRef}
-      main={main}
+      pageKey={openTerm ? page.key : null} containerRef={page.containerRef} main={main}
       tagPage={openTerm && (
         <TagPage
-          backRef={page.backRef}
-          term={openTerm}
-          tone={tone}
-          allowHide={allowHide}
-          onBack={page.close}
-          onChange={(next) => onChange(value.map((x) => (x === openTerm ? next : x)))}
+          backRef={page.backRef} term={openTerm} tone={tone} allowHide={allowHide} onBack={page.close} onChange={(next) => onChange(value.map((x) => (x === openTerm ? next : x)))}
           onRemove={() => { onChange(value.filter((x) => x !== openTerm)); page.close() }}
         />
       )}
     />
   )
 }
-
 interface SearchResult { term: CatalogueTerm; label: string; path?: string; count?: number }
 interface BrowseTarget { tone: 'include' | 'exclude'; value: CatalogueTerm[]; onChange: (terms: CatalogueTerm[]) => void }
 
-function TermSearch({
-  kinds,
-  value,
-  onPick,
-  tone = 'include',
-  allowExclude = false,
-  placeholder,
-  browse,
-}: {
-  kinds: ('genre' | 'tag')[]
-  value: CatalogueTerm[]
-  onPick: (term: CatalogueTerm, tone: 'include' | 'exclude') => void
-  tone?: 'include' | 'exclude'
-  allowExclude?: boolean
-  placeholder?: string
-  browse: BrowseTarget[]
+function TermSearch({ kinds, value, onPick, tone = 'include', allowExclude = false, placeholder, browse }:  {
+  kinds: ('genre' | 'tag')[]; value: CatalogueTerm[]; onPick: (term: CatalogueTerm, tone: 'include' | 'exclude') => void;
+  tone?: 'include' | 'exclude'; allowExclude?: boolean; placeholder?: string; browse: BrowseTarget[];
 }) {
   const { t } = useLingui()
   const fieldName = kinds.includes('genre') ? t`Search genres and tags` : t`Search tags`
@@ -487,7 +371,6 @@ function TermSearch({
   const { data: tagOptions, isLoading, isError } = useRecommendationTags()
   const genreOptions = useGenreOptions()
   const canBrowse = kinds.includes('tag')
-
   const picked = useMemo(() => new Set(value.map((x) => `${x.kind}:${x.name.toLowerCase()}`)), [value])
   const needle = search.trim().toLowerCase()
   const results = useMemo(() => {
@@ -500,42 +383,26 @@ function TermSearch({
     }
     if (kinds.includes('tag')) {
       const skip = (o: TagOption) => picked.has(`tag:${o.name.toLowerCase()}`)
-      for (const o of rankTagMatches(tagOptions ?? [], needle, RESULT_LIMIT, skip).items) {
-        out.push({ term: tagTerm(o.name), label: o.name, path: o.path, count: o.count })
-      }
+      for (const o of rankTagMatches(tagOptions ?? [], needle, RESULT_LIMIT, skip).items) { out.push({ term: tagTerm(o.name), label: o.name, path: o.path, count: o.count }) }
     }
     return out.slice(0, RESULT_LIMIT)
   }, [needle, kinds, genreOptions, tagOptions, picked])
   const noTags = kinds.includes('tag') && !isLoading && !isError && (tagOptions?.length ?? 0) === 0
-
-  const pick = (result: SearchResult, pickTone: 'include' | 'exclude') => {
-    onPick(result.term, pickTone)
-    setSearch('')
-    inputRef.current?.focus()
-  }
+  const pick = (result: SearchResult, pickTone: 'include' | 'exclude') => { onPick(result.term, pickTone); setSearch(''); inputRef.current?.focus() }
   const step = (from: number, by: number) => {
     const all = [...(listRef.current?.querySelectorAll<HTMLButtonElement>('[data-term-result]') ?? [])]
     const next = from + by
     if (next < 0) inputRef.current?.focus()
     else all[Math.min(next, all.length - 1)]?.focus()
   }
-
   return (
     <div className="term-search">
       <TextInput
-        ref={inputRef}
-        size="sm"
-        value={search}
-        aria-label={fieldName}
-        placeholder={placeholder ?? fieldName}
-        data-mantine-stop-propagation={search ? 'true' : undefined}
-        leftSection={<IconSearch size={16} aria-hidden />}
-        rightSectionPointerEvents="all"
+        ref={inputRef} size="sm" value={search} aria-label={fieldName} placeholder={placeholder ?? fieldName}
+        data-mantine-stop-propagation={search ? 'true' : undefined} leftSection={<IconSearch size={16} aria-hidden />} rightSectionPointerEvents="all"
         rightSection={!canBrowse ? undefined : browse.length > 1 ? (
           <Menu position="bottom-end" withinPortal>
-            <Menu.Target>
-              <ActionIcon variant="subtle" color="var(--neutral)" aria-label={t`Browse tags`}><IconListTree size={16} /></ActionIcon>
-            </Menu.Target>
+            <Menu.Target><ActionIcon variant="subtle" color="var(--neutral)" aria-label={t`Browse tags`}><IconListTree size={16} /></ActionIcon></Menu.Target>
             <Menu.Dropdown>
               {browse.map((b) => (
                 <Menu.Item key={b.tone} leftSection={b.tone === 'include' ? <IconPlus size={16} /> : <IconMinus size={16} />} onClick={() => setBrowsing(b.tone)}>
@@ -546,9 +413,7 @@ function TermSearch({
           </Menu>
         ) : (
           <Tooltip label={t`Browse tags`} openDelay={300}>
-            <ActionIcon variant="subtle" color="var(--neutral)" aria-label={t`Browse tags`} onClick={() => setBrowsing(browse[0].tone)}>
-              <IconListTree size={16} />
-            </ActionIcon>
+            <ActionIcon variant="subtle" color="var(--neutral)" aria-label={t`Browse tags`} onClick={() => setBrowsing(browse[0].tone)}><IconListTree size={16} /></ActionIcon>
           </Tooltip>
         )}
         onChange={(e) => setSearch(e.currentTarget.value)}
@@ -568,10 +433,8 @@ function TermSearch({
                 return (
                   <li key={`${result.term.kind}:${result.term.name}`} className="term-result" data-first={i === 0 || undefined}>
                     <UnstyledButton
-                      className="term-result-main"
-                      data-term-result=""
-                      aria-label={tone === 'exclude' ? t`Exclude ${match}` : t`Include ${match}`}
-                      onClick={() => pick(result, tone)}
+                      className="term-result-main" data-term-result=""
+                      aria-label={tone === 'exclude' ? t`Exclude ${match}` : t`Include ${match}`} onClick={() => pick(result, tone)}
                       onKeyDown={(e) => {
                         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); step(i, e.key === 'ArrowDown' ? 1 : -1) }
                         else if (e.key === 'Enter' && e.shiftKey && allowExclude) { e.preventDefault(); pick(result, 'exclude') }
@@ -599,8 +462,7 @@ function TermSearch({
               {isLoading && kinds.includes('tag')
                 ? <span className="delayed-fallback" style={{ display: 'inline-flex' }}><Loader size="xs" /></span>
                 : isError && kinds.includes('tag') && !kinds.includes('genre') ? t`Couldn't load tags`
-                : noTags && !kinds.includes('genre') ? t`Tags appear once the recommendation index is built`
-                : t`No matches`}
+                : noTags && !kinds.includes('genre') ? t`Tags appear once the recommendation index is built` : t`No matches`}
             </div>
           )}
         </div>
@@ -621,10 +483,7 @@ function useTagInfo() {
       byName.set(option.name.toLowerCase(), option)
       if (!option.path) continue
       const parts = option.path.split(' > ')
-      for (let i = 1; i <= parts.length; i++) {
-        const ancestor = parts.slice(0, i).join(' > ').toLowerCase()
-        under.set(ancestor, (under.get(ancestor) ?? 0) + 1)
-      }
+      for (let i = 1; i <= parts.length; i++) { const ancestor = parts.slice(0, i).join(' > ').toLowerCase(); under.set(ancestor, (under.get(ancestor) ?? 0) + 1) }
     }
     return {
       get: (name: string) => {
@@ -645,15 +504,9 @@ function TermRows({ group, tone, terms, markGenres = false, onChange, onOpen }: 
     <div className="term-rows">
       {terms.map((term, i) => (
         <TermRow
-          key={`${term.kind}:${term.name}`}
-          term={term}
-          tone={tone}
-          info={term.kind === 'tag' ? tagInfo.get(term.name) : undefined}
-          genre={markGenres && term.kind === 'tag' && genreNames.has(term.name.toLowerCase())}
-          openKey={termKey(group, term.name)}
-          onChange={(next) => onChange(terms.map((v, j) => (j === i ? next : v)))}
-          onRemove={() => onChange(terms.filter((_, j) => j !== i))}
-          onOpen={() => onOpen(term.name)}
+          key={`${term.kind}:${term.name}`} term={term} tone={tone} info={term.kind === 'tag' ? tagInfo.get(term.name) : undefined}
+          genre={markGenres && term.kind === 'tag' && genreNames.has(term.name.toLowerCase())} openKey={termKey(group, term.name)}
+          onChange={(next) => onChange(terms.map((v, j) => (j === i ? next : v)))} onRemove={() => onChange(terms.filter((_, j) => j !== i))} onOpen={() => onOpen(term.name)}
         />
       ))}
     </div>
@@ -668,7 +521,6 @@ function TermRow({ term, tone, info, genre, openKey, onChange, onRemove, onOpen 
   const name = isTag ? term.name : renderGenre(term.name)
   const level = levelOf(term)
   const canSubtag = isTag && (info?.option.hasSubtags || term.subtags)
-
   return (
     <div className="term-row" data-kind={term.kind}>
       <div className="term-row-name">
@@ -681,23 +533,15 @@ function TermRow({ term, tone, info, genre, openKey, onChange, onRemove, onOpen 
       {isTag && (
         <>
           <SegmentedControl
-            className="term-row-level"
-            size="xs"
-            aria-label={t`How strongly ${name} must apply`}
-            value={level}
-            onChange={(v) => onChange(withLevel(term, v as TermLevel))}
+            className="term-row-level" size="xs" aria-label={t`How strongly ${name} must apply`} value={level} onChange={(v) => onChange(withLevel(term, v as TermLevel))}
             data={LEVELS.map((value) => ({ value, label: <span className="term-level-name"><TierDot level={value} />{labels[value]}</span> }))}
           />
           <span className="term-row-value"><TierDot level={level} />{labels[level]}</span>
           {canSubtag ? (
             <Tooltip label={t`Include subtags`} openDelay={300}>
               <ActionIcon
-                className="term-row-subtags"
-                variant={term.subtags ? 'light' : 'subtle'}
-                color={term.subtags ? 'var(--brand)' : 'var(--neutral)'}
-                aria-pressed={!!term.subtags}
-                aria-label={t`Include subtags of ${name}`}
-                onClick={() => onChange({ ...term, subtags: !term.subtags })}
+                className="term-row-subtags" variant={term.subtags ? 'light' : 'subtle'} color={term.subtags ? 'var(--brand)' : 'var(--neutral)'}
+                aria-pressed={!!term.subtags} aria-label={t`Include subtags of ${name}`} onClick={() => onChange({ ...term, subtags: !term.subtags })}
               >
                 <IconSitemap size={16} />
               </ActionIcon>
@@ -708,9 +552,7 @@ function TermRow({ term, tone, info, genre, openKey, onChange, onRemove, onOpen 
           </ActionIcon>
         </>
       )}
-      <ActionIcon className="term-row-remove" variant="subtle" color="var(--neutral)" aria-label={t`Remove ${name}`} onClick={onRemove}>
-        <IconX size={16} />
-      </ActionIcon>
+      <ActionIcon className="term-row-remove" variant="subtle" color="var(--neutral)" aria-label={t`Remove ${name}`} onClick={onRemove}><IconX size={16} /></ActionIcon>
     </div>
   )
 }
@@ -724,7 +566,6 @@ function TagPage({ backRef, term, tone, allowHide, onBack, onChange, onRemove, o
   const name = term.name
   const subtags = info?.subtags ?? 0
   const glossary = glossName(name, useGlossaryOptions()).entries
-
   const choice = (value: TermLevel, label: string, count: number | undefined, hint?: string): DrillChoice => ({
     value,
     hint,
@@ -735,43 +576,29 @@ function TagPage({ backRef, term, tone, allowHide, onBack, onChange, onRemove, o
       </span>
     ),
   })
-
   return (
     <div
-      className="term-page"
-      onFocus={(e) => e.target.setAttribute('data-mantine-stop-propagation', 'true')}
+      className="term-page" onFocus={(e) => e.target.setAttribute('data-mantine-stop-propagation', 'true')}
       onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); onBack() } }}
     >
       <DrillBack
-        ref={backRef}
-        onBack={onBack}
-        title={
-          <span className="term-page-title">
-            <span>{name}</span>
-            {info?.option.path && <span className="term-page-path">{info.option.path.replaceAll(' > ', ' › ')}</span>}
-          </span>
-        }
+        ref={backRef} onBack={onBack}
+        title={ <span className="term-page-title"><span>{name}</span>{info?.option.path && <span className="term-page-path">{info.option.path.replaceAll(' > ', ' › ')}</span>}</span>}
       />
       {glossary.length > 0 && <div className="term-page-gloss"><GlossaryCard entries={glossary} /></div>}
       <DrillChoices
-        label={t`Match series where this tag is`}
-        heading={t`Match series where this tag is`}
-        value={levelOf(term)}
-        onPick={(v) => onChange(withLevel(term, v as TermLevel))}
+        label={t`Match series where this tag is`} heading={t`Match series where this tag is`} value={levelOf(term)} onPick={(v) => onChange(withLevel(term, v as TermLevel))}
         options={[
           choice('any', t`Any strength`, counts?.any, t`Includes series with no grade`),
-          choice('defining', t`Defining or core`, counts?.defining),
-          choice('core', t`Core`, counts?.core),
+          choice('defining', t`Defining or core`, counts?.defining), choice('core', t`Core`, counts?.core),
         ]}
       />
       <div className="term-page-sep" />
       {(info?.option.hasSubtags || term.subtags) && (
         <div className="term-page-switch">
           <DrillSwitch
-            label={t`Include subtags`}
-            hint={subtags > 0 ? <Plural value={subtags} one={`# tag under ${name}`} other={`# tags under ${name}`} /> : undefined}
-            checked={!!term.subtags}
-            onChange={(on) => onChange({ ...term, subtags: on })}
+            label={t`Include subtags`} hint={subtags > 0 ? <Plural value={subtags} one={`# tag under ${name}`} other={`# tags under ${name}`} /> : undefined}
+            checked={!!term.subtags} onChange={(on) => onChange({ ...term, subtags: on })}
           />
         </div>
       )}
@@ -835,10 +662,7 @@ export function FilterMatchCount({ filters, feed = 'Popular', genre }: { filters
   const [debounced] = useDebouncedValue(JSON.stringify(filters), 400)
   const request = useMemo(() => ({ feed, genre: genre ?? null, filters: JSON.parse(debounced) as RecommendationFilters }), [feed, genre, debounced])
   const { data, isFetching } = useDiscoverCount(request)
-  if (data?.count == null) return isFetching ? <span className="delayed-fallback" style={{ display: 'inline-flex' }}><Loader size="xs" /></span> : null
-  return (
-    <Text size="sm" c="var(--ink-3)" style={{ opacity: isFetching ? 0.6 : 1 }}>
-      <Plural value={data.count} one="# series matches" other="# series match" />
-    </Text>
-  )
+  const count = data?.count
+  if (count == null) return isFetching ? <span className="delayed-fallback" style={{ display: 'inline-flex' }}><Loader size="xs" /></span> : null
+  return <Text size="sm" c="var(--ink-3)" style={{ opacity: isFetching ? 0.6 : 1 }}> <Plural value={count} one="# series matches" other="# series match" /> </Text>
 }

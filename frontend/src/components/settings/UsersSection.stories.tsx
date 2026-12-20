@@ -10,22 +10,12 @@ import {
 } from '../../../.storybook/storyHelpers'
 import { UsersSection } from './UsersSection'
 
-const meta = {
-  component: UsersSection,
-  tags: ['ai-generated'],
-  parameters: { layout: 'padded', msw: settingsMsw() },
-  decorators: [withMaxWidth(980)],
-} satisfies Meta<typeof UsersSection>
+const meta = { component: UsersSection, tags: ['ai-generated'], parameters: { layout: 'padded', msw: settingsMsw() }, decorators: [withMaxWidth(980)] } satisfies Meta<typeof UsersSection>
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 const story = (play: Story['play'], ...h: HttpHandler[]): Story => ({ ...(h.length ? { parameters: { msw: settingsMsw(...h) } } : {}), play })
-async function clickRowBtn(c: Scope, u: ClickUser, name: string, btn: RegExp) {
-  await c.findByText('Noa')
-  await clickBtn(within((await c.findByText(name)).closest('tr')!), u, btn)
-}
-
+async function clickRowBtn(c: Scope, u: ClickUser, name: string, btn: RegExp) { await c.findByText('Noa'); await clickBtn(within((await c.findByText(name)).closest('tr')!), u, btn) }
 export const UserList = story(async ({ canvas }) => {
   await seeText(canvas, 'Noa', 'You', 'Disabled', 'guest')
   await waitFor(() => expect(canvas.getAllByRole('button', { name: /^Delete / })).toHaveLength(users.length - 1))
@@ -62,7 +52,6 @@ export const SingleUserModeSwitchedOn = story(async ({ canvas, userEvent }) => {
   await userEvent.click(mode)
   await waitFor(() => expect(mode).toBeChecked())
 }, getJson('/settings/usermode', { singleUser: false, available: true }))
-
 const onCreateUser = fn()
 export const AddUser: Story = {
   ...story(async ({ canvas, canvasElement, userEvent }) => {

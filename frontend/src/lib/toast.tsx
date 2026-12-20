@@ -7,60 +7,16 @@ import { IconAlertCircle, IconAlertTriangle, IconCircleCheck, IconInfoCircle, ty
 import { toastDuration } from './a11yPrefs'
 
 export interface ToastData {
-  /** Showing a toast with an id that is already up replaces it in place. */
-  id?: string
-  title?: ReactNode
-  message: ReactNode
-  /** A tone token such as `var(--ok)`; none takes the accent. */
-  color?: string
-  icon?: ReactNode
-  loading?: boolean
-  /** Milliseconds on screen, or false to stay until dismissed. Settings > Accessibility can lengthen it. */
-  autoClose?: number | false
-  /**
-   * The toast holds a control someone may need, such as Undo. It stays at least `ACTION_DURATION`,
-   * since a keyboard or screen reader user first has to hear it and then reach it (Alt+T).
-   */
-  withAction?: boolean
-  withCloseButton?: boolean
-  /** Runs however the toast goes: its close button, a swipe, or `hide`. Not on timing out. */
-  onClose?: () => void
-  /** Runs when the toast times out. */
-  onTimeout?: () => void
+  id?: string; title?: ReactNode; message: ReactNode; color?: string; icon?: ReactNode; loading?: boolean; autoClose?: number | false;
+  withAction?: boolean; withCloseButton?: boolean; onClose?: () => void; onTimeout?: () => void;
 }
-
-export interface UndoToastData {
-  message: ReactNode
-  onUndo: () => void
-  /** Runs once when the toast goes any other way: closed, swiped or timed out. */
-  onKeep?: () => void
-  autoClose?: number
-}
-
+export interface UndoToastData { message: ReactNode; onUndo: () => void; onKeep?: () => void; autoClose?: number }
 const TOAST_DURATION = 6000
 const ACTION_DURATION = 30_000
-
-// Sonner numbers toasts with no id itself, and `hide` takes the string `show` returned, which would
-// never match a numeric id. Every toast gets a string one here instead.
 let nextId = 0
-
 const ERROR_TONES = new Set(['var(--danger)'])
+const TONE_ICONS: Record<string, Icon> = { 'var(--ok)': IconCircleCheck, 'var(--danger)': IconAlertCircle, 'var(--warn)': IconAlertTriangle }
 
-const TONE_ICONS: Record<string, Icon> = {
-  'var(--ok)': IconCircleCheck,
-  'var(--danger)': IconAlertCircle,
-  'var(--warn)': IconAlertTriangle,
-}
-
-/**
- * Sonner owns the behaviour (stacking, swipe to dismiss, pausing on hover and in a hidden tab) and
- * Mantine's Notification draws each toast, so a toast keeps Maki's look and theme.css styles it as
- * before. Every toast carries an icon in its tone: without one Mantine draws a coloured bar down
- * the left edge.
- *
- * Sonner's list is already a polite live region, so only an error keeps Mantine's `role="alert"`;
- * the rest would otherwise interrupt a screen reader the way an error does.
- */
 function show(data: ToastData): string {
   const Tone = TONE_ICONS[data.color ?? ''] ?? IconInfoCircle
   const icon = data.loading ? undefined : (data.icon ?? <Tone size={18} />)
@@ -73,24 +29,13 @@ function show(data: ToastData): string {
   toast.custom(
       (toastId) => (
           <Notification
-              className="maki-toast"
-              role={ERROR_TONES.has(data.color ?? '') ? 'alert' : 'presentation'}
-              title={data.title}
-              color={data.color}
-              icon={icon}
-              loading={data.loading}
-              withCloseButton={data.withCloseButton ?? true}
-              onClose={() => toast.dismiss(toastId)}
+            className="maki-toast" role={ERROR_TONES.has(data.color ?? '') ? 'alert' : 'presentation'} title={data.title} color={data.color}
+            icon={icon} loading={data.loading} withCloseButton={data.withCloseButton ?? true} onClose={() => toast.dismiss(toastId)}
           >
             {data.message}
           </Notification>
       ),
-      {
-        id,
-        duration,
-        onDismiss: data.onClose,
-        onAutoClose: data.onTimeout,
-      },
+      { id, duration, onDismiss: data.onClose, onAutoClose: data.onTimeout },
   )
   return id
 }
@@ -112,14 +57,7 @@ function showUndo({ message, onUndo, onKeep, autoClose }: UndoToastData): string
     message: (
         <Group gap="xs" wrap="wrap">
           <Text size="sm">{message}</Text>
-          <Button
-              size="xs"
-              variant="subtle"
-              onClick={() => {
-                settle(true)
-                toast.dismiss(id)
-              }}
-          >
+          <Button size="xs" variant="subtle" onClick={() => { settle(true); toast.dismiss(id) }}>
             {t`Undo`}
           </Button>
         </Group>
@@ -129,19 +67,11 @@ function showUndo({ message, onUndo, onKeep, autoClose }: UndoToastData): string
 }
 
 /** Import this, never `sonner` directly, so every toast goes through the same look. */
-export const notifications = {
-  show,
-  /** Replaces the toast with `data.id`, or shows a new one when it has already gone. */
-  update: show,
-  hide: (id: string) => {
-    toast.dismiss(id)
-  },
-  undo: showUndo,
-  /** Dismisses every toast. */
-  clean: () => {
-    toast.dismiss()
-  },
-}
+export const notifications = { show, update: show, hide: (id: string) => { toast.dismiss(id) }, undo: showUndo, clean: () => { toast.dismiss() } }
+export const okToast = (message: ReactNode, title?: ReactNode) => show({ ...(title ? { title } : {}), message, color: 'var(--ok)' })
+export const errToast = (message: ReactNode, title?: ReactNode) => show({ ...(title ? { title } : {}), message, color: 'var(--danger)' })
+export const warnToast = (message: ReactNode, title?: ReactNode) => show({ ...(title ? { title } : {}), message, color: 'var(--warn)' })
+export const savedToast = () => okToast(t`Saved`)
 
 /**
  * Mounted once, in the app shell and Storybook's provider tree. Portalled to the body as Mantine's
@@ -153,15 +83,8 @@ export function AppToaster() {
   return (
       <Portal>
         <Toaster
-            position="bottom-right"
-            duration={TOAST_DURATION}
-            visibleToasts={4}
-            gap={10}
-            offset={16}
-            mobileOffset={12}
-            containerAriaLabel={t`Notifications`}
-            className="maki-toaster"
-            style={{ '--width': '440px' } as CSSProperties}
+          position="bottom-right" duration={TOAST_DURATION} visibleToasts={4} gap={10} offset={16} mobileOffset={12}
+          containerAriaLabel={t`Notifications`} className="maki-toaster" style={{ '--width': '440px' } as CSSProperties}
         />
       </Portal>
   )

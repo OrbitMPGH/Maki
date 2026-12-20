@@ -6,68 +6,37 @@ import { ModalFooter } from '../ui/ModalShell'
 import { IconRefresh } from '../../lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import {
-  estimateRequestKey,
-  useEstimateMark,
-  usePageConversionEstimate,
-  useStartPageConversionEstimate,
-  type EstimateBucket,
-  type EstimateConvertedEarlier,
-  type EstimatePassedOver,
-  type EstimateResult,
-  type PageConversionEstimate,
-  type PageConversionPlanRequest,
-  type PageConversionRule,
-  type PageConversionSettings,
+  estimateRequestKey, useEstimateMark, usePageConversionEstimate, useStartPageConversionEstimate, type EstimateBucket,
+  type EstimateConvertedEarlier, type EstimatePassedOver, type EstimateResult, type PageConversionEstimate,
+  type PageConversionPlanRequest, type PageConversionRule, type PageConversionSettings,
 } from '../../api/pageConversion'
 import { formatBytes, formatReadingTime } from '../../format'
 import { useCheckedWithLabel } from './labels'
 import { toRuleDtos } from './ruleTemplates'
 
-/** How long the plan has to stay unchanged before a new estimate starts. */
 const ESTIMATE_DEBOUNCE_MS = 1500
-
 export interface PlanEstimate {
-  estimate: PageConversionEstimate | undefined
-  /** The last finished result, kept up while a newer one runs. */
-  result: EstimateResult | null
-  running: boolean
-  starting: boolean
-  /** The estimate failed or was cancelled. */
-  broken: boolean
-  /** The estimate could not be started or read. */
-  startFailed: boolean
-  /** The result is from another plan or another run than the one on screen. */
-  stale: boolean
-  restart: () => void
+  estimate: PageConversionEstimate | undefined; result: EstimateResult | null; running: boolean; starting: boolean; broken: boolean;
+  startFailed: boolean; stale: boolean; restart: () => void;
 }
 
-/**
- * What the plan on screen would do to the library, estimated on the server by encoding a sample of
- * each row's files. A new estimate starts once the plan has settled, unless `paused`.
- */
 export function usePlanEstimate(value: PageConversionSettings, rules: PageConversionRule[], paused: boolean): PlanEstimate {
   const { data: estimate, isSuccess, isError, refetch } = usePageConversionEstimate()
   const { data: mark } = useEstimateMark()
   const start = useStartPageConversionEstimate()
   const startedFor = useRef<string | null>(null)
   const [shown, setShown] = useState<PageConversionEstimate | null>(null)
-
   const plan: PageConversionPlanRequest = { settings: value, rules: toRuleDtos(rules) }
   const requestKey = estimateRequestKey(plan)
   const [settledKey] = useDebouncedValue(requestKey, ESTIMATE_DEBOUNCE_MS)
-  // The estimate on the server is ours when this tab started it for this very request.
   const forThisPlan = !!estimate && mark?.requestKey === requestKey && mark.planHash === estimate.planHash
-
   const { mutate: startEstimate } = start
   useEffect(() => {
     if (!value.format || !isSuccess || paused || settledKey !== requestKey || startedFor.current === requestKey) return
     startedFor.current = requestKey
     if (!forThisPlan) startEstimate({ settings: value, rules: toRuleDtos(rules) })
   }, [value, rules, requestKey, settledKey, isSuccess, paused, forThisPlan, startEstimate])
-
-  // A re-estimate answers without a result until it finishes; the last one stays up until then.
   if (estimate?.result && estimate !== shown) setShown(estimate)
-
   const running = estimate?.state === 'running' || start.isPending
   const broken = estimate?.state === 'failed' || estimate?.state === 'cancelled'
   const result = shown?.result ?? null
@@ -80,74 +49,43 @@ export function usePlanEstimate(value: PageConversionSettings, rules: PageConver
     startFailed: isError || start.isError,
     stale: !!result && (running || !forThisPlan || broken),
     restart: () => {
-      if (isError && !start.isError) {
-        void refetch()
-        return
-      }
+      if (isError && !start.isError) { void refetch(); return }
       startedFor.current = requestKey
       startEstimate(plan)
     },
   }
 }
 
-/** "48 GB to 53 GB" as text, or one figure when both ends read the same. */
 export function useRangeText() {
   const { t } = useLingui()
-  return (low: number, high: number, format: (n: number) => string): string => {
-    const from = format(low)
-    const to = format(high)
-    return from === to ? from : t`${from} to ${to}`
-  }
+  return (low: number, high: number, format: (n: number) => string): string => { const from = format(low); const to = format(high); return from === to ? from : t`${from} to ${to}` }
 }
 
-/** "48 GB to 53 GB", or one figure when both ends read the same. */
 export function Range({ low, high, format }: { low: number; high: number; format: (n: number) => string }) {
   const from = format(low)
   const to = format(high)
   return <>{from === to ? from : <Trans>{from} to {to}</Trans>}</>
 }
 
-/**
- * The details dialog's body: what the pass passes over and what was converted earlier, with errors,
- * and a footer to run it again.
- */
 export function EstimateDetails({ plan, onClose }: { plan: PlanEstimate; onClose: () => void }) {
   const { estimate, result, running, broken, startFailed, stale, starting, restart } = plan
-
   return (
     <>
       <Stack gap="md">
         {startFailed && !running && (
           <Callout tone="danger" role="alert" title={<Trans>The estimate could not be started</Trans>}>
-            <Button variant="default" size="xs" leftSection={<IconRefresh size={16} />} onClick={restart}>
-              <Trans>Try again</Trans>
-            </Button>
+            <Button variant="default" size="xs" leftSection={<IconRefresh size={16} />} onClick={restart}><Trans>Try again</Trans></Button>
           </Callout>
         )}
-
         {!startFailed && broken && !running && (
-          <Callout
-            tone="danger"
-            role="alert"
-            title={
-              estimate?.state === 'cancelled' ? <Trans>The estimate was cancelled</Trans> : <Trans>The estimate failed</Trans>
-            }
-          >
+          <Callout tone="danger" role="alert" title={ estimate?.state === 'cancelled' ? <Trans>The estimate was cancelled</Trans> : <Trans>The estimate failed</Trans>}>
             <Stack gap="xs" align="flex-start">
-              {estimate?.state === 'failed' && (
-                <Text size="sm">
-                  <Trans>The server log says why.</Trans>
-                </Text>
-              )}
-              <Button variant="default" size="xs" leftSection={<IconRefresh size={16} />} onClick={restart}>
-                <Trans>Try again</Trans>
-              </Button>
+              {estimate?.state === 'failed' && (<Text size="sm"><Trans>The server log says why.</Trans></Text>)}
+              <Button variant="default" size="xs" leftSection={<IconRefresh size={16} />} onClick={restart}><Trans>Try again</Trans></Button>
             </Stack>
           </Callout>
         )}
-
         {running && <Sampling estimate={estimate} starting={starting} />}
-
         {result && (
           <>
             <Overrides bucket={result.overrides} stale={stale} />
@@ -157,14 +95,8 @@ export function EstimateDetails({ plan, onClose }: { plan: PlanEstimate; onClose
         )}
       </Stack>
       <ModalFooter>
-        <Button variant="default" onClick={onClose}>
-          <Trans>Close</Trans>
-        </Button>
-        {result && (
-          <Button variant="default" leftSection={<IconRefresh size={16} />} disabled={running} onClick={restart}>
-            <Trans>Re-estimate</Trans>
-          </Button>
-        )}
+        <Button variant="default" onClick={onClose}><Trans>Close</Trans></Button>
+        {result && (<Button variant="default" leftSection={<IconRefresh size={16} />} disabled={running} onClick={restart}><Trans>Re-estimate</Trans></Button>)}
       </ModalFooter>
     </>
   )
@@ -177,13 +109,7 @@ export function Sampling({ estimate, starting }: { estimate: PageConversionEstim
   return (
     <Stack gap={6}>
       <Text size="sm" aria-live="polite">
-        {starting ? (
-          <Trans>Starting the estimate</Trans>
-        ) : total > 0 ? (
-          <Plural value={total} one={`Sampling ${done} of # file`} other={`Sampling ${done} of # files`} />
-        ) : (
-          <Trans>Counting the files to sample</Trans>
-        )}
+        {starting ? (<Trans>Starting the estimate</Trans>) : total > 0 ? (<Plural value={total} one={`Sampling ${done} of # file`} other={`Sampling ${done} of # files`} />) : (<Trans>Counting the files to sample</Trans>)}
       </Text>
       <Progress value={total > 0 ? (done / total) * 100 : 0} aria-label={t`Estimate progress`} animated={total === 0} />
     </Stack>
@@ -198,9 +124,7 @@ function Overrides({ bucket, stale }: { bucket: EstimateBucket; stale: boolean }
   const time = formatReadingTime(bucket.seconds)
   return (
     <Stack gap={4} style={{ opacity: stale ? 0.55 : 1 }}>
-      <SectionLabel>
-        <Trans>Series with their own setting</Trans>
-      </SectionLabel>
+      <SectionLabel><Trans>Series with their own setting</Trans></SectionLabel>
       <Text size="sm">
         <Plural
           value={bucket.files}
@@ -208,8 +132,7 @@ function Overrides({ bucket, stale }: { bucket: EstimateBucket; stale: boolean }
           other={`# files, ${size}, converted at the quality set in their series menus.`}
         />
         {bucket.sampledFiles > 0 && ' '}
-        {bucket.sampledFiles > 0 &&
-          (bucket.seconds > 0 ? t`About ${expected} after, in about ${time}.` : t`About ${expected} after.`)}
+        {bucket.sampledFiles > 0 && (bucket.seconds > 0 ? t`About ${expected} after, in about ${time}.` : t`About ${expected} after.`)}
       </Text>
     </Stack>
   )
@@ -222,23 +145,13 @@ function PassedOver({ passed, stale }: { passed: EstimatePassedOver; stale: bool
   const checked = formatBytes(passed.alreadyCheckedBytes)
   const { neverSeries } = passed
   const any =
-    passed.hardlinkedFiles +
-      passed.cleanupDue +
-      passed.alreadyCompact +
-      passed.downloadInFlight +
-      passed.pendingImport +
-      passed.skippedByRule +
-      passed.neverFiles +
-      passed.undone +
+    passed.hardlinkedFiles + passed.cleanupDue + passed.alreadyCompact + passed.downloadInFlight + passed.pendingImport + passed.skippedByRule + passed.neverFiles + passed.undone +
       passed.alreadyChecked >
     0
   if (!any) return null
-
   return (
     <Stack gap={4} style={{ opacity: stale ? 0.55 : 1 }}>
-      <SectionLabel>
-        <Trans>Passed over</Trans>
-      </SectionLabel>
+      <SectionLabel><Trans>Passed over</Trans></SectionLabel>
       <Stack component="ul" gap={2} m={0} pl="md">
         {passed.hardlinkedFiles > 0 && (
           <Line>
@@ -326,26 +239,13 @@ function PassedOver({ passed, stale }: { passed: EstimatePassedOver; stale: bool
   )
 }
 
-function ConvertedEarlier({
-  lines,
-  inTrash,
-  stale,
-}: {
-  lines: EstimateConvertedEarlier[]
-  inTrash: number
-  stale: boolean
-}) {
+function ConvertedEarlier({ lines, inTrash, stale }:  { lines: EstimateConvertedEarlier[]; inTrash: number; stale: boolean }) {
   const label = useCheckedWithLabel()
   if (lines.length === 0) return null
-
   return (
     <Stack gap={4} style={{ opacity: stale ? 0.55 : 1 }}>
-      <SectionLabel>
-        <Trans>Converted earlier</Trans>
-      </SectionLabel>
-      <Text size="xs" c="var(--ink-3)">
-        <Trans>These are never converted again.</Trans>
-      </Text>
+      <SectionLabel><Trans>Converted earlier</Trans></SectionLabel>
+      <Text size="xs" c="var(--ink-3)"><Trans>These are never converted again.</Trans></Text>
       <Stack component="ul" gap={2} m={0} pl="md">
         {lines.map((line) => {
           const settings = label(line.checkedWith)
@@ -374,19 +274,6 @@ function ConvertedEarlier({
   )
 }
 
-function Line({ children }: { children: ReactNode }) {
-  return (
-    <Text component="li" size="sm">
-      {children}
-    </Text>
-  )
-}
+function Line({ children }: { children: ReactNode }) { return <Text component="li" size="sm"> {children} </Text> }
 
-/** A section's name in the details dialog, a tier above its lines. */
-function SectionLabel({ children }: { children: ReactNode }) {
-  return (
-    <Text component="h3" size="sm" fw={600} c="var(--ink-hi)">
-      {children}
-    </Text>
-  )
-}
+function SectionLabel({ children }: { children: ReactNode }) { return <Text component="h3" size="sm" fw={600} c="var(--ink-hi)"> {children} </Text> }

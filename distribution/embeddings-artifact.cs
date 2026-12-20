@@ -1,70 +1,44 @@
 #:project EvalCommon/EvalCommon.csproj
-
-using System.Globalization;
-using System.Text.Json.Nodes;
-using EvalCommon;
-using Microsoft.Data.Sqlite;
-
-if (args.Length < 4)
-{
-    Console.WriteLine("usage: embeddings-artifact.cs <db> <outDir> <expectedDims> <minRows>");
-    return 2;
-}
-
+using System.Globalization; using System.Text.Json.Nodes; using EvalCommon; using Microsoft.Data.Sqlite;
+if (args.Length < 4) { Console.WriteLine("usage: embeddings-artifact.cs <db> <outDir> <expectedDims> <minRows>"); return 2; }
 var (dbPath, outDir) = (args[0], args[1]);
 var expectedDims = int.Parse(args[2], CultureInfo.InvariantCulture);
 var minRows = int.Parse(args[3], CultureInfo.InvariantCulture);
 if (!File.Exists(dbPath)) { Console.WriteLine($"error: {dbPath} does not exist"); return 1; }
-
 using var conn = Db.OpenReadOnly(dbPath);
 var integrity = Db.Scalar(conn, "PRAGMA quick_check");
-if (!string.Equals(integrity, "ok", StringComparison.OrdinalIgnoreCase))
-{
+if (!string.Equals(integrity, "ok", StringComparison.OrdinalIgnoreCase)) {
     Console.WriteLine($"error: quick_check failed: {integrity}");
     return 1;
 }
-
 var vectorRows = Db.Count(conn, "SELECT COUNT(*) FROM series_vectors");
 var tagRows = Db.Count(conn, "SELECT COUNT(*) FROM series_tags");
 var vocabRows = Db.Count(conn, "SELECT COUNT(*) FROM tag_vocab");
 var minVec = Db.Count(conn, "SELECT COALESCE(MIN(length(vec)), 0) FROM series_vectors");
 var maxVec = Db.Count(conn, "SELECT COALESCE(MAX(length(vec)), 0) FROM series_vectors");
-
 var problems = new List<string>();
 if (vectorRows < minRows) problems.Add($"only {vectorRows} vectors (expected at least {minRows}); is the indexing pass still running?");
 if (minVec != maxVec) problems.Add($"mixed vector widths ({minVec} and {maxVec} bytes); the re-embed after a model change hasn't finished");
 else if (maxVec != expectedDims) problems.Add($"vectors are {maxVec} bytes, expected {expectedDims} ({expectedDims} dims); the DB and the source tree disagree about the model");
 if (vocabRows == 0) problems.Add("tag_vocab is empty; the indexing pass hasn't finished");
 if (tagRows == 0) problems.Add("series_tags is empty; the indexing pass hasn't finished");
-
-if (problems.Count > 0)
-{
+if (problems.Count > 0) {
     Console.WriteLine("error: this database is not publishable:");
     foreach (var p in problems) Console.WriteLine($"  - {p}");
     return 1;
 }
-
 Directory.CreateDirectory(outDir);
 var packedDb = Path.Combine(outDir, "embeddings-compacted.db");
 File.Delete(packedDb);
-using (var vacuum = conn.CreateCommand())
-{
-    vacuum.CommandText = "VACUUM INTO $path";
-    vacuum.CommandTimeout = 1800;
-    vacuum.Parameters.AddWithValue("$path", packedDb);
-    vacuum.ExecuteNonQuery();
-}
+using (var vacuum = conn.CreateCommand()) { vacuum.CommandText = "VACUUM INTO $path"; vacuum.CommandTimeout = 1800; vacuum.Parameters.AddWithValue("$path", packedDb); vacuum.ExecuteNonQuery(); }
 conn.Close();
 SqliteConnection.ClearAllPools();
-
 var archiveName = $"embeddings-{expectedDims}d-{DateTime.UtcNow.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}.db.zst";
 var archivePath = Path.Combine(outDir, archiveName);
 Console.WriteLine($"compacted {new FileInfo(dbPath).Length / 1_000_000.0:F0} MB -> {new FileInfo(packedDb).Length / 1_000_000.0:F0} MB");
 Console.WriteLine($"compressing -> {archiveName}...");
 EvalEnv.CompressZstd(packedDb, archivePath);
-
-var manifest = new JsonObject
-{
+var manifest = new JsonObject {
     ["dimensions"] = expectedDims,
     ["quantized"] = true,
     ["rowCount"] = vectorRows,
@@ -78,7 +52,6 @@ var manifest = new JsonObject
     ["uncompressedSha256"] = EvalEnv.Sha256(packedDb),
 };
 File.Delete(packedDb);
-
 var manifestPath = Path.Combine(outDir, "manifest.json");
 EvalEnv.WriteJson(manifestPath, manifest);
 Console.WriteLine($"wrote {manifestPath}");

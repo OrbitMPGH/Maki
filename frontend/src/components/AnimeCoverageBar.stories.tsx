@@ -7,13 +7,11 @@ const meta = {
   component: AnimeCoverageBar, tags: ['ai-generated'], decorators: [withMaxWidth(720)],
   args: {
     start: 'Vol 1, Chap 1 (S1) / Vol 5, Chap 39 (S2) / Vol 9, Chap 80 (Film + OVA)',
-    end: 'Vol 5, Chap 38 (S1) / Vol 9, Chap 79 (S2) / Vol 10, Chap 90 (Film + OVA)',
-    totalChapters: 142, readChapter: 40,
+    end: 'Vol 5, Chap 38 (S1) / Vol 9, Chap 79 (S2) / Vol 10, Chap 90 (Film + OVA)', totalChapters: 142, readChapter: 40,
   },
 } satisfies Meta<typeof AnimeCoverageBar>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = {}
 export const SpansAreNamed: Story = {
   play: async ({ canvas, userEvent }) => {

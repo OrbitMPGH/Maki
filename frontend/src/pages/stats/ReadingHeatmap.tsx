@@ -12,30 +12,19 @@ import { isoDate } from './StatsRange'
 
 const WEEKS = 53
 const DAYS_IN_WEEK = 7
-
 import { HEAT_SHADES, heatLevel } from '../../lib/readingMetrics'
 export { HEAT_SHADES, heatLevel }
-
-// Level 0 sits on the card's own ground in several backgrounds, so the fill alone is about 1.05:1.
-// The ring follows the ink colour, which every ground and the light themes redefine.
 const EMPTY_RING = 'inset 0 0 0 1px color-mix(in srgb, var(--ink-3) 45%, transparent)'
 
-/**
- * A GitHub-style year of reading. Columns are weeks, rows are weekdays starting Monday, with the
- * grid ending on the current week so today sits in the last column.
- */
 export function ReadingHeatmap({ days }: { days: HeatmapDay[] }) {
   const { i18n, t } = useLingui()
   const { columns, monthLabels, todayKey, daysSoFar, daysRead, chaptersRead } = useMemo(() => {
     const byDate = new Map(days.map((d) => [d.date.slice(0, 10), d]))
-
     const today = new Date()
-    // Walk back to the Monday of the current week, then back 52 more weeks.
     const end = new Date(today)
     end.setDate(end.getDate() - ((end.getDay() + 6) % 7))
     const start = new Date(end)
     start.setDate(start.getDate() - (WEEKS - 1) * DAYS_IN_WEEK)
-
     const cols: { date: string; chapters: number; seconds: number }[][] = []
     const labels: { index: number; label: string }[] = []
     let lastMonth = -1
@@ -43,7 +32,6 @@ export function ReadingHeatmap({ days }: { days: HeatmapDay[] }) {
     let past = 0
     let read = 0
     let chapters = 0
-
     for (let w = 0; w < WEEKS; w++) {
       const column: { date: string; chapters: number; seconds: number }[] = []
       for (let d = 0; d < DAYS_IN_WEEK; d++) {
@@ -57,40 +45,20 @@ export function ReadingHeatmap({ days }: { days: HeatmapDay[] }) {
           if (found && (found.chapters > 0 || found.seconds > 0)) read++
           chapters += found?.chapters ?? 0
         }
-
-        if (d === 0 && cell.getMonth() !== lastMonth) {
-          lastMonth = cell.getMonth()
-          labels.push({ index: w, label: monthName(cell.getMonth() + 1, 'short') })
-        }
+        if (d === 0 && cell.getMonth() !== lastMonth) { lastMonth = cell.getMonth(); labels.push({ index: w, label: monthName(cell.getMonth() + 1, 'short') }) }
       }
-
       cols.push(column)
     }
-
-    return {
-      columns: cols,
-      monthLabels: labels,
-      todayKey: todayIso,
-      daysSoFar: past,
-      daysRead: read,
-      chaptersRead: chapters,
-    }
-    // monthName is locale-bound: without i18n.locale here, a language switch would leave the
-    // previous language's month names cached until days changed too.
+    return { columns: cols, monthLabels: labels, todayKey: todayIso, daysSoFar: past, daysRead: read, chaptersRead: chapters }
   }, [days, i18n.locale])
-
-  // Narrower than a year, the grid opens on its newest weeks, where today is.
   const scrollRef = useRef<HTMLDivElement>(null)
   const gridRef = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = scrollRef.current
     if (el) el.scrollLeft = el.scrollWidth
   }, [columns])
-
-  // Single-tab-stop roving focus: default to today (last active cell) and move with arrow keys.
   const [focusedDate, setFocusedDate] = useState<string>(todayKey)
   const activeDate = focusedDate <= todayKey ? focusedDate : todayKey
-
   const onCellKeyDown = (weekIdx: number, dayIdx: number, e: KeyboardEvent<HTMLElement>) => {
     let nextW = weekIdx
     let nextD = dayIdx
@@ -98,48 +66,22 @@ export function ReadingHeatmap({ days }: { days: HeatmapDay[] }) {
     else if (e.key === 'ArrowLeft') nextW -= 1
     else if (e.key === 'ArrowDown') nextD += 1
     else if (e.key === 'ArrowUp') nextD -= 1
-    else if (e.key === 'Home') {
-      nextW = 0
-      nextD = 0
-    } else if (e.key === 'End') {
-      nextW = columns.length - 1
-      nextD = DAYS_IN_WEEK - 1
-    } else {
-      return
-    }
+    else if (e.key === 'Home') { nextW = 0; nextD = 0 } else if (e.key === 'End') { nextW = columns.length - 1; nextD = DAYS_IN_WEEK - 1 } else { return }
     e.preventDefault()
-    if (nextD < 0) {
-      nextW -= 1
-      nextD = DAYS_IN_WEEK - 1
-    } else if (nextD >= DAYS_IN_WEEK) {
-      nextW += 1
-      nextD = 0
-    }
+    if (nextD < 0) { nextW -= 1; nextD = DAYS_IN_WEEK - 1 } else if (nextD >= DAYS_IN_WEEK) { nextW += 1; nextD = 0 }
     nextW = Math.max(0, Math.min(columns.length - 1, nextW))
     nextD = Math.max(0, Math.min(DAYS_IN_WEEK - 1, nextD))
     let candidate = columns[nextW]?.[nextD]
-    // Clamp past-today cells in the final week back to today.
-    while (candidate && candidate.date > todayKey && nextD > 0) {
-      nextD -= 1
-      candidate = columns[nextW]?.[nextD]
-    }
+    while (candidate && candidate.date > todayKey && nextD > 0) { nextD -= 1; candidate = columns[nextW]?.[nextD] }
     if (!candidate || candidate.date > todayKey) return
     setFocusedDate(candidate.date)
     const target = gridRef.current?.querySelector<HTMLElement>(`[data-date="${candidate.date}"]`)
     target?.focus()
   }
-
   return (
     <Panel p="md">
-      <PanelTitle order={3} icon={IconCalendar}>
-        <Trans>Reading days</Trans>
-      </PanelTitle>
-      {/* With nothing read the grid is all empty cells, so the summary is said aloud for everyone. */}
-      {daysRead === 0 ? (
-        <Text size="sm" c="var(--ink-3)" mt={4}>
-          {plural(daysSoFar, { one: 'Nothing read in the last day.', other: 'Nothing read in the last # days.' })}
-        </Text>
-      ) : (
+      <PanelTitle order={3} icon={IconCalendar}><Trans>Reading days</Trans></PanelTitle>
+      {daysRead === 0 ? (<Text size="sm" c="var(--ink-3)" mt={4}>{plural(daysSoFar, { one: 'Nothing read in the last day.', other: 'Nothing read in the last # days.' })}</Text>) : (
         <VisuallyHidden>
           {t`Read on ${daysRead} of the last ${daysSoFar} days.`}{' '}
           {plural(chaptersRead, { one: '# chapter in total.', other: '# chapters in total.' })}
@@ -148,35 +90,17 @@ export function ReadingHeatmap({ days }: { days: HeatmapDay[] }) {
       <Box ref={scrollRef} mt="xs" className="stats-heatmap-scroll" role="region" aria-label={t`Reading days`} tabIndex={0}>
         <div className="stats-heatmap-inner">
           <div className="stats-heatmap-months">
-            {columns.map((_, i) => {
-              const label = monthLabels.find((m) => m.index === i)
-              return (
-                <span key={i} className="stats-heatmap-month">
-                  {label?.label ?? ''}
-                </span>
-              )
-            })}
+            {columns.map((_, i) => { const label = monthLabels.find((m) => m.index === i); return <span key={i} className="stats-heatmap-month"> {label?.label ?? ''} </span> })}
           </div>
           <div ref={gridRef} className="stats-heatmap-grid">
             {columns.map((column, i) => (
               <div key={i} className="stats-heatmap-col">
                 {column.map((cell, dayIdx) => {
-                  // Appending a local time-of-day avoids the bare "yyyy-MM-dd" being read as UTC
-                  // midnight, which would shift the printed date back a day west of UTC.
                   const cellDate = formatDate(`${cell.date}T00:00:00`)
                   const chapters = cell.chapters
                   const nothingRead = chapters === 0 && cell.seconds === 0
                   const level = heatLevel(cell.chapters, cell.seconds)
-                  // The last column runs to Sunday; days that have not happened are not missed days.
-                  if (cell.date > todayKey) {
-                    return (
-                      <span
-                        key={cell.date}
-                        className="stats-heatmap-cell stats-heatmap-cell-future"
-                        style={{ background: HEAT_SHADES[0] }}
-                      />
-                    )
-                  }
+                  if (cell.date > todayKey) { return <span key={cell.date} className="stats-heatmap-cell stats-heatmap-cell-future" style={{ background: HEAT_SHADES[0] }} /> }
                   const tip = nothingRead
                     ? t`${cellDate}: nothing read`
                     : plural(chapters, {
@@ -185,16 +109,9 @@ export function ReadingHeatmap({ days }: { days: HeatmapDay[] }) {
                       })
                   return (
                     <span
-                      key={cell.date}
-                      className="stats-heatmap-cell"
-                      data-date={cell.date}
-                      tabIndex={cell.date === activeDate ? 0 : -1}
-                      aria-label={tip}
-                      data-tip={tip}
-                      data-empty={level === 0 || undefined}
-                      onFocus={() => setFocusedDate(cell.date)}
-                      onKeyDown={(e) => onCellKeyDown(i, dayIdx, e)}
-                      style={{ background: HEAT_SHADES[level] }}
+                      key={cell.date} className="stats-heatmap-cell" data-date={cell.date} tabIndex={cell.date === activeDate ? 0 : -1}
+                      aria-label={tip} data-tip={tip} data-empty={level === 0 || undefined} onFocus={() => setFocusedDate(cell.date)}
+                      onKeyDown={(e) => onCellKeyDown(i, dayIdx, e)} style={{ background: HEAT_SHADES[level] }}
                     />
                   )
                 })}
@@ -204,25 +121,14 @@ export function ReadingHeatmap({ days }: { days: HeatmapDay[] }) {
         </div>
       </Box>
       <Group justify="flex-end" gap={4} mt="xs">
-        <Text size="xs" c="var(--ink-3)">
-          <Trans>Less</Trans>
-        </Text>
+        <Text size="xs" c="var(--ink-3)"><Trans>Less</Trans></Text>
         {HEAT_SHADES.map((shade) => (
           <Box
-            key={shade}
-            aria-hidden
-            style={{
-              width: 11,
-              height: 11,
-              borderRadius: 'var(--radius-2xs)',
-              background: shade,
-              boxShadow: shade === HEAT_SHADES[0] ? EMPTY_RING : undefined,
-            }}
+            key={shade} aria-hidden
+            style={{ width: 11, height: 11, borderRadius: 'var(--radius-2xs)', background: shade, boxShadow: shade === HEAT_SHADES[0] ? EMPTY_RING : undefined }}
           />
         ))}
-        <Text size="xs" c="var(--ink-3)">
-          <Trans>More</Trans>
-        </Text>
+        <Text size="xs" c="var(--ink-3)"><Trans>More</Trans></Text>
       </Group>
     </Panel>
   )

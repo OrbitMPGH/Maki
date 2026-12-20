@@ -20,17 +20,9 @@ import { contentRatingVisual, seriesStatusVisual, statusColor } from './ui/statu
 import { CHAPTER_MAX, CHAPTER_MIN, YEAR_MAX, YEAR_MIN, useGenreOptions, useStatusOptions, useTypeOptions, type CatalogueFilterControls } from './CatalogueFilters'
 
 export interface FilterSlot {
-  id: string
-  icon: Icon
-  label: string
-  title?: string
-  value: ReactNode
-  thumb?: ReactNode
-  width?: number
-  onClear: () => void
-  editor: ReactNode
+  id: string; icon: Icon; label: string; title?: string; value: ReactNode; thumb?: ReactNode; width?: number; onClear: () => void;
+  editor: ReactNode;
 }
-
 const ADD_ID = '__add'
 const BAR_GAP = 6
 const DIVIDER_WIDTH = 15
@@ -39,28 +31,9 @@ const RATING_PRESETS = [0, 7, 8, 9]
 const STATUS_VISUAL: Record<string, string> = { releasing: 'Ongoing', completed: 'Completed', hiatus: 'Hiatus', cancelled: 'Cancelled' }
 const popoverWidth = (width = 340) => `min(${width}px, calc(100vw - 32px))`
 
-export function CatalogueFilterBar({
-  slots,
-  isCustomized,
-  onReset,
-  saved,
-  count,
-  onSaveAsDefault,
-  savingDefault = false,
-  menu = true,
-  onOpenChange,
-  pending = false,
-}: {
-  slots: FilterSlot[]
-  isCustomized: boolean
-  onReset: () => void
-  saved?: ReactNode
-  count?: ReactNode
-  onSaveAsDefault?: () => void
-  savingDefault?: boolean
-  menu?: boolean
-  onOpenChange?: (opened: boolean) => void
-  pending?: boolean
+export function CatalogueFilterBar({ slots, isCustomized, onReset, saved, count, onSaveAsDefault, savingDefault = false, menu = true, onOpenChange, pending = false }:  {
+  slots: FilterSlot[]; isCustomized: boolean; onReset: () => void; saved?: ReactNode; count?: ReactNode; onSaveAsDefault?: () => void;
+  savingDefault?: boolean; menu?: boolean; onOpenChange?: (opened: boolean) => void; pending?: boolean;
 }) {
   const { t } = useLingui()
   const [hiddenOpen, setHiddenOpen] = useState(false)
@@ -71,21 +44,18 @@ export function CatalogueFilterBar({
     onOpenChange?.(true)
     return () => onOpenChange?.(false)
   }, [anyOpen, onOpenChange])
-
   const setKey = slots.filter((s) => s.value != null).map((s) => s.id).join(',')
   const [frozenKey, setFrozenKey] = useState(setKey)
   if (openId === null && frozenKey !== setKey) setFrozenKey(setKey)
   const setIds = new Set(frozenKey.split(',').filter(Boolean))
   const leading = slots.filter((s) => setIds.has(s.id))
   const trailing = slots.filter((s) => !setIds.has(s.id))
-
   const { ref: sizeRef, width: rowWidth } = useElementSize<HTMLDivElement>()
   const rowRef = useRef<HTMLDivElement | null>(null)
   const widths = useRef<Record<string, number>>({})
   const [shown, setShown] = useState(trailing.length)
   const trailingKey = trailing.map((s) => s.id).join(',')
   const leadingKey = leading.map((s) => s.id).join(',')
-
   useEffect(() => {
     const row = rowRef.current
     if (!row || openId !== null) return
@@ -105,14 +75,12 @@ export function CatalogueFilterBar({
       setShown((prev) => (prev === fit ? prev : fit))
     })
   }, [leadingKey, trailingKey, openId, rowWidth])
-
   const rowCallbackRef = useCallback((node: HTMLDivElement | null) => { rowRef.current = node; sizeRef(node) }, [sizeRef])
   const visibleTrailing = trailing.slice(0, shown)
   const folded = trailing.slice(shown)
   const button = (slot: FilterSlot) => (
     <FilterButton key={slot.id} slot={slot} opened={openId === slot.id} onOpen={() => setOpenId(slot.id)} onClose={() => setOpenId((id) => (id === slot.id ? null : id))} />
   )
-
   return (
     <div className="filter-bar" data-no-count={count == null || undefined} style={pending ? { visibility: 'hidden' } : undefined}>
       <div ref={rowCallbackRef} className="filter-bar-row" role="toolbar" aria-label={t`Filters`}>
@@ -129,9 +97,7 @@ export function CatalogueFilterBar({
         {isCustomized && <Button variant="subtle" size="xs" onClick={onReset}><Trans>Reset</Trans></Button>}
         {menu && (
           <Menu position="bottom-end" withinPortal>
-            <Menu.Target>
-              <ActionIcon variant="default" size="input-xs" aria-label={t`More filter actions`}><IconDots size={16} /></ActionIcon>
-            </Menu.Target>
+            <Menu.Target><ActionIcon variant="default" size="input-xs" aria-label={t`More filter actions`}><IconDots size={16} /></ActionIcon></Menu.Target>
             <Menu.Dropdown>
               {onSaveAsDefault && (
                 <Menu.Item leftSection={<IconDeviceFloppy size={16} />} disabled={savingDefault} onClick={onSaveAsDefault}>
@@ -175,29 +141,13 @@ function useDismissOutside(opened: boolean, target: RefObject<HTMLElement | null
     }
     document.addEventListener('pointerdown', onPointer, true)
     document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('pointerdown', onPointer, true)
-      document.removeEventListener('keydown', onKey)
-    }
+    return () => { document.removeEventListener('pointerdown', onPointer, true); document.removeEventListener('keydown', onKey) }
   }, [opened, target, dropdown])
 }
 
-function FilterPopover({
-  opened,
-  width,
-  dropdownClass,
-  onOpen,
-  onClose,
-  trigger,
-  children,
-}: {
-  opened: boolean
-  width: number
-  dropdownClass: string
-  onOpen: () => void
-  onClose: () => void
-  trigger: (ref: RefObject<HTMLButtonElement | null>) => ReactNode
-  children: ReactNode
+function FilterPopover({ opened, width, dropdownClass, onOpen, onClose, trigger, children }:  {
+  opened: boolean; width: number; dropdownClass: string; onOpen: () => void; onClose: () => void;
+  trigger: (ref: RefObject<HTMLButtonElement | null>) => ReactNode; children: ReactNode;
 }) {
   const targetRef = useRef<HTMLButtonElement>(null)
   const dropdownRef = useRef<HTMLDivElement>(null)
@@ -215,11 +165,7 @@ function FilterButton({ slot, opened, onOpen, onClose }: { slot: FilterSlot; ope
   const SlotIcon = slot.icon
   return (
     <FilterPopover
-      opened={opened}
-      width={slot.width ?? 340}
-      dropdownClass="filter-bar-pop"
-      onOpen={onOpen}
-      onClose={onClose}
+      opened={opened} width={slot.width ?? 340} dropdownClass="filter-bar-pop" onOpen={onOpen} onClose={onClose}
       trigger={(ref) => (
         <UnstyledButton ref={ref} className="filter-bar-button" data-slot={set ? `${slot.id}:set` : slot.id} data-active={set || undefined} data-open={opened || undefined} aria-expanded={opened} onClick={() => (opened ? onClose() : onOpen())}>
           {set && slot.thumb ? slot.thumb : <SlotIcon size={16} aria-hidden className="filter-bar-button-icon" />}
@@ -249,11 +195,7 @@ function AddFilterButton({ slots, opened, onOpen, onClose }: { slots: FilterSlot
   const close = () => { onClose(); drill.reset() }
   return (
     <FilterPopover
-      opened={opened}
-      width={Math.max(current?.width ?? 320, 320)}
-      dropdownClass="filter-bar-pop filter-bar-pop-drill"
-      onOpen={onOpen}
-      onClose={close}
+      opened={opened} width={Math.max(current?.width ?? 320, 320)} dropdownClass="filter-bar-pop filter-bar-pop-drill" onOpen={onOpen} onClose={close}
       trigger={(ref) => (
         <UnstyledButton ref={ref} className="filter-bar-button filter-bar-add" data-open={opened || undefined} aria-expanded={opened} onClick={() => (opened ? close() : onOpen())}>
           <IconPlus size={16} aria-hidden />
@@ -265,9 +207,7 @@ function AddFilterButton({ slots, opened, onOpen, onClose }: { slots: FilterSlot
         {current ? (
           <div>
             {!termPage && <DrillBack ref={drill.backRef} title={current.title ?? current.label} onBack={drill.back} />}
-            <div className="filter-bar-pop-body">
-              <TermPageNest.Provider value={setTermPage}>{current.editor}</TermPageNest.Provider>
-            </div>
+            <div className="filter-bar-pop-body"> <TermPageNest.Provider value={setTermPage}>{current.editor}</TermPageNest.Provider> </div>
           </div>
         ) : (
           <div className="filter-bar-drill-rows">
@@ -288,10 +228,7 @@ export function ToggleChips({ label, options, value, onChange }: { label: string
         const on = value.includes(o.value)
         return (
           <button key={o.value} type="button" className="tag-chip filter-chip" data-interactive data-on={on || undefined} aria-pressed={on} onClick={() => onChange(on ? value.filter((v) => v !== o.value) : [...value, o.value])}>
-            <span className="tag-chip-body">
-              {o.color && <span className="filter-chip-dot" style={{ background: o.color }} aria-hidden />}
-              {o.label}
-            </span>
+            <span className="tag-chip-body">{o.color && <span className="filter-chip-dot" style={{ background: o.color }} aria-hidden />} {o.label}</span>
           </button>
         )
       })}
@@ -352,7 +289,6 @@ function TermsValue({ rules, renderGenre }: { rules: CatalogueRule[]; renderGenr
   const { t } = useLingui()
   const levels = useLevelLabels()
   const label = (term: CatalogueTerm) => (term.kind === 'genre' ? renderGenre(term.name) : term.name)
-
   const side = (terms: { term: CatalogueTerm; any: boolean }[]) => {
     const byName = new Map<string, { term: CatalogueTerm; any: boolean }>()
     for (const entry of terms) {
@@ -362,31 +298,21 @@ function TermsValue({ rules, renderGenre }: { rules: CatalogueRule[]; renderGenr
     }
     return [...byName.values()]
   }
-  const flat = (mode: (m: CatalogueRule['mode']) => boolean) =>
-    rules.filter((r) => mode(r.mode)).flatMap((r) => r.terms.map((term, i) => ({ term, any: r.mode === 'any' && i > 0 })))
+  const flat = (mode: (m: CatalogueRule['mode']) => boolean) => rules.filter((r) => mode(r.mode)).flatMap((r) => r.terms.map((term, i) => ({ term, any: r.mode === 'any' && i > 0 })))
   const kept = side(flat((m) => m !== 'none'))
   const dropped = side(flat((m) => m === 'none'))
-
   const marks = (term: CatalogueTerm) => {
     if (term.kind !== 'tag') return null
     const level = levelOf(term)
     const spoken = [level === 'any' ? null : levels[level], term.subtags ? t`with subtags` : null].filter(Boolean).join(', ')
     return (
-      <>
-        <TierDot level={level} />
-        {term.subtags && <IconSitemap size={12} aria-hidden className="filter-bar-term-mark" />}
-        {spoken && <VisuallyHidden> ({spoken})</VisuallyHidden>}
-      </>
+      <><TierDot level={level} />{term.subtags && <IconSitemap size={12} aria-hidden className="filter-bar-term-mark" />} {spoken && <VisuallyHidden> ({spoken})</VisuallyHidden>}</>
     )
   }
   const excluded = dropped.map((d) => label(d.term)).join(', ')
   return (
     <>
-      {kept.map(({ term, any }, i) => (
-        <span key={`in:${term.kind}:${term.name}`} className="filter-bar-term">
-          {i > 0 && (any ? ' / ' : ', ')}{label(term)}{marks(term)}
-        </span>
-      ))}
+      {kept.map(({ term, any }, i) => (<span key={`in:${term.kind}:${term.name}`} className="filter-bar-term"> {i > 0 && (any ? ' / ' : ', ')}{label(term)}{marks(term)} </span>))}
       {dropped.length > 0 && (
         <span>
           <span aria-hidden>
@@ -412,7 +338,6 @@ export function useCatalogueFilterSlots(controls: CatalogueFilterControls, { cre
   const typeOptions = useTypeOptions()
   const statusOptions = useStatusOptions()
   const { terms, types, setTypes, statuses, setStatuses, years, setYears, chapters, setChapters, minRating, setMinRating, contentRatings, setContentRatings, credits, setCredits } = controls
-
   const contentRatingOptions = useMemo(
     () => allowedContentRatings(me?.maxContentRating).map((value) => {
       const visual = contentRatingVisual(value)
@@ -420,17 +345,13 @@ export function useCatalogueFilterSlots(controls: CatalogueFilterControls, { cre
     }),
     [me?.maxContentRating, renderLabel, i18n.locale],
   )
-  const statusChips = useMemo(
-    () => statusOptions.map((o) => ({ ...o, color: statusColor(seriesStatusVisual(STATUS_VISUAL[o.value] ?? '').color) })),
-    [statusOptions],
-  )
+  const statusChips = useMemo(() => statusOptions.map((o) => ({ ...o, color: statusColor(seriesStatusVisual(STATUS_VISUAL[o.value] ?? '').color) })), [statusOptions])
   const labelsOf = (options: { value: string; label: string }[], values: string[]) => values.map((v) => options.find((o) => o.value === v)?.label ?? v).join(', ')
   const rules = liveRules(terms.state)
   const thisYear = YEAR_MAX - 1
   const chaptersSet = chapters[0] > CHAPTER_MIN || chapters[1] < CHAPTER_MAX
   const yearsSet = years[0] > YEAR_MIN || years[1] < YEAR_MAX
   const chapterMax = chapters[1] >= CHAPTER_MAX ? `${CHAPTER_MAX}+` : `${chapters[1]}`
-
   const slots: FilterSlot[] = [
     { id: 'terms', icon: IconTag, label: t`Genres`, title: t`Genres and tags`, value: rules.length > 0 ? <GenreTermsValue rules={rules} /> : null, width: 560, onClear: () => terms.setState({ ...terms.state, genres: {}, tagsIn: [], tagsOut: [], rules: [] }), editor: <TermFilters controls={terms} heading={false} /> },
   ]
@@ -458,12 +379,9 @@ function GenreTermsValue({ rules }: { rules: CatalogueRule[] }) {
   const genres = useGenreOptions()
   return <TermsValue rules={rules} renderGenre={(name) => genres.find((g) => g.value.toLowerCase() === name.toLowerCase())?.label ?? name} />
 }
-
 export interface SeedPick { id: string; title: string; cover: string | null }
 
-export function SeedThumb({ url }: { url: string | null }) {
-  return url ? <img className="seed-thumb" src={url} alt="" loading="lazy" /> : <span className="seed-thumb" aria-hidden />
-}
+export function SeedThumb({ url }: { url: string | null }) { return url ? <img className="seed-thumb" src={url} alt="" loading="lazy" /> : <span className="seed-thumb" aria-hidden /> }
 
 export function SeedPicker({ value, labels, covers, onPick, onRemove }: { value: string[]; labels: Record<string, string>; covers: Record<string, string | null>; onPick: (pick: SeedPick) => void; onRemove: (id: string) => void }) {
   const { t } = useLingui()
@@ -473,7 +391,6 @@ export function SeedPicker({ value, labels, covers, onPick, onRemove }: { value:
   const { data: found } = useMetadataSearch(debounced)
   const coverFor = useLibraryCoverLookup()
   const q = query.trim().toLowerCase()
-
   const rows = useMemo(() => {
     const picked: SeedPick[] = value.map((id) => ({ id, title: labels[id] ?? id, cover: coverFor(id) ?? covers[id] ?? null }))
     const typed = q.length >= 2
@@ -495,7 +412,6 @@ export function SeedPicker({ value, labels, covers, onPick, onRemove }: { value:
     }
     return [...picked, ...more]
   }, [value, labels, covers, coverFor, q, library, found])
-
   return (
     <div className="seed-picker">
       <TextInput size="xs" data-autofocus leftSection={<IconSearch size={16} />} placeholder={t`Search series`} aria-label={t`Search series`} value={query} onChange={(e) => setQuery(e.currentTarget.value)} />

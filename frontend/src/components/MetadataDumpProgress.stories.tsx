@@ -9,19 +9,15 @@ import MetadataDumpProgress, { DumpProgressBar } from './MetadataDumpProgress'
 
 const indexingDump: DumpProgress = { ...downloadingDump, phase: 'indexing', indexProgress: 0.42, bytesPerSecond: null, estimatedSecondsRemaining: 75 }
 const meta = {
-  component: MetadataDumpProgress, tags: ['ai-generated'], parameters: { layout: 'padded' },
-  beforeEach: () => { notifications.clean(); return () => notifications.clean() },
+  component: MetadataDumpProgress, tags: ['ai-generated'], parameters: { layout: 'padded' }, beforeEach: () => { notifications.clean(); return () => notifications.clean() },
 } satisfies Meta<typeof MetadataDumpProgress>
 export default meta
 type Story = StoryObj<typeof meta>
 type BarStory = StoryObj<typeof DumpProgressBar>
-
 const toast = (p: DumpProgress, run: (b: Scope) => Promise<unknown>): Story => ({
-  parameters: { msw: [getJson('/settings/metadata/dump-progress', p)] },
-  play: async ({ canvasElement }) => { await run(bodyOf(canvasElement)) },
+  parameters: { msw: [getJson('/settings/metadata/dump-progress', p)] }, play: async ({ canvasElement }) => { await run(bodyOf(canvasElement)) },
 })
 const bar = (progress: DumpProgress, play?: BarStory['play']): BarStory => ({ render: () => <DumpProgressBar progress={progress} />, ...(play ? { play } : {}) })
-
 export const ToastWhileDownloading = toast(downloadingDump, (b) => seeText(b, 'Downloading metadata database', '62%', /207 MB of 333 MB/))
 export const ToastWhileIndexing = toast(indexingDump, (b) => seeText(b, 'Building metadata search indexes', '42%', /left$/))
 export const QuietWhenIdle = toast(idleDump, async (b) => { await new Promise((r) => setTimeout(r, 150)); await noText(b, 'Downloading metadata database') })

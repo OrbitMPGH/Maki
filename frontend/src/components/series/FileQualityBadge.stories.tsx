@@ -7,9 +7,7 @@ import { FileQualityBadge } from './FileQualityBadge'
 const meta = { component: FileQualityBadge, tags: ['ai-generated'], args: { quality: fileQuality(1) } } satisfies Meta<typeof FileQualityBadge>
 export default meta
 type Story = StoryObj<typeof meta>
-
 const q = (id: number, patch?: Parameters<typeof fileQuality>[1], play?: Story['play']): Story => ({ args: { quality: fileQuality(id, patch) }, ...(play ? { play } : {}) })
-
 export const Scanlator = q(1, { cutoffMet: true }, async ({ canvas }) => { await seeText(canvas, /Scanlator/); await noText(canvas, /Below the series' upgrade cutoff/) })
 export const Official = q(2, { tier: 'official', group: null, score: 91, cutoffMet: true, imageFormat: 'webp', medianWidth: 1600 })
 export const Volume = q(3, { tier: 'volume', group: null, score: 120, cutoffMet: true, medianWidth: 2000 })

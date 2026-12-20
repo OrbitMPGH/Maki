@@ -12,7 +12,6 @@ const pastTheDelay = () => new Promise((r) => setTimeout(r, 500))
 const DATE_TIP = 'Tuesday 9 December 2026, 14:02'
 const CH_TIP = 'Chapter 142 of 143, downloaded from MangaDex'
 const LONG_TITLE = 'A Title Too Long For Its Column'
-
 const delayed = () => (
   <div style={{ display: 'flex', gap: 16, paddingTop: 80 }}>
     <button type="button" data-tip="Mark as read">Mark</button>
@@ -27,7 +26,6 @@ const mixed = () => (
     <Tooltip label="Contained in a volume file" position="right"><span tabIndex={0}>Vol. 1</span></Tooltip>
   </div>
 )
-
 const meta = {
   component: TipLayer, tags: ['ai-generated'], parameters: { layout: 'padded' },
   render: () => (
@@ -45,11 +43,7 @@ type Story = StoryObj<typeof meta>
 const tipStory = (
   fn: (ctx: { canvas: Scope; tip: HTMLElement; userEvent: TipUser; canvasElement: HTMLElement }) => Promise<void>,
   render?: Story['render'],
-): Story => ({
-  ...(render && { render }),
-  play: async ({ canvas, canvasElement, userEvent }) => fn({ canvas, tip: await tipOf(canvasElement), userEvent, canvasElement }),
-})
-
+): Story => ({ ...(render && { render }), play: async ({ canvas, canvasElement, userEvent }) => fn({ canvas, tip: await tipOf(canvasElement), userEvent, canvasElement }) })
 export const OnHover: Story = tipStory(async ({ canvas, tip, userEvent }) => {
   await waitFor(() => expect(tip).toHaveAttribute('aria-hidden', 'true'))
   const mark = await hoverBtn(canvas, userEvent, 'Mark')
@@ -74,8 +68,7 @@ export const RepeatedTitleNotDescribed: Story = tipStory(async ({ canvas, tip, u
   await expect(link).toHaveFocus(); await expect(link).not.toHaveAttribute('aria-describedby')
 })
 export const DelayedShowsAfterItsWait: Story = tipStory(async ({ canvas, tip, userEvent, canvasElement }) => {
-  await waitFor(() => expect(tip).toHaveAttribute('aria-hidden', 'true'))
-  ;(canvasElement.ownerDocument.activeElement as HTMLElement | null)?.blur?.()
+  await waitFor(() => expect(tip).toHaveAttribute('aria-hidden', 'true'));(canvasElement.ownerDocument.activeElement as HTMLElement | null)?.blur?.()
   await hoverBtn(canvas, userEvent, 'No tip'); await hoverBtn(canvas, userEvent, '4m ago')
   await expect(tip).not.toHaveAttribute('data-open')
   await hasText(tip, DATE_TIP); await expect(tip).toHaveAttribute('data-open')

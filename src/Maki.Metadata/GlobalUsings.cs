@@ -1,0 +1,14 @@
+global using System.Buffers;
+global using System.Buffers.Binary;
+global using System.Collections.Concurrent;
+global using System.Runtime.CompilerServices;
+global using System.Runtime.InteropServices;
+global using System.Security.Cryptography;
+global using Maki.Core.Entities;
+global using Maki.Core.Recommendations;
+global using Maki.Metadata.Catalogue;
+global using Maki.Metadata.Embedding;
+global using Maki.Metadata.MangaBaka;
+global using Maki.Metadata.RecoGraph;
+global using Maki.Metadata.Taste;
+global using SQLitePCL;

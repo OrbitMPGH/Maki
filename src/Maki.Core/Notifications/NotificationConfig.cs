@@ -1,54 +1,38 @@
 namespace Maki.Core.Notifications;
 
-public sealed class NotificationFields(IReadOnlyDictionary<string, string> values)
-{
+public sealed class NotificationFields(IReadOnlyDictionary<string, string> values) {
     public string? this[string key] =>
         values.TryGetValue(key, out var v) && !string.IsNullOrWhiteSpace(v) ? v : null;
-
     public string Require(string key) =>
         this[key] ?? throw new InvalidOperationException($"Notification field '{key}' is not configured");
-
     public bool Flag(string key) => bool.TryParse(this[key], out var b) && b;
     public int? Int(string key) => int.TryParse(this[key], out var i) ? i : null;
 }
 
-public static class NotificationConfig
-{
+public static class NotificationConfig {
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
-
     public record DiscordConfig(string? WebhookUrl);
     public record WebhookConfig(string? Url, string? BearerToken);
-
     public static DiscordConfig Discord(string json) => Parse<DiscordConfig>(json) ?? new(null);
     public static WebhookConfig Webhook(string json) => Parse<WebhookConfig>(json) ?? new(null, null);
-
-    public static NotificationFields Fields(string json)
-    {
+    public static NotificationFields Fields(string json) {
         var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (string.IsNullOrWhiteSpace(json)) return new(dict);
-        try
-        {
+        try {
             using var doc = JsonDocument.Parse(json);
             if (doc.RootElement.ValueKind != JsonValueKind.Object) return new(dict);
             foreach (var prop in doc.RootElement.EnumerateObject())
-            {
-                dict[prop.Name] = prop.Value.ValueKind switch
-                {
+                dict[prop.Name] = prop.Value.ValueKind switch {
                     JsonValueKind.String => prop.Value.GetString() ?? "",
                     JsonValueKind.Null => "",
                     _ => prop.Value.GetRawText(),
                 };
-            }
-        }
-        catch (JsonException) { }
-
+        } catch (JsonException) { }
         return new(dict);
     }
 
-    private static T? Parse<T>(string json)
-    {
+    private static T? Parse<T>(string json) {
         if (string.IsNullOrWhiteSpace(json)) return default;
-        try { return JsonSerializer.Deserialize<T>(json, Options); }
-        catch (JsonException) { return default; }
+        try { return JsonSerializer.Deserialize<T>(json, Options); } catch (JsonException) { return default; }
     }
 }

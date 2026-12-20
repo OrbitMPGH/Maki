@@ -15,14 +15,9 @@ async function stepTo(el: HTMLElement, user: { keyboard: (k: string) => Promise<
   for (let i = 0; i < steps; i++) await user.keyboard('{ArrowRight}')
   return b
 }
-
-const meta = {
-  component: RewindIntro, tags: ['ai-generated'], parameters: { layout: 'fullscreen' },
-  args: { stats, label: '2026', onClose: fn() },
-} satisfies Meta<typeof RewindIntro>
+const meta = { component: RewindIntro, tags: ['ai-generated'], parameters: { layout: 'fullscreen' }, args: { stats, label: '2026', onClose: fn() } } satisfies Meta<typeof RewindIntro>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const AllSlides: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const b = await stepTo(canvasElement, userEvent, 0)
@@ -34,10 +29,7 @@ export const AllSlides: Story = {
 }
 export const SingleFinish: Story = {
   args: { stats: { ...stats, finished: stats.finished.slice(0, 1) } },
-  play: async ({ canvasElement, userEvent }) => {
-    const b = await stepTo(canvasElement, userEvent, 7)
-    await waitFor(() => expect(b.getByText('The Ninth Kitchen')).toBeVisible())
-  },
+  play: async ({ canvasElement, userEvent }) => { const b = await stepTo(canvasElement, userEvent, 7); await waitFor(() => expect(b.getByText('The Ninth Kitchen')).toBeVisible()) },
 }
 export const SingleDrop: Story = {
   args: { stats: { ...stats, dropped: stats.dropped.slice(0, 1) } },

@@ -6,19 +6,9 @@ import { ModalFooter, ModalHeading } from './ui/ModalShell'
 import { MODAL_SIZE } from './ui/modalSizes'
 
 export interface FormModalProps extends Omit<ModalProps, 'title' | 'children'> {
-  title: ReactNode
-  description?: ReactNode
-  children: ReactNode
-  status?: ReactNode
-  actions?: ReactNode
-  submitLabel?: ReactNode
-  cancelLabel?: ReactNode
-  onSubmit?: () => void
-  submitLoading?: boolean
-  submitDisabled?: boolean
-  submitColor?: string
-  footer?: boolean
-  gap?: 'xs' | 'sm' | 'md' | 'lg' | false
+  title: ReactNode; description?: ReactNode; children: ReactNode; status?: ReactNode; actions?: ReactNode; submitLabel?: ReactNode;
+  cancelLabel?: ReactNode; onSubmit?: () => void; submitLoading?: boolean; submitDisabled?: boolean; submitColor?: string; footer?: boolean;
+  gap?: 'xs' | 'sm' | 'md' | 'lg' | false;
 }
 
 export function FormModal({
@@ -44,10 +34,7 @@ export function FormModal({
   const showFooter = footer && (actions !== undefined || submitLabel !== undefined || status !== undefined)
   return (
     <Modal
-      {...rest}
-      onClose={onClose}
-      size={size}
-      fullScreen={fullScreen ?? (size === MODAL_SIZE.xwide ? phone : undefined)}
+      {...rest} onClose={onClose} size={size} fullScreen={fullScreen ?? (size === MODAL_SIZE.xwide ? phone : undefined)}
       title={<ModalHeading title={title} description={description} />}
     >
       {gap === false ? children : <Stack gap={gap}>{children}</Stack>}
@@ -55,12 +42,8 @@ export function FormModal({
         <ModalFooter status={status}>
           {actions ?? (
             <>
-              <Button variant="default" onClick={onClose}>
-                {cancelLabel ?? <Trans>Cancel</Trans>}
-              </Button>
-              <Button color={submitColor} loading={submitLoading} disabled={submitDisabled} onClick={onSubmit}>
-                {submitLabel}
-              </Button>
+              <Button variant="default" onClick={onClose}>{cancelLabel ?? <Trans>Cancel</Trans>}</Button>
+              <Button color={submitColor} loading={submitLoading} disabled={submitDisabled} onClick={onSubmit}> {submitLabel} </Button>
             </>
           )}
         </ModalFooter>

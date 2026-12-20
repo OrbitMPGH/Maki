@@ -18,11 +18,7 @@ const reported: number[][] = []
 const events: string[] = []
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const serverImage = (root: HTMLElement) => root.querySelector<HTMLImageElement>('img.reader-enhanced-server')
-
-const READY: ServerEnhance = {
-  chapterId: 4401, model: 'maki-2x', pageVersion: 'v1', states: new Map([[0, 'ready']]),
-  shown: new Set(), reportShown: () => {}, reportMissing: () => {},
-}
+const READY: ServerEnhance = { chapterId: 4401, model: 'maki-2x', pageVersion: 'v1', states: new Map([[0, 'ready']]), shown: new Set(), reportShown: () => {}, reportMissing: () => {} }
 
 function Harness({ standby: init = true, stretchedSibling = false, server: given = null, readyLater = false }: {
   standby?: boolean; stretchedSibling?: boolean; server?: ServerEnhance | null; readyLater?: boolean
@@ -34,14 +30,9 @@ function Harness({ standby: init = true, stretchedSibling = false, server: given
   const [siblingBox, setSiblingBox] = useState<HTMLDivElement | null>(null)
   const [standby, setStandby] = useState(init)
   const [covered, setCovered] = useState(false)
-  const [enhance] = useState<PageEnhance>(() => ({
-    mode: 'auto', preset: null, engine: null,
-    scope: new EnhanceScope(undefined, (pages) => reported.push([...pages])), layout: 'contain',
-  }))
-
+  const [enhance] = useState<PageEnhance>(() => ({ mode: 'auto', preset: null, engine: null, scope: new EnhanceScope(undefined, (pages) => reported.push([...pages])), layout: 'contain' }))
   useEffect(() => { const el = new Image(); el.src = SRC; void el.decode().then(() => setImage(el)) }, [])
   const shared = { image: image!, src: SRC, region: FULL_REGION, rotate: 0 as const, enhance }
-
   return (
     <>
       <button type="button" onClick={() => setStandby(false)}>Show page</button>
@@ -62,11 +53,8 @@ function Harness({ standby: init = true, stretchedSibling = false, server: given
     </>
   )
 }
-
 const meta = {
-  title: 'pages/reader/EnhancedPage',
-  component: Harness,
-  beforeEach: () => { reported.length = 0; events.length = 0 },
+  title: 'pages/reader/EnhancedPage', component: Harness, beforeEach: () => { reported.length = 0; events.length = 0 },
 } satisfies Meta<typeof Harness>
 
 export default meta
@@ -99,7 +87,6 @@ function watchFades(root: HTMLElement) {
   observer.observe(root, { subtree: true, attributes: true, attributeFilter: ['data-fade'] })
   return observer
 }
-
 const waitCanvas = (el: HTMLElement) => waitFor(() => expect(el.querySelector('canvas.reader-enhanced')).not.toBeNull())
 const waitServer = (el: HTMLElement, timeout?: number) =>
   waitFor(() => { const img = serverImage(el); expect(img?.dataset.enhanced).toBe('true'); return img! }, timeout ? { timeout } : undefined)
@@ -114,7 +101,6 @@ async function runFadeCheck(el: HTMLElement, trigger: () => Promise<void>, opts:
   if (opts.postWait) await wait(opts.postWait)
   observer.disconnect()
 }
-
 export const StandbyIsNotMeasured: Story = {
   play: async ({ canvas: c, canvasElement: el, userEvent: u }) => {
     await waitCanvas(el)
@@ -126,20 +112,13 @@ export const StandbyIsNotMeasured: Story = {
     await expect(reported.flat()).not.toContain(0)
   },
 }
-
 export const SameSizeFollowsAStretchedPage: Story = {
-  args: { standby: false, stretchedSibling: true },
-  play: async () => { await waitFor(() => expect(reported.at(-1)).toEqual(expect.arrayContaining([0, 1]))) },
+  args: { standby: false, stretchedSibling: true }, play: async () => { await waitFor(() => expect(reported.at(-1)).toEqual(expect.arrayContaining([0, 1]))) },
 }
-
 export const ReadyUpscaleShowsOnAPlainPage: Story = {
   args: { standby: false, server: READY },
-  play: async ({ canvasElement: el }) => {
-    await expect((await waitServer(el)).getAttribute('src')).toContain('/reader/chapter/4401/page/0/enhanced')
-    await expect(reported.flat()).not.toContain(0)
-  },
+  play: async ({ canvasElement: el }) => { await expect((await waitServer(el)).getAttribute('src')).toContain('/reader/chapter/4401/page/0/enhanced'); await expect(reported.flat()).not.toContain(0) },
 }
-
 export const UpscaleFadesInOnAPageOnScreen: Story = {
   args: { standby: false, readyLater: true },
   beforeEach: allowMotion,
@@ -151,7 +130,6 @@ export const UpscaleFadesInOnAPageOnScreen: Story = {
     await waitFor(() => expect(serverImage(el)?.dataset.fade).toBeUndefined())
   },
 }
-
 export const ReadyUpscaleOnATurnDoesNotFade: Story = {
   args: { standby: true, server: READY },
   beforeEach: async () => {
@@ -167,7 +145,6 @@ export const ReadyUpscaleOnATurnDoesNotFade: Story = {
     await expect(events).toContain('showing:true')
   },
 }
-
 export const ReadyUpscaleStillLoadingOnATurnDoesNotFade: Story = {
   args: { standby: true, server: { ...READY, pageVersion: 'slow' } },
   beforeEach: allowMotion,
@@ -185,7 +162,6 @@ export const ReadyUpscaleStillLoadingOnATurnDoesNotFade: Story = {
     await expect(events).toContain('showing:true')
   },
 }
-
 export const NoFadeUnderReducedMotion: Story = {
   args: { standby: false, readyLater: true },
   beforeEach: () => { const restore = allowMotion(); setA11yPref('reduceMotion', 'always'); return () => { setA11yPref('reduceMotion', 'system'); restore() } },

@@ -9,25 +9,15 @@ import { clickBtn, isChecked, isDisabled, noText, seeRole, seeText, withMaxWidth
 import {
   AppearanceSection, DiscoverSection, HomeSectionsSection, LanguageSection, SeriesPageSection, TitleLanguageSection,
 } from './PreferenceCards'
-
-const meta = {
-  component: DiscoverSection,
-  tags: ['ai-generated'],
-  parameters: { layout: 'padded', msw: settingsMsw() },
-  decorators: [withMaxWidth(820)],
-} satisfies Meta<typeof DiscoverSection>
+const meta = { component: DiscoverSection, tags: ['ai-generated'], parameters: { layout: 'padded', msw: settingsMsw() }, decorators: [withMaxWidth(820)] } satisfies Meta<typeof DiscoverSection>
 
 export default meta
 type Story = StoryObj<typeof meta>
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
-
 const make = (Comp?: ComponentType) => (fn: (ctx: PlayCtx) => Promise<unknown>, ...h: HttpHandler[]): Story => ({
-  ...(Comp ? { render: () => <Comp /> } : {}),
-  ...(h.length ? { parameters: { msw: settingsMsw(...h) } } : {}),
-  play: async (ctx) => { await fn(ctx) },
+  ...(Comp ? { render: () => <Comp /> } : {}), ...(h.length ? { parameters: { msw: settingsMsw(...h) } } : {}), play: async (ctx) => { await fn(ctx) },
 })
 const uiPatch = (patch: Partial<typeof uiSettings>) => getJson('/settings/ui', { ...uiSettings, ...patch })
-
 const discover = make()
 export const ContentRating = discover(async ({ canvas, userEvent }) => {
   const suggestive = await canvas.findByRole('button', { name: /^Suggestive/ })
@@ -50,7 +40,6 @@ export const SeriesPage = make(SeriesPageSection)(async ({ canvas }) => {
   await isChecked(canvas, 'switch', /^More like this/, false)
   await isChecked(canvas, 'switch', /^Related series/)
 }, uiPatch({ seriesSections: { related: true, similar: false } }))
-
 const home = make(HomeSectionsSection)
 export const HomeAndStartPage = home(async ({ canvas }) => {
   await waitFor(() => expect(canvas.getByRole('link', { name: /Edit Home layout/ })).toHaveAttribute('href', '/home?edit=1'))
@@ -65,7 +54,6 @@ export const HomeWithoutLocalDatabase = home(async ({ canvas }) => {
   await seeRole(canvas, 'link', /Edit Home layout/)
   await waitFor(() => expect(canvas.queryByRole('link', { name: /Edit Discover layout/ })).toBeNull())
 }, getJson('/settings/metadata', { dumpPresent: false, dumpSizeBytes: null, dumpRefreshedAt: null, dumpDownloadFailed: false }))
-
 const appearance = make(AppearanceSection)
 export const ReduceMotion = appearance(async ({ canvas, userEvent }) => {
   await userEvent.click(within(await canvas.findByRole('radiogroup', { name: 'Reduce motion' })).getByRole('radio', { name: 'Always' }))

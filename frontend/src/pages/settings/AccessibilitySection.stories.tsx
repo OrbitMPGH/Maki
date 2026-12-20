@@ -1,9 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
-import {
-  clickRole, isChecked, seeRole, withMaxWidth, withWidth, type ClickUser, type Scope,
-} from '../../../.storybook/storyHelpers'
+import { clickRole, isChecked, seeRole, withMaxWidth, withWidth, type ClickUser, type Scope } from '../../../.storybook/storyHelpers'
 import { reloadA11yPrefs, setA11yPref, watchSystemA11y } from '../../lib/a11yPrefs'
 import themeInit from '../../../public/theme-init.js?raw'
 import { AccessibilitySection } from './AccessibilitySection'
@@ -12,34 +10,18 @@ const root = () => document.documentElement
 const A11Y_KEYS = ['reduceMotion', 'contrast', 'transparency', 'cvd', 'targets', 'links', 'textScale', 'font', 'textSpacing']
 const a11yAttributes = () => Object.fromEntries(A11Y_KEYS.map((key) => [key, root().dataset[key]]))
 const clearA11yAttributes = () => { for (const key of A11Y_KEYS) delete root().dataset[key] }
-const pickRadio = async (c: Scope, u: ClickUser, group: string, option: string) =>
-  u.click(within(await c.findByRole('radiogroup', { name: group })).getByRole('radio', { name: option }))
-
-const meta = {
-  component: AccessibilitySection,
-  tags: ['ai-generated'],
-  parameters: { layout: 'padded', msw: settingsMsw() },
-  decorators: [withMaxWidth(820)],
-} satisfies Meta<typeof AccessibilitySection>
+const pickRadio = async (c: Scope, u: ClickUser, group: string, option: string) => u.click(within(await c.findByRole('radiogroup', { name: group })).getByRole('radio', { name: option }))
+const meta = { component: AccessibilitySection, tags: ['ai-generated'], parameters: { layout: 'padded', msw: settingsMsw() }, decorators: [withMaxWidth(820)] } satisfies Meta<typeof AccessibilitySection>
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 const radioChecks = (group: string, key: string, pairs: [string, string | undefined][]): Story => ({
   play: async ({ canvas, userEvent }) => {
-    for (const [opt, expected] of pairs) {
-      await pickRadio(canvas, userEvent, group, opt)
-      await waitFor(() => expect(root().dataset[key]).toBe(expected))
-    }
+    for (const [opt, expected] of pairs) { await pickRadio(canvas, userEvent, group, opt); await waitFor(() => expect(root().dataset[key]).toBe(expected)) }
   },
 })
-
 export const Default: Story = {
-  play: async ({ canvas }) => {
-    await seeRole(canvas, 'radiogroup', 'Text size')
-    await isChecked(canvas, 'switch', 'Larger controls', false)
-    await expect(root().dataset.cvd).toBeUndefined()
-  },
+  play: async ({ canvas }) => { await seeRole(canvas, 'radiogroup', 'Text size'); await isChecked(canvas, 'switch', 'Larger controls', false); await expect(root().dataset.cvd).toBeUndefined() },
 }
 export const HighContrast = radioChecks('High contrast', 'contrast', [['On', 'more'], ['Off', undefined]])
 export const ColourBlindPalette = radioChecks('Colour-blind palette', 'cvd', [['Red-green', 'redgreen'], ['Blue-yellow', 'blueyellow']])
@@ -53,11 +35,7 @@ export const TextSize: Story = {
 export const Switches: Story = {
   play: async ({ canvas, userEvent }) => {
     for (const name of ['Larger controls', 'Underline links', 'Wider text spacing']) await clickRole(canvas, userEvent, 'switch', name)
-    await waitFor(() => {
-      expect(root().dataset.targets).toBe('large')
-      expect(root().dataset.links).toBe('underline')
-      expect(root().dataset.textSpacing).toBe('wide')
-    })
+    await waitFor(() => { expect(root().dataset.targets).toBe('large'); expect(root().dataset.links).toBe('underline'); expect(root().dataset.textSpacing).toBe('wide') })
   },
 }
 export const NarrowAtLargeText: Story = {
@@ -93,17 +71,11 @@ export const FollowsOtherTabs: Story = {
       window.dispatchEvent(new StorageEvent('storage', { key: 'maki-a11y' }))
       await waitFor(() => expect(root().dataset.cvd).toBe('redgreen'))
       await isChecked(within(await canvas.findByRole('radiogroup', { name: 'Colour-blind palette' })), 'radio', 'Red-green')
-    } finally {
-      stop()
-    }
+    } finally { stop() }
   },
 }
 export const SavedChoices: Story = {
-  beforeEach: () => {
-    setA11yPref('palette', 'blueyellow')
-    setA11yPref('toastTiming', 'persist')
-    setA11yPref('readableFont', true)
-  },
+  beforeEach: () => { setA11yPref('palette', 'blueyellow'); setA11yPref('toastTiming', 'persist'); setA11yPref('readableFont', true) },
   play: async ({ canvas }) => {
     await isChecked(within(await canvas.findByRole('radiogroup', { name: 'Notification timing' })), 'radio', 'Until dismissed')
     await isChecked(canvas, 'switch', 'Readable font')
@@ -116,8 +88,7 @@ export const MatchesFirstPaint: Story = {
     const records = [
       {},
       { reduceMotion: 'always', contrast: 'on', transparency: 'reduce', palette: 'redgreen', largeTargets: true, underlineLinks: true, textScale: 175, readableFont: true, wideSpacing: true, toastTiming: 'longer' },
-      { contrast: 'off', palette: 'blueyellow', textScale: 125 },
-      { palette: 'purple', textScale: 130, largeTargets: 'yes', contrast: 'loud' },
+      { contrast: 'off', palette: 'blueyellow', textScale: 125 }, { palette: 'purple', textScale: 130, largeTargets: 'yes', contrast: 'loud' },
     ]
     try {
       for (const record of records) {

@@ -11,33 +11,20 @@ import { formatRating, type RatingCategory, type RatingPrecision } from '../lib/
 import { ratingWordFor } from '../lib/ratingWords'
 
 export interface RatingSettings { precision: RatingPrecision; categories: RatingCategory[] }
-
 export const MAX_ENABLED_CATEGORIES = 8
 export const MAX_CUSTOM_CATEGORIES = 8
 export const ENDING_KEY = 'ending'
 export const RATING_SETTINGS_KEY = ['settings', 'ratings']
-
 const BUILTIN_LABELS: Record<string, MessageDescriptor> = {
-  story: msg`Story`,
-  characters: msg`Characters`,
-  art: msg`Art`,
-  enjoyment: msg`Enjoyment`,
-  pacing: msg`Pacing`,
-  world: msg`World`,
-  originality: msg`Originality`,
-  ending: msg`Ending`,
+  story: msg`Story`, characters: msg`Characters`, art: msg`Art`, enjoyment: msg`Enjoyment`, pacing: msg`Pacing`, world: msg`World`,
+  originality: msg`Originality`, ending: msg`Ending`,
 }
-
-const DEFAULT_SETTINGS: RatingSettings = {
-  precision: 'whole',
-  categories: Object.keys(BUILTIN_LABELS).map((key, i) => ({ key, name: null, enabled: i < 4, weight: 1 })),
-}
+const DEFAULT_SETTINGS: RatingSettings = { precision: 'whole', categories: Object.keys(BUILTIN_LABELS).map((key, i) => ({ key, name: null, enabled: i < 4, weight: 1 })) }
 
 export function useRatingSettings(enabled = true) {
   const query = useApiQuery<RatingSettings>(RATING_SETTINGS_KEY, '/settings/ratings', { staleTime: Infinity, enabled })
   return { ...query, settings: query.data ?? DEFAULT_SETTINGS }
 }
-
 export const useSaveRatingSettings = () =>
   useOptimisticMutation(
     (settings: RatingSettings) => apiPut<RatingSettings>('/settings/ratings', settings),
@@ -67,11 +54,7 @@ export function useRatingText() {
 
 export function useCategoryLabel() {
   const { i18n } = useLingui()
-  return useCallback(
-    (category: Pick<RatingCategory, 'key' | 'name'>) =>
-      category.name ?? (BUILTIN_LABELS[category.key] ? i18n._(BUILTIN_LABELS[category.key]) : category.key),
-    [i18n],
-  )
+  return useCallback((category: Pick<RatingCategory, 'key' | 'name'>) => category.name ?? (BUILTIN_LABELS[category.key] ? i18n._(BUILTIN_LABELS[category.key]) : category.key), [i18n])
 }
 
 export function useSetRatingBreakdown() {
@@ -80,18 +63,11 @@ export function useSetRatingBreakdown() {
     ({ seriesId, scores }: { seriesId: number; scores: Record<string, number> }) =>
       apiPut<{ ratingBreakdown: Record<string, number> | null }>(`/series/${seriesId}/rating/breakdown`, { scores }),
     {
-      // Serialize saves because each replaces the entire breakdown map.
       scope: { id: 'rating-breakdown' },
       ...optimistic(qc, ({ seriesId, scores }: { seriesId: number; scores: Record<string, number> }) => [
-        {
-          key: ['series', seriesId],
-          refetchOnSuccess: false,
-          update: (old: SeriesDto) => ({ ...old, ratingBreakdown: Object.keys(scores).length ? scores : null }),
-        },
+        { key: ['series', seriesId], refetchOnSuccess: false, update: (old: SeriesDto) => ({ ...old, ratingBreakdown: Object.keys(scores).length ? scores : null }) },
       ]),
-      onSuccess: ({ ratingBreakdown }, { seriesId }) => {
-        qc.setQueryData<SeriesDto>(['series', seriesId], (old) => (old ? { ...old, ratingBreakdown } : old))
-      },
+      onSuccess: ({ ratingBreakdown }, { seriesId }) => { qc.setQueryData<SeriesDto>(['series', seriesId], (old) => (old ? { ...old, ratingBreakdown } : old)) },
     },
   )
 }

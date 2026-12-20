@@ -1,17 +1,7 @@
 import { DropFolderSection } from '../DropFolderSection'
 import {
-  AutoTagRulesSection,
-  CreditScanSection,
-  LibraryFilesSection,
-  MetadataSection,
-  NameParsingSection,
-  NamingSection,
-  NewSeriesDefaultsSection,
-  RecommendationIndexSection,
-  RecycleBinSection,
-  RootFolderRulesSection,
-  RootFoldersSection,
-  WatermarkSection,
+  AutoTagRulesSection, CreditScanSection, LibraryFilesSection, MetadataSection, NameParsingSection, NamingSection,
+  NewSeriesDefaultsSection, RecommendationIndexSection, RecycleBinSection, RootFolderRulesSection, RootFoldersSection, WatermarkSection,
 } from '../LibraryCards'
 import { PageConversionSection } from '../PageConversionSection'
 import { UpscalingSection } from '../UpscalingSection'

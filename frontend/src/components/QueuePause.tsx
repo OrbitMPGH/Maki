@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Button, Group, Popover, Stack, Text, TextInput } from '@mantine/core'
 import { IconClockPlay, IconPlayerPause, IconPlayerPlay, IconWorld } from '../lib/icons'
-import { notifications } from '../lib/toast'
+import { errToast } from '../lib/toast'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { usePauseQueue, useQueuePause, useResumeQueue, useResumeSeriesQueue, useSources } from '../api/hooks'
 import { formatBytes, formatDateTime, formatTime } from '../format'
@@ -11,16 +11,10 @@ import { DrillBack, DrillChoices, DrillRow, useDrillPages } from './ui/DrillPane
 import { Callout } from './ui/Callout'
 
 const ALL_SOURCES = '*'
-
 type ResumeChoice = 'manual' | 'hour' | 'tomorrow' | 'custom'
-
 const TOMORROW_MORNING_HOUR = 8
 
-/** "14:00" for a time later today, the date and time for anything further out. */
-function untilText(until: string): string {
-  const date = new Date(until)
-  return date.toDateString() === new Date().toDateString() ? formatTime(date) : formatDateTime(date)
-}
+function untilText(until: string): string { const date = new Date(until); return date.toDateString() === new Date().toDateString() ? formatTime(date) : formatDateTime(date) }
 
 function toLocalInput(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0')
@@ -30,46 +24,30 @@ function toLocalInput(date: Date): string {
 function resumeTime(choice: ResumeChoice, custom: string): Date | null {
   const now = new Date()
   if (choice === 'hour') return new Date(now.getTime() + 60 * 60 * 1000)
-  if (choice === 'tomorrow') {
-    const morning = new Date(now)
-    morning.setDate(morning.getDate() + 1)
-    morning.setHours(TOMORROW_MORNING_HOUR, 0, 0, 0)
-    return morning
-  }
-  if (choice === 'custom') {
-    const picked = new Date(custom)
-    return Number.isNaN(picked.getTime()) ? null : picked
-  }
+  if (choice === 'tomorrow') { const morning = new Date(now); morning.setDate(morning.getDate() + 1); morning.setHours(TOMORROW_MORNING_HOUR, 0, 0, 0); return morning }
+  if (choice === 'custom') { const picked = new Date(custom); return Number.isNaN(picked.getTime()) ? null : picked }
   return null
 }
-
 type PausePage = 'main' | 'scope' | 'resume'
-
 const PAUSE_PARENTS: Record<PausePage, PausePage> = { main: 'main', scope: 'main', resume: 'main' }
 
-/** A drill panel for pausing every scraper download, or one source's. */
 export function QueuePauseButton() {
   const { t } = useLingui()
   const sourceLabel = useSourceLabel()
   const sources = useSources().data
   const pause = usePauseQueue()
   const pages = useDrillPages<PausePage>('main', PAUSE_PARENTS)
-
   const [open, setOpen] = useState(false)
   const [scope, setScope] = useState(ALL_SOURCES)
   const [choice, setChoice] = useState<ResumeChoice>('manual')
   const [custom, setCustom] = useState('')
-
   const scopeOptions = useMemo(
     () => [
       { value: ALL_SOURCES, label: t`All sources` },
-      ...(sources ?? [])
-        .map((s) => ({ value: s.name, label: sourceLabel(s.name) }))
-        .sort((a, b) => a.label.localeCompare(b.label)),
+      ...(sources ?? []) .map((s) => ({ value: s.name, label: sourceLabel(s.name) })) .sort((a, b) => a.label.localeCompare(b.label)),
     ],
     [sources, sourceLabel, t],
   )
-
   const resumeHint = (option: ResumeChoice): string | undefined => {
     if (option === 'manual') return t`Stays paused until you press Resume.`
     if (option === 'custom') return undefined
@@ -78,57 +56,26 @@ export function QueuePauseButton() {
     return t`Resumes at ${time}.`
   }
   const resumeOptions = [
-    { value: 'manual', label: t`Until I resume` },
-    { value: 'hour', label: t`For 1 hour` },
-    { value: 'tomorrow', label: t`Until tomorrow morning` },
-    { value: 'custom', label: t`Until a time I choose` },
+    { value: 'manual', label: t`Until I resume` }, { value: 'hour', label: t`For 1 hour` },
+    { value: 'tomorrow', label: t`Until tomorrow morning` }, { value: 'custom', label: t`Until a time I choose` },
   ] as const
-
   const resumeAt = resumeTime(choice, custom)
   const invalid = choice === 'custom' && (resumeAt === null || resumeAt.getTime() <= Date.now())
-
-  const openPanel = () => {
-    setCustom(toLocalInput(new Date(Date.now() + 60 * 60 * 1000)))
-    pages.reset()
-    setOpen(true)
-  }
-
+  const openPanel = () => { setCustom(toLocalInput(new Date(Date.now() + 60 * 60 * 1000))); pages.reset(); setOpen(true) }
   const submit = () =>
     pause.mutate(
-      {
-        source: scope === ALL_SOURCES ? undefined : scope,
-        resumeAt: resumeAt?.toISOString(),
-      },
-      {
-        onSuccess: () => setOpen(false),
-        onError: () => notifications.show({ message: t`Couldn't pause the downloads`, color: 'var(--danger)' }),
-      },
+      { source: scope === ALL_SOURCES ? undefined : scope, resumeAt: resumeAt?.toISOString() },
+      { onSuccess: () => setOpen(false), onError: () => errToast(t`Couldn't pause the downloads`), },
     )
-
   return (
-    <Popover
-      opened={open}
-      onChange={setOpen}
-      position="bottom-end"
-      width={320}
-      shadow="md"
-      trapFocus
-      returnFocus
-      closeOnEscape={false}
-    >
+    <Popover opened={open} onChange={setOpen} position="bottom-end" width={320} shadow="md" trapFocus returnFocus closeOnEscape={false}>
       <Popover.Target>
-        <Button
-          variant="default"
-          leftSection={<IconPlayerPause size={16} />}
-          aria-expanded={open}
-          onClick={() => (open ? setOpen(false) : openPanel())}
-        >
+        <Button variant="default" leftSection={<IconPlayerPause size={16} />} aria-expanded={open} onClick={() => (open ? setOpen(false) : openPanel())}>
           <Trans>Pause downloads</Trans>
         </Button>
       </Popover.Target>
       <Popover.Dropdown
-        p={6}
-        aria-label={t`Pause downloads`}
+        p={6} aria-label={t`Pause downloads`}
         onKeyDown={(event) => {
           if (event.key !== 'Escape') return
           event.stopPropagation()
@@ -146,27 +93,17 @@ export function QueuePauseButton() {
                 </Trans>
               </Text>
               <DrillRow
-                ref={pages.rowRef('scope')}
-                icon={IconWorld}
-                label={<Trans>What to pause</Trans>}
-                value={scopeOptions.find((o) => o.value === scope)?.label}
-                onClick={() => pages.open('scope')}
+                ref={pages.rowRef('scope')} icon={IconWorld} label={<Trans>What to pause</Trans>}
+                value={scopeOptions.find((o) => o.value === scope)?.label} onClick={() => pages.open('scope')}
               />
               <DrillRow
-                ref={pages.rowRef('resume')}
-                icon={IconClockPlay}
-                label={<Trans>Resume</Trans>}
-                value={resumeOptions.find((o) => o.value === choice)?.label}
-                onClick={() => pages.open('resume')}
+                ref={pages.rowRef('resume')} icon={IconClockPlay} label={<Trans>Resume</Trans>}
+                value={resumeOptions.find((o) => o.value === choice)?.label} onClick={() => pages.open('resume')}
               />
               {choice === 'custom' && (
                 <div className="drill-field">
                   <TextInput
-                    type="datetime-local"
-                    size="xs"
-                    label={t`Resume at`}
-                    value={custom}
-                    onChange={(e) => setCustom(e.currentTarget.value)}
+                    type="datetime-local" size="xs" label={t`Resume at`} value={custom} onChange={(e) => setCustom(e.currentTarget.value)}
                     error={invalid ? t`Pick a time in the future` : undefined}
                   />
                 </div>
@@ -177,15 +114,7 @@ export function QueuePauseButton() {
             <>
               <DrillBack ref={pages.backRef} title={<Trans>What to pause</Trans>} onBack={pages.back} />
               <div className="drill-scroll">
-                <DrillChoices
-                  label={t`What to pause`}
-                  value={scope}
-                  options={scopeOptions}
-                  onPick={(value) => {
-                    setScope(value)
-                    pages.back()
-                  }}
-                />
+                <DrillChoices label={t`What to pause`} value={scope} options={scopeOptions} onPick={(value) => { setScope(value); pages.back() }} />
               </div>
             </>
           )}
@@ -193,101 +122,66 @@ export function QueuePauseButton() {
             <>
               <DrillBack ref={pages.backRef} title={<Trans>Resume</Trans>} onBack={pages.back} />
               <DrillChoices
-                label={t`Resume`}
-                value={choice}
-                options={resumeOptions.map((o) => ({ ...o, hint: resumeHint(o.value) }))}
-                onPick={(value) => {
-                  setChoice(value as ResumeChoice)
-                  pages.back()
-                }}
+                label={t`Resume`} value={choice} options={resumeOptions.map((o) => ({ ...o, hint: resumeHint(o.value) }))}
+                onPick={(value) => { setChoice(value as ResumeChoice); pages.back() }}
               />
             </>
           )}
         </DrillPanes>
-        <Button fullWidth mt={6} loading={pause.isPending} disabled={invalid} onClick={submit}>
-          <Trans>Pause</Trans>
-        </Button>
+        <Button fullWidth mt={6} loading={pause.isPending} disabled={invalid} onClick={submit}><Trans>Pause</Trans></Button>
       </Popover.Dropdown>
     </Popover>
   )
 }
 
-/**
- * One line per active pause, each with its own Resume, plus one per root folder held for disk space,
- * which lifts by itself. Renders nothing while the queue is running.
- */
 export function QueuePauseBanner({ canManage }: { canManage: boolean }) {
   const { t } = useLingui()
   const sourceLabel = useSourceLabel()
   const pause = useQueuePause().data
   const resume = useResumeQueue()
   const resumeSeries = useResumeSeriesQueue()
-
   const series = pause?.series ?? []
   const diskHolds = pause?.diskHolds ?? []
-  if (!pause || (pause.all === null && pause.sources.length === 0 && series.length === 0 && diskHolds.length === 0)) {
-    return null
-  }
-
-  const failed = () => notifications.show({ message: t`Couldn't resume the downloads`, color: 'var(--danger)' })
+  if (!pause || (pause.all === null && pause.sources.length === 0 && series.length === 0 && diskHolds.length === 0)) { return null }
+  const failed = () => errToast(t`Couldn't resume the downloads`)
   const lines: { key: string; text: string; resume?: () => void; pending?: boolean }[] = []
   if (pause.all) {
     const time = pause.all.until ? untilText(pause.all.until) : null
     lines.push({
-      key: ALL_SOURCES,
-      text: time ? t`Downloads paused until ${time}` : t`Downloads paused`,
-      resume: () => resume.mutate(undefined, { onError: failed }),
-      pending: resume.isPending && resume.variables === undefined,
+      key: ALL_SOURCES, text: time ? t`Downloads paused until ${time}` : t`Downloads paused`,
+      resume: () => resume.mutate(undefined, { onError: failed }), pending: resume.isPending && resume.variables === undefined,
     })
   }
   for (const s of pause.sources) {
     const name = sourceLabel(s.sourceName)
     const time = s.until ? untilText(s.until) : null
     lines.push({
-      key: `source:${s.sourceName}`,
-      text: time ? t`${name} paused until ${time}` : t`${name} paused`,
-      resume: () => resume.mutate(s.sourceName, { onError: failed }),
-      pending: resume.isPending && resume.variables === s.sourceName,
+      key: `source:${s.sourceName}`, text: time ? t`${name} paused until ${time}` : t`${name} paused`,
+      resume: () => resume.mutate(s.sourceName, { onError: failed }), pending: resume.isPending && resume.variables === s.sourceName,
     })
   }
   for (const s of series) {
     const { title } = s
     const time = s.until ? untilText(s.until) : null
     lines.push({
-      key: `series:${s.seriesId}`,
-      text: time ? t`Downloads for ${title} paused until ${time}` : t`Downloads for ${title} paused`,
-      resume: () => resumeSeries.mutate(s.seriesId, { onError: failed }),
-      pending: resumeSeries.isPending && resumeSeries.variables === s.seriesId,
+      key: `series:${s.seriesId}`, text: time ? t`Downloads for ${title} paused until ${time}` : t`Downloads for ${title} paused`,
+      resume: () => resumeSeries.mutate(s.seriesId, { onError: failed }), pending: resumeSeries.isPending && resumeSeries.variables === s.seriesId,
     })
   }
   for (const h of diskHolds) {
     const { path } = h
     const free = formatBytes(h.freeBytes)
     const needed = formatBytes(h.minFreeBytes)
-    lines.push({
-      key: `disk:${h.rootFolderId}`,
-      text: t`Downloads into ${path} wait for disk space: ${free} free, ${needed} wanted`,
-    })
+    lines.push({ key: `disk:${h.rootFolderId}`, text: t`Downloads into ${path} wait for disk space: ${free} free, ${needed} wanted`, })
   }
-
   return (
     <Callout tone="warn" role="alert" icon={IconPlayerPause} mb="md">
       <Stack gap="xs">
         {lines.map((line) => (
           <Group key={line.key} justify="space-between" wrap="nowrap">
-            <Text size="sm" fw={600} style={{ overflowWrap: 'anywhere' }}>
-              {line.text}
-            </Text>
+            <Text size="sm" fw={600} style={{ overflowWrap: 'anywhere' }}> {line.text} </Text>
             {canManage && line.resume && (
-              <Button
-                size="compact-sm"
-                variant="light"
-                leftSection={<IconPlayerPlay size={16} />}
-                loading={line.pending}
-                onClick={line.resume}
-              >
-                <Trans>Resume</Trans>
-              </Button>
+              <Button size="compact-sm" variant="light" leftSection={<IconPlayerPlay size={16} />} loading={line.pending} onClick={line.resume}><Trans>Resume</Trans></Button>
             )}
           </Group>
         ))}

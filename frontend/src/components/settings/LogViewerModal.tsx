@@ -1,88 +1,52 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
-import { ActionIcon, Button, Group, Menu, Modal, SegmentedControl, Select, Text, UnstyledButton } from '@mantine/core'
+import { ActionIcon, Button, Group, Menu, SegmentedControl, Select, Text, UnstyledButton } from '@mantine/core'
 import { useDebouncedValue, useMediaQuery } from '@mantine/hooks'
 import { useQuery } from '@tanstack/react-query'
-import {
-  IconArrowBarToDown,
-  IconCopy,
-  IconDownload,
-  IconPlayerPause,
-  IconPlayerPlay,
-} from '../../lib/icons'
-import {
-  downloadLogs,
-  fetchLiveLogs,
-  fetchLogFile,
-  useLogFiles,
-  type LogEntry,
-  type LogLevelCode,
-  type LogQuery,
-} from '../../api/logs'
-import { ModalHeading } from '../ui/ModalShell'
+import { IconArrowBarToDown, IconCopy, IconDownload, IconPlayerPause, IconPlayerPlay } from '../../lib/icons'
+import { downloadLogs, fetchLiveLogs, fetchLogFile, useLogFiles, type LogEntry, type LogLevelCode, type LogQuery } from '../../api/logs'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import { DelayedLoader } from '../ui/DelayedLoader'
 import { EmptyState } from '../ui/EmptyState'
 import { SearchInput } from '../ui/SearchInput'
 import { errorText } from '../../api/errorText'
 import { copyText } from '../../lib/clipboard'
-import { notifications } from '../../lib/toast'
+import { notifications, errToast } from '../../lib/toast'
 import { formatBytes, formatDateTime, formatNumber, formatTimeWithSeconds } from '../../format'
 import { Tooltip } from '../ui/Tooltip'
+import { FormModal } from '../FormModal'
 
 const LIVE = 'live'
 const POLL_MS = 2000
-/** Failed first live loads before the view says so and waits for Retry. */
 const FIRST_LOAD_TRIES = 4
-/** The most live lines kept on screen; older ones drop off the top as new ones arrive. */
 const LIVE_KEEP = 3000
-
 type MinLevel = 'all' | 'INF' | 'WRN' | 'ERR'
 
 function useLevelNames(): Record<LogLevelCode, string> {
   const { t, i18n } = useLingui()
   return useMemo(
     () => ({
-      VRB: t({ message: 'Verbose', context: 'log level' }),
-      DBG: t({ message: 'Debug', context: 'log level' }),
-      INF: t({ message: 'Information', context: 'log level' }),
-      WRN: t({ message: 'Warning', context: 'log level' }),
-      ERR: t({ message: 'Error', context: 'log level' }),
-      FTL: t({ message: 'Fatal', context: 'log level' }),
+      VRB: t({ message: 'Verbose', context: 'log level' }), DBG: t({ message: 'Debug', context: 'log level' }), INF: t({ message: 'Information', context: 'log level' }),
+      WRN: t({ message: 'Warning', context: 'log level' }), ERR: t({ message: 'Error', context: 'log level' }), FTL: t({ message: 'Fatal', context: 'log level' }),
     }),
     [t, i18n.locale],
   )
 }
 
-function lineText(entry: LogEntry) {
-  const head = `${entry.time} [${entry.level}] ${entry.component}: ${entry.message}`
-  return entry.exception ? `${head}\n${entry.exception}` : head
-}
+function lineText(entry: LogEntry) { const head = `${entry.time} [${entry.level}] ${entry.component}: ${entry.message}`; return entry.exception ? `${head}\n${entry.exception}` : head }
 
 async function copyLines(entries: LogEntry[]) {
   const ok = await copyText(entries.map(lineText).join('\n'))
   notifications.show({ message: ok ? now`Copied` : now`Could not copy`, color: ok ? 'var(--ok)' : 'var(--danger)' })
 }
 
-function download(name?: string) {
-  void downloadLogs(name).catch((e: Error) => notifications.show({ message: e.message, color: 'var(--danger)' }))
-}
+function download(name?: string) { void downloadLogs(name).catch((e: Error) => errToast(e.message)) }
 
 export function LogViewerModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const { t } = useLingui()
   const phone = useMediaQuery('(max-width: 48em)')
-  return (
-    <Modal
-      opened={opened}
-      onClose={onClose}
-      size={MODAL_SIZE.xwide}
-      fullScreen={phone}
-      title={<ModalHeading title={t`Logs`} />}
-    >
-      {opened && <LogViewer />}
-    </Modal>
-  )
+  return <FormModal opened={opened} onClose={onClose} size={MODAL_SIZE.xwide} fullScreen={phone} title={t`Logs`} gap={false}>{opened && <LogViewer />}</FormModal>
 }
 
 function LogViewer() {
@@ -96,44 +60,26 @@ function LogViewer() {
     () => ({ minLevel: minLevel === 'all' ? undefined : minLevel, component: component ?? undefined, search: search || undefined }),
     [minLevel, component, search],
   )
-
   const files = useLogFiles(true)
   const mainFiles = useMemo(() => (files.data ?? []).filter((f) => f.main), [files.data])
-  // Date and time of the last write, so two segments of one day read differently.
   const sourceOptions = useMemo(
     () => [
       { value: LIVE, label: t`Live` },
-      ...mainFiles.map((f) => {
-        const written = formatDateTime(f.modified)
-        const size = formatBytes(f.size)
-        return { value: f.name, label: t`${written} (${size})` }
-      }),
+      ...mainFiles.map((f) => { const written = formatDateTime(f.modified); const size = formatBytes(f.size); return { value: f.name, label: t`${written} (${size})` } }),
     ],
     [mainFiles, t, i18n.locale],
   )
-
   const live = useLiveLogs(source === LIVE, query)
-  const file = useQuery({
-    queryKey: ['logs', 'file', source, query],
-    queryFn: () => fetchLogFile(source, query),
-    enabled: source !== LIVE,
-  })
-
+  const file = useQuery({ queryKey: ['logs', 'file', source, query], queryFn: () => fetchLogFile(source, query), enabled: source !== LIVE })
   const entries = source === LIVE ? live.entries : (file.data?.entries ?? [])
   const total = source === LIVE ? live.total : (file.data?.total ?? 0)
   const components = source === LIVE ? live.components : (file.data?.components ?? [])
   const loading = source === LIVE ? live.loading && !live.failure : file.isLoading
   const failed =
     source === LIVE
-      ? live.failure
-        ? { error: live.failure.error, retrying: live.loading, retry: live.retry }
-        : undefined
-      : file.isError && !file.data
-        ? { error: file.error, retrying: file.isRefetching, retry: () => void file.refetch() }
-        : undefined
-
+      ? live.failure ? { error: live.failure.error, retrying: live.loading, retry: live.retry } : undefined
+      : file.isError && !file.data ? { error: file.error, retrying: file.isRefetching, retry: () => void file.refetch() } : undefined
   const shown = formatNumber(entries.length)
-
   return (
     <div className="log-viewer">
       <div className="log-viewer-toolbar">
@@ -151,14 +97,10 @@ function LogViewer() {
           styles={{ dropdown: { minWidth: 280 } }}
         />
         <SegmentedControl
-          aria-label={t`Minimum level`}
-          value={minLevel}
-          onChange={(v) => setMinLevel(v as MinLevel)}
+          aria-label={t`Minimum level`} value={minLevel} onChange={(v) => setMinLevel(v as MinLevel)}
           data={[
-            { value: 'all', label: t({ message: 'All', context: 'log levels' }) },
-            { value: 'INF', label: t({ message: 'Info', context: 'log level and above' }) },
-            { value: 'WRN', label: t({ message: 'Warnings', context: 'log level and above' }) },
-            { value: 'ERR', label: t({ message: 'Errors', context: 'log level and above' }) },
+            { value: 'all', label: t({ message: 'All', context: 'log levels' }) }, { value: 'INF', label: t({ message: 'Info', context: 'log level and above' }) },
+            { value: 'WRN', label: t({ message: 'Warnings', context: 'log level and above' }) }, { value: 'ERR', label: t({ message: 'Errors', context: 'log level and above' }) },
           ]}
         />
         <Select
@@ -176,82 +118,39 @@ function LogViewer() {
           styles={{ dropdown: { minWidth: 190 } }}
         />
         <SearchInput
-          aria-label={t`Search logs`}
-          placeholder={t`Search`}
-          value={searchDraft}
-          onChange={(e) => setSearchDraft(e.currentTarget.value)}
-          onClear={() => setSearchDraft('')}
-          className="log-viewer-search"
+          aria-label={t`Search logs`} placeholder={t`Search`} value={searchDraft} onChange={(e) => setSearchDraft(e.currentTarget.value)}
+          onClear={() => setSearchDraft('')} className="log-viewer-search"
         />
         <Group gap={4} wrap="nowrap" ml="auto">
           {source === LIVE && (
             <Tooltip label={live.paused ? t`Resume` : t`Pause`}>
-              <ActionIcon
-                variant="default"
-                size="lg"
-                aria-label={live.paused ? t`Resume` : t`Pause`}
-                aria-pressed={live.paused}
-                onClick={() => live.setPaused(!live.paused)}
-              >
+              <ActionIcon variant="default" size="lg" aria-label={live.paused ? t`Resume` : t`Pause`} aria-pressed={live.paused} onClick={() => live.setPaused(!live.paused)}>
                 {live.paused ? <IconPlayerPlay size={16} /> : <IconPlayerPause size={16} />}
               </ActionIcon>
             </Tooltip>
           )}
           <Menu position="bottom-end" withinPortal>
             <Menu.Target>
-              <Tooltip label={t`Copy or download`}>
-                <ActionIcon variant="default" size="lg" aria-label={t`Copy or download`}>
-                  <IconDownload size={16} />
-                </ActionIcon>
-              </Tooltip>
+              <Tooltip label={t`Copy or download`}><ActionIcon variant="default" size="lg" aria-label={t`Copy or download`}><IconDownload size={16} /></ActionIcon></Tooltip>
             </Menu.Target>
             <Menu.Dropdown>
-              <Menu.Item leftSection={<IconCopy size={16} />} disabled={entries.length === 0} onClick={() => void copyLines(entries)}>
-                <Trans>Copy shown lines</Trans>
-              </Menu.Item>
-              {source !== LIVE && (
-                <Menu.Item leftSection={<IconDownload size={16} />} onClick={() => download(source)}>
-                  <Trans>Download this file</Trans>
-                </Menu.Item>
-              )}
-              <Menu.Item leftSection={<IconDownload size={16} />} onClick={() => download()}>
-                <Trans>Download every log file (zip)</Trans>
-              </Menu.Item>
+              <Menu.Item leftSection={<IconCopy size={16} />} disabled={entries.length === 0} onClick={() => void copyLines(entries)}><Trans>Copy shown lines</Trans></Menu.Item>
+              {source !== LIVE && (<Menu.Item leftSection={<IconDownload size={16} />} onClick={() => download(source)}><Trans>Download this file</Trans></Menu.Item>)}
+              <Menu.Item leftSection={<IconDownload size={16} />} onClick={() => download()}><Trans>Download every log file (zip)</Trans></Menu.Item>
             </Menu.Dropdown>
           </Menu>
         </Group>
       </div>
-
       <LogLines key={source} entries={entries} loading={loading} failed={failed} />
-
       <Text size="xs" c="var(--ink-3)" className="tnum log-viewer-status">
-        {(loading || failed) && entries.length === 0 ? (
-          '\u00a0'
-        ) : entries.length < total ? (
-          <Plural value={total} one={`Newest ${shown} of # line`} other={`Newest ${shown} of # lines`} />
-        ) : (
-          <Plural value={entries.length} one="# line" other="# lines" />
-        )}
+        {(loading || failed) && entries.length === 0 ? ('\u00a0') : entries.length < total ? (<Plural value={total} one={`Newest ${shown} of # line`} other={`Newest ${shown} of # lines`} />) : (<Plural value={entries.length} one="# line" other="# lines" />)}
       </Text>
     </div>
   )
 }
-
-interface LiveState {
-  entries: LogEntry[]
-  total: number
-  components: string[]
-}
-
+interface LiveState { entries: LogEntry[]; total: number; components: string[] }
 const EMPTY: LiveState = { entries: [], total: 0, components: [] }
 
-/**
- * The live buffer, polled for whatever arrived after the newest line already held. A filter change
- * starts over from the newest lines that match, and a response from before it is dropped: each load
- * takes a generation, and only the current one may write. Polling for a generation starts once its
- * first load has landed. When the server answers with another run id it has restarted and sent the
- * newest lines of the new run instead, which replace the list.
- */
 function useLiveLogs(enabled: boolean, query: LogQuery) {
   const [state, setState] = useState<LiveState>(EMPTY)
   const [loading, setLoading] = useState(true)
@@ -261,7 +160,6 @@ function useLiveLogs(enabled: boolean, query: LogQuery) {
   const [attempt, setAttempt] = useState(0)
   const generation = useRef(0)
   const cursor = useRef<{ after: number; runId?: string }>({ after: 0 })
-
   useEffect(() => {
     if (!enabled) return
     const gen = ++generation.current
@@ -270,8 +168,6 @@ function useLiveLogs(enabled: boolean, query: LogQuery) {
     let stopped = false
     let retry: number | undefined
     let failures = 0
-    // Polling waits for a first load, so a failed one is tried again, less often each time and not
-    // while the tab is hidden, until the view gives up and offers Retry.
     const onVisible = () => {
       if (document.hidden) return
       document.removeEventListener('visibilitychange', onVisible)
@@ -289,11 +185,7 @@ function useLiveLogs(enabled: boolean, query: LogQuery) {
         })
         .catch((error: unknown) => {
           if (stopped || gen !== generation.current) return
-          if (++failures >= FIRST_LOAD_TRIES) {
-            setFailure({ error })
-            setLoading(false)
-            return
-          }
+          if (++failures >= FIRST_LOAD_TRIES) { setFailure({ error }); setLoading(false); return }
           retry = window.setTimeout(() => {
             if (document.hidden) document.addEventListener('visibilitychange', onVisible)
             else load()
@@ -301,13 +193,8 @@ function useLiveLogs(enabled: boolean, query: LogQuery) {
         })
     }
     load()
-    return () => {
-      stopped = true
-      window.clearTimeout(retry)
-      document.removeEventListener('visibilitychange', onVisible)
-    }
+    return () => { stopped = true; window.clearTimeout(retry); document.removeEventListener('visibilitychange', onVisible) }
   }, [enabled, query, attempt])
-
   useEffect(() => {
     if (!enabled || paused || ready === 0 || ready !== generation.current) return
     const gen = ready
@@ -321,63 +208,38 @@ function useLiveLogs(enabled: boolean, query: LogQuery) {
         .then((page) => {
           if (stopped || gen !== generation.current) return
           cursor.current = { after: page.latestId, runId: page.runId ?? undefined }
-          if (page.runId !== runId) {
-            setState({ entries: page.entries, total: page.total, components: page.components })
-            return
-          }
+          if (page.runId !== runId) { setState({ entries: page.entries, total: page.total, components: page.components }); return }
           if (page.entries.length === 0) return
           setState((prev) => {
             const joined = prev.entries.concat(page.entries)
             const added = page.entries.map((e) => e.component).filter((c) => !prev.components.includes(c))
             return {
-              entries: joined.length > LIVE_KEEP ? joined.slice(joined.length - LIVE_KEEP) : joined,
-              total: prev.total + page.total,
-              components: added.length
-                ? [...new Set([...prev.components, ...added])].sort((a, b) => a.localeCompare(b))
-                : prev.components,
+              entries: joined.length > LIVE_KEEP ? joined.slice(joined.length - LIVE_KEEP) : joined, total: prev.total + page.total,
+              components: added.length ? [...new Set([...prev.components, ...added])].sort((a, b) => a.localeCompare(b)) : prev.components,
             }
           })
         })
         .catch(() => {})
-        .finally(() => {
-          busy = false
-        })
+        .finally(() => { busy = false })
     }, POLL_MS)
-    return () => {
-      stopped = true
-      window.clearInterval(timer)
-    }
+    return () => { stopped = true; window.clearInterval(timer) }
   }, [enabled, paused, ready, query])
-
   const retry = useCallback(() => setAttempt((n) => n + 1), [])
   return { ...state, loading, paused, setPaused, failure, retry }
 }
 
-function LogLines({
-  entries,
-  loading,
-  failed,
-}: {
-  entries: LogEntry[]
-  loading: boolean
-  failed?: { error: unknown; retrying: boolean; retry: () => void }
-}) {
+function LogLines({ entries, loading, failed }:  { entries: LogEntry[]; loading: boolean; failed?: { error: unknown; retrying: boolean; retry: () => void } }) {
   const { t } = useLingui()
   const names = useLevelNames()
   const scroller = useRef<HTMLDivElement>(null)
   const atBottom = useRef(true)
   const [showJump, setShowJump] = useState(false)
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(() => new Set())
-
   const scrollToEnd = useCallback(() => {
     const el = scroller.current
     if (el) el.scrollTop = el.scrollHeight
   }, [])
-
-  useLayoutEffect(() => {
-    if (atBottom.current) scrollToEnd()
-  }, [entries, scrollToEnd])
-
+  useLayoutEffect(() => { if (atBottom.current) scrollToEnd() }, [entries, scrollToEnd])
   const toggle = useCallback(
     (id: number) =>
       setExpanded((prev) => {
@@ -388,59 +250,24 @@ function LogLines({
       }),
     [],
   )
-
   return (
     <div className="log-viewer-frame">
-      {/* role="log" is a polite live region by default; a busy log would talk without end. */}
       <div
-        ref={scroller}
-        className="log-viewer-lines"
-        role="log"
-        aria-live="off"
-        aria-label={t`Log lines`}
-        tabIndex={0}
-        onScroll={(e) => {
-          const el = e.currentTarget
-          const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 24
-          atBottom.current = bottom
-          setShowJump(!bottom)
-        }}
+        ref={scroller} className="log-viewer-lines" role="log" aria-live="off" aria-label={t`Log lines`} tabIndex={0}
+        onScroll={(e) => { const el = e.currentTarget; const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 24; atBottom.current = bottom; setShowJump(!bottom) }}
       >
-        {loading && entries.length === 0 ? (
-          <DelayedLoader py={32} size="sm" />
-        ) : failed ? (
+        {loading && entries.length === 0 ? (<DelayedLoader py={32} size="sm" />) : failed ? (
           <EmptyState
-            compact
-            title={t`Couldn't load this section`}
-            description={errorText(failed.error)}
-            actionLabel={failed.retrying ? t`Retrying…` : t`Retry`}
-            onAction={failed.retry}
+            compact title={t`Couldn't load this section`} description={errorText(failed.error)} actionLabel={failed.retrying ? t`Retrying…` : t`Retry`} onAction={failed.retry}
           />
-        ) : entries.length === 0 ? (
-          <EmptyState title={t`No log lines match`} />
-        ) : (
-          entries.map((entry) => (
-            <LogLine
-              key={entry.id}
-              entry={entry}
-              levelName={names[entry.level]}
-              expanded={expanded.has(entry.id)}
-              onToggle={toggle}
-            />
-          ))
+        ) : entries.length === 0 ? (<EmptyState title={t`No log lines match`} />) : (
+          entries.map((entry) => (<LogLine key={entry.id} entry={entry} levelName={names[entry.level]} expanded={expanded.has(entry.id)} onToggle={toggle} />))
         )}
       </div>
       {showJump && entries.length > 0 && (
         <Button
-          size="xs"
-          variant="default"
-          className="log-viewer-jump"
-          leftSection={<IconArrowBarToDown size={16} />}
-          onClick={() => {
-            atBottom.current = true
-            setShowJump(false)
-            scrollToEnd()
-          }}
+          size="xs" variant="default" className="log-viewer-jump" leftSection={<IconArrowBarToDown size={16} />}
+          onClick={() => { atBottom.current = true; setShowJump(false); scrollToEnd() }}
         >
           <Trans>Newest</Trans>
         </Button>
@@ -448,57 +275,26 @@ function LogLines({
     </div>
   )
 }
-
-/**
- * One line. Memoised because a poll re-renders the list. The copy button is out of the tab order,
- * or a keyboard user would tab through every line to leave the list; "Copy shown lines" in the
- * toolbar menu covers the keyboard.
- */
-const LogLine = memo(function LogLine({
-  entry,
-  levelName,
-  expanded,
-  onToggle,
-}: {
-  entry: LogEntry
-  levelName: string
-  expanded: boolean
-  onToggle: (id: number) => void
-}) {
+const LogLine = memo(function LogLine({ entry, levelName, expanded, onToggle }:  { entry: LogEntry; levelName: string; expanded: boolean; onToggle: (id: number) => void }) {
   const { t } = useLingui()
   const hasDetails = !!entry.exception
-
   return (
     <div className="log-line" data-level={entry.level} data-expanded={expanded || undefined}>
       <div className="log-line-row">
-        <span className="log-line-time tnum" title={entry.time}>
-          {formatTimeWithSeconds(entry.time)}
-        </span>
-        <span className="log-line-level" title={levelName}>
-          {entry.level}
-        </span>
+        <span className="log-line-time tnum" title={entry.time}>{formatTimeWithSeconds(entry.time)}</span>
+        <span className="log-line-level" title={levelName}>{entry.level}</span>
         <span className="log-line-component">{entry.component}</span>
         <span className="log-line-message">
           {entry.message}
           {hasDetails && (
             <>
               {' '}
-              <UnstyledButton className="log-line-more" onClick={() => onToggle(entry.id)} aria-expanded={expanded}>
-                {expanded ? t`Hide details` : t`Show details`}
-              </UnstyledButton>
+              <UnstyledButton className="log-line-more" onClick={() => onToggle(entry.id)} aria-expanded={expanded}>{expanded ? t`Hide details` : t`Show details`}</UnstyledButton>
             </>
           )}
         </span>
       </div>
-      <ActionIcon
-        variant="subtle"
-        color="var(--neutral)"
-        size="sm"
-        className="log-line-copy"
-        aria-label={t`Copy line`}
-        tabIndex={-1}
-        onClick={() => void copyLines([entry])}
-      >
+      <ActionIcon variant="subtle" color="var(--neutral)" size="sm" className="log-line-copy" aria-label={t`Copy line`} tabIndex={-1} onClick={() => void copyLines([entry])}>
         <IconCopy size={16} />
       </ActionIcon>
       {expanded && entry.exception && <pre className="log-line-exception">{entry.exception}</pre>}

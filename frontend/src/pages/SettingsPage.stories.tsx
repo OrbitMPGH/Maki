@@ -9,26 +9,14 @@ import SettingsPage from './SettingsPage'
 const at = (q?: string) => route('/settings', [q ? `/settings?${q}` : '/settings'])
 const seeTab = async (c: Scope, name: string) => expect(await c.findByRole('tab', { name, selected: true })).toBeVisible()
 const tabHeadings = (q: string, ...headings: string[]): Story => ({ parameters: at(q), play: async ({ canvas }) => { await seeRoles(canvas, 'heading', ...headings) } })
-const signedInTab = (q: string, play: Story['play'], extra?: Partial<NonNullable<Story['parameters']>>): Story => ({
-  decorators: [withAfterSignIn], parameters: { ...at(q), ...extra }, play,
-})
-
-const meta = {
-  component: SettingsPage, tags: ['ai-generated'],
-  parameters: { layout: 'fullscreen', ...at(), msw: settingsMsw() },
-} satisfies Meta<typeof SettingsPage>
+const signedInTab = (q: string, play: Story['play'], extra?: Partial<NonNullable<Story['parameters']>>): Story => ({ decorators: [withAfterSignIn], parameters: { ...at(q), ...extra }, play })
+const meta = { component: SettingsPage, tags: ['ai-generated'], parameters: { layout: 'fullscreen', ...at(), msw: settingsMsw() } } satisfies Meta<typeof SettingsPage>
 export default meta
 type Story = StoryObj<typeof meta>
-
 const tabNames = ['Account', 'Preferences', 'Reading', 'Library', 'Downloads', 'Integrations', 'Users & security', 'System']
 const upgraded = settingsMsw(getJson('/system/status', { version: '0.37.0', upgradedFrom: '0.36.0' }))
-
 export const AdminAllTabs: Story = {
-  play: async ({ canvas }) => {
-    await seeRoles(canvas, 'tab', ...tabNames)
-    await seeRole(canvas, 'heading', 'Sign-in')
-    await seeRole(canvas, 'button', 'Run setup guide')
-  },
+  play: async ({ canvas }) => { await seeRoles(canvas, 'tab', ...tabNames); await seeRole(canvas, 'heading', 'Sign-in'); await seeRole(canvas, 'button', 'Run setup guide') },
 }
 export const SwitchTab: Story = {
   play: async ({ canvas, userEvent }) => {
@@ -41,8 +29,7 @@ export const SwitchTab: Story = {
 export const PreferencesTab = tabHeadings('tab=preferences', 'Appearance', 'Push notifications')
 export const ReadingTab = tabHeadings('tab=reading', 'Kavita read sync', 'OPDS catalogue')
 export const LibraryTab: Story = {
-  parameters: at('tab=library'),
-  play: async ({ canvas }) => { await seeRole(canvas, 'heading', 'Metadata database'); await seeText(canvas, /Snapshot on disk/) },
+  parameters: at('tab=library'), play: async ({ canvas }) => { await seeRole(canvas, 'heading', 'Metadata database'); await seeText(canvas, /Snapshot on disk/) },
 }
 export const DownloadsTab = tabHeadings('tab=downloads', 'Download queue', 'Upgrade scan')
 export const IntegrationsTab = tabHeadings('tab=integrations', 'Kavita', 'Suwayomi')
@@ -68,8 +55,7 @@ export const Reader: Story = {
   },
 }
 export const ReaderPreferences: Story = {
-  parameters: { auth: 'reader', ...at('tab=preferences') },
-  play: async ({ canvas }) => { await seeRole(canvas, 'heading', 'Appearance'); await noRole(canvas, 'heading', 'Content rating') },
+  parameters: { auth: 'reader', ...at('tab=preferences') }, play: async ({ canvas }) => { await seeRole(canvas, 'heading', 'Appearance'); await noRole(canvas, 'heading', 'Content rating') },
 }
 export const ReaderReading: Story = { parameters: { auth: 'reader', ...at('tab=reading') }, play: rolePlay('heading', 'OPDS catalogue') }
 export const UnsavedChangesGuard: Story = {
@@ -89,8 +75,7 @@ export const UnsavedChangesGuard: Story = {
   },
 }
 export const UsersFailedToLoad: Story = {
-  parameters: { ...at('tab=users'), msw: settingsMsw(getFail('/users', 500), getFail('/users/auditlog', 500)) },
-  play: async ({ canvas }) => { await seeTab(canvas, 'Users & security') },
+  parameters: { ...at('tab=users'), msw: settingsMsw(getFail('/users', 500), getFail('/users/auditlog', 500)) }, play: async ({ canvas }) => { await seeTab(canvas, 'Users & security') },
 }
 export const NewTab: Story = {
   parameters: { msw: upgraded, ...at('tab=new') },
@@ -113,8 +98,7 @@ export const NewTab: Story = {
   },
 }
 export const NewTabOpensOnAccount: Story = {
-  parameters: { msw: upgraded },
-  play: async ({ canvas }) => { await seeRole(canvas, 'tab', 'New'); await seeTab(canvas, 'Account') },
+  parameters: { msw: upgraded }, play: async ({ canvas }) => { await seeRole(canvas, 'tab', 'New'); await seeTab(canvas, 'Account') },
 }
 let freshStatusServed = false
 export const NoNewTabOnFreshInstall: Story = {
@@ -122,11 +106,7 @@ export const NoNewTabOnFreshInstall: Story = {
     msw: settingsMsw(http.get(api('/system/status'), () => { freshStatusServed = true; return HttpResponse.json({ version: '0.37.0', upgradedFrom: null }) })),
   },
   beforeEach: () => { freshStatusServed = false },
-  play: async ({ canvas }) => {
-    await waitFor(() => expect(freshStatusServed).toBe(true))
-    await seeRole(canvas, 'heading', 'Sign-in')
-    await noRole(canvas, 'tab', 'New')
-  },
+  play: async ({ canvas }) => { await waitFor(() => expect(freshStatusServed).toBe(true)); await seeRole(canvas, 'heading', 'Sign-in'); await noRole(canvas, 'tab', 'New') },
 }
 export const NestedSettingDeepLink = signedInTab('s=hide-credit-pages', async ({ canvas }) => {
   await seeTab(canvas, 'Reading')

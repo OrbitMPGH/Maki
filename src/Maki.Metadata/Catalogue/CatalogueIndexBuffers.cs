@@ -1,76 +1,53 @@
-using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
-
 namespace Maki.Metadata.Catalogue;
 
-internal sealed unsafe class NativeList<T> : IDisposable where T : unmanaged
-{
+internal sealed unsafe class NativeList<T> : IDisposable where T : unmanaged {
     private T* _ptr;
     private int _count;
     private int _capacity;
-
-    public NativeList(int initialCapacity = 0)
-    {
+    public NativeList(int initialCapacity = 0) {
         if (initialCapacity > 0) Allocate(initialCapacity);
     }
 
     public int Count => _count;
-
     public T* Pointer => _ptr;
-
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref T RefAt(int index) => ref _ptr[index];
     public Span<T> AsSpan() => _count == 0 ? [] : new Span<T>(_ptr, _count);
-
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Add(T item)
-    {
+    public void Add(T item) {
         if (_count == _capacity) Grow(_count + 1);
-
         _ptr[_count++] = item;
     }
 
-    public void AddRange(ReadOnlySpan<T> items)
-    {
+    public void AddRange(ReadOnlySpan<T> items) {
         if (items.IsEmpty) return;
         var needed = checked(_count + items.Length);
         if (needed > _capacity) Grow(needed);
-
         items.CopyTo(new Span<T>(_ptr + _count, items.Length));
         _count = needed;
     }
 
     public void Clear() => _count = 0;
-
-    private void Allocate(int capacity)
-    {
+    private void Allocate(int capacity) {
         var bytes = checked((nuint)capacity * (nuint)Unsafe.SizeOf<T>());
         _ptr = (T*)NativeMemory.Alloc(bytes);
         _capacity = capacity;
     }
 
-    private void Grow(int minCapacity)
-    {
+    private void Grow(int minCapacity) {
         var next = _capacity == 0 ? 1024 : _capacity * 2;
         if ((uint)next > (uint)Array.MaxLength) next = Array.MaxLength;
-
-        if (next < minCapacity)
-        {
+        if (next < minCapacity) {
             if (minCapacity > Array.MaxLength) throw new OutOfMemoryException("NativeList capacity overflow");
             next = minCapacity;
         }
-
         var bytes = checked((nuint)next * (nuint)Unsafe.SizeOf<T>());
-        _ptr = _ptr is null
-            ? (T*)NativeMemory.Alloc(bytes)
-            : (T*)NativeMemory.Realloc(_ptr, bytes);
+        _ptr = _ptr is null ? (T*)NativeMemory.Alloc(bytes) : (T*)NativeMemory.Realloc(_ptr, bytes);
         _capacity = next;
     }
 
-    public void Dispose()
-    {
-        if (_ptr is not null)
-        {
+    public void Dispose() {
+        if (_ptr is not null) {
             NativeMemory.Free(_ptr);
             _ptr = null;
             _count = 0;
@@ -79,24 +56,18 @@ internal sealed unsafe class NativeList<T> : IDisposable where T : unmanaged
     }
 }
 
-internal sealed unsafe class NativeBuffer : IDisposable
-{
+internal sealed unsafe class NativeBuffer : IDisposable {
     private void* _ptr;
     private long _byteLength;
-
-    private NativeBuffer(void* ptr, long byteLength)
-    {
+    private NativeBuffer(void* ptr, long byteLength) {
         _ptr = ptr;
         _byteLength = byteLength;
     }
 
     public static NativeBuffer Alloc(long byteCount) =>
         byteCount <= 0 ? new(null, 0) : new(NativeMemory.Alloc(checked((nuint)byteCount)), byteCount);
-
     public Span<T> AsSpan<T>(long count) where T : unmanaged => AsSpan<T>(checked((int)count));
-
-    public Span<T> AsSpan<T>(int count) where T : unmanaged
-    {
+    public Span<T> AsSpan<T>(int count) where T : unmanaged {
         if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
         if (count == 0) return [];
         var required = checked((long)count * Unsafe.SizeOf<T>());
@@ -104,10 +75,8 @@ internal sealed unsafe class NativeBuffer : IDisposable
         return new Span<T>(_ptr, count);
     }
 
-    public void Dispose()
-    {
-        if (_ptr is not null)
-        {
+    public void Dispose() {
+        if (_ptr is not null) {
             NativeMemory.Free(_ptr);
             _ptr = null;
             _byteLength = 0;
@@ -115,39 +84,30 @@ internal sealed unsafe class NativeBuffer : IDisposable
     }
 }
 
-internal sealed class PagedBuffer<T> where T : unmanaged
-{
+internal sealed class PagedBuffer<T> where T : unmanaged {
     private static readonly int ChunkLength = Math.Max(1, (64 * 1024) / Unsafe.SizeOf<T>());
     private readonly List<T[]> _chunks = [];
     private T[]? _current;
     private int _offset;
     public int Count { get; private set; }
-
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Add(T value)
-    {
-        if (_current is null || _offset == _current.Length)
-        {
+    public void Add(T value) {
+        if (_current is null || _offset == _current.Length) {
             _current = new T[ChunkLength];
             _chunks.Add(_current);
             _offset = 0;
         }
-
         _current[_offset++] = value;
         Count++;
     }
 
-    public void AddRange(ReadOnlySpan<T> values)
-    {
-        while (values.Length > 0)
-        {
-            if (_current is null || _offset == _current.Length)
-            {
+    public void AddRange(ReadOnlySpan<T> values) {
+        while (values.Length > 0) {
+            if (_current is null || _offset == _current.Length) {
                 _current = new T[ChunkLength];
                 _chunks.Add(_current);
                 _offset = 0;
             }
-
             var take = Math.Min(values.Length, _current.Length - _offset);
             values[..take].CopyTo(_current.AsSpan(_offset, take));
             _offset += take;
@@ -156,39 +116,29 @@ internal sealed class PagedBuffer<T> where T : unmanaged
         }
     }
 
-    public void WriteTo(BinaryWriter writer)
-    {
+    public void WriteTo(BinaryWriter writer) {
         SnapshotFile.WriteArrayHeader(writer, Count);
         var stream = writer.BaseStream;
-        for (var i = 0; i < _chunks.Count; i++)
-        {
+        for (var i = 0; i < _chunks.Count; i++) {
             var len = i == _chunks.Count - 1 ? _offset : _chunks[i].Length;
-            if (len > 0)
-            {
-                stream.Write(MemoryMarshal.AsBytes(_chunks[i].AsSpan(0, len)));
-            }
+            if (len > 0) stream.Write(MemoryMarshal.AsBytes(_chunks[i].AsSpan(0, len)));
         }
     }
 
-    public T[] ToArray()
-    {
+    public T[] ToArray() {
         var result = new T[Count];
         var dst = 0;
-        for (var i = 0; i < _chunks.Count; i++)
-        {
+        for (var i = 0; i < _chunks.Count; i++) {
             var len = i == _chunks.Count - 1 ? _offset : _chunks[i].Length;
-            if (len > 0)
-            {
+            if (len > 0) {
                 _chunks[i].AsSpan(0, len).CopyTo(result.AsSpan(dst, len));
                 dst += len;
             }
         }
-
         return result;
     }
 
-    public void Clear()
-    {
+    public void Clear() {
         _chunks.Clear();
         _current = null;
         _offset = 0;
@@ -196,80 +146,66 @@ internal sealed class PagedBuffer<T> where T : unmanaged
     }
 }
 
-internal sealed class PagedList<T> : IReadOnlyList<T>
-{
+internal sealed class PagedList<T> : IReadOnlyList<T> {
     private const int Shift = 12;
     private const int ChunkSize = 1 << Shift;
     private const int Mask = ChunkSize - 1;
     private readonly List<T[]> _chunks = [];
     private int _count;
     public int Count => _count;
-
-    public T this[int index]
-    {
+    public T this[int index] {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get
-        {
+        get {
             if ((uint)index >= (uint)_count) throw new ArgumentOutOfRangeException(nameof(index));
             return _chunks[index >> Shift][index & Mask];
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        set
-        {
+        set {
             if ((uint)index >= (uint)_count) throw new ArgumentOutOfRangeException(nameof(index));
             _chunks[index >> Shift][index & Mask] = value;
         }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ref T RefAt(int index)
-    {
+    public ref T RefAt(int index) {
         if ((uint)index >= (uint)_count) throw new ArgumentOutOfRangeException(nameof(index));
         return ref _chunks[index >> Shift][index & Mask];
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Add(T item)
-    {
+    public void Add(T item) {
         var chunkIndex = _count >> Shift;
         if (chunkIndex == _chunks.Count) _chunks.Add(new T[ChunkSize]);
-
         _chunks[chunkIndex][_count & Mask] = item;
         _count++;
     }
 
-    public void Clear()
-    {
+    public void Clear() {
         _chunks.Clear();
         _count = 0;
     }
 
-    public IEnumerator<T> GetEnumerator()
-    {
+    public IEnumerator<T> GetEnumerator() {
         for (var i = 0; i < _count; i++) yield return _chunks[i >> Shift][i & Mask];
     }
 
     System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
 }
 
-internal sealed class ShardedStringMap<TValue>(int initialShardCapacity = 0, bool ignoreCase = false)
-{
+internal sealed class ShardedStringMap<TValue>(int initialShardCapacity = 0, bool ignoreCase = false) {
     private const int ShardCount = 256;
     private const int ShardMask = ShardCount - 1;
     private readonly StringComparison _comparison = ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
     private readonly StringComparer _comparer = ignoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     private readonly Dictionary<string, TValue>?[] _shards = new Dictionary<string, TValue>?[ShardCount];
-
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private Dictionary<string, TValue> GetOrCreateShard(string key)
-    {
+    private Dictionary<string, TValue> GetOrCreateShard(string key) {
         var index = (uint)key.GetHashCode(_comparison) & ShardMask;
         return _shards[index] ??= new Dictionary<string, TValue>(initialShardCapacity, _comparer);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Dictionary<string, TValue> GetOrCreateShard(ReadOnlySpan<char> key)
-    {
+    public Dictionary<string, TValue> GetOrCreateShard(ReadOnlySpan<char> key) {
         var index = (uint)string.GetHashCode(key, _comparison) & ShardMask;
         return _shards[index] ??= new Dictionary<string, TValue>(initialShardCapacity, _comparer);
     }
@@ -277,30 +213,23 @@ internal sealed class ShardedStringMap<TValue>(int initialShardCapacity = 0, boo
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref TValue? GetValueRefOrAddDefault(string key, out bool exists) =>
         ref CollectionsMarshal.GetValueRefOrAddDefault(GetOrCreateShard(key), key, out exists);
-
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool TryGetValue(string key, out TValue value)
-    {
+    public bool TryGetValue(string key, out TValue value) {
         var shard = _shards[(uint)key.GetHashCode(_comparison) & ShardMask];
-        if (shard is null)
-        {
+        if (shard is null) {
             value = default!;
             return false;
         }
-
         return shard.TryGetValue(key, out value!);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool TryGetValue(ReadOnlySpan<char> key, out TValue value)
-    {
+    public bool TryGetValue(ReadOnlySpan<char> key, out TValue value) {
         var shard = _shards[(uint)string.GetHashCode(key, _comparison) & ShardMask];
-        if (shard is null)
-        {
+        if (shard is null) {
             value = default!;
             return false;
         }
-
         return shard.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(key, out value!);
     }
 
@@ -309,17 +238,14 @@ internal sealed class ShardedStringMap<TValue>(int initialShardCapacity = 0, boo
     public void Clear() => Array.Clear(_shards);
 }
 
-internal sealed class ShardedLongMap<TValue>(int initialShardCapacity = 0)
-{
+internal sealed class ShardedLongMap<TValue>(int initialShardCapacity = 0) {
     private const int ShardCount = 256;
     private const int ShardMask = ShardCount - 1;
     private readonly Dictionary<long, TValue>?[] _shards = new Dictionary<long, TValue>?[ShardCount];
     private int _count;
     public int Count => _count;
-
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int ShardIndex(long key)
-    {
+    private static int ShardIndex(long key) {
         var u = (ulong)key;
         u ^= u >> 33;
         u *= 0xff51afd7ed558ccdUL;
@@ -330,23 +256,18 @@ internal sealed class ShardedLongMap<TValue>(int initialShardCapacity = 0)
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private Dictionary<long, TValue> GetOrCreateShard(long key) =>
         _shards[ShardIndex(key)] ??= new Dictionary<long, TValue>(initialShardCapacity);
-
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool TryGetValue(long key, out TValue value)
-    {
+    public bool TryGetValue(long key, out TValue value) {
         var shard = _shards[ShardIndex(key)];
-        if (shard is null)
-        {
+        if (shard is null) {
             value = default!;
             return false;
         }
-
         return shard.TryGetValue(key, out value!);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Set(long key, TValue value)
-    {
+    public void Set(long key, TValue value) {
         var shard = GetOrCreateShard(key);
         ref var slot = ref CollectionsMarshal.GetValueRefOrAddDefault(shard, key, out var exists);
         slot = value;
@@ -354,51 +275,37 @@ internal sealed class ShardedLongMap<TValue>(int initialShardCapacity = 0)
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool TryAdd(long key, TValue value)
-    {
+    public bool TryAdd(long key, TValue value) {
         var shard = GetOrCreateShard(key);
-        if (shard.TryAdd(key, value))
-        {
+        if (shard.TryAdd(key, value)) {
             _count++;
             return true;
         }
-
         return false;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ref TValue? GetValueRefOrAddDefault(long key, out bool exists)
-    {
+    public ref TValue? GetValueRefOrAddDefault(long key, out bool exists) {
         var shard = GetOrCreateShard(key);
         ref var slot = ref CollectionsMarshal.GetValueRefOrAddDefault(shard, key, out exists);
         if (!exists) _count++;
-
         return ref slot;
     }
 
-    public void CopyKeysTo(Span<long> dest)
-    {
+    public void CopyKeysTo(Span<long> dest) {
         var offset = 0;
         for (var i = 0; i < _shards.Length; i++)
-        {
-            if (_shards[i] is { } shard)
-            {
-                foreach (var key in shard.Keys) dest[offset++] = key;
-            }
-        }
+            if (_shards[i] is { } shard) foreach (var key in shard.Keys) dest[offset++] = key;
     }
 
-    public void Clear()
-    {
+    public void Clear() {
         Array.Clear(_shards);
         _count = 0;
     }
 }
 
-internal sealed unsafe class NativeLongIntMap : IDisposable
-{
-    private struct Entry
-    {
+internal sealed unsafe class NativeLongIntMap : IDisposable {
+    private struct Entry {
         public long Key;
         public int Value;
     }
@@ -408,24 +315,16 @@ internal sealed unsafe class NativeLongIntMap : IDisposable
     private int _mask;
     private int _threshold;
     private int _count;
-
-    public NativeLongIntMap(int expectedItems = 1024)
-    {
+    public NativeLongIntMap(int expectedItems = 1024) {
         var capacity = 16;
         var minCapacity = (long)Math.Max(16, expectedItems) * 2;
-        while (capacity < minCapacity && capacity < (1 << 29))
-        {
-            capacity <<= 1;
-        }
-
+        while (capacity < minCapacity && capacity < (1 << 29)) capacity <<= 1;
         Allocate(capacity);
     }
 
     public int Count => _count;
     internal int Capacity => _capacity;
-
-    internal static int ClampInitialHint(int hint, int defaultCapacity, int maxCapacity, long fileLength, int minBytesPerEntry = 8)
-    {
+    internal static int ClampInitialHint(int hint, int defaultCapacity, int maxCapacity, long fileLength, int minBytesPerEntry = 8) {
         var maxFromFile = fileLength <= 0
             ? maxCapacity
             : (int)Math.Min(maxCapacity, Math.Max(16L, fileLength / Math.Max(1, minBytesPerEntry)));
@@ -434,8 +333,7 @@ internal sealed unsafe class NativeLongIntMap : IDisposable
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int Hash(long key, int mask)
-    {
+    private static int Hash(long key, int mask) {
         var u = (ulong)key;
         u ^= u >> 33;
         u *= 0xff51afd7ed558ccdUL;
@@ -444,38 +342,30 @@ internal sealed unsafe class NativeLongIntMap : IDisposable
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public int GetOrAddDense(long key, out bool added)
-    {
+    public int GetOrAddDense(long key, out bool added) {
         var entries = _entries;
         var mask = _mask;
         var idx = Hash(key, mask);
-        while (true)
-        {
+        while (true) {
             ref var e = ref entries[idx];
             var value = e.Value;
-            if (value < 0)
-            {
+            if (value < 0) {
                 var id = _count++;
                 e.Key = key;
                 e.Value = id;
                 if (_count >= _threshold) Grow();
-
                 added = true;
                 return id;
             }
-
-            if (e.Key == key)
-            {
+            if (e.Key == key) {
                 added = false;
                 return value;
             }
-
             idx = (idx + 1) & mask;
         }
     }
 
-    private void Allocate(int capacity)
-    {
+    private void Allocate(int capacity) {
         var bytes = checked((nuint)capacity * (nuint)sizeof(Entry));
         _entries = (Entry*)NativeMemory.Alloc(bytes);
         NativeMemory.Fill(_entries, bytes, 0xFF);
@@ -484,31 +374,25 @@ internal sealed unsafe class NativeLongIntMap : IDisposable
         _threshold = (int)((long)capacity * 5 / 8);
     }
 
-    private void Grow()
-    {
+    private void Grow() {
         var oldEntries = _entries;
         var oldCapacity = _capacity;
         var newCapacity = checked(oldCapacity * 2);
         Allocate(newCapacity);
         var entries = _entries;
         var mask = _mask;
-        for (var i = 0; i < oldCapacity; i++)
-        {
+        for (var i = 0; i < oldCapacity; i++) {
             var e = oldEntries[i];
             if (e.Value < 0) continue;
             var idx = Hash(e.Key, mask);
             while (entries[idx].Value >= 0) idx = (idx + 1) & mask;
-
             entries[idx] = e;
         }
-
         NativeMemory.Free(oldEntries);
     }
 
-    public void Dispose()
-    {
-        if (_entries is not null)
-        {
+    public void Dispose() {
+        if (_entries is not null) {
             NativeMemory.Free(_entries);
             _entries = null;
             _capacity = 0;

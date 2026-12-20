@@ -6,24 +6,17 @@ import { librarySeries, librarySeriesWithArchived, libraryTags, rootFolders, sav
 import { chaptersFor, progressFor } from './series/fixtures'
 
 export * from './library/fixtures'
-
-const countSeries = (path: string, key = 'updated') =>
-  http.post(api(path), async ({ request }) => HttpResponse.json({ [key]: ((await request.json()) as { seriesIds: number[] }).seriesIds.length }))
+const countSeries = (path: string, key = 'updated') => http.post(api(path), async ({ request }) => HttpResponse.json({ [key]: ((await request.json()) as { seriesIds: number[] }).seriesIds.length }))
 
 export function bulkJobHandlers(failure: (seriesId: number) => string | null = () => null): HttpHandler[] {
   const jobs = new Map<string, { action: string; ids: number[] }>()
   return [
-    http.post(api('/series/monitormode/bulk'), async ({ request }) =>
-      HttpResponse.json({ updated: ((await request.json()) as { seriesIds: number[] }).seriesIds.length, skipped: [] }),
-    ),
+    http.post(api('/series/monitormode/bulk'), async ({ request }) => HttpResponse.json({ updated: ((await request.json()) as { seriesIds: number[] }).seriesIds.length, skipped: [] })),
     http.get(api('/series/bulk/:operationId'), ({ params }) => {
       const id = String(params.operationId)
       const job = jobs.get(id)
       if (!job) return new HttpResponse(null, { status: 404 })
-      const failures = job.ids.flatMap((seriesId) => {
-        const error = failure(seriesId)
-        return error ? [{ seriesId, title: null, error }] : []
-      })
+      const failures = job.ids.flatMap((seriesId) => { const error = failure(seriesId); return error ? [{ seriesId, title: null, error }] : [] })
       return HttpResponse.json({ operationId: id, action: job.action, state: 'finished', total: job.ids.length, done: job.ids.length, succeeded: job.ids.length - failures.length, failed: failures.length, failures } satisfies SeriesBulkStatus)
     }),
     emptyApi('post', '/series/bulk/:operationId/cancel'),
@@ -37,7 +30,6 @@ export function bulkJobHandlers(failure: (seriesId: number) => string | null = (
     ),
   ]
 }
-
 export const libraryHandlers: HttpHandler[] = [
   ...bulkJobHandlers(),
   ...getRoutes({
@@ -74,16 +66,12 @@ export const libraryHandlers: HttpHandler[] = [
     return HttpResponse.json({ ...current, ...((await request.json()) as { label?: string; color?: string }) } satisfies TagDto)
   }),
 ]
-
 export const archivedLibraryHandlers: HttpHandler[] = [
   ...getRoutes({
-    '/series': librarySeriesWithArchived,
-    '/series/12/archive-preview': { freeableBytes: 0, otherActiveReaders: 0, redownloadableChapters: 75 },
+    '/series': librarySeriesWithArchived, '/series/12/archive-preview': { freeableBytes: 0, otherActiveReaders: 0, redownloadableChapters: 75 },
     '/series/:id/archive-preview': { freeableBytes: 3_400_000_000, otherActiveReaders: 0, redownloadableChapters: 0 },
   }),
-  http.get(api('/reader/series/4/progress'), () =>
-    HttpResponse.json(progressFor(4, chaptersFor(4)).filter((p) => p.chapterId !== 4030 && p.chapterId !== 4050)),
-  ),
+  http.get(api('/reader/series/4/progress'), () => HttpResponse.json(progressFor(4, chaptersFor(4)).filter((p) => p.chapterId !== 4030 && p.chapterId !== 4050))),
   ...libraryHandlers,
 ]
 

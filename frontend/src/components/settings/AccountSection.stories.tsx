@@ -5,37 +5,26 @@ import { adminMe, failApi, getJson, signedInAs } from '../../../.storybook/mocks
 import { settingsMsw } from '../../../.storybook/mocks/settings'
 import { mintSsoFresh, mintSsoStale, twoFactorOff, twoFactorOn } from '../../../.storybook/mocks/settings/data'
 import {
-  bodyOf, clickBtn, dialogOf, isDisabled, isEnabled, noRole, noText, route, seeRole, seeText, withMaxWidth,
-  type ClickUser, type Scope,
+  bodyOf, clickBtn, dialogOf, isDisabled, isEnabled, noRole, noText, route, seeRole, seeText, withMaxWidth, type ClickUser, type Scope,
 } from '../../../.storybook/storyHelpers'
 import { ApiKeysSection, SignInSection } from './AccountSection'
 
-const meta = {
-  component: SignInSection,
-  tags: ['ai-generated'],
-  parameters: { layout: 'padded', msw: settingsMsw() },
-  decorators: [withMaxWidth(820)],
-} satisfies Meta<typeof SignInSection>
+const meta = { component: SignInSection, tags: ['ai-generated'], parameters: { layout: 'padded', msw: settingsMsw() }, decorators: [withMaxWidth(820)] } satisfies Meta<typeof SignInSection>
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 const signStory = (play: Story['play'], ...h: HttpHandler[]): Story => ({ ...(h.length ? { parameters: { msw: settingsMsw(...h) } } : {}), play })
-const keyStory = (play: Story['play'], ...h: HttpHandler[]): Story => ({
-  render: () => <ApiKeysSection />, ...(h.length ? { parameters: { msw: settingsMsw(...h) } } : {}), play,
-})
+const keyStory = (play: Story['play'], ...h: HttpHandler[]): Story => ({ render: () => <ApiKeysSection />, ...(h.length ? { parameters: { msw: settingsMsw(...h) } } : {}), play })
 async function openRow(canvas: Scope, user: ClickUser, name: RegExp | string) {
   const head = await canvas.findByRole('button', { name })
   if (head.getAttribute('aria-expanded') !== 'true') await user.click(head)
 }
-
 export const SignIn = signStory(async ({ canvas }) => {
   await seeText(canvas, 'maki', 'Administrator', 'Two-factor authentication', 'Not set up', 'Set', /Not linked yet/)
   await seeRole(canvas, 'button', 'Sign out everywhere else')
 })
 export const SignInReader: Story = {
-  parameters: { auth: 'reader' },
-  play: async ({ canvas }) => { await seeText(canvas, 'reader'); await noText(canvas, 'Administrator') },
+  parameters: { auth: 'reader' }, play: async ({ canvas }) => { await seeText(canvas, 'reader'); await noText(canvas, 'Administrator') },
 }
 export const ChangePassword = signStory(async ({ canvas, userEvent }) => {
   await openRow(canvas, userEvent, /^Password/)
@@ -91,10 +80,7 @@ export const TwoFactorDelegatedToSso = signStory(async ({ canvas }) => {
   await seeText(canvas, /Sign-in relies on your identity provider/)
   await noRole(canvas, 'button', 'Set up')
 }, getJson('/account/2fa', { ...twoFactorOff, ssoDelegated: true }))
-export const SsoLinked = signStory(async ({ canvas }) => {
-  await seeText(canvas, 'Linked', 'maki@sso.example.test')
-  await seeRole(canvas, 'button', 'Remove')
-}, signedInAs({ ...adminMe, oidcLinked: true, oidcUserName: 'maki@sso.example.test' }))
+export const SsoLinked = signStory(async ({ canvas }) => { await seeText(canvas, 'Linked', 'maki@sso.example.test'); await seeRole(canvas, 'button', 'Remove') }, signedInAs({ ...adminMe, oidcLinked: true, oidcUserName: 'maki@sso.example.test' }))
 export const SsoLinkedJustNow: Story = {
   parameters: route('/settings?oidcLinked=1'),
   play: async ({ canvas }) => {
@@ -104,19 +90,10 @@ export const SsoLinkedJustNow: Story = {
 }
 export const SsoLinkDenied: Story = {
   parameters: route('/settings?oidcLinkError=access_denied'),
-  play: async ({ canvas }) => {
-    await seeText(canvas, 'Single sign-on')
-    await waitFor(() => expect(bodyOf().queryAllByRole('alert').length).toBeGreaterThan(0))
-  },
+  play: async ({ canvas }) => { await seeText(canvas, 'Single sign-on'); await waitFor(() => expect(bodyOf().queryAllByRole('alert').length).toBeGreaterThan(0)) },
 }
-export const SignOutOtherSessions = signStory(async ({ canvas, userEvent }) => {
-  await clickBtn(canvas, userEvent, 'Sign out everywhere else')
-  await seeText(bodyOf(), 'Other sessions signed out')
-})
-export const ApiKeysList = keyStory(async ({ canvas }) => {
-  await seeText(canvas, 'Home automation', 'Old laptop', 'Revoked')
-  await noText(canvas, 'Reading app')
-})
+export const SignOutOtherSessions = signStory(async ({ canvas, userEvent }) => { await clickBtn(canvas, userEvent, 'Sign out everywhere else'); await seeText(bodyOf(), 'Other sessions signed out') })
+export const ApiKeysList = keyStory(async ({ canvas }) => { await seeText(canvas, 'Home automation', 'Old laptop', 'Revoked'); await noText(canvas, 'Reading app') })
 export const ApiKeysEmpty = keyStory(async ({ canvas, userEvent }) => {
   await seeText(canvas, /No keys yet/)
   await clickBtn(canvas, userEvent, 'New key')

@@ -10,7 +10,6 @@ const meta = {
 } satisfies Meta<typeof DiscoverThemeCards>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.click((await canvas.findAllByRole('button', { name: /^See all in/ }))[0])

@@ -1,7 +1,6 @@
 namespace Maki.Sources.Common;
 
-public interface IIdleBrowser
-{
+public interface IIdleBrowser {
     string BrowserName { get; }
     bool IsRunning { get; }
     Task<bool> ReleaseIfIdleAsync(TimeSpan idleFor);

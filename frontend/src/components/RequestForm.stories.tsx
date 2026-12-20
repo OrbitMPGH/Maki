@@ -15,7 +15,6 @@ const meta = {
 } satisfies Meta<typeof RequestForm>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.type(await canvas.findByLabelText('From'), '12')

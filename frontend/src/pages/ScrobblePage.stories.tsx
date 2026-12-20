@@ -2,30 +2,20 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { getFail, getHang, minutesAgo } from '../../.storybook/mocks/api'
 import {
-  scrobbleHandlers, scrobbleStatus, scrobbleStatusBackedOff,
-  scrobbleStatusDisconnected, scrobbleStatusMixed, scrobbleStatusQuiet,
+  scrobbleHandlers, scrobbleStatus, scrobbleStatusBackedOff, scrobbleStatusDisconnected, scrobbleStatusMixed, scrobbleStatusQuiet,
 } from '../../.storybook/mocks/insights'
 import { bodyOf, clickBtn, noRole, noText, route, seeRole, seeRoles, seeText, textPlay } from '../../.storybook/storyHelpers'
 import ScrobblePage from './ScrobblePage'
 
 const status = (s: Parameters<typeof scrobbleHandlers>[0], play: Story['play'], extra?: Partial<NonNullable<Story['parameters']>>): Story => ({
-  parameters: { ...extra, msw: scrobbleHandlers(s) },
-  play,
+  parameters: { ...extra, msw: scrobbleHandlers(s) }, play,
 })
 const statusPatch = (patch: Partial<typeof scrobbleStatus>, play: Story['play']) => status({ ...scrobbleStatus, ...patch }, play)
-const oauth = (q: string, play: Story['play'], withMsw = false): Story => ({
-  parameters: { ...route(`/scrobble?${q}`), ...(withMsw ? { msw: scrobbleHandlers() } : {}) },
-  play,
-})
+const oauth = (q: string, play: Story['play'], withMsw = false): Story => ({ parameters: { ...route(`/scrobble?${q}`), ...(withMsw ? { msw: scrobbleHandlers() } : {}) }, play })
 const hasToast = (el: HTMLElement, text: string) => waitFor(() => expect(bodyOf(el).getAllByText(text).length).toBeGreaterThan(0))
-
-const meta = {
-  component: ScrobblePage, tags: ['ai-generated'],
-  parameters: { layout: 'fullscreen', ...route('/scrobble'), msw: scrobbleHandlers() },
-} satisfies Meta<typeof ScrobblePage>
+const meta = { component: ScrobblePage, tags: ['ai-generated'], parameters: { layout: 'fullscreen', ...route('/scrobble'), msw: scrobbleHandlers() } } satisfies Meta<typeof ScrobblePage>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await seeRoles(canvas, 'heading', 'Scrobble', 'Needs review', 'Recent syncs', 'Activity log')
@@ -110,11 +100,7 @@ export const AssigningByPastedId: Story = {
   },
 }
 export const IgnoringAMatch: Story = {
-  play: async ({ canvas, userEvent }) => {
-    const [ignore] = await canvas.findAllByRole('button', { name: 'Ignore' })
-    await userEvent.click(ignore)
-    await waitFor(() => expect(ignore).toBeEnabled())
-  },
+  play: async ({ canvas, userEvent }) => { const [ignore] = await canvas.findAllByRole('button', { name: 'Ignore' }); await userEvent.click(ignore); await waitFor(() => expect(ignore).toBeEnabled()) },
 }
 export const OAuthConnected = oauth('connected=anilist', async ({ canvasElement }) => { await seeText(bodyOf(canvasElement), 'AniList connected') }, true)
 export const OAuthFailed = oauth('error=stateMismatch', async ({ canvasElement }) => { await seeText(bodyOf(canvasElement), 'The tracker sign-in expired. Connect again.') }, true)

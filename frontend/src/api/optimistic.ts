@@ -1,15 +1,9 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query'
 
-export interface OptimisticPatch {
-  key: QueryKey
-  update: (old: never) => unknown
-  refetchOnSuccess?: boolean
-}
-
+export interface OptimisticPatch { key: QueryKey; update: (old: never) => unknown; refetchOnSuccess?: boolean }
 const inFlight = new Map<string, number>()
 const flightKey = (key: QueryKey) => JSON.stringify(key)
 const skippedRollback = new Set<string>()
-
 type Snapshot = { previous: [QueryKey, unknown][] }
 
 export function optimistic<TVars>(qc: QueryClient, patches: (vars: TVars) => OptimisticPatch[]) {
@@ -24,10 +18,7 @@ export function optimistic<TVars>(qc: QueryClient, patches: (vars: TVars) => Opt
     },
     onError: (_err: unknown, _vars: TVars, snapshot: Snapshot | undefined) => {
       for (const [key, data] of snapshot?.previous ?? []) {
-        if ((inFlight.get(flightKey(key)) ?? 0) > 1) {
-          skippedRollback.add(flightKey(key))
-          continue
-        }
+        if ((inFlight.get(flightKey(key)) ?? 0) > 1) { skippedRollback.add(flightKey(key)); continue }
         qc.setQueryData(key, data)
       }
     },
@@ -50,11 +41,7 @@ export function optimisticMerge<TVars, TData extends object>(
   key: QueryKey,
   toPatch: (vars: TVars) => Partial<TData>,
   { seededBySave = false }: { seededBySave?: boolean } = {},
-) {
-  return optimistic<TVars>(qc, (vars) => [
-    { key, refetchOnSuccess: !seededBySave, update: (old: TData) => ({ ...old, ...toPatch(vars) }) },
-  ])
-}
+) { return optimistic<TVars>(qc, (vars) => [{ key, refetchOnSuccess: !seededBySave, update: (old: TData) => ({ ...old, ...toPatch(vars) }) }]) }
 
 export function optimisticSeries<TVars extends { seriesId: number }, TSeries extends { id: number }>(
   qc: QueryClient,

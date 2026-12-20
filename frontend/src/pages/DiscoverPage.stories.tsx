@@ -10,19 +10,13 @@ import { bodyOf, clickBtn, clickRole, dialogOf, isDisabled, noRole, rolePlay, ro
 import DiscoverPage from './DiscoverPage'
 
 const at = (url: string) => route('/discover/:tab?', [url])
-const meta = {
-  component: DiscoverPage, tags: ['ai-generated'], beforeEach: resetTabState,
-  parameters: { layout: 'fullscreen', ...at('/discover'), msw: discoverPage() },
-} satisfies Meta<typeof DiscoverPage>
+const meta = { component: DiscoverPage, tags: ['ai-generated'], beforeEach: resetTabState, parameters: { layout: 'fullscreen', ...at('/discover'), msw: discoverPage() } } satisfies Meta<typeof DiscoverPage>
 export default meta
 type Story = StoryObj<typeof meta>
-
 const nothingPersonal = [
   ...getRoutes({
-    '/recommendations/discover/recent': null,
-    '/recommendations/discover/side-interests': [],
-    '/recommendations/discover/following': { creators: [] },
-    '/recommendations/taste-profile': tasteProfileEmpty,
+    '/recommendations/discover/recent': null, '/recommendations/discover/side-interests': [],
+    '/recommendations/discover/following': { creators: [] }, '/recommendations/taste-profile': tasteProfileEmpty,
   }),
   postJson('/recommendations/discover/cohort', null),
 ]
@@ -31,14 +25,8 @@ const waitExpand = (el: HTMLElement) => waitFor(() => {
   if (!view) throw new Error('Show more view not open')
   return view
 })
-async function openShowMore(canvas: Scope, el: HTMLElement, user: ClickUser) {
-  await user.click((await canvas.findAllByRole('button', { name: 'Show more' }))[0])
-  return waitExpand(el)
-}
-
-export const Browse: Story = {
-  play: async ({ canvas }) => { await seeRoles(canvas, 'heading', 'Trending this week', 'Readers like you also finished', 'New from creators you follow') },
-}
+async function openShowMore(canvas: Scope, el: HTMLElement, user: ClickUser) { await user.click((await canvas.findAllByRole('button', { name: 'Show more' }))[0]); return waitExpand(el) }
+export const Browse: Story = { play: async ({ canvas }) => { await seeRoles(canvas, 'heading', 'Trending this week', 'Readers like you also finished', 'New from creators you follow') } }
 export const BrowseLoading: Story = {
   parameters: {
     msw: discoverPage(
@@ -67,8 +55,7 @@ export const NoLocalDatabase: Story = {
   },
 }
 export const BrowseEmptyCatalogue: Story = {
-  parameters: { msw: discoverPage(...getRoutes({ '/recommendations/discover': [], '/recommendations/discover/genres': [] }), ...nothingPersonal) },
-  play: textPlay('Nothing to browse yet'),
+  parameters: { msw: discoverPage(...getRoutes({ '/recommendations/discover': [], '/recommendations/discover/genres': [] }), ...nothingPersonal) }, play: textPlay('Nothing to browse yet'),
 }
 export const BrowseNewReader: Story = { parameters: { msw: discoverPage(...nothingPersonal) } }
 export const BrowseReader: Story = { parameters: { auth: 'reader' }, play: rolePlay('heading', 'Trending this week') }
@@ -151,10 +138,7 @@ export const Recommended: Story = {
     await noRole(canvas, 'button', 'Show more')
   },
 }
-export const YourTaste: Story = {
-  parameters: at('/discover/taste'),
-  play: async ({ canvas }) => { await expect(await canvas.findByText('How you read', {}, { timeout: 8000 })).toBeVisible() },
-}
+export const YourTaste: Story = { parameters: at('/discover/taste'), play: async ({ canvas }) => { await expect(await canvas.findByText('How you read', {}, { timeout: 8000 })).toBeVisible() } }
 const shortlistTab = shortlistMock(shortlistEntries)
 export const Shortlist: Story = {
   beforeEach: () => shortlistTab.reset(),

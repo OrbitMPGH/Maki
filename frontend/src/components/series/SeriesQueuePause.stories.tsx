@@ -11,20 +11,14 @@ import { SeriesPausedButton, SeriesPauseMenuItem } from './SeriesQueuePause'
 const meta = { component: SeriesPausedButton, tags: ['ai-generated'], parameters: { layout: 'padded' }, args: { seriesId: 9 } } satisfies Meta<typeof SeriesPausedButton>
 export default meta
 type Story = StoryObj<typeof meta>
-
 const [onResume, onPause] = [fn(), fn()]
 const renderMenu = (extra?: ReactNode) => () => (
-  <Menu opened>
-    <Menu.Target><button type="button">Download options</button></Menu.Target>
-    <Menu.Dropdown>{extra}<SeriesPauseMenuItem seriesId={9} /></Menu.Dropdown>
-  </Menu>
+  <Menu opened><Menu.Target><button type="button">Download options</button></Menu.Target><Menu.Dropdown>{extra}<SeriesPauseMenuItem seriesId={9} /></Menu.Dropdown></Menu>
 )
-
 export const Paused: Story = {
   parameters: {
     msw: [
-      getJson('/queue/pause', pausedSeriesAndDisk),
-      http.delete(api('/queue/pause/series/:id'), ({ params }) => { onResume(Number(params.id)); return HttpResponse.json(noPause) }),
+      getJson('/queue/pause', pausedSeriesAndDisk), http.delete(api('/queue/pause/series/:id'), ({ params }) => { onResume(Number(params.id)); return HttpResponse.json(noPause) }),
     ],
   },
   beforeEach: () => onResume.mockClear(),
@@ -39,17 +33,9 @@ export const Running: Story = {
 }
 export const ReaderSeesNoMenuItem: Story = {
   parameters: { auth: 'reader' }, render: renderMenu(<Menu.Item>Next 10 chapters</Menu.Item>),
-  play: async ({ canvasElement }) => {
-    const body = bodyOf(canvasElement)
-    await seeRole(body, 'menuitem', 'Next 10 chapters')
-    await noRole(body, 'menuitem', 'Pause downloads for this series')
-  },
+  play: async ({ canvasElement }) => { const body = bodyOf(canvasElement); await seeRole(body, 'menuitem', 'Next 10 chapters'); await noRole(body, 'menuitem', 'Pause downloads for this series') },
 }
 export const MenuItemPauses: Story = {
-  parameters: { msw: [spyJson('put', '/queue/pause/series', (body) => onPause(body), pausedSeriesAndDisk)] },
-  beforeEach: () => onPause.mockClear(), render: renderMenu(),
-  play: async ({ canvasElement, userEvent }) => {
-    await clickRole(bodyOf(canvasElement), userEvent, 'menuitem', 'Pause downloads for this series')
-    await calledWith(onPause, { seriesId: 9 })
-  },
+  parameters: { msw: [spyJson('put', '/queue/pause/series', (body) => onPause(body), pausedSeriesAndDisk)] }, beforeEach: () => onPause.mockClear(), render: renderMenu(),
+  play: async ({ canvasElement, userEvent }) => { await clickRole(bodyOf(canvasElement), userEvent, 'menuitem', 'Pause downloads for this series'); await calledWith(onPause, { seriesId: 9 }) },
 }

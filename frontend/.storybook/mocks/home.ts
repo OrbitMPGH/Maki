@@ -7,20 +7,13 @@ import {
   animeResumeAllPage, animeResumePage, catalogueItem, continueReading, customRails, homeUi,
   librarySeries, popularPicks, progressSummary, railItems, recentlyAdded, recommendationsResult,
 } from './home/fixtures'
-
 export * from './home/fixtures'
-
 export const homeHandlers: HttpHandler[] = [
-  ...getRoutes({
-    '/home/reading': { continueReading } satisfies HomeReadingResponse,
-    '/home/recently-added': recentlyAdded, '/progress/summary': progressSummary, '/progress/heatmap': heatmapDays,
-  }),
+  ...getRoutes({ '/home/reading': { continueReading } satisfies HomeReadingResponse, '/home/recently-added': recentlyAdded, '/progress/summary': progressSummary, '/progress/heatmap': heatmapDays }),
   ...okRoutes('post', ['/home/reading/:seriesId/hide', '/home/from-anime/:mangaBakaId/dismiss']),
   ...okRoutes('delete', ['/home/reading/:seriesId/hide', '/home/from-anime/:mangaBakaId/dismiss', '/rails/:id']),
   postJson('/rails/count', { count: 128 }),
-  http.get(api('/home/from-anime'), ({ request }) =>
-    HttpResponse.json(Number(new URL(request.url).searchParams.get('limit') ?? 0) > 100 ? animeResumeAllPage : animeResumePage),
-  ),
+  http.get(api('/home/from-anime'), ({ request }) => HttpResponse.json(Number(new URL(request.url).searchParams.get('limit') ?? 0) > 100 ? animeResumeAllPage : animeResumePage)),
   http.get(api('/rails'), ({ request }) => {
     const placement = new URL(request.url).searchParams.get('placement')
     return HttpResponse.json(placement ? customRails.filter((r) => r.placement === placement) : customRails)
@@ -37,7 +30,6 @@ export const homeHandlers: HttpHandler[] = [
     return HttpResponse.json({ ...current, ...((await request.json()) as Partial<CustomRail>) } satisfies CustomRail)
   }),
 ]
-
 export const homePageHandlers: HttpHandler[] = [
   ...getRoutes({
     '/series': librarySeries, '/reader/used': { used: true },
@@ -46,8 +38,7 @@ export const homePageHandlers: HttpHandler[] = [
     '/recommendations/discover': [{ key: 'popular', title: 'Popular', feed: 'Popular', genre: null, items: popularPicks, subtitle: null }],
     '/recommendations/discover/following': { creators: [{ name: 'Aoi Mizuhara', role: 'author' }, { name: 'Studio Lark', role: 'studio' }] },
     '/recommendations/tags': [
-      { name: 'Found Family', path: '', count: 812, hasSubtags: false },
-      { name: 'Workplace', path: 'Setting', count: 640, hasSubtags: false },
+      { name: 'Found Family', path: '', count: 812, hasSubtags: false }, { name: 'Workplace', path: 'Setting', count: 640, hasSubtags: false },
       { name: 'School', path: 'Setting', count: 2210, hasSubtags: true },
     ],
   }),
@@ -56,6 +47,5 @@ export const homePageHandlers: HttpHandler[] = [
   postJson('/recommendations/discover/feed', [3, 5, 7, 9, 11].map((n) => catalogueItem(n))),
   postJson('/recommendations/discover/count', { count: 128 }),
 ]
-
 export const homePage = (...variants: HttpHandler[]): HttpHandler[] => [...variants, ...homePageHandlers]
 export const homeLayoutHandlers = (options: Parameters<typeof homeUi>[0] = {}): HttpHandler[] => [getJson('/settings/ui', () => homeUi(options))]

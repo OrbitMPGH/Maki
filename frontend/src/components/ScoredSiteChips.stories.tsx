@@ -11,9 +11,6 @@ const meta = {
 } satisfies Meta<typeof ScoredSiteChips>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const ScoresBeforeBareMarks: Story = {
-  play: async ({ canvasElement }) => {
-    await expect([...canvasElement.querySelectorAll('.site-chip')].map((c) => c.querySelector('.tnum') !== null)).toEqual([true, true, true, false])
-  },
+  play: async ({ canvasElement }) => { await expect([...canvasElement.querySelectorAll('.site-chip')].map((c) => c.querySelector('.tnum') !== null)).toEqual([true, true, true, false]) },
 }

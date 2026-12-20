@@ -1,14 +1,9 @@
 import type { QueueHistoryDto, QueueItemDto } from './types'
 
 export interface SeriesQueueChapterDto { id: number; chapterId: number; status: string }
-
 export const isQueueDone = (status: string) => status === 'Completed' || status === 'Cancelled'
 
-export function patchQueuePage(
-  old: QueueHistoryDto | undefined,
-  item: QueueItemDto,
-  onUnseen: () => void,
-): QueueHistoryDto | undefined {
+export function patchQueuePage(old: QueueHistoryDto | undefined, item: QueueItemDto, onUnseen: () => void): QueueHistoryDto | undefined {
   if (!old || !Array.isArray(old.items)) return old
   if (isQueueDone(item.status)) {
     const items = old.items.filter((q) => q.id !== item.id)
@@ -17,10 +12,7 @@ export function patchQueuePage(
   }
   const idx = old.items.findIndex((q) => q.id === item.id)
   if (idx === -1) {
-    if (old.page > 1 || old.items.length < old.total) {
-      onUnseen()
-      return old
-    }
+    if (old.page > 1 || old.items.length < old.total) { onUnseen(); return old }
     return { ...old, items: [item, ...old.items], total: old.total + 1 }
   }
   const next = [...old.items]
@@ -28,15 +20,9 @@ export function patchQueuePage(
   return { ...old, items: next }
 }
 
-export function patchSeriesQueueChapters(
-  old: SeriesQueueChapterDto[] | undefined,
-  item: QueueItemDto,
-): SeriesQueueChapterDto[] | undefined {
+export function patchSeriesQueueChapters(old: SeriesQueueChapterDto[] | undefined, item: QueueItemDto): SeriesQueueChapterDto[] | undefined {
   if (!old || item.chapterId === null) return old
-  if (isQueueDone(item.status)) {
-    const next = old.filter((row) => row.id !== item.id)
-    return next.length === old.length ? old : next
-  }
+  if (isQueueDone(item.status)) { const next = old.filter((row) => row.id !== item.id); return next.length === old.length ? old : next }
   const idx = old.findIndex((row) => row.id === item.id)
   if (idx === -1) return [...old, { id: item.id, chapterId: item.chapterId, status: item.status }]
   if (old[idx].status === item.status) return old
@@ -60,11 +46,9 @@ export function queueByChapter(
     const shown = map.get(row.chapterId)
     if (shown && shown.id >= row.id) continue
     map.set(row.chapterId, {
-      id: row.id, chapterId: row.chapterId, seriesId: series.id, seriesTitle: series.title,
-      releaseTitle: null, chapterTitle: null, chapterVolume: null, chapterNumber: null,
-      sourceName: '', status: row.status, pagesTotal: 0, pagesDone: 0, retryCount: 0,
-      nextAttempt: null, errorKey: null, errorParams: null, errorMessage: null,
-      queuedAt: '', completedAt: null, origin: 'unknown', upgrade: null, seriesCoverUrl: null,
+      id: row.id, chapterId: row.chapterId, seriesId: series.id, seriesTitle: series.title, releaseTitle: null, chapterTitle: null, chapterVolume: null,
+      chapterNumber: null, sourceName: '', status: row.status, pagesTotal: 0, pagesDone: 0, retryCount: 0, nextAttempt: null, errorKey: null, errorParams: null,
+      errorMessage: null, queuedAt: '', completedAt: null, origin: 'unknown', upgrade: null, seriesCoverUrl: null,
     })
   }
   return map

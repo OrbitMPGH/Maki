@@ -14,12 +14,10 @@ const form = (err?: string) => (
 )
 const meta = {
   component: AuthFrame, tags: ['ai-generated'], parameters: { layout: 'fullscreen', auth: 'signedOut' },
-  beforeEach: () => { try { localStorage.removeItem('auth-art') } catch {} },
-  args: { title: 'Sign in', children: form() },
+  beforeEach: () => { try { localStorage.removeItem('auth-art') } catch {} }, args: { title: 'Sign in', children: form() },
 } satisfies Meta<typeof AuthFrame>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = {
   play: async ({ canvas }) => {
     await waitFor(async () => expect(await canvas.findByRole('heading', { level: 1, name: 'Maki' })).toBeVisible())
@@ -33,10 +31,7 @@ export const WithFooter: Story = {
     footer: (
       <div className="auth-note">
         <Text fz="sm" fw={600} mb={6}>Before exposing Maki to the internet</Text>
-        <List fz="sm" c="var(--ink-3)" spacing={4}>
-          <List.Item>Put it behind HTTPS, then turn on Require HTTPS.</List.Item>
-          <List.Item>Name your reverse proxy under Trusted proxies.</List.Item>
-        </List>
+        <List fz="sm" c="var(--ink-3)" spacing={4}><List.Item>Put it behind HTTPS, then turn on Require HTTPS.</List.Item><List.Item>Name your reverse proxy under Trusted proxies.</List.Item></List>
       </div>
     ),
   },
@@ -46,7 +41,6 @@ export const WithError: Story = {
   play: async ({ canvas }) => { await waitFor(() => expect(canvas.getByRole('alert')).toHaveTextContent('Invalid username or password')) },
 }
 export const AskingMood: Story = {
-  args: { mood: 'asking' },
-  play: async ({ canvasElement }) => { await waitFor(() => expect(canvasElement.querySelectorAll('.auth-brand-mark .brand-mood')).toHaveLength(1)) },
+  args: { mood: 'asking' }, play: async ({ canvasElement }) => { await waitFor(() => expect(canvasElement.querySelectorAll('.auth-brand-mark .brand-mood')).toHaveLength(1)) },
 }
 export const Mobile: Story = { ...phoneViewport }

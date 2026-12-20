@@ -1,29 +1,9 @@
-.scrobble-connections {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: var(--mantine-spacing-xs);
-  @media (min-width: 80em) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-}
+.scrobble-connections { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: var(--mantine-spacing-xs); @media (min-width: 80em) { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 .scrobble-connection {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas: 'icon name dot' 'state state state';
-  align-items: center;
-  justify-items: start;
-  gap: 2px 6px;
-  padding-block: 7px;
-  text-align: start;
-  white-space: normal;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'icon name dot' 'state state state'; align-items: center; justify-items: start; gap: 2px 6px; padding-block: 7px;
+  text-align: start; white-space: normal;
   & > :first-child { grid-area: icon; }
-  & > :nth-child(2) {
-    grid-area: name;
-    min-width: 0;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
+  & > :nth-child(2) { grid-area: name; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   & > .scrobble-connection-dot { grid-area: dot; }
   & > .scrobble-connection-state { grid-area: state; font-size: var(--type-label); }
   @media (pointer: coarse) { min-height: 44px; }
@@ -32,17 +12,9 @@
 .scrobble-connection-state { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-3); }
 @media (max-width: 30em) { .scrobble-connections { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .scrobble-log { margin: 0; padding: 4px 0; list-style: none; }
-.scrobble-log-scroll[data-fade-end] {
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent);
-}
+.scrobble-log-scroll[data-fade-end] { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent); }
 .scrobble-log-line {
-  display: grid;
-  grid-template-columns: 6.5rem 22px minmax(0, 1fr);
-  align-items: center;
-  gap: 2px 12px;
-  padding: 5px var(--mantine-spacing-md);
-  font-size: var(--type-meta);
+  display: grid; grid-template-columns: 6.5rem 22px minmax(0, 1fr); align-items: center; gap: 2px 12px; padding: 5px var(--mantine-spacing-md); font-size: var(--type-meta);
   box-shadow: inset 2px 0 transparent;
   & + & { border-top: 1px solid var(--hairline); }
   &[data-level='warning'] { box-shadow: inset 2px 0 var(--warn); }
@@ -55,27 +27,9 @@
 @media (max-width: 47.9375em) {
   .mantine-TableScrollContainer-scrollContainerInner:has(> .scrobble-recent-table) { min-width: 0; }
   .scrobble-recent-table, .scrobble-recent-table tbody { display: block; width: 100%; }
-  .scrobble-recent-table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .scrobble-recent-table tbody tr {
-    display: grid;
-    gap: 8px;
-    padding: 12px var(--mantine-spacing-md);
-    border-bottom: 1px solid var(--hairline);
-    &:last-child { border-bottom: 0; }
-  }
-  .panel-table.scrobble-recent-table tbody td:not([data-priority='low']) {
-    display: block;
-    height: auto;
-    padding: 0;
-    border: 0;
-  }
+  .scrobble-recent-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .scrobble-recent-table tbody tr { display: grid; gap: 8px; padding: 12px var(--mantine-spacing-md); border-bottom: 1px solid var(--hairline); &:last-child { border-bottom: 0; } }
+  .panel-table.scrobble-recent-table tbody td:not([data-priority='low']) { display: block; height: auto; padding: 0; border: 0; }
   .scrobble-recent-table [data-priority='low'] { display: none; }
   .scrobble-recent-table .scrobble-recent-when { display: block; }
   .scrobble-review .cover-panel .thumb { display: none; }

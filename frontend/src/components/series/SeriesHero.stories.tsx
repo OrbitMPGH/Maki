@@ -10,7 +10,6 @@ import { SeriesHero, SeriesHeroSkeleton } from './SeriesHero'
 const RATE = 'Rate from 1 to 10'
 const COUNTS = 'How these chapter counts add up'
 const chapterMsw = (shape: Parameters<typeof chaptersFor>[1]) => ({ msw: seriesMsw(getJson('/chapter', chaptersFor(1, shape))) })
-
 const meta = {
   component: SeriesHero,
   tags: ['ai-generated'],
@@ -22,20 +21,17 @@ const meta = {
   decorators: [(Story) => <Tabs defaultValue="details" variant="unstyled" classNames={{ list: 'series-tabs', tab: 'series-tab' }}><Story /></Tabs>],
 } satisfies Meta<typeof SeriesHero>
 export default meta
-
 type Story = StoryObj<typeof meta>
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
 const hero = (id: number, patch?: Parameters<typeof seriesDto>[1], extra: Partial<Story> = {}): Story => ({ ...extra, args: { series: seriesDto(id, patch), ...extra.args } })
 const quickRate = (run: (dashes: HTMLElement, ctx: PlayCtx) => Promise<void>): Story => ({
-  args: { series: seriesDto(3, { rating: 7 }) },
-  play: async (ctx) => run(await ctx.canvas.findByRole('button', { name: RATE }), ctx),
+  args: { series: seriesDto(3, { rating: 7 }) }, play: async (ctx) => run(await ctx.canvas.findByRole('button', { name: RATE }), ctx),
 })
 const focusGood7 = async (dashes: HTMLElement, { canvas, userEvent }: PlayCtx) => {
   dashes.focus()
   await userEvent.keyboard('{ArrowRight}')
   await waitFor(() => expect(canvas.getByRole('button', { name: 'Good 7' })).toHaveFocus())
 }
-
 export const Ongoing: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { level: 1, name: /Lanterns Over Kasumi/ })).toBeVisible()
@@ -129,13 +125,10 @@ export const ChapterCountsExplained = hero(
       button.focus()
       await userEvent.keyboard('{Enter}')
       const dialog = await bodyOf(canvasElement).findByRole('dialog', { name: COUNTS })
-      await waitFor(() => expect(Array.from(dialog.querySelectorAll('p')).map((p) => p.textContent)).toEqual([
-        '42 chapters are listed, the count on the Chapters tab and under Listed.',
-        '2 of them have a decimal number or none, like extras or specials.',
-        'Downloads counts the 41 chapters you want or already have. 1 more is listed but not wanted.',
-        'Your sources go up to ch. 40.',
-        'MangaBaka lists 45 chapters.',
-        'You have finished 25 chapters, up to ch. 24. Next up is Vol.3 Ch.25.',
+      await waitFor(() => expect(Array.from(dialog.querySelectorAll('p') as NodeListOf<HTMLParagraphElement>).map((p) => p.textContent)).toEqual([
+        '42 chapters are listed, the count on the Chapters tab and under Listed.', '2 of them have a decimal number or none, like extras or specials.',
+        'Downloads counts the 41 chapters you want or already have. 1 more is listed but not wanted.', 'Your sources go up to ch. 40.',
+        'MangaBaka lists 45 chapters.', 'You have finished 25 chapters, up to ch. 24. Next up is Vol.3 Ch.25.',
       ]))
       await userEvent.keyboard('{Escape}')
       await waitFor(() => expect(button).toHaveAttribute('aria-expanded', 'false'))

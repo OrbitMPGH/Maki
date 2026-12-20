@@ -23,12 +23,6 @@ function writeCachedTint(url: string, tint: string | null) {
     if (oldest !== undefined) tintCache.delete(oldest)
   }
 }
-
-/**
- * The Cover tint background mixes the ground toward the cover on screen instead of the accent.
- * Screens with one subject (the series page, Home's continue-reading hero) publish that cover's
- * colour as `--ground-tint` on the root; everywhere else theme.css falls back to the accent.
- */
 const PROPERTY = '--ground-tint'
 let owner = 0
 
@@ -55,11 +49,6 @@ function toHex(h: number, s: number, l: number): string {
   return `#${f(0)}${f(8)}${f(4)}`
 }
 
-/**
- * A vivid mid-tone average, so the paper white and line-art black that fill most covers don't
- * drag the result to grey. The answer is pinned to one lightness so every cover tints the ground
- * by about the same amount; a cover with no real colour returns null and the accent stays.
- */
 function sampleTint(img: HTMLImageElement): string | null {
   const w = 24
   const h = 36
@@ -70,11 +59,7 @@ function sampleTint(img: HTMLImageElement): string | null {
   if (!ctx) return null
   ctx.drawImage(img, 0, 0, w, h)
   let data: Uint8ClampedArray
-  try {
-    data = ctx.getImageData(0, 0, w, h).data
-  } catch {
-    return null
-  }
+  try { data = ctx.getImageData(0, 0, w, h).data } catch { return null }
   let r = 0
   let g = 0
   let b = 0
@@ -91,27 +76,13 @@ function sampleTint(img: HTMLImageElement): string | null {
   const [hue, sat] = toHsl(r / total, g / total, b / total)
   return toHex(hue, Math.min(0.75, Math.max(0.45, sat)), 0.55)
 }
-
 const ACCENT = 'var(--brand)'
-/** What the property holds now: the last value written, or the accent when it is unset. */
 let current = ACCENT
 let veilAnim: Animation | null = null
 let veilEl: HTMLDivElement | null = null
 
-function clearVeil() {
-  veilAnim?.cancel()
-  veilAnim = null
-  veilEl?.remove()
-  veilEl = null
-}
-
-/**
- * Held by lib/pageTransition.ts while a page transition prepares the new page, which is captured on
- * the old ground. The tint then eases in alongside the cross-fade. Writing it before the capture left
- * the cross-fade's 0.2s, front-loaded curve as the only blend, which read as a snap.
- */
+function clearVeil() { veilAnim?.cancel(); veilAnim = null; veilEl?.remove(); veilEl = null }
 let holds = 0
-/** Where the ground goes once the last hold is released; undefined when nothing asked to move. */
 let pending: string | null | undefined
 export function holdTint(): () => void {
   holds++
@@ -125,22 +96,11 @@ export function holdTint(): () => void {
     easeTint(tint)
   }
 }
-
 let settling: Promise<void> = Promise.resolve()
-/** Resolves once the cover the current page asked for has been sampled. */
 export const tintSettled = () => settling
 
-/**
- * Moves the ground to `tint`, or back to the accent for null. Writes `--ground-tint` on `:root`
- * once (avoiding 60-120fps full-document style recalcs during route transitions) and cross-fades
- * the old ground colour out on a dedicated `z-index: -1` backdrop veil via a GPU-composited
- * opacity animation.
- */
 function easeTint(tint: string | null) {
-  if (holds > 0) {
-    pending = tint
-    return
-  }
+  if (holds > 0) { pending = tint; return }
   const root = document.documentElement
   clearVeil()
   const from = current
@@ -151,39 +111,16 @@ function easeTint(tint: string | null) {
     else root.style.setProperty(PROPERTY, value)
   }
   if (from === to) return write(to)
-
   const duration = pacedMs(PAGE.rise)
-  if (
-    prefersReducedMotion() ||
-    duration <= 0 ||
-    root.dataset.ground !== 'cover' ||
-    root.dataset.contrast === 'more' ||
-    !document.body
-  ) {
-    return write(to)
-  }
-
-  // Capture the old ground colour on a dedicated backdrop layer, write the final tint once, and
-  // fade the veil away on the compositor thread.
+  if (prefersReducedMotion() || duration <= 0 || root.dataset.ground !== 'cover' || root.dataset.contrast === 'more' || !document.body) { return write(to) }
   const veil = document.createElement('div')
   veil.setAttribute('aria-hidden', 'true')
-  veil.style.cssText =
-    'position:fixed;inset:0;z-index:-1;pointer-events:none;background-color:' +
-    `color-mix(in srgb, #0b0b0b 93%, ${from});`
+  veil.style.cssText = 'position:fixed;inset:0;z-index:-1;pointer-events:none;background-color:' + `color-mix(in srgb, #0b0b0b 93%, ${from});`
   document.body.prepend(veil)
   veilEl = veil
-
   write(to)
-
-  if (typeof veil.animate !== 'function') {
-    clearVeil()
-    return
-  }
-  const anim = veil.animate([{ opacity: 1 }, { opacity: 0 }], {
-    duration,
-    easing: EASE_LOOP_CSS,
-    fill: 'forwards',
-  })
+  if (typeof veil.animate !== 'function') { clearVeil(); return }
+  const anim = veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration, easing: EASE_LOOP_CSS, fill: 'forwards' })
   veilAnim = anim
   const cleanup = () => {
     if (veilAnim !== anim) return
@@ -192,11 +129,6 @@ function easeTint(tint: string | null) {
   void anim.finished.then(cleanup, cleanup)
 }
 
-/**
- * The same sampled colour for a surface that owns its own ground (the reader's end screen), without
- * touching the app's. Null until the cover loads, and for a cover with no real colour or one the
- * canvas may not read.
- */
 export function useCoverColour(coverUrl: string | null | undefined): string | null {
   const sampleUrl = smallCoverUrl(coverUrl) ?? coverUrl ?? null
   const [sampled, setSampled] = useState<{ url: string; tint: string | null } | null>(() => {
@@ -207,21 +139,12 @@ export function useCoverColour(coverUrl: string | null | undefined): string | nu
   useEffect(() => {
     if (!sampleUrl) return
     const cached = readCachedTint(sampleUrl)
-    if (cached.hit) {
-      setSampled((prev) => (prev?.url === sampleUrl && prev.tint === cached.tint ? prev : { url: sampleUrl, tint: cached.tint }))
-      return
-    }
+    if (cached.hit) { setSampled((prev) => (prev?.url === sampleUrl && prev.tint === cached.tint ? prev : { url: sampleUrl, tint: cached.tint })); return }
     const img = new Image()
     img.decoding = 'async'
-    img.onload = () => {
-      const tint = sampleTint(img)
-      writeCachedTint(sampleUrl, tint)
-      setSampled({ url: sampleUrl, tint })
-    }
+    img.onload = () => { const tint = sampleTint(img); writeCachedTint(sampleUrl, tint); setSampled({ url: sampleUrl, tint }) }
     img.src = sampleUrl
-    return () => {
-      img.onload = null
-    }
+    return () => { img.onload = null }
   }, [sampleUrl])
   return sampled && sampled.url === sampleUrl ? sampled.tint : null
 }
@@ -230,9 +153,6 @@ export function useCoverTint(coverUrl: string | null | undefined) {
   const { background } = useThemeChoice()
   const active = background === 'cover'
   const sampleUrl = smallCoverUrl(coverUrl) ?? coverUrl ?? null
-
-  // A layout effect so a page transition preparing this page sees the cover on its way during the
-  // commit itself, rather than whenever React gets round to passive effects.
   useLayoutEffect(() => {
     if (!active || !sampleUrl) return
     const id = ++owner
@@ -245,9 +165,7 @@ export function useCoverTint(coverUrl: string | null | undefined) {
           if (id === owner) easeTint(null)
           return
         }
-        window.setTimeout(() => {
-          if (id === owner) easeTint(null)
-        }, 400)
+        window.setTimeout(() => { if (id === owner) easeTint(null) }, 400)
       }
     }
     let done!: () => void
@@ -269,16 +187,11 @@ export function useCoverTint(coverUrl: string | null | undefined) {
       img.onload = null
       img.onerror = null
       done()
-      // Inside a page transition the accent only becomes pending, and the next cover replaces it.
-      // Otherwise deferred, so moving from one series to the next goes straight from cover to cover
-      // instead of dipping back to the accent in between.
       if (holds > 0) {
         if (id === owner) easeTint(null)
         return
       }
-      window.setTimeout(() => {
-        if (id === owner) easeTint(null)
-      }, 400)
+      window.setTimeout(() => { if (id === owner) easeTint(null) }, 400)
     }
   }, [active, sampleUrl])
 }

@@ -8,16 +8,14 @@ import { ConnectionForm, ConnectionSettingsCard } from './ConnectionSettingsCard
 
 const URL_VAL = 'http://192.168.1.10:8191'
 const clientField = { key: 'kind', label: 'Client', options: [{ value: 'qbittorrent', label: 'qBittorrent' }, { value: 'deluge', label: 'Deluge' }] }
-const dlBase = { name: 'downloadclient', title: 'Download client', description: 'The torrent client volume releases are sent to.' }
+const dlBase = { name: 'downloadclient' as const, title: 'Download client', description: 'The torrent client volume releases are sent to.' }
 const meta = {
-  component: ConnectionSettingsCard, tags: ['ai-generated'], decorators: [withMaxWidth(860)],
-  parameters: { layout: 'padded', msw: settingsMsw() },
+  component: ConnectionSettingsCard, tags: ['ai-generated'], decorators: [withMaxWidth(860)], parameters: { layout: 'padded', msw: settingsMsw() },
   args: { name: 'flaresolverr', title: 'FlareSolverr', description: 'Solves Cloudflare challenges for sources that need it.', fields: [{ key: 'url', label: 'URL', placeholder: 'http://localhost:8191' }] },
 } satisfies Meta<typeof ConnectionSettingsCard>
 export default meta
 type Story = StoryObj<typeof meta>
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
-
 const urlStory = (run: (url: HTMLElement, ctx: PlayCtx) => Promise<void>, msw?: ReturnType<typeof settingsMsw>): Story => ({
   ...(msw ? { parameters: { msw } } : {}),
   play: async (ctx) => { const url = await ctx.canvas.findByRole('textbox', { name: 'URL' }); await waitFor(() => expect(url).toHaveValue(URL_VAL)); await run(url, ctx) },
@@ -26,7 +24,6 @@ const statusStory = (text: string, results?: ConnectionTestStatus[], extra?: str
   ...(results ? { parameters: { msw: settingsMsw(getJson('/settings/connection-tests', results)) } } : {}),
   play: async ({ canvas }) => { const line = await canvas.findByRole('status'); await waitFor(() => expect(line).toHaveTextContent(text)); if (extra) await seeText(canvas, extra) },
 })
-
 export const Saved = urlStory(async (_u, { canvas }) => { await noText(canvas, 'Unsaved') })
 export const EditDiscardAndSave = urlStory(async (url, { canvas, userEvent }) => {
   await userEvent.type(url, '/v1')
@@ -49,8 +46,7 @@ export const SecretAndSelectFields: Story = {
   },
 }
 export const FieldsDependOnValues: Story = {
-  args: { ...dlBase, fields: (v) => [clientField, { key: 'url', label: 'URL' }, ...(v.kind === 'deluge' ? [] : [{ key: 'username', label: 'Username' }])] },
-  play: rolePlay('textbox', 'Username'),
+  args: { ...dlBase, fields: (v) => [clientField, { key: 'url', label: 'URL' }, ...(v.kind === 'deluge' ? [] : [{ key: 'username', label: 'Username' }])] }, play: rolePlay('textbox', 'Username'),
 }
 export const WithChildren: Story = { args: { children: <p>Extra content a card can render under its fields.</p> }, play: textPlay('Extra content a card can render under its fields.') }
 export const BareForm: Story = {
@@ -60,7 +56,6 @@ export const BareForm: Story = {
 export const StatusConnected = statusStory('Connected', [{ key: 'flaresolverr', ok: true, message: null, testedAt: minutesAgo(4) }])
 export const StatusFailed = statusStory('Failing', undefined, 'FlareSolverr did not answer. Check the URL and that it is running.')
 export const StatusNotTested = statusStory('Not tested', [])
-
 let testedOnce = false
 export const TestUpdatesStatus: Story = {
   beforeEach: () => { testedOnce = false },

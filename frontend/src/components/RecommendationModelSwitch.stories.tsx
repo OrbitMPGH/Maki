@@ -11,7 +11,6 @@ const meta = {
 } satisfies Meta<typeof RecommendationModelSwitch>
 export default meta
 type Story = StoryObj<typeof meta>
-
 const withStatus = (status: Parameters<typeof RecommendationModelSwitch>[0]['status'], ...texts: (string | RegExp)[]): Story => ({
   args: { status }, ...(texts.length ? { play: textPlay(...texts) } : {}),
 })
@@ -19,7 +18,6 @@ const prebuilt = (run: (c: Scope, b: Scope) => Promise<unknown>, override?: Para
   ...(override ? { parameters: { msw: discoverPage(override) } } : {}),
   play: async ({ canvas, canvasElement, userEvent }) => { await clickBtn(canvas, userEvent, 'Check for prebuilt now'); await run(canvas, bodyOf(canvasElement)) },
 })
-
 export const Ready: Story = { play: async ({ canvas }) => { await isChecked(canvas, 'switch', /Semantic search and recommendations/); await seeText(canvas, /series embedded/) } }
 export const SwitchOff: Story = { play: async ({ args, canvas, userEvent }) => { await clickRole(canvas, userEvent, 'switch'); await calledWith(args.onSelect, 'off') } }
 export const Off: Story = {

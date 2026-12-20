@@ -5,37 +5,19 @@ import { useLabel } from '../../i18n-context'
 import { monthName } from '../../format'
 import { RANGE_OPTIONS, type RangePreset } from './StatsRange'
 
-export function RangeControl({
-  preset, onPresetChange, year, onYearChange, month, onMonthChange, yearOptions, size = 'sm', pending = false,
-}: {
-  preset: RangePreset
-  onPresetChange: (preset: RangePreset) => void
-  year: number
-  onYearChange: (year: number) => void
-  month: number | null
-  onMonthChange: (month: number | null) => void
-  yearOptions: string[]
-  size?: 'xs' | 'sm'
-  pending?: boolean
+export function RangeControl({ preset, onPresetChange, year, onYearChange, month, onMonthChange, yearOptions, size = 'sm', pending = false }:  {
+  preset: RangePreset; onPresetChange: (preset: RangePreset) => void; year: number; onYearChange: (year: number) => void;
+  month: number | null; onMonthChange: (month: number | null) => void; yearOptions: string[]; size?: 'xs' | 'sm'; pending?: boolean;
 }) {
   const { t } = useLingui()
   const label = useLabel()
-
   return (
     <div className="stats-range-group" data-pending={pending || undefined} aria-busy={pending || undefined}>
       <div className="stats-range">
         <SegmentedControl
-          size={size}
-          value={preset}
-          onChange={(v) => onPresetChange(v as RangePreset)}
+          size={size} value={preset} onChange={(v) => onPresetChange(v as RangePreset)}
           data={RANGE_OPTIONS.map((o) => ({
-            value: o.value,
-            label: (
-              <>
-                <span className="stats-range-full">{label(o.label)}</span>
-                <span className="stats-range-short" aria-hidden>{label(o.short)}</span>
-              </>
-            ),
+            value: o.value, label: (<> <span className="stats-range-full">{label(o.label)}</span> <span className="stats-range-short" aria-hidden>{label(o.short)}</span> </>),
           }))}
           aria-label={t`Time range`}
         />

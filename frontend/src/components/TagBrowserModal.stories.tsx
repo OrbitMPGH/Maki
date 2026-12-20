@@ -21,7 +21,6 @@ const meta = {
 } satisfies Meta<typeof TagBrowserModal>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const IncludeTags: Story = {
   play: async ({ args, canvasElement, userEvent }) => {
     const d = await modal(canvasElement)
@@ -100,7 +99,6 @@ export const SearchNoMatches: Story = {
 }
 export const Loading: Story = { parameters: { msw: [getHang('/recommendations/tags'), ...libraryHandlers] } }
 export const IndexNotBuilt: Story = {
-  parameters: { msw: withTags([]) },
-  play: async ({ canvasElement }) => { await seeText(await modal(canvasElement), 'Tags appear once the recommendation index is built') },
+  parameters: { msw: withTags([]) }, play: async ({ canvasElement }) => { await seeText(await modal(canvasElement), 'Tags appear once the recommendation index is built') },
 }
 export const Closed: Story = { args: { opened: false } }

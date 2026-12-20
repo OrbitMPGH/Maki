@@ -4,13 +4,7 @@ import { VisuallyHidden } from '@mantine/core'
 import { useLingui } from '@lingui/react'
 import { Trans, useLingui as useLinguiMacro } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import {
-  IconCircleCheckFilled,
-  IconCloudOff,
-  IconDeviceMobileCheck,
-  IconSortAscending,
-  IconSortDescending,
-} from '../../lib/icons'
+import { IconCircleCheckFilled, IconCloudOff, IconDeviceMobileCheck, IconSortAscending, IconSortDescending } from '../../lib/icons'
 import type { SeriesDto, TagDto } from '../../api/types'
 import type { OfflineAvailability } from '../ui/CoverCard'
 import { TagChip } from '../ui/TagChip'
@@ -21,71 +15,35 @@ import { relativeTime } from '../ui/time'
 import { useLabel } from '../../i18n-context'
 import { formatBytes, formatCalendarDate, formatRecentDate } from '../../format'
 import { shownRating, isProvisional } from '../../lib/rating'
-import {
-  LIBRARY_COLUMN_LABELS,
-  LIBRARY_COLUMN_SORTS,
-  LIBRARY_COLUMN_WIDTHS,
-  type LibraryColumn,
-} from './libraryColumns'
+import { LIBRARY_COLUMN_LABELS, LIBRARY_COLUMN_SORTS, LIBRARY_COLUMN_WIDTHS, type LibraryColumn } from './libraryColumns'
 import { type ColumnSpec, useColumnWidths } from '../../lib/useColumnWidths'
 import { Thumb } from '../ui/Thumb'
 
 const TITLE_MIN = 240
 const CHECK_TRACK = '36px'
 const WIDTHS_STORAGE_KEY = 'library-table-widths'
-
 type TableColumn = LibraryColumn | 'title'
+const TABLE_COLUMN_WIDTHS: Record<TableColumn, ColumnSpec> = { title: { width: 0, min: TITLE_MIN, max: 1200 }, ...LIBRARY_COLUMN_WIDTHS }
 
-/**
- * Title's default of 0 means it stretches over whatever the other columns leave. The first resize
- * of any column pins it at its laid-out width, so a drag moves every column after the divider.
- */
-const TABLE_COLUMN_WIDTHS: Record<TableColumn, ColumnSpec> = {
-  title: { width: 0, min: TITLE_MIN, max: 1200 },
-  ...LIBRARY_COLUMN_WIDTHS,
-}
-
-/** The grid template every row of one table shares, and the width under which it scrolls sideways. */
-function libraryTableLayout(
-  columns: readonly LibraryColumn[],
-  selectMode: boolean,
-  widths: Record<TableColumn, number>,
-): Record<string, string> {
+function libraryTableLayout(columns: readonly LibraryColumn[], selectMode: boolean, widths: Record<TableColumn, number>): Record<string, string> {
   const title = widths.title > 0 ? `${widths.title}px` : `minmax(${TITLE_MIN}px, 1fr)`
   const tracks = [...(selectMode ? [CHECK_TRACK] : []), title, ...columns.map((c) => `${widths[c]}px`)]
   const minWidth = tracks.reduce((sum, track) => sum + Number(/(\d+)px/.exec(track)?.[1] ?? 0), 0)
-  return {
-    '--library-table-cols': tracks.join(' '),
-    '--library-table-min': `${minWidth + 12 * tracks.length}px`,
-  }
+  return { '--library-table-cols': tracks.join(' '), '--library-table-min': `${minWidth + 12 * tracks.length}px` }
 }
-
 type ResizeHandle = ReturnType<typeof useColumnWidths<TableColumn>>['handleProps']
 const ResizeContext = createContext<ResizeHandle | null>(null)
 
-/** The scrolling frame the header and the rows sit in. It owns the column widths. */
-export function LibraryTableFrame({
-  columns,
-  selectMode,
-  children,
-}: {
-  columns: readonly LibraryColumn[]
-  selectMode: boolean
-  children: ReactNode
-}) {
+export function LibraryTableFrame({ columns, selectMode, children }:  { columns: readonly LibraryColumn[]; selectMode: boolean; children: ReactNode }) {
   const { t } = useLinguiMacro()
   const frame = useRef<HTMLDivElement>(null)
-  // The rows are grid items, so a drag moves the shared template, not the header cell the hook
-  // sizes; that cell's own width is taken straight back off.
   const { widths, handleProps } = useColumnWidths(
     WIDTHS_STORAGE_KEY,
     TABLE_COLUMN_WIDTHS,
     (live, key) => {
       const el = frame.current
       if (!el) return
-      for (const [name, value] of Object.entries(libraryTableLayout(columns, selectMode, live))) {
-        el.style.setProperty(name, value)
-      }
+      for (const [name, value] of Object.entries(libraryTableLayout(columns, selectMode, live))) { el.style.setProperty(name, value) }
       el.querySelector<HTMLElement>(`.library-table-th[data-col="${key}"]`)?.style.removeProperty('width')
     },
     (start) => {
@@ -95,37 +53,15 @@ export function LibraryTableFrame({
     },
   )
   return (
-    <div
-      ref={frame}
-      className="library-table"
-      role="table"
-      aria-label={t`Library`}
-      style={libraryTableLayout(columns, selectMode, widths) as CSSProperties}
-    >
+    <div ref={frame} className="library-table" role="table" aria-label={t`Library`} style={libraryTableLayout(columns, selectMode, widths) as CSSProperties}>
       <ResizeContext.Provider value={handleProps}>{children}</ResizeContext.Provider>
     </div>
   )
 }
 
-/**
- * The header row. A header whose column has a Library sort is a button that sets it, or reverses
- * it when it is already the sort; the rest are plain labels.
- */
-export function LibraryTableHeader({
-  columns,
-  selectMode,
-  sort,
-  sortDir,
-  sorts,
-  onSort,
-}: {
-  columns: readonly LibraryColumn[]
-  selectMode: boolean
-  sort: string
-  sortDir: 'asc' | 'desc'
-  /** The sorts this view offers; a column whose sort is missing here is not clickable. */
-  sorts: readonly string[]
-  onSort: (sort: string) => void
+export function LibraryTableHeader({ columns, selectMode, sort, sortDir, sorts, onSort }:  {
+  columns: readonly LibraryColumn[]; selectMode: boolean; sort: string; sortDir: 'asc' | 'desc'; sorts: readonly string[];
+  onSort: (sort: string) => void;
 }) {
   const { _ } = useLingui()
   const { t } = useLinguiMacro()
@@ -140,12 +76,9 @@ export function LibraryTableHeader({
         {sortable ? (
           <button type="button" className="library-table-sort" data-active={active || undefined} onClick={() => onSort(value)}>
             <span>{label}</span>
-            {active &&
-              (sortDir === 'asc' ? <IconSortAscending size={16} aria-hidden /> : <IconSortDescending size={16} aria-hidden />)}
+            {active && (sortDir === 'asc' ? <IconSortAscending size={16} aria-hidden /> : <IconSortDescending size={16} aria-hidden />)}
           </button>
-        ) : (
-          <span>{label}</span>
-        )}
+        ) : (<span>{label}</span>)}
         {resize && <div {...resize(key)} aria-label={t`Resize ${label} column`} />}
       </div>
     )
@@ -161,67 +94,27 @@ export function LibraryTableHeader({
   )
 }
 
-/** The element the windowing hook measures: rows only, one per child. */
-export function LibraryTableBody({
-  innerRef,
-  children,
-}: {
-  innerRef?: Ref<HTMLDivElement>
-  children: ReactNode
-}) {
-  return (
-    <div ref={innerRef} role="rowgroup" className="library-table-body">
-      {children}
-    </div>
-  )
-}
-
+export function LibraryTableBody({ innerRef, children }:  { innerRef?: Ref<HTMLDivElement>; children: ReactNode }) { return (<div ref={innerRef} role="rowgroup" className="library-table-body"> {children} </div>) }
 const Empty = () => <span className="library-table-empty">–</span>
-
-export const LibraryTableRow = memo(function LibraryTableRow({
-  series,
-  columns,
-  selectMode,
-  selected,
-  readTracking,
-  onToggle,
-  offline,
-  tagsById,
-  profileNames,
-  sourceLabel,
-}: {
-  series: SeriesDto
-  columns: readonly LibraryColumn[]
-  selectMode: boolean
-  selected: boolean
-  readTracking: boolean
-  onToggle: (id: number, shiftKey?: boolean) => void
-  offline?: OfflineAvailability
-  tagsById: ReadonlyMap<number, TagDto>
-  profileNames: ReadonlyMap<number, string>
-  sourceLabel: (key: string) => string
+export const LibraryTableRow = memo(function LibraryTableRow({ series, columns, selectMode, selected, readTracking, onToggle, offline, tagsById, profileNames, sourceLabel }:  {
+  series: SeriesDto; columns: readonly LibraryColumn[]; selectMode: boolean; selected: boolean; readTracking: boolean;
+  onToggle: (id: number, shiftKey?: boolean) => void; offline?: OfflineAvailability; tagsById: ReadonlyMap<number, TagDto>;
+  profileNames: ReadonlyMap<number, string>; sourceLabel: (key: string) => string;
 }) {
   const renderLabel = useLabel()
   const { t } = useLinguiMacro()
   const progress = seriesProgressVisual(series, readTracking)
-
   const cell = (column: LibraryColumn): ReactNode => {
     switch (column) {
       case 'status': {
         const status = seriesStatusVisual(series.status)
-        return (
-          <LightBadge color={statusColor(status.color)} leftSection={<status.Icon size={12} />}>
-            {renderLabel(status.label)}
-          </LightBadge>
-        )
+        return <LightBadge color={statusColor(status.color)} leftSection={<status.Icon size={12} />}> {renderLabel(status.label)} </LightBadge>
       }
       case 'chapters': {
         const { total, have, pct, complete } = progress
         return (
           <span className="library-table-progress">
-            <span className="row-bar">
-              <span className="cover-bar-fill" data-complete={complete || undefined} style={{ width: `${pct}%`, display: 'block' }} />
-            </span>
+            <span className="row-bar"><span className="cover-bar-fill" data-complete={complete || undefined} style={{ width: `${pct}%`, display: 'block' }} /></span>
             <span className="tnum">{total > 0 ? `${have}/${total}` : have}</span>
           </span>
         )
@@ -230,67 +123,30 @@ export const LibraryTableRow = memo(function LibraryTableRow({
         const { unread } = progress
         if (unread === null) return <Empty />
         if (unread === 0) {
-          return (
-            <LightBadge
-              color="var(--brand)"
-              leftSection={<IconCircleCheckFilled size={12} />}
-              data-tip={t`All downloaded chapters read`}
-            >
-              <Trans>Read</Trans>
-            </LightBadge>
-          )
+          return <LightBadge color="var(--brand)" leftSection={<IconCircleCheckFilled size={12} />} data-tip={t`All downloaded chapters read`}> <Trans>Read</Trans> </LightBadge>
         }
         const tip = plural(unread, { one: '# unread', other: '# unread' })
-        return (
-          <span className="cover-badge cover-badge-unread" data-tip={tip} role="img" aria-label={tip}>
-            {unread}
-          </span>
-        )
+        return <span className="cover-badge cover-badge-unread" data-tip={tip} role="img" aria-label={tip}> {unread} </span>
       }
       case 'added':
         return <span className="tnum">{formatRecentDate(series.added)}</span>
       case 'lastRead':
-        return series.lastReadAt ? (
-          <span className="tnum" title={formatCalendarDate(series.lastReadAt)}>
-            {relativeTime(series.lastReadAt, 'narrow')}
-          </span>
-        ) : (
-          <Empty />
-        )
+        return series.lastReadAt ? (<span className="tnum" title={formatCalendarDate(series.lastReadAt)}> {relativeTime(series.lastReadAt, 'narrow')} </span>) : (<Empty />)
       case 'released':
-        return series.latestChapterAt ? (
-          <span className="tnum" title={formatCalendarDate(series.latestChapterAt)}>
-            {relativeTime(series.latestChapterAt, 'narrow')}
-          </span>
-        ) : (
-          <Empty />
-        )
+        return series.latestChapterAt ? (<span className="tnum" title={formatCalendarDate(series.latestChapterAt)}> {relativeTime(series.latestChapterAt, 'narrow')} </span>) : (<Empty />)
       case 'size':
         return series.sizeOnDisk != null ? <span className="tnum">{formatBytes(series.sizeOnDisk)}</span> : <Empty />
       case 'sources': {
         const linked = series.sources ?? []
         if (linked.length === 0) return <Empty />
         const enabled = new Set(series.enabledSources ?? [])
-        const named = linked.map((key) => {
-          const label = sourceLabel(key)
-          return enabled.has(key) ? label : t`${label} (disabled)`
-        })
+        const named = linked.map((key) => { const label = sourceLabel(key); return enabled.has(key) ? label : t`${label} (disabled)` })
         return (
           <span className="library-table-chips" data-tip={named.join(', ')}>
             {linked.map((key) => (
-              <TagChip
-                key={key}
-                size="sm"
-                dot={enabled.has(key) ? 'var(--ok)' : 'var(--ink-4)'}
-                className={enabled.has(key) ? undefined : 'library-table-chip-off'}
-              >
+              <TagChip key={key} size="sm" dot={enabled.has(key) ? 'var(--ok)' : 'var(--ink-4)'} className={enabled.has(key) ? undefined : 'library-table-chip-off'}>
                 {sourceLabel(key)}
-                {!enabled.has(key) && (
-                  <VisuallyHidden>
-                    {' '}
-                    <Trans>Disabled</Trans>
-                  </VisuallyHidden>
-                )}
+                {!enabled.has(key) && (<VisuallyHidden>{' '}<Trans>Disabled</Trans></VisuallyHidden>)}
               </TagChip>
             ))}
           </span>
@@ -308,59 +164,33 @@ export const LibraryTableRow = memo(function LibraryTableRow({
         const at = series.nextCheckAt
         if (!at) return <Empty />
         const due = new Date(at).getTime() <= Date.now()
-        return due ? (
-          <LightBadge color="var(--info)">
-            <Trans>Due</Trans>
-          </LightBadge>
-        ) : (
-          <span className="tnum" title={formatCalendarDate(at)}>
-            {relativeTime(at, 'narrow')}
-          </span>
-        )
+        return due ? (<LightBadge color="var(--info)"><Trans>Due</Trans></LightBadge>) : (<span className="tnum" title={formatCalendarDate(at)}> {relativeTime(at, 'narrow')} </span>)
       }
       case 'year':
         return series.year != null ? <span className="tnum">{series.year}</span> : <Empty />
-      case 'author': {
-        const name = (series.authorStory || series.authorArt || '').trim()
-        return name ? <span className="library-table-text" title={name}>{name}</span> : <Empty />
-      }
+      case 'author': { const name = (series.authorStory || series.authorArt || '').trim(); return name ? <span className="library-table-text" title={name}>{name}</span> : <Empty /> }
       case 'score':
-        return series.communityRating != null ? (
-          <ScoreInline score={series.communityRating * 10} />
-        ) : (
-          <Empty />
-        )
+        return series.communityRating != null ? (<ScoreInline score={series.communityRating * 10} />) : (<Empty />)
       case 'rating': {
         const rating = shownRating(series)
         if (rating == null) return <Empty />
         const soFar = isProvisional(series)
-        return (
-          <YourScoreInline rating={rating} data-provisional={soFar || undefined} title={soFar ? t`So far` : undefined} />
-        )
+        return <YourScoreInline rating={rating} data-provisional={soFar || undefined} title={soFar ? t`So far` : undefined} />
       }
       case 'tags': {
         const tags = (series.tagIds ?? []).map((id) => tagsById.get(id)).filter((tag): tag is TagDto => tag != null)
         if (tags.length === 0) return <Empty />
         return (
           <span className="library-table-chips" data-tip={tags.map((tag) => tag.label).join(', ')}>
-            {tags.map((tag) => (
-              <TagChip key={tag.id} size="sm" dot={`var(--mantine-color-${tag.color}-6)`}>
-                {tag.label}
-              </TagChip>
-            ))}
+            {tags.map((tag) => (<TagChip key={tag.id} size="sm" dot={`var(--mantine-color-${tag.color}-6)`}> {tag.label} </TagChip>))}
           </span>
         )
       }
     }
   }
-
   return (
     <div
-      role="row"
-      className="library-table-row"
-      data-series-id={series.id}
-      data-selected={selected || undefined}
-      data-offline={offline}
+      role="row" className="library-table-row" data-series-id={series.id} data-selected={selected || undefined} data-offline={offline}
       onClick={(e) => {
         if (!selectMode) return
         if ((e.target as HTMLElement).closest('a')) return
@@ -374,37 +204,18 @@ export const LibraryTableRow = memo(function LibraryTableRow({
       )}
       <div role="cell" className="library-table-td library-table-title-cell">
         <Link
-          to={`/series/${series.id}`}
-          className="library-table-title"
-          aria-pressed={selectMode ? selected : undefined}
+          to={`/series/${series.id}`} className="library-table-title" aria-pressed={selectMode ? selected : undefined}
           onClick={(e) => {
-            if (selectMode) {
-              e.preventDefault()
-              onToggle(series.id, e.shiftKey)
-            }
+            if (selectMode) { e.preventDefault(); onToggle(series.id, e.shiftKey) }
           }}
         >
           <Thumb className="library-table-thumb" src={series.coverUrl} size="sm" />
-          <span className="library-table-name series-title" data-lines="1" title={series.title}>
-            {series.displayTitle}
-          </span>
-          {offline === 'saved' && (
-            <LightBadge color="var(--ok)" data-offline-badge="saved" data-tip={t`Saved on this device`}>
-              <IconDeviceMobileCheck size={12} />
-            </LightBadge>
-          )}
-          {offline === 'unavailable' && (
-            <LightBadge color="var(--neutral)" data-offline-badge="unavailable" data-tip={t`Not available offline`}>
-              <IconCloudOff size={12} />
-            </LightBadge>
-          )}
+          <span className="library-table-name series-title" data-lines="1" title={series.title}> {series.displayTitle} </span>
+          {offline === 'saved' && (<LightBadge color="var(--ok)" data-offline-badge="saved" data-tip={t`Saved on this device`}><IconDeviceMobileCheck size={12} /></LightBadge>)}
+          {offline === 'unavailable' && (<LightBadge color="var(--neutral)" data-offline-badge="unavailable" data-tip={t`Not available offline`}><IconCloudOff size={12} /></LightBadge>)}
         </Link>
       </div>
-      {columns.map((c) => (
-        <div key={c} role="cell" className="library-table-td" data-col={c}>
-          {cell(c)}
-        </div>
-      ))}
+      {columns.map((c) => (<div key={c} role="cell" className="library-table-td" data-col={c}> {cell(c)} </div>))}
     </div>
   )
 })

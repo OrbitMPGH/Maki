@@ -49,8 +49,5 @@ export const ClosingModalDoesNotBlockNextRoute: Story = {
   },
 }
 export const OpenModalHidesWhileAway: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await roundTrip(canvas, canvasElement, userEvent, 'Leave with modal open')
-    await seeRole(bodyOf(canvasElement), 'dialog', 'Series details')
-  },
+  play: async ({ canvas, canvasElement, userEvent }) => { await roundTrip(canvas, canvasElement, userEvent, 'Leave with modal open'); await seeRole(bodyOf(canvasElement), 'dialog', 'Series details') },
 }

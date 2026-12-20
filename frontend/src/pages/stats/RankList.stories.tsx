@@ -8,20 +8,15 @@ import { RankList } from './RankList'
 const row = (id: number, value: string) => ({ seriesId: id, title: seriesById(id).title, coverUrl: cover(id), value })
 const meta = {
   component: RankList, tags: ['ai-generated'], parameters: { layout: 'padded' }, decorators: [withMaxWidth(420)],
-  args: {
-    icon: IconBook2, title: 'Most read', emptyText: 'No chapters finished in this period.',
-    items: [row(1, '34 ch.'), row(6, '23 ch.'), row(5, '18 ch.'), row(9, '12 ch.'), row(3, '9 ch.')],
-  },
+  args: { icon: IconBook2, title: 'Most read', emptyText: 'No chapters finished in this period.', items: [row(1, '34 ch.'), row(6, '23 ch.'), row(5, '18 ch.'), row(9, '12 ch.'), row(3, '9 ch.')] },
 } satisfies Meta<typeof RankList>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const MostRead: Story = { play: async ({ canvas }) => { await seeRole(canvas, 'link', 'Lanterns Over Kasumi'); await seeText(canvas, '34 ch.') } }
 export const TimeSpent: Story = { args: { icon: IconClock, title: 'Where the time went', items: [row(1, '6h 12m'), row(6, '3h 40m'), row(5, '58m')] } }
 export const RemovedSeriesAndNoCover: Story = {
   args: { items: [{ seriesId: null, title: 'Grave Robber of the Seventh Hall, the Complete Collected Chapters Edition', coverUrl: null, value: '14 ch.' }, row(2, '3 ch.')] },
 }
 export const Empty: Story = {
-  args: { icon: IconHourglassLow, title: 'Barely touched', items: [], emptyText: 'Everything you started, you kept reading.' },
-  play: textPlay('Everything you started, you kept reading.'),
+  args: { icon: IconHourglassLow, title: 'Barely touched', items: [], emptyText: 'Everything you started, you kept reading.' }, play: textPlay('Everything you started, you kept reading.'),
 }

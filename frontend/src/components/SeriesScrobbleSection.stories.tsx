@@ -12,7 +12,6 @@ const longError = 'Request to https://graphql.anilist.co/api/v2/SaveMediaListEnt
 const meta = { component: SeriesScrobbleSection, tags: ['ai-generated'], args: { seriesId: 1 }, parameters: { layout: 'padded', msw: seriesMsw() } } satisfies Meta<typeof SeriesScrobbleSection>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Mixed: Story = { play: textPlay('AniList', 'MyAnimeList') }
 export const ReviewMatchLinksCandidate: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {

@@ -6,25 +6,16 @@ import { useLabel } from '../../i18n-context'
 import type { SettingsEntry } from '../../pages/settings/registry'
 import { scrollBehavior } from '../../lib/scrollBehavior'
 
-/**
- * Whichever card crosses a band of the viewport from `top` px down, `bottom` short of the end. With
- * none crossing it (a gap between cards, or the page above the first), the last card to start above
- * the band's top, or else `beforeFirst`.
- */
 function useActiveEntry(entries: SettingsEntry[], top: number, bottom: () => string, beforeFirst: string | undefined) {
   const [active, setActive] = useState(beforeFirst)
   const [viewportHeight, setViewportHeight] = useState(() => window.innerHeight)
-
   useEffect(() => {
     const onResize = () => setViewportHeight(window.innerHeight)
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
-
   useEffect(() => {
-    const elements = entries
-      .map((e) => document.getElementById(`setting-${e.id}`))
-      .filter((el): el is HTMLElement => el !== null)
+    const elements = entries .map((e) => document.getElementById(`setting-${e.id}`)) .filter((el): el is HTMLElement => el !== null)
     const visible = new Set<string>()
     const observer = new IntersectionObserver(
       (records) => {
@@ -44,39 +35,22 @@ function useActiveEntry(entries: SettingsEntry[], top: number, bottom: () => str
     return () => observer.disconnect()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entries, viewportHeight])
-
   return [active, setActive] as const
 }
 
-function jumpTo(entry: SettingsEntry) {
-  document.getElementById(`setting-${entry.id}`)?.scrollIntoView({ block: 'start', behavior: scrollBehavior() })
-}
+function jumpTo(entry: SettingsEntry) { document.getElementById(`setting-${entry.id}`)?.scrollIntoView({ block: 'start', behavior: scrollBehavior() }) }
 
-/**
- * The cards on one settings tab, as a sticky list beside them. Highlights whichever card is in the
- * upper part of the viewport. Hidden below the width where it fits beside the content, where
- * `SettingsJump` takes over.
- */
 export function SettingsIndex({ entries }: { entries: SettingsEntry[] }) {
   const { t } = useLingui()
   const renderLabel = useLabel()
-  // A band across the upper part of the screen: the card crossing it is the one being read.
   const [active, setActive] = useActiveEntry(entries, 80, () => '-55%', entries[0]?.id)
-
   if (entries.length < 2) return null
-
   return (
     <nav className="settings-index" aria-label={t`Sections on this tab`}>
       {entries.map((e) => (
         <UnstyledButton
-          key={e.id}
-          className="settings-index-link"
-          data-active={active === e.id || undefined}
-          aria-current={active === e.id ? 'location' : undefined}
-          onClick={() => {
-            jumpTo(e)
-            setActive(e.id)
-          }}
+          key={e.id} className="settings-index-link" data-active={active === e.id || undefined} aria-current={active === e.id ? 'location' : undefined}
+          onClick={() => { jumpTo(e); setActive(e.id) }}
         >
           {renderLabel(e.title)}
         </UnstyledButton>
@@ -85,21 +59,12 @@ export function SettingsIndex({ entries }: { entries: SettingsEntry[] }) {
   )
 }
 
-/**
- * The same index for a screen with no room beside the cards: a bar pinned under the header that
- * names the card being read and opens the list. Shown only where `SettingsIndex` is hidden.
- */
 export function SettingsJump({ entries }: { entries: SettingsEntry[] }) {
   const { t } = useLingui()
   const renderLabel = useLabel()
-  // A thin line just under the header and this bar: a tall band named the card above the one being
-  // read for as long as its last few lines were still on screen.
-  // Above the first card the bar names none: that card's own heading is on screen just below it.
   const [active, setActive] = useActiveEntry(entries, 130, () => `-${Math.max(0, window.innerHeight - 150)}px`, undefined)
-
   if (entries.length < 2) return null
   const current = entries.find((e) => e.id === active)
-
   return (
     <nav className="settings-jump" aria-label={t`Sections on this tab`}>
       <Menu position="bottom-start" width="target" withinPortal>
@@ -113,13 +78,8 @@ export function SettingsJump({ entries }: { entries: SettingsEntry[] }) {
         <Menu.Dropdown>
           {entries.map((e) => (
             <Menu.Item
-              key={e.id}
-              aria-current={e.id === current?.id ? 'location' : undefined}
-              rightSection={e.id === current?.id ? <IconCheck size={16} aria-hidden /> : undefined}
-              onClick={() => {
-                jumpTo(e)
-                setActive(e.id)
-              }}
+              key={e.id} aria-current={e.id === current?.id ? 'location' : undefined}
+              rightSection={e.id === current?.id ? <IconCheck size={16} aria-hidden /> : undefined} onClick={() => { jumpTo(e); setActive(e.id) }}
             >
               {renderLabel(e.title)}
             </Menu.Item>

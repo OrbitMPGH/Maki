@@ -5,16 +5,12 @@ import { clickBtn } from '../../../.storybook/storyHelpers'
 import ShortcutSheet from './ShortcutSheet'
 
 const meta = {
-  component: ShortcutSheet,
-  tags: ['ai-generated'],
-  parameters: { layout: 'fullscreen' },
-  args: { rtl: true, onClose: fn() },
+  component: ShortcutSheet, tags: ['ai-generated'], parameters: { layout: 'fullscreen' }, args: { rtl: true, onClose: fn() },
   decorators: [(Story) => <div className="reader-root"><Story /></div>],
 } satisfies Meta<typeof ShortcutSheet>
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const RightToLeft: Story = {
   play: async ({ canvas }) => {
     const dialog = await canvas.findByRole('dialog', { name: 'Keyboard shortcuts' })
@@ -22,12 +18,7 @@ export const RightToLeft: Story = {
     await waitFor(() => expect(canvas.getByText('Next page').closest('div')).toHaveTextContent('←'))
   },
 }
-
-export const LeftToRight: Story = {
-  args: { rtl: false },
-  play: async ({ canvas }) => { await waitFor(() => expect(canvas.getByText('Next page').closest('div')).toHaveTextContent('→')) },
-}
-
+export const LeftToRight: Story = { args: { rtl: false }, play: async ({ canvas }) => { await waitFor(() => expect(canvas.getByText('Next page').closest('div')).toHaveTextContent('→')) } }
 export const ListsTheBookmarkKeys: Story = {
   play: async ({ canvas }) => {
     await expect((await canvas.findByText('Previous bookmark')).closest('div')).toHaveTextContent(',')
@@ -35,7 +26,6 @@ export const ListsTheBookmarkKeys: Story = {
     await expect(canvas.getByText('Leave the reader')).toBeVisible()
   },
 }
-
 export const ShowsReboundKeys: Story = {
   parameters: { msw: [getJson('/settings/shortcuts', { bindings: { 'reader.next': ['j'], 'reader.bookmark': [] } })] },
   play: async ({ canvas }) => {
@@ -44,14 +34,9 @@ export const ShowsReboundKeys: Story = {
     await expect(canvas.getByText('Bookmark this page').closest('div')).toHaveTextContent('No key')
   },
 }
-
 export const ClosesFromTheButton: Story = {
-  play: async ({ args, canvas, userEvent }) => {
-    await clickBtn(canvas, userEvent, 'Close')
-    await expect(args.onClose).toHaveBeenCalledOnce()
-  },
+  play: async ({ args, canvas, userEvent }) => { await clickBtn(canvas, userEvent, 'Close'); await expect(args.onClose).toHaveBeenCalledOnce() },
 }
-
 export const EvenColumns: Story = {
   play: async ({ canvas, canvasElement }) => {
     await waitFor(() => expect(canvas.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible())

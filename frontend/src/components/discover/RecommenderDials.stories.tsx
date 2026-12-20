@@ -19,12 +19,8 @@ const meta = {
 } satisfies Meta<typeof RecommenderDials>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Balanced: Story = { play: textPlay('Obscurity: balanced', 'Variety: closest matches') }
-export const HiddenGemsAndVaried: Story = {
-  args: { obscurity: 0.75, diversity: 0.6 },
-  play: textPlay('Obscurity: hidden gems (+0.75)', 'Variety: spread out (0.60)'),
-}
+export const HiddenGemsAndVaried: Story = { args: { obscurity: 0.75, diversity: 0.6 }, play: textPlay('Obscurity: hidden gems (+0.75)', 'Variety: spread out (0.60)') }
 export const Mainstream: Story = { args: { obscurity: -0.5 }, play: textPlay('Obscurity: mainstream (-0.50)') }
 export const MoveTheDials: Story = {
   play: async ({ canvas, userEvent }) => {

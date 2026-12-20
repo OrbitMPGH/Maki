@@ -1,10 +1,8 @@
-import type { ComponentProps } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { upgradeProfiles } from '../../../.storybook/mocks/series'
 import {
-  bodyOf, calledTimes, calledWith, clickBtn, clickRole, isDisabled, noRole, seeRole, seeRoles, seeText, withBox,
-  type Scope, type TextMatch,
+  bodyOf, calledTimes, calledWith, clickBtn, clickRole, isDisabled, noRole, seeRole, seeRoles, seeText, withBox, type Scope, type TextMatch,
 } from '../../../.storybook/storyHelpers'
 import { SeriesActionsMenu } from './SeriesActionsMenu'
 
@@ -12,20 +10,17 @@ const meta = {
   component: SeriesActionsMenu,
   tags: ['ai-generated'],
   args: {
-    monitorMode: 'All', incognito: 'Off', notificationMode: 'Default', upgradeProfileId: null, upgradeProfiles,
-    readFileCleanup: 'Default', readFileCleanupActive: false, pageConversion: 'Default', canSetPageConversion: true,
-    canEdit: true, canCleanUpReadFiles: true, canScanUpgrades: true, scanningUpgrades: false, searchingVolumes: false,
-    canArchive: true, archived: false, canRemove: true,
-    onRefreshChapters: fn(), onRefreshMetadata: fn(), onEditMetadata: fn(), onRescan: fn(), onMove: fn(), onRename: fn(),
-    onSetMonitor: fn(), onSetIncognito: fn(), onSetNotify: fn(), onSetUpgradeProfile: fn(), onSetReadFileCleanup: fn(),
-    onSetPageConversion: fn(), onScanUpgrades: fn(), onSearchVolumes: fn(), onArchive: fn(), onRestore: fn(), onRemove: fn(),
+    monitorMode: 'All', incognito: 'Off', notificationMode: 'Default', upgradeProfileId: null, upgradeProfiles, readFileCleanup: 'Default',
+    readFileCleanupActive: false, pageConversion: 'Default', canSetPageConversion: true, canEdit: true, canCleanUpReadFiles: true, canScanUpgrades: true,
+    scanningUpgrades: false, searchingVolumes: false, canArchive: true, archived: false, canRemove: true, onRefreshChapters: fn(), onRefreshMetadata: fn(),
+    onEditMetadata: fn(), onRescan: fn(), onMove: fn(), onRename: fn(), onSetMonitor: fn(), onSetIncognito: fn(), onSetNotify: fn(), onSetUpgradeProfile: fn(),
+    onSetReadFileCleanup: fn(), onSetPageConversion: fn(), onScanUpgrades: fn(), onSearchVolumes: fn(), onArchive: fn(), onRestore: fn(), onRemove: fn(),
   },
   decorators: [withBox({ display: 'flex', justifyContent: 'flex-end', minHeight: 520 })],
 } satisfies Meta<typeof SeriesActionsMenu>
 export default meta
-
 type Story = StoryObj<typeof meta>
-type Props = Partial<ComponentProps<typeof SeriesActionsMenu>>
+type Props = Story['args']
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
 const readerArgs: Props = { canEdit: false, canCleanUpReadFiles: false, canSetPageConversion: false, canScanUpgrades: false, canArchive: false, canRemove: false }
 
@@ -35,16 +30,12 @@ async function openAt({ canvas, canvasElement, userEvent }: PlayCtx, ...rows: Te
   for (const name of rows) await clickRole(page, userEvent, 'menuitem', name)
   return page
 }
-
 const groupOf = async (page: Scope, name: TextMatch) => within(await page.findByRole('group', { name }))
 const radioChecked = (scope: Scope, name: TextMatch) => waitFor(() => expect(scope.getByRole('menuitemradio', { name })).toHaveAttribute('aria-checked', 'true'))
 const radioFocused = (scope: Scope, name: TextMatch) => waitFor(() => expect(scope.getByRole('menuitemradio', { name })).toHaveFocus())
-const at = (rows: TextMatch[], run: (page: Scope, ctx: PlayCtx) => Promise<void>, args?: Props): Story => ({
-  ...(args ? { args } : {}), play: async (ctx) => run(await openAt(ctx, ...rows), ctx),
-})
+const at = (rows: TextMatch[], run: (page: Scope, ctx: PlayCtx) => Promise<void>, args?: Props): Story => ({ ...(args ? { args } : {}), play: async (ctx) => run(await openAt(ctx, ...rows), ctx) })
 const clickTriggers = (rows: TextMatch[], item: TextMatch, spy: (a: PlayCtx['args']) => unknown, args?: Props) =>
   at(rows, async (p, c) => { await clickRole(p, c.userEvent, 'menuitem', item); await calledTimes(spy(c.args), 1) }, args)
-
 export const Admin = at([], async (p, c) => {
   await seeRoles(p, 'menuitem', 'Files', 'Automation', 'Upgrades')
   await noRole(p, 'menuitem', /^Monitor/)
@@ -90,8 +81,7 @@ export const ArrowKeysThroughAutomation = at(['Automation'], async (p, c) => {
   await expect(p.getByRole('group', { name: 'Monitor' })).toBeVisible()
 })
 export const BackReturnsToGroupRow = at(['Files'], async (p, c) => {
-  await seeRole(p, 'menuitem', 'Rescan files')
-  ;(await p.findByRole('menuitem', { name: /^Back/ })).focus()
+  await seeRole(p, 'menuitem', 'Rescan files');(await p.findByRole('menuitem', { name: /^Back/ })).focus()
   await c.userEvent.keyboard('{Enter}')
   const files = await p.findByRole('menuitem', { name: 'Files' })
   await waitFor(() => expect(files).toHaveFocus())
@@ -122,10 +112,7 @@ export const ReaderPermissions = at([], async (p) => {
   await seeRole(p, 'group', 'Notify')
   for (const name of ['Edit metadata', 'Files', 'Automation', 'Upgrades', /remove/i]) await noRole(p, 'menuitem', name)
 }, readerArgs)
-export const ReaderPicksNotify = at([], async (p, c) => {
-  await c.userEvent.click((await groupOf(p, 'Notify')).getByText('Muted'))
-  await calledWith(c.args.onSetNotify, 'Muted')
-}, readerArgs)
+export const ReaderPicksNotify = at([], async (p, c) => { await c.userEvent.click((await groupOf(p, 'Notify')).getByText('Muted')); await calledWith(c.args.onSetNotify, 'Muted') }, readerArgs)
 export const PickPageConversion = at(['Files'], async (p, c) => {
   const item = await p.findByRole('menuitem', { name: /Page conversion/ })
   await expect(item).toHaveTextContent('Rules')
@@ -168,17 +155,13 @@ export const ArchivedSourceToolsOff = at([], async (p, c) => {
   await isDisabled(await groupOf(p, 'Monitor'), 'menuitemradio', 'Smart')
   await expect(p.getByText('Restore the series to use its sources')).toBeVisible()
 }, { archived: true, sourceToolsDisabledReason: 'Restore the series to use its sources' })
-export const OfflineSaving = clickTriggers(['This device'], 'Save unread chapters for offline', (a) => a.onSaveUnreadOffline, {
-  offlineSaved: 12, onSaveUnreadOffline: fn(), onRemoveOffline: fn(),
-})
+export const OfflineSaving = clickTriggers(['This device'], 'Save unread chapters for offline', (a) => a.onSaveUnreadOffline, { offlineSaved: 12, onSaveUnreadOffline: fn(), onRemoveOffline: fn() })
 export const RefreshRunning = at([], async (p, c) => {
   await isDisabled(p, 'menuitem', 'Refresh chapters')
   await clickRole(p, c.userEvent, 'menuitem', 'Edit metadata')
   await calledTimes(c.args.onEditMetadata, 1)
 }, { refreshingChapters: true })
-export const GroupBusy = at([], async () => {
-  await waitFor(() => expect(document.querySelectorAll('.status-dot[data-live]').length).toBeGreaterThan(0))
-}, { rescanning: true })
+export const GroupBusy = at([], async () => { await waitFor(() => expect(document.querySelectorAll('.status-dot[data-live]').length).toBeGreaterThan(0)) }, { rescanning: true })
 export const ScanlationGroups = clickTriggers(['Automation'], 'Scanlation groups...', (a) => a.onScanlationGroups, { onScanlationGroups: fn() })
 export const ScanlationGroupsHiddenWithoutAChoice = at(['Automation'], async (p) => {
   await expect((await p.findAllByRole('menuitemradio', { name: /^All/ })).length).toBeGreaterThan(0)

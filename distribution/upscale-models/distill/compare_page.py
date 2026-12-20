@@ -1,28 +1,8 @@
-"""
-Writes X:/MakiModel/bakeoff/index.html from bakeoff.py's crops. A local file on purpose:
-the crops are pages of the owner's library, so the page is never published anywhere.
-
-    python compare_page.py
-"""
-
-import html
-import json
-
+import html, json
 from common import WORK
-
-LABELS = {
-    "lanczos": ("Lanczos", "no enhancement, the baseline"),
-    "real-esrgan": ("Real-ESRGAN", "BSD-3, what Maki serves today"),
-    "span-s": ("SPAN-S", "CC BY-NC, Maki's other model"),
-    "mangajanai": ("MangaJaNai V1", "CC BY-NC, ESRGAN for black-and-white manga"),
-    "ijanai-hat": ("IllustrationJaNai HAT-L", "CC BY-NC, detail"),
-    "ijanai-dat2": ("IllustrationJaNai DAT2", "CC BY-NC, detail"),
-    "ijanai-dat2-denoise": ("IllustrationJaNai DAT2 denoise", "CC BY-NC"),
-    "waifu2x": ("waifu2x swin_unet", "MIT, art_scan noise 1"),
-}
+LABELS = {"lanczos": ("Lanczos", "no enhancement, the baseline"), "real-esrgan": ("Real-ESRGAN", "BSD-3, what Maki serves today"), "span-s": ("SPAN-S", "CC BY-NC, Maki's other model"), "mangajanai": ("MangaJaNai V1", "CC BY-NC, ESRGAN for black-and-white manga"), "ijanai-hat": ("IllustrationJaNai HAT-L", "CC BY-NC, detail"),
+    "ijanai-dat2": ("IllustrationJaNai DAT2", "CC BY-NC, detail"), "ijanai-dat2-denoise": ("IllustrationJaNai DAT2 denoise", "CC BY-NC"), "waifu2x": ("waifu2x swin_unet", "MIT, art_scan noise 1"),}
 ORDER = ["lanczos", "real-esrgan", "mangajanai", "ijanai-hat", "ijanai-dat2", "ijanai-dat2-denoise", "waifu2x", "span-s"]
-
-
 def label(name: str) -> tuple[str, str]:
     if name.startswith("student-"):
         spec, _, tag = name.removeprefix("student-").partition("-")
@@ -31,8 +11,6 @@ def label(name: str) -> tuple[str, str]:
             return f"Student {channels}x{convs} ({tag})", "ours, Real-ESRGAN + DAT2 + real volume pages"
         return f"Student {channels}x{convs}", "ours, learned from Real-ESRGAN"
     return LABELS.get(name, (name, ""))
-
-
 def main():
     out = WORK / "bakeoff"
     index = json.loads((out / "index.json").read_text())
@@ -42,13 +20,10 @@ def main():
         cells = []
         for name in names:
             title, note = label(name)
-            cells.append(
-                f'<figure><img src="{html.escape(entry["crops"][name])}" alt="{html.escape(title)}" loading="lazy">'
-                f'<figcaption><b>{html.escape(title)}</b><span>{html.escape(note)}</span></figcaption></figure>')
+            cells.append(f'<figure><img src="{html.escape(entry["crops"][name])}" alt="{html.escape(title)}" loading="lazy">' f'<figcaption><b>{html.escape(title)}</b><span>{html.escape(note)}</span></figcaption></figure>')
         kind = "black and white" if entry["grey"] else "colour"
         w, h = entry["size"]
-        rows.append(f'<section><h2>Page {len(rows) + 1} <small>{w}x{h}, {kind}</small></h2>'
-                    f'<div class="grid">{"".join(cells)}</div></section>')
+        rows.append(f'<section><h2>Page {len(rows) + 1} <small>{w}x{h}, {kind}</small></h2>' f'<div class="grid">{"".join(cells)}</div></section>')
     page = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Upscaler comparison</title>
@@ -79,7 +54,5 @@ figcaption {{ padding: 8px 10px; display: grid; }} figcaption span {{ color: var
 </body></html>"""
     (out / "index.html").write_text(page, encoding="utf-8")
     print(out / "index.html")
-
-
 if __name__ == "__main__":
     main()

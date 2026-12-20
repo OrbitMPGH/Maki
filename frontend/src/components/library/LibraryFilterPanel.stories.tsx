@@ -7,28 +7,22 @@ import { LibraryFilterPanel, type FilterOption, type LibraryFilterOptions, type 
 const pairs = (...entries: [string, string][]): FilterOption[] => entries.map(([value, label]) => ({ value, label }))
 const anyPairs = (...entries: [string, string][]): FilterOption[] => pairs(['all', 'Any'], ...entries)
 const counted = (...entries: [string, number][]): FilterOption[] => entries.map(([name, n]) => ({ value: name, name, label: `${name} (${n})` }))
-
 const OPTIONS: LibraryFilterOptions = {
-  statuses: ['Ongoing', 'Completed', 'Hiatus', 'Cancelled'].map((l) => ({ value: l, label: l })),
-  types: pairs(['manga', 'Manga'], ['manhwa', 'Manhwa'], ['manhua', 'Manhua']),
+  statuses: ['Ongoing', 'Completed', 'Hiatus', 'Cancelled'].map((l) => ({ value: l, label: l })), types: pairs(['manga', 'Manga'], ['manhwa', 'Manhwa'], ['manhua', 'Manhua']),
   contentRatings: pairs(['safe', 'Safe'], ['suggestive', 'Suggestive']),
-  readingStatuses: pairs(['PlanToRead', 'Plan to read'], ['Reading', 'Reading'], ['OnHold', 'On hold'], ['Dropped', 'Dropped']),
-  credits: counted(['Aoi Mizuhara', 4], ['Ren Takeda', 2]), publishers: counted(['Lantern Press', 3]),
-  tags: [{ value: '1', name: 'Favourites', label: 'Favourites (5)' }, { value: '2', name: 'Reread', label: 'Reread (2)' }],
+  readingStatuses: pairs(['PlanToRead', 'Plan to read'], ['Reading', 'Reading'], ['OnHold', 'On hold'], ['Dropped', 'Dropped']), credits: counted(['Aoi Mizuhara', 4], ['Ren Takeda', 2]),
+  publishers: counted(['Lantern Press', 3]), tags: [{ value: '1', name: 'Favourites', label: 'Favourites (5)' }, { value: '2', name: 'Reread', label: 'Reread (2)' }],
   genres: counted(['Action', 9], ['Fantasy', 8], ['Romance', 6], ['Comedy', 5], ['Drama', 5], ['Mystery', 4], ['Slice of Life', 3], ['Sci-Fi', 3], ['Horror', 2], ['Sports', 1]),
   metaTags: counted(['Time Travel', 3], ['Found Family', 2]), sources: counted(['MangaDex', 10], ['Comick', 4]), fileSources: counted(['MangaDex', 8]),
-  rootFolders: pairs(['1', '/library/manga'], ['2', '/library/manhwa']),
-  overrides: pairs(['readFileCleanup', 'Read file cleanup'], ['pageConversion', 'Page conversion']),
-  qualityProfiles: anyPairs(['default', 'Instance default']), sourceStates: anyPairs(['none', 'No sources linked']),
-  chapterModes: pairs(['downloaded', 'Downloaded'], ['total', 'Total']), ratingStates: anyPairs(['rated', 'Rated'], ['unrated', 'Unrated']),
-  matchModes: pairs(['any', 'Any'], ['all', 'All']),
+  rootFolders: pairs(['1', '/library/manga'], ['2', '/library/manhwa']), overrides: pairs(['readFileCleanup', 'Read file cleanup'], ['pageConversion', 'Page conversion']),
+  qualityProfiles: anyPairs(['default', 'Instance default']), sourceStates: anyPairs(['none', 'No sources linked']), chapterModes: pairs(['downloaded', 'Downloaded'], ['total', 'Total']),
+  ratingStates: anyPairs(['rated', 'Rated'], ['unrated', 'Unrated']), matchModes: pairs(['any', 'Any'], ['all', 'All']),
 }
 const EMPTY: LibraryFilterValues = {
-  status: 'all', types: [], contentRatings: [], readingStatuses: [], chapterMode: 'downloaded', chapterMin: null, chapterMax: null, yearMin: null, yearMax: null, addedWithin: null,
-  credits: [], publishers: [], anime: 'all', clash: 'all', tags: [], tagMatch: 'any', excludeTags: [], untaggedOnly: false,
-  genres: [], genreMatch: 'any', excludeGenres: [], metaTags: [], metaTagMatch: 'any', ratingState: 'all', ratingRange: [1, 10], communityRange: [0, 10], readRange: [0, 100],
-  monitored: 'all', qualityProfile: 'all', completeness: 'all', sourceState: 'all', sources: [], sourceMatch: 'any', fileSources: [], fileSourceMatch: 'any',
-  rootFolders: [], incognito: 'all', muted: 'all', overrides: [],
+  status: 'all', types: [], contentRatings: [], readingStatuses: [], chapterMode: 'downloaded', chapterMin: null, chapterMax: null, yearMin: null, yearMax: null, addedWithin: null, credits: [],
+  publishers: [], anime: 'all', clash: 'all', tags: [], tagMatch: 'any', excludeTags: [], untaggedOnly: false, genres: [], genreMatch: 'any', excludeGenres: [], metaTags: [], metaTagMatch: 'any',
+  ratingState: 'all', ratingRange: [1, 10], communityRange: [0, 10], readRange: [0, 100], monitored: 'all', qualityProfile: 'all', completeness: 'all', sourceState: 'all', sources: [],
+  sourceMatch: 'any', fileSources: [], fileSourceMatch: 'any', rootFolders: [], incognito: 'all', muted: 'all', overrides: [],
 }
 const [onClose, onManageTags] = [fn(), fn()]
 
@@ -41,12 +35,10 @@ function Harness({ initial }: { initial?: Partial<LibraryFilterValues> }) {
       shownCount={Math.max(0, 14 - active * 3)} activeCount={active} onReset={() => setValues(EMPTY)} onManageTags={onManageTags} />
   )
 }
-
 const meta = { component: Harness, tags: ['ai-generated'], parameters: { layout: 'fullscreen' } } satisfies Meta<typeof Harness>
 export default meta
 type Story = StoryObj<typeof meta>
 const openPage = async (el: HTMLElement, user: ClickUser, btn: RegExp) => { const d = await dialogOf('Filters', el); await clickBtn(d, user, btn); return d }
-
 export const Root: Story = {
   args: { initial: { status: 'Ongoing', readingStatuses: ['Reading'], yearMin: 2010, yearMax: 2024 } },
   play: async ({ canvasElement, userEvent }) => {

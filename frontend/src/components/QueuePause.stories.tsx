@@ -9,20 +9,14 @@ const meta = { component: QueuePauseButton, tags: ['ai-generated'], parameters: 
 export default meta
 type Story = StoryObj<typeof meta>
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
-
 const onPause = fn()
 const pause = (run: (d: Scope, u: PlayCtx['userEvent'], b: Scope) => Promise<unknown>, extra?: Partial<Story>): Story => ({
   ...extra,
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await run(await openDialog(canvas, userEvent, 'Pause downloads', 'Pause downloads', canvasElement), userEvent, bodyOf(canvasElement))
-  },
+  play: async ({ canvas, canvasElement, userEvent }) => { await run(await openDialog(canvas, userEvent, 'Pause downloads', 'Pause downloads', canvasElement), userEvent, bodyOf(canvasElement)) },
 })
 const banner = (data?: Parameters<typeof getJson>[1], play?: Story['play'], canManage = true): Story => ({
-  render: () => <QueuePauseBanner canManage={canManage} />,
-  ...(data ? { parameters: { msw: [getJson('/queue/pause', data)] } } : {}),
-  ...(play ? { play } : {}),
+  render: () => <QueuePauseBanner canManage={canManage} />, ...(data ? { parameters: { msw: [getJson('/queue/pause', data)] } } : {}), ...(play ? { play } : {}),
 })
-
 export const Default = pause(async (d, u, b) => {
   await waitFor(() => expect(d.getByRole('button', { name: /^What to pause\s*All sources$/ })).toBeVisible())
   await clickBtn(d, u, 'Pause')
@@ -36,11 +30,7 @@ export const ChooseResumeTime = pause(async (d, u) => {
   await waitFor(() => expect(d.getByLabelText('Resume at')).toBeVisible())
   await waitFor(() => expect(d.getByRole('button', { name: /^Resume\s*Until a time I choose$/ })).toBeVisible())
 })
-export const PauseFails = pause(async (d, u, b) => {
-  await clickBtn(d, u, 'Pause')
-  await waitFor(async () => expect(await b.findByText("Couldn't pause the downloads")).toBeVisible())
-}, { parameters: { msw: [failApi('put', '/queue/pause', 500, 'nope')] } })
-
+export const PauseFails = pause(async (d, u, b) => { await clickBtn(d, u, 'Pause'); await waitFor(async () => expect(await b.findByText("Couldn't pause the downloads")).toBeVisible()) }, { parameters: { msw: [failApi('put', '/queue/pause', 500, 'nope')] } })
 export const BannerEverythingPaused = banner(pausedAll, async ({ canvas }) => { await seeText(canvas, 'Downloads paused'); await seeRole(canvas, 'button', 'Resume') })
 export const BannerSourcesPaused = banner(pausedSources, async ({ canvas }) => {
   await seeText(canvas, /Weeb Central paused until/, 'Asura Scans paused')

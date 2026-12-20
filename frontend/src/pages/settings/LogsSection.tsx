@@ -3,20 +3,13 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
 import { Button, Group, Select, Stack, Switch, Text } from '@mantine/core'
 import { IconDownload, IconFileText } from '../../lib/icons'
-import { notifications } from '../../lib/toast'
+import { okToast, errToast } from '../../lib/toast'
 import { SettingsSection } from './SettingsSection'
 import { SettingsNumberInput } from '../../components/settings/SettingsNumberInput'
 import { LogViewerModal } from '../../components/settings/LogViewerModal'
 import { MonoValue } from '../../components/ui/MonoValue'
 import { Note } from '../../components/ui/Note'
-import {
-  downloadLogs,
-  useLogSettings,
-  useSaveLogSettings,
-  type HttpRequestLogMode,
-  type LogLevelName,
-  type LogSettings,
-} from '../../api/logs'
+import { downloadLogs, useLogSettings, useSaveLogSettings, type HttpRequestLogMode, type LogLevelName, type LogSettings } from '../../api/logs'
 
 export function LogsSection() {
   const { t } = useLingui()
@@ -24,40 +17,22 @@ export function LogsSection() {
   const save = useSaveLogSettings()
   const [draft, setDraft] = useState<LogSettings | null>(null)
   const [viewing, setViewing] = useState(false)
-
   const current = draft ?? saved
   const dirty =
-    !!draft &&
-    !!saved &&
-    (draft.level !== saved.level ||
-      draft.httpRequests !== saved.httpRequests ||
-      draft.slowRequestMs !== saved.slowRequestMs ||
-      draft.fileSizeMb !== saved.fileSizeMb ||
+    !!draft && !!saved &&
+    (draft.level !== saved.level || draft.httpRequests !== saved.httpRequests || draft.slowRequestMs !== saved.slowRequestMs || draft.fileSizeMb !== saved.fileSizeMb ||
       draft.retainedFiles !== saved.retainedFiles ||
       draft.accessLog !== saved.accessLog)
-
-  const change = (patch: Partial<LogSettings>) => {
-    if (current) setDraft({ ...current, ...patch })
-  }
-
+  const change = (patch: Partial<LogSettings>) => { if (current) setDraft({ ...current, ...patch }) }
   const restartPending = !!saved && saved.accessLog !== !!saved.accessLogRunning
   const logDir = saved?.logDir
-
   return (
     <SettingsSection
-      id="logs"
-      title={<Trans>Logs</Trans>}
-      dirty={dirty}
-      saving={save.isPending}
-      onDiscard={() => setDraft(null)}
+      id="logs" title={<Trans>Logs</Trans>} dirty={dirty} saving={save.isPending} onDiscard={() => setDraft(null)}
       onSave={() => {
         if (!draft) return
         save.mutate(draft, {
-          onSuccess: () => {
-            setDraft(null)
-            notifications.show({ message: now`Saved`, color: 'var(--ok)' })
-          },
-          onError: (e) => notifications.show({ message: e.message, color: 'var(--danger)' }),
+          onSuccess: () => { setDraft(null); okToast(now`Saved`) }, onError: (e) => errToast(e.message),
         })
       }}
     >
@@ -69,28 +44,14 @@ export function LogsSection() {
                 Saved in <MonoValue value={logDir} copy />
               </Trans>
             </Text>
-          ) : (
-            <span />
-          )}
+          ) : (<span />)}
           <Group gap="xs">
-            <Button size="xs" leftSection={<IconFileText size={16} />} onClick={() => setViewing(true)}>
-              <Trans>Open log viewer</Trans>
-            </Button>
-            <Button
-              size="xs"
-              variant="default"
-              leftSection={<IconDownload size={16} />}
-              onClick={() =>
-                void downloadLogs().catch((e: Error) =>
-                  notifications.show({ message: e.message, color: 'var(--danger)' }),
-                )
-              }
-            >
+            <Button size="xs" leftSection={<IconFileText size={16} />} onClick={() => setViewing(true)}><Trans>Open log viewer</Trans></Button>
+            <Button size="xs" variant="default" leftSection={<IconDownload size={16} />} onClick={() => void downloadLogs().catch((e: Error) => errToast(e.message)) }>
               <Trans>Download all</Trans>
             </Button>
           </Group>
         </Group>
-
         {current && (
           <>
             <div className="settings-field-grid" data-pairs>
@@ -118,46 +79,26 @@ export function LogsSection() {
                 allowDeselect={false}
               />
               <SettingsNumberInput
-                label={t`Size per file (MB)`}
-                description={t`A new file starts each day, or sooner when one reaches this size.`}
-                min={1}
-                max={1024}
-                value={current.fileSizeMb}
-                onChange={(fileSizeMb) => change({ fileSizeMb })}
+                label={t`Size per file (MB)`} description={t`A new file starts each day, or sooner when one reaches this size.`} min={1}
+                max={1024} value={current.fileSizeMb} onChange={(fileSizeMb) => change({ fileSizeMb })}
               />
               <SettingsNumberInput
-                label={t`Files to keep`}
-                description={t`Older files are deleted.`}
-                min={1}
-                max={365}
-                value={current.retainedFiles}
+                label={t`Files to keep`} description={t`Older files are deleted.`} min={1} max={365} value={current.retainedFiles}
                 onChange={(retainedFiles) => change({ retainedFiles })}
               />
               <SettingsNumberInput
-                label={t`Slow request (ms)`}
-                description={t`Slower requests are logged as warnings.`}
-                min={1}
-                max={600000}
-                step={100}
-                value={current.slowRequestMs}
-                onChange={(slowRequestMs) => change({ slowRequestMs })}
+                label={t`Slow request (ms)`} description={t`Slower requests are logged as warnings.`} min={1} max={600000} step={100}
+                value={current.slowRequestMs} onChange={(slowRequestMs) => change({ slowRequestMs })}
               />
               <Switch
-                label={t`Access log`}
-                description={t`Writes every request to access-*.log for CrowdSec or fail2ban. Applies after a restart.`}
-                checked={current.accessLog}
-                onChange={(e) => change({ accessLog: e.currentTarget.checked })}
+                label={t`Access log`} description={t`Writes every request to access-*.log for CrowdSec or fail2ban. Applies after a restart.`}
+                checked={current.accessLog} onChange={(e) => change({ accessLog: e.currentTarget.checked })}
               />
             </div>
-            {restartPending && (
-              <Note>
-                <Trans>Restart Maki to apply the access log change.</Trans>
-              </Note>
-            )}
+            {restartPending && (<Note><Trans>Restart Maki to apply the access log change.</Trans></Note>)}
           </>
         )}
       </Stack>
-
       <LogViewerModal opened={viewing} onClose={() => setViewing(false)} />
     </SettingsSection>
   )

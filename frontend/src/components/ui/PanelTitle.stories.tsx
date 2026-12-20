@@ -12,7 +12,6 @@ const meta = {
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = { play: async ({ canvas }) => { await expect(await canvas.findByRole('heading', { level: 3, name: 'Synopsis' })).toHaveClass('panel-title') } }
 export const WithIcon: Story = { args: { icon: IconFileText }, play: async ({ canvasElement }) => { await expect(canvasElement.querySelector('.panel-title-icon')).not.toBeNull() } }
 export const AsH2: Story = { args: { order: 2 }, play: async ({ canvas }) => { await expect(await canvas.findByRole('heading', { level: 2, name: 'Synopsis' })).toBeVisible() } }

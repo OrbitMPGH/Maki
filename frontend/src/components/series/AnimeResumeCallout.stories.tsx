@@ -4,13 +4,9 @@ import { animeResume } from '../../../.storybook/mocks/series'
 import { bodyOf, calledTimes, calledWith, clickBtn, noRole } from '../../../.storybook/storyHelpers'
 import { AnimeResumeCallout } from './AnimeResumeCallout'
 
-const meta = {
-  component: AnimeResumeCallout, tags: ['ai-generated'],
-  args: { resume: animeResume, variant: 'library', onMarkWatched: fn(), onRead: fn(), onDismiss: fn() },
-} satisfies Meta<typeof AnimeResumeCallout>
+const meta = { component: AnimeResumeCallout, tags: ['ai-generated'], args: { resume: animeResume, variant: 'library', onMarkWatched: fn(), onRead: fn(), onDismiss: fn() } } satisfies Meta<typeof AnimeResumeCallout>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Library: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await clickBtn(canvas, userEvent, /read ch\. 39/i); await calledTimes(args.onRead, 1)

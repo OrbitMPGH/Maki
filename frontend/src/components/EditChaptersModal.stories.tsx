@@ -9,10 +9,8 @@ const chapters = chaptersFor(1, { limit: 12 })
 const secondVolume = chapters.slice(0, 4).map((c, i) => ({ ...c, number: i + 1, volume: 2 }))
 const volumeEntries = [{ ...chapters[10], number: null, volume: 3, title: null }, { ...chapters[11], number: null, volume: 4, title: null }]
 const mixed = [...secondVolume, { ...chapters[10], number: null, volume: null, isOneShot: true, title: 'Bonus art' }]
-
 const meta = {
-  component: EditChaptersModal, tags: ['ai-generated'],
-  args: { chapters: [chapters[4]], seriesChapters: chapters, opened: true, onClose: fn() },
+  component: EditChaptersModal, tags: ['ai-generated'], args: { chapters: [chapters[4]], seriesChapters: chapters, opened: true, onClose: fn() },
   parameters: { msw: seriesMsw(putJson('/chapter/renumber', { edited: 4 }), putJson('/chapter/:id', { edited: 1 })) },
 } satisfies Meta<typeof EditChaptersModal>
 export default meta
@@ -28,7 +26,6 @@ const saveAndClose = async (d: Scope, { args, userEvent }: PlayCtx) => { await c
 const modalStory = (title: string, run: (d: Scope, ctx: PlayCtx) => Promise<void>, extra?: Omit<Story, 'play'>): Story => ({
   ...extra, play: async (ctx) => run(await dialogOf(title, ctx.canvasElement), ctx),
 })
-
 export const OneChapter = modalStory('Edit chapter', async (d, ctx) => { await setField(d, ctx.userEvent, 'Chapter', '41', true); await saveAndClose(d, ctx) })
 export const NothingChangedYet = modalStory('Edit chapter', async (d) => { await isDisabled(d, 'button', 'Save') })
 export const MergesIntoAnotherChapter = modalStory('Edit chapter', async (d, { userEvent }) => {

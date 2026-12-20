@@ -9,28 +9,14 @@ import {
 } from '../../../.storybook/storyHelpers'
 import { SuwayomiCard } from './SuwayomiCards'
 
-const meta = {
-  component: SuwayomiCard,
-  tags: ['ai-generated'],
-  parameters: { layout: 'padded', msw: settingsMsw() },
-  decorators: [withMaxWidth(860)],
-} satisfies Meta<typeof SuwayomiCard>
+const meta = { component: SuwayomiCard, tags: ['ai-generated'], parameters: { layout: 'padded', msw: settingsMsw() }, decorators: [withMaxWidth(860)] } satisfies Meta<typeof SuwayomiCard>
 
 export default meta
 type Story = StoryObj<typeof meta>
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
-
-const story = (play: (ctx: PlayCtx) => Promise<unknown>, ...h: HttpHandler[]): Story => ({
-  ...(h.length ? { parameters: { msw: settingsMsw(...h) } } : {}),
-  play: async (ctx) => { await play(ctx) },
-})
+const story = (play: (ctx: PlayCtx) => Promise<unknown>, ...h: HttpHandler[]): Story => ({ ...(h.length ? { parameters: { msw: settingsMsw(...h) } } : {}), play: async (ctx) => { await play(ctx) } })
 const noSuwayomi = () => getJson('/search/sources', sources.filter((s) => s.provider !== 'suwayomi'))
-async function waitUrl(c: Scope) {
-  const url = await c.findByRole('textbox', { name: 'URL' })
-  await waitFor(() => expect(url).toHaveValue('http://suwayomi:4567'))
-  return url
-}
-
+async function waitUrl(c: Scope) { const url = await c.findByRole('textbox', { name: 'URL' }); await waitFor(() => expect(url).toHaveValue('http://suwayomi:4567')); return url }
 export const Connected = story(async ({ canvas }) => {
   await waitUrl(canvas)
   await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Username' })).toHaveValue('maki'))
@@ -61,11 +47,7 @@ export const TestConnection = story(async ({ canvas, userEvent }) => {
   await clickBtn(canvas, userEvent, 'Test')
   await seeText(bodyOf(), 'Suwayomi v2.1.1 answered with 12 sources installed.')
 })
-export const TestConnectionFails = story(async ({ canvas, userEvent }) => {
-  await waitUrl(canvas)
-  await clickBtn(canvas, userEvent, 'Test')
-  await isEnabled(canvas, 'button', 'Test')
-}, failApi('post', '/settings/suwayomi/test', 502, 'Suwayomi did not answer.'))
+export const TestConnectionFails = story(async ({ canvas, userEvent }) => { await waitUrl(canvas); await clickBtn(canvas, userEvent, 'Test'); await isEnabled(canvas, 'button', 'Test') }, failApi('post', '/settings/suwayomi/test', 502, 'Suwayomi did not answer.'))
 export const ChangingTheUrlWarnsAboutThePassword = story(async ({ canvas, userEvent }) => {
   await userEvent.type(await waitUrl(canvas), '/suwayomi')
   await seeText(canvas, 'A new URL clears the saved password, so enter it again.')

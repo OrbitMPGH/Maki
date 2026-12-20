@@ -5,32 +5,14 @@ import { dropAccountData, ME_QUERY_KEY, setSetupDoneHandler, useMe, type Me, typ
 import { clearQueueUser } from '../pwa/progressQueue'
 
 interface AuthState {
-  me: Me | null
-  loading: boolean
-  /** True while the placeholder account from the multi-user migration is unclaimed. */
-  setupNeeded: boolean
-  /** Admin satisfies every permission, since the server already expands it into `permissionNames`. */
-  can: (permission: Permission) => boolean
-  /** One enabled account and the mode left on: hide what only makes sense with several people. */
-  singleUser: boolean
-  /** Signed-in state unknown: the server is unreachable and this device holds no copy of it. */
-  offline: boolean
-  /** Asks the server who is signed in again, for the offline screen. Settles once it has answered. */
-  retry: () => Promise<void>
+  me: Me | null; loading: boolean; setupNeeded: boolean; can: (permission: Permission) => boolean; singleUser: boolean; offline: boolean;
+  retry: () => Promise<void>;
 }
-
 const AuthContext = createContext<AuthState | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient()
-  // If preloaded bootstrap already populated ME_QUERY_KEY or /initialize.json already resolved,
-  // setup status is known synchronously without waiting a render cycle.
-  const [setupNeeded, setSetupNeeded] = useState<boolean | null>(() =>
-    qc.getQueryData<Me | null>(ME_QUERY_KEY) ? false : (initializeNow()?.setupNeeded ?? null),
-  )
-
-  // An unreachable bootstrap is treated as "setup done" so the identity check runs, and marked so the
-  // gate shows the offline screen, whose retry asks for the bootstrap again.
+  const [setupNeeded, setSetupNeeded] = useState<boolean | null>(() => qc.getQueryData<Me | null>(ME_QUERY_KEY) ? false : (initializeNow()?.setupNeeded ?? null))
   const [bootFailed, setBootFailed] = useState(false)
   const askInitialize = useCallback(
     (live: () => boolean = () => true) =>
@@ -42,28 +24,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return init.setupNeeded
         },
         () => {
-          if (live()) {
-            setBootFailed(true)
-            setSetupNeeded((known) => known ?? false)
-          }
+          if (live()) { setBootFailed(true); setSetupNeeded((known) => known ?? false) }
           return null
         },
       ),
     [],
   )
-  useEffect(() => {
-    let cancelled = false
-    void askInitialize(() => !cancelled)
-    return () => {
-      cancelled = true
-    }
-  }, [askInitialize])
-
-  // Don't ask who the user is until we know an account even exists; during first-run setup /auth/me
-  // is guaranteed to 401 and would only produce a spurious redirect.
-  // Only a 401 signs anybody out (the unauthorized handler below). A server that cannot be reached
-  // leaves whatever identity is cached, and with none cached the gate shows the offline screen
-  // rather than a login form that could only fail.
+  useEffect(() => { let cancelled = false; void askInitialize(() => !cancelled); return () => { cancelled = true } }, [askInitialize])
   const { data: me, isLoading, isFetched, error, refetch } = useMe(setupNeeded === false)
   const offline = !me && (isOfflineUnavailable(error) || bootFailed || isServerUnreachable(error))
   const isAdmin = me?.permissionNames.includes('Admin') ?? false
@@ -71,32 +38,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const prev = prevHealthScope.current
     prevHealthScope.current = { id: me?.id, isAdmin }
-    // Only drop cached health data when the signed-in user or admin role actually changes,
-    // not on initial mount where AppShellRoutes already has fresh health data.
-    if (prev !== null && (prev.id !== me?.id || prev.isAdmin !== isAdmin)) {
-      qc.removeQueries({ queryKey: ['health'] })
-      qc.removeQueries({ queryKey: ['health-workspace'] })
-    }
+    if (prev !== null && (prev.id !== me?.id || prev.isAdmin !== isAdmin)) { qc.removeQueries({ queryKey: ['health'] }); qc.removeQueries({ queryKey: ['health-workspace'] }) }
   }, [qc, me?.id, isAdmin])
-
   useEffect(() => {
-    // Any 401 from anywhere drops the cached identity, which re-renders the guard below into the
-    // login screen. Registered here so the ~150 query hooks need no 401 handling of their own.
-    // An expired session takes the rest of the cache with it, or the next account to sign in on
-    // this tab would see the previous one's data until each query refetched.
-    setUnauthorizedHandler(() => {
-      clearQueueUser()
-      dropAccountData(qc)
-      qc.setQueryData(ME_QUERY_KEY, null)
-    })
+    setUnauthorizedHandler(() => { clearQueueUser(); dropAccountData(qc); qc.setQueryData(ME_QUERY_KEY, null) })
     return () => setUnauthorizedHandler(null)
   }, [qc])
-
-  useEffect(() => {
-    setSetupDoneHandler(() => setSetupNeeded(false))
-    return () => setSetupDoneHandler(null)
-  }, [])
-
+  useEffect(() => { setSetupDoneHandler(() => setSetupNeeded(false)); return () => setSetupDoneHandler(null) }, [])
   const value = useMemo<AuthState>(
     () => ({
       me: me ?? null,
@@ -112,7 +60,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }),
     [me, isLoading, isFetched, setupNeeded, offline, refetch, bootFailed, askInitialize],
   )
-
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 

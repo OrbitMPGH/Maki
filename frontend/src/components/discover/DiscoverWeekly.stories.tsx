@@ -12,14 +12,12 @@ const five = weeklyIssue(5)
 const ownedId = five.picks[2].item.providerId
 const seriesIdFor = (item: RecommendationItem) => (item.providerId === ownedId ? 3 : null)
 const issueMsw = (...args: Parameters<typeof weeklyIssue>) => ({ msw: discoverPage(...weeklyHandlers(weeklyIssue(...args))) })
-
 const meta = {
   component: DiscoverWeeklySection, tags: ['ai-generated'], beforeEach: resetTabState,
   args: { enabled: true, seriesIdFor, onOpen: fn() }, parameters: { layout: 'padded', msw: discoverPage(...weeklyHandlers(five)) },
 } satisfies Meta<typeof DiscoverWeeklySection>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const FivePicks: Story = {
   play: async ({ args, canvas, userEvent }) => {
     const first = await canvas.findByRole('button', { name: new RegExp(`^${five.picks[0].item.title}\\.`) })
@@ -37,12 +35,7 @@ export const FivePicks: Story = {
 export const ThreePicks: Story = { parameters: issueMsw(3) }
 export const OnePick: Story = { parameters: issueMsw(1) }
 export const OwnedAndShortlisted: Story = {
-  parameters: {
-    msw: discoverPage(
-      getJson('/shortlist/ids', { ids: [Number(five.picks[0].item.providerId)], count: 1 } satisfies ShortlistIdsResponse),
-      ...weeklyHandlers(five),
-    ),
-  },
+  parameters: { msw: discoverPage(getJson('/shortlist/ids', { ids: [Number(five.picks[0].item.providerId)], count: 1 } satisfies ShortlistIdsResponse), ...weeklyHandlers(five)) },
   play: async ({ canvas, userEvent }) => {
     await seeText(canvas, '5 picks, 1 shortlisted')
     await clickBtn(canvas, userEvent, new RegExp(`^${five.picks[2].item.title}\\.`))

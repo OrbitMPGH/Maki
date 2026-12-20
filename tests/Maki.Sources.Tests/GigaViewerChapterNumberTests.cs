@@ -1,15 +1,7 @@
-using System.Globalization;
-using Maki.Sources.GigaViewer;
-
+using System.Globalization; using Maki.Sources.GigaViewer;
 namespace Maki.Sources.Tests;
-
-public class GigaViewerChapterNumberTests
-{
-    // Expected values are strings, decimal.Parse'd below: decimal isn't a legal attribute
-    // argument type, and a double literal here would round-trip through binary floating point
-    // and stop comparing equal to the pure-decimal arithmetic GigaViewerChapterNumber does.
-    [Theory]
-    [InlineData("140話", "140")]
+public class GigaViewerChapterNumberTests {
+    [Theory] [InlineData("140話", "140")]
     [InlineData("139話 後編", "139.3")]
     [InlineData("139話 前編", "139.1")]
     [InlineData("第７３話　思い出スフレ", "73")]
@@ -20,17 +12,6 @@ public class GigaViewerChapterNumberTests
     [InlineData("[特別読切] 昔フッた", null)]
     [InlineData("第60話 後編②", "60.32")]
     [InlineData("第73話②", "73.2")]
-    public void Parse_MatchesTheDocumentedSamples(string title, string? expected)
-    {
-        var expectedNumber = expected is null ? (decimal?)null : decimal.Parse(expected, CultureInfo.InvariantCulture);
-        Assert.Equal(expectedNumber, GigaViewerChapterNumber.Parse(title));
-    }
-
-    [Fact]
-    public void Parse_ReturnsNullForBlank()
-    {
-        Assert.Null(GigaViewerChapterNumber.Parse(null));
-        Assert.Null(GigaViewerChapterNumber.Parse(""));
-        Assert.Null(GigaViewerChapterNumber.Parse("   "));
-    }
+    public void Parse_MatchesTheDocumentedSamples(string title, string? expected) { var expectedNumber = expected is null ? (decimal?)null : decimal.Parse(expected, CultureInfo.InvariantCulture); Assert.Equal(expectedNumber, GigaViewerChapterNumber.Parse(title)); }
+    [Fact] public void Parse_ReturnsNullForBlank() { Assert.Null(GigaViewerChapterNumber.Parse(null)); Assert.Null(GigaViewerChapterNumber.Parse("")); Assert.Null(GigaViewerChapterNumber.Parse("   ")); }
 }

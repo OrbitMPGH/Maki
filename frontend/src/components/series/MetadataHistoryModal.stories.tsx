@@ -6,24 +6,17 @@ import { bodyOf, dialogOf, noText, seeRole, seeText } from '../../../.storybook/
 import { MetadataHistoryModal } from './MetadataHistoryModal'
 
 const PATH = '/series/:id/metadata/history'
-const chg = (id: number, field: string, oldValue: string | null, newValue: string | null, source: MetadataChange['source'], userName: string | null, changedAt: string): MetadataChange =>
+const chg = (id: number, field: MetadataChange['field'], oldValue: string | null, newValue: string | null, source: MetadataChange['source'], userName: string | null, changedAt: string): MetadataChange =>
   ({ id, field, oldValue, newValue, source, userName, changedAt })
 const history: MetadataChange[] = [
-  chg(6, 'status', 'ongoing', 'hiatus', 'refresh', null, hoursAgo(5)),
-  chg(5, 'totalChapters', '140', '142', 'refresh', null, daysAgo(3)),
+  chg(6, 'status', 'ongoing', 'hiatus', 'refresh', null, hoursAgo(5)), chg(5, 'totalChapters', '140', '142', 'refresh', null, daysAgo(3)),
   chg(4, 'title', 'Lanterns Over Kasumi', 'Lanterns over Kasumi Valley', 'user', 'maki', daysAgo(9)),
   chg(3, 'genres', 'Fantasy, Adventure', 'Fantasy, Adventure, Drama', 'user', null, daysAgo(20)),
-  chg(2, 'overview', null, null, 'user', 'maki', daysAgo(30)),
-  chg(1, 'cover', null, null, 'user', 'maki', daysAgo(44)),
+  chg(2, 'overview', null, null, 'user', 'maki', daysAgo(30)), chg(1, 'cover', null, null, 'user', 'maki', daysAgo(44)),
 ]
-
-const meta = {
-  component: MetadataHistoryModal, tags: ['ai-generated'],
-  args: { seriesId: 1, opened: true, onClose: fn() }, parameters: { msw: [getJson(PATH, history)] },
-} satisfies Meta<typeof MetadataHistoryModal>
+const meta = { component: MetadataHistoryModal, tags: ['ai-generated'], args: { seriesId: 1, opened: true, onClose: fn() }, parameters: { msw: [getJson(PATH, history)] } } satisfies Meta<typeof MetadataHistoryModal>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const WithChanges: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await bodyOf(canvasElement).findByRole('dialog', { name: 'Metadata history' })

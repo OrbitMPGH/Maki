@@ -16,19 +16,17 @@ import { fuzzyFilter, titleIndex } from '../lib/fuzzySearch'
 import { useStableActions } from '../lib/useStableActions'
 import { ActionIcon, Box, Button, UnstyledButton, Checkbox, Divider, Group, Menu, Modal, MultiSelect, Radio, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
 import {
-  IconArchive, IconArchiveOff, IconBook, IconBookmark, IconCheck, IconChevronDown,
-  IconDeviceFloppy, IconDeviceMobileCheck, IconEye, IconEyeOff, IconRanking, IconFileOff,
-  IconFileText, IconFilter, IconFolderDown, IconFolderSymlink, IconListCheck, IconPencil,
-  IconPhoto, IconPhotoCog, IconPlus, IconRefresh, IconScan, IconSearch, IconSettings,
-  IconTable, IconListTree, IconBell, IconChevronLeft, IconChevronRight, IconColumns,
-  IconArrowUp, IconArrowDown, IconStar, IconTag, IconTrash, IconTrashX, IconWand, IconX,
+  IconArchive, IconArchiveOff, IconBook, IconBookmark, IconCheck, IconChevronDown, IconDeviceFloppy, IconDeviceMobileCheck, IconEye,
+  IconEyeOff, IconRanking, IconFileOff, IconFileText, IconFilter, IconFolderDown, IconFolderSymlink, IconListCheck, IconPencil, IconPhoto,
+  IconPhotoCog, IconPlus, IconRefresh, IconScan, IconSearch, IconSettings, IconTable, IconListTree, IconBell, IconChevronLeft,
+  IconChevronRight, IconColumns, IconArrowUp, IconArrowDown, IconStar, IconTag, IconTrash, IconTrashX, IconWand, IconX,
 } from '../lib/icons'
 import { OverflowButton } from '../components/ui/OverflowButton'
 import { useIncognitoOptions } from '../components/ui/incognito'
 import { INCOGNITO_HELP } from '../components/series/SeriesActionsMenu'
 import { PAGE_CONVERSION_STOPS } from '../api/pageConversion'
 import { STOP_HINTS, STOP_LABELS } from '../components/pageconversion/labels'
-import { notifications } from '../lib/toast'
+import { notifications, errToast, okToast } from '../lib/toast'
 import { useSeriesNotificationHelp, useSeriesNotificationOptions, type SeriesNotificationMode } from '../components/ui/seriesNotifications'
 import { useDebouncedValue } from '@mantine/hooks'
 import { useQueryClient } from '@tanstack/react-query'
@@ -37,12 +35,10 @@ import { apiDelete, apiPost } from '../api/client'
 import { invalidateAll } from '../api/queryHelpers'
 import { runSeriesBulk, type SeriesBulkRequest } from '../api/seriesBulk'
 import {
-  allowedContentRatings, CONTENT_RATING_LABELS, missingCount, useAutoMatchSources,
-  useBulkArchiveSeries, useBulkSetReadingStatus, useBulkSetSeriesNotificationMode,
-  useBulkSetUpgradeProfile, useBulkTag, useDeleteSavedFilter, useReorderSavedFilters,
-  useSetDefaultSavedFilter, useDeleteSeries, useLibraryStats, useRemoveArchivedFiles,
-  useRestoreSeries, useRootFolders, useSavedFilters, useSaveFilter, useRestoreSavedFilter,
-  useSeries, useRateSeries, useTags, invalidateActivityVisibility,
+  allowedContentRatings, CONTENT_RATING_LABELS, missingCount, useAutoMatchSources, useBulkArchiveSeries, useBulkSetReadingStatus,
+  useBulkSetSeriesNotificationMode, useBulkSetUpgradeProfile, useBulkTag, useDeleteSavedFilter, useReorderSavedFilters,
+  useSetDefaultSavedFilter, useDeleteSeries, useLibraryStats, useRemoveArchivedFiles, useRestoreSeries, useRootFolders, useSavedFilters,
+  useSaveFilter, useRestoreSavedFilter, useSeries, useRateSeries, useTags, invalidateActivityVisibility,
 } from '../api/hooks'
 import { useLibraryBundle } from '../api/bundles'
 import { useRatingFormat } from '../api/ratings'
@@ -90,6 +86,7 @@ import { formatNumber } from '../format'
 import { useOfflineAvailableSeriesIds, useOfflineSeriesIds } from '../pwa/offlineChapters'
 import { useConnectivity } from '../lib/connectivity'
 import { Tooltip } from '../components/ui/Tooltip'
+import { FormModal } from '../components/FormModal'
 
 const LazyLibraryFilterPanel = retryableLazy(() => import('../components/library/LibraryFilterPanel').then((m) => ({ default: m.LibraryFilterPanel })))
 const LazyTagManagerModal = retryableLazy(() => import('../components/TagManagerModal').then((m) => ({ default: m.TagManagerModal })))
@@ -103,27 +100,21 @@ const LazyLibraryTableHeader = retryableLazy(() => loadLibraryTable().then((m) =
 const LazyLibraryTableBody = retryableLazy(() => loadLibraryTable().then((m) => ({ default: m.LibraryTableBody })))
 const LazyLibraryTableRow = retryableLazy(() => loadLibraryTable().then((m) => ({ default: m.LibraryTableRow })))
 const EMPTY_FACET_OPTIONS: FilterOption[] = []
-
 const SORT_VALUES = ['added', 'title', 'incomplete', 'status', 'read', 'rating', 'downloaded', 'year', 'score', 'unread', 'released', 'chapters', 'author', 'archived'] as const
 type LibraryScope = 'library' | 'archived'
 const SCOPE_SORTS: Record<LibraryScope, readonly string[]> = {
-  library: SORT_VALUES.filter((v) => v !== 'archived'),
-  archived: ['archived', 'title', 'rating', 'read', 'year', 'score', 'chapters', 'author'],
+  library: SORT_VALUES.filter((v) => v !== 'archived'), archived: ['archived', 'title', 'rating', 'read', 'year', 'score', 'chapters', 'author'],
 }
 const SORT_LABELS: Record<string, MessageDescriptor> = {
-  added: msg`Recently added`, title: msg`Title`, incomplete: msg`Most missing`, status: msg`Status`,
-  read: msg`Recently read`, rating: msg`My rating`, downloaded: msg`Last downloaded`, year: msg`Year`,
-  score: msg`Community score`, unread: msg`Most unread`, released: msg`Latest chapter released`,
-  chapters: msg`Chapter count`, author: msg`Author`,
-  archived: msg({ message: 'Recently archived', context: 'series' }),
+  added: msg`Recently added`, title: msg`Title`, incomplete: msg`Most missing`, status: msg`Status`, read: msg`Recently read`, rating: msg`My rating`,
+  downloaded: msg`Last downloaded`, year: msg`Year`, score: msg`Community score`, unread: msg`Most unread`, released: msg`Latest chapter released`,
+  chapters: msg`Chapter count`, author: msg`Author`, archived: msg({ message: 'Recently archived', context: 'series' }),
 }
 type SortDir = 'asc' | 'desc'
 const SORT_DEFAULT_DIR: Record<string, SortDir> = {
-  added: 'desc', title: 'asc', incomplete: 'desc', status: 'asc', read: 'desc', rating: 'desc',
-  downloaded: 'desc', year: 'desc', score: 'desc', unread: 'desc', released: 'desc',
-  chapters: 'desc', author: 'asc', archived: 'desc',
+  added: 'desc', title: 'asc', incomplete: 'desc', status: 'asc', read: 'desc', rating: 'desc', downloaded: 'desc', year: 'desc',
+  score: 'desc', unread: 'desc', released: 'desc', chapters: 'desc', author: 'asc', archived: 'desc',
 }
-
 const toTime = (iso: string | null | undefined): number | null => {
   if (!iso) return null
   const t = Date.parse(iso)
@@ -149,13 +140,10 @@ function titleSortKey(s: SeriesDto): string {
 
 function sortSeriesList(list: SeriesDto[], sort: string, dir: SortDir): void {
   const sign = dir === 'asc' ? 1 : -1
-  const cmpNull = <T,>(x: T | null, y: T | null, cmp: (a: T, b: T) => number) =>
-    x == null || y == null ? (x == null ? (y == null ? 0 : 1) : -1) : cmp(x, y) * sign
+  const cmpNull = <T,>(x: T | null, y: T | null, cmp: (a: T, b: T) => number) => x == null || y == null ? (x == null ? (y == null ? 0 : 1) : -1) : cmp(x, y) * sign
   const sortByTime = (pick: (s: SeriesDto) => string | null | undefined, nonNull = false) => {
     const times = new Map(list.map((s) => [s.id, toTime(pick(s))]))
-    list.sort(nonNull
-      ? (a, b) => ((times.get(a.id) ?? 0) - (times.get(b.id) ?? 0)) * sign
-      : (a, b) => cmpNull(times.get(a.id) ?? null, times.get(b.id) ?? null, (x, y) => x - y))
+    list.sort(nonNull ? (a, b) => ((times.get(a.id) ?? 0) - (times.get(b.id) ?? 0)) * sign : (a, b) => cmpNull(times.get(a.id) ?? null, times.get(b.id) ?? null, (x, y) => x - y))
   }
   const sortNum = (pick: (s: SeriesDto) => number | null) => list.sort((a, b) => cmpNull(pick(a), pick(b), (x, y) => x - y))
   switch (sort) {
@@ -186,12 +174,8 @@ function creditsOf(s: SeriesDto): string[] {
   }
   return [...names]
 }
-
 const OVERRIDE_VALUES = ['readCleanup', 'pageConversion'] as const
-const OVERRIDE_LABELS: Record<string, MessageDescriptor> = {
-  readCleanup: msg`Read file cleanup`,
-  pageConversion: msg`Page conversion`,
-}
+const OVERRIDE_LABELS: Record<string, MessageDescriptor> = { readCleanup: msg`Read file cleanup`, pageConversion: msg`Page conversion`, }
 const DAY_MS = 86_400_000
 type ViewMode = 'grid' | 'list' | 'table'
 const VIEW_MODES: readonly ViewMode[] = ['grid', 'list', 'table']
@@ -200,38 +184,23 @@ const MEM_BY_SCOPE: Record<LibraryScope, string> = { library: 'library', archive
 const LS_VIEW = 'library-view'
 const LS_DENSITY = 'library-density'
 
-function facetOptions(
-  series: SeriesDto[] | undefined,
-  pick: (s: SeriesDto) => string[] | undefined,
-  label: (value: string) => string = (v) => v,
-) {
+function facetOptions(series: SeriesDto[] | undefined, pick: (s: SeriesDto) => string[] | undefined, label: (value: string) => string = (v) => v) {
   const counts = new Map<string, number>()
-  for (const s of series ?? []) {
-    for (const value of pick(s) ?? []) counts.set(value, (counts.get(value) ?? 0) + 1)
-  }
-  return [...counts.entries()]
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .map(([value, count]) => ({ value, name: label(value), label: `${label(value)} (${count})` }))
+  for (const s of series ?? []) { for (const value of pick(s) ?? []) counts.set(value, (counts.get(value) ?? 0) + 1) }
+  return [...counts.entries()] .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])) .map(([value, count]) => ({ value, name: label(value), label: `${label(value)} (${count})` }))
 }
-
 const DEFAULT_SPEC: LibraryFilterSpec = {
-  query: '', status: 'all', types: [], tagIds: [], tagMatch: 'any', monitored: 'all',
-  completeness: 'all', sort: 'added', sortDir: '', excludeTagIds: [], excludeGenres: [],
-  untaggedOnly: false, genres: [], genreMatch: 'any', metadataTags: [], metadataTagMatch: 'any',
-  readMin: 0, readMax: 100, chapterMin: null, chapterMax: null, chapterMode: 'downloaded',
-  contentRatings: [], sources: [], sourceMatch: 'any', sourceState: 'all', fileSources: [],
-  fileSourceMatch: 'any', qualityProfile: 'all', ratingState: 'all', ratingMin: 1, ratingMax: 10,
-  communityRatingMin: 0, communityRatingMax: 10, readingStatuses: [], yearMin: null, yearMax: null,
-  credits: [], publishers: [], rootFolderIds: [], incognito: 'all', muted: 'all', anime: 'all',
-  numberingClash: 'all', overrides: [], addedWithinDays: null, groupBy: 'none',
+  query: '', status: 'all', types: [], tagIds: [], tagMatch: 'any', monitored: 'all', completeness: 'all', sort: 'added', sortDir: '', excludeTagIds: [], excludeGenres: [],
+  untaggedOnly: false, genres: [], genreMatch: 'any', metadataTags: [], metadataTagMatch: 'any', readMin: 0, readMax: 100, chapterMin: null, chapterMax: null,
+  chapterMode: 'downloaded', contentRatings: [], sources: [], sourceMatch: 'any', sourceState: 'all', fileSources: [], fileSourceMatch: 'any', qualityProfile: 'all',
+  ratingState: 'all', ratingMin: 1, ratingMax: 10, communityRatingMin: 0, communityRatingMax: 10, readingStatuses: [], yearMin: null, yearMax: null, credits: [], publishers: [],
+  rootFolderIds: [], incognito: 'all', muted: 'all', anime: 'all', numberingClash: 'all', overrides: [], addedWithinDays: null, groupBy: 'none',
 }
-
 type FilterGroup = 'series' | 'tags' | 'ratings' | 'monitoring'
 const DEFAULT_PROFILE_FILTER = 'default'
 const SOURCE_STATE_VALUES = ['all', 'none', 'hasDisabled', 'noneEnabled', 'hasEnabled'] as const
 const SOURCE_STATE_LABELS: Record<string, MessageDescriptor> = {
-  all: msg`Any`, none: msg`No sources linked`, hasDisabled: msg`Has a disabled source`,
-  noneEnabled: msg`Linked, but nothing enabled`, hasEnabled: msg`At least one enabled`,
+  all: msg`Any`, none: msg`No sources linked`, hasDisabled: msg`Has a disabled source`, noneEnabled: msg`Linked, but nothing enabled`, hasEnabled: msg`At least one enabled`,
 }
 
 function matchesSourceState(s: SeriesDto, state: string): boolean {
@@ -243,61 +212,32 @@ function matchesSourceState(s: SeriesDto, state: string): boolean {
   if (state === 'hasEnabled') return enabled.length > 0
   return true
 }
-
 const CHAPTER_MODE_VALUES = ['downloaded', 'total'] as const
 const CHAPTER_MODE_LABELS: Record<string, MessageDescriptor> = { downloaded: msg`Downloaded`, total: msg`Total` }
 const RATING_STATE_VALUES = ['all', 'rated', 'unrated'] as const
 const RATING_STATE_LABELS: Record<string, MessageDescriptor> = { all: msg`Any`, rated: msg`Rated`, unrated: msg`Unrated` }
 const MATCH_MODE_VALUES = ['any', 'all'] as const
 const MATCH_MODE_LABELS: Record<string, MessageDescriptor> = { any: msg`Any`, all: msg`All` }
-
 const BULK_ACTION_LABELS: Record<string, MessageDescriptor> = {
-  'Search missing': msg`Search missing`, Refresh: msg`Refresh`, Metadata: msg`Metadata`,
-  Remove: msg`Remove`, 'Set monitoring': msg`Set monitoring`, 'Quality profile': msg`Quality profile`,
-  Move: msg`Move`, Rescan: msg`Rescan files`, Rename: msg`Rename files`,
-  'Mark read': msg`Mark read`, 'Mark unread': msg`Mark unread`, Incognito: msg`Incognito`,
-  'Read file cleanup': msg`Clean up read files`, 'Page conversion': msg`Page conversion`,
-  Archive: msg({ message: 'Archive', context: 'series' }),
-  Restore: msg({ message: 'Restore', context: 'series' }),
-  'Remove files': msg`Remove files`, Delete: msg`Delete`,
+  'Search missing': msg`Search missing`, Refresh: msg`Refresh`, Metadata: msg`Metadata`, Remove: msg`Remove`, 'Set monitoring': msg`Set monitoring`,
+  'Quality profile': msg`Quality profile`, Move: msg`Move`, Rescan: msg`Rescan files`, Rename: msg`Rename files`, 'Mark read': msg`Mark read`, 'Mark unread': msg`Mark unread`,
+  Incognito: msg`Incognito`, 'Read file cleanup': msg`Clean up read files`, 'Page conversion': msg`Page conversion`, Archive: msg({ message: 'Archive', context: 'series' }),
+  Restore: msg({ message: 'Restore', context: 'series' }), 'Remove files': msg`Remove files`, Delete: msg`Delete`,
 }
-
 type BulkSetting = 'Incognito' | 'Read file cleanup' | 'Page conversion'
-const BULK_SETTING_ENDPOINTS: Record<BulkSetting, string> = {
-  Incognito: 'incognito', 'Read file cleanup': 'readcleanup', 'Page conversion': 'pageconversion',
-}
-const BULK_SETTING_FIRST: Record<BulkSetting, string> = {
-  Incognito: 'Off', 'Read file cleanup': 'Default', 'Page conversion': 'Default',
-}
-
+const BULK_SETTING_ENDPOINTS: Record<BulkSetting, string> = { Incognito: 'incognito', 'Read file cleanup': 'readcleanup', 'Page conversion': 'pageconversion' }
+const BULK_SETTING_FIRST: Record<BulkSetting, string> = { Incognito: 'Off', 'Read file cleanup': 'Default', 'Page conversion': 'Default' }
 type SimpleModal =
   | 'tagManager' | 'saveFilter' | 'tag' | 'autoMatch' | 'rename' | 'comicInfo'
   | 'readState' | 'delete' | 'archive' | 'monitor' | 'profile' | 'readingStatus'
   | 'notify' | 'move' | 'columns'
 
-function ActionModal({
-  open,
-  onClose,
-  size = MODAL_SIZE.default,
-  title,
-  description,
-  children,
-}: {
-  open: boolean
-  onClose: () => void
-  size?: string | number
-  title: ReactNode
-  description?: ReactNode
-  children: ReactNode
-}) {
+function ActionModal({ open, onClose, size = MODAL_SIZE.default, title, description, children }:  { open: boolean; onClose: () => void; size?: string | number; title: ReactNode; description?: ReactNode; children: ReactNode }) {
   return (
     <LazyOverlay open={open}>
       {(committed, onExited) => (
         <Modal
-          opened={committed && open}
-          onExitTransitionEnd={onExited}
-          onClose={onClose}
-          size={size}
+          opened={committed && open} onExitTransitionEnd={onExited} onClose={onClose} size={size}
           title={title ? <ModalHeading title={title} description={description} /> : undefined}
         >
           {children}
@@ -307,9 +247,7 @@ function ActionModal({
   )
 }
 
-export default function LibraryPage({ scope = 'library' }: { scope?: LibraryScope }) {
-  return <LibraryBody key={scope} scope={scope} />
-}
+export default function LibraryPage({ scope = 'library' }: { scope?: LibraryScope }) { return <LibraryBody key={scope} scope={scope} /> }
 
 function LibraryBody({ scope }: { scope: LibraryScope }) {
   const archivedScope = scope === 'archived'
@@ -346,7 +284,6 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const [tableColumns, setTableColumns] = useState<LibraryColumn[]>(readLibraryColumns)
   const changeColumns = (next: LibraryColumn[]) => { setTableColumns(next); writeLibraryColumns(next) }
   const [density, setDensity] = useState<Density>(() => readStored(LS_DENSITY, ['compact', 'default', 'comfortable'], 'default'))
-
   const libraryBundlePending = useLibraryBundle(true)
   const { data: allSeries, isLoading: seriesLoading, error, refetch: refetchSeries, isRefetching: isRefetchingSeries } = useSeries(!libraryBundlePending)
   const isLoading = seriesLoading || libraryBundlePending
@@ -381,11 +318,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const canDelete = can('DeleteSeries')
   const queryClient = useQueryClient()
   const navigate = useNavigate()
-  const luckyPool = useMemo(
-    () => (series ?? []).filter(isUnfinished).map((s) => ({ key: String(s.id), title: s.displayTitle, coverUrl: s.coverUrl })),
-    [series],
-  )
-
+  const luckyPool = useMemo(() => (series ?? []).filter(isUnfinished).map((s) => ({ key: String(s.id), title: s.displayTitle, coverUrl: s.coverUrl })), [series])
   const [query, setQuery] = usePageState(`${MEM}:query`, '')
   const [debouncedQuery] = useDebouncedValue(query, 200)
   const scopeSorts = SCOPE_SORTS[scope]
@@ -443,14 +376,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const onDevice = onDeviceOnly && offlineSeries.size > 0
   const isOffline = useConnectivity() === 'offline'
   const availableOffline = useOfflineAvailableSeriesIds(isOffline)
-  const offlineOf = (id: number): OfflineAvailability | undefined =>
-    !isOffline ? undefined : availableOffline.has(id) ? 'saved' : 'unavailable'
-
+  const offlineOf = (id: number): OfflineAvailability | undefined => !isOffline ? undefined : availableOffline.has(id) ? 'saved' : 'unavailable'
   const [urlSpec] = useState(() => paramsToSpec(searchParams, SCOPE_SORTS[scope]))
   const [urlHydrated, setUrlHydrated] = useState(urlSpec === null)
   const [freshView] = useState(() => urlSpec === null && scope === 'library' && !hasPageState(`${MEM}:sort`))
   const defaultApplied = useRef(false)
-
   const [modal, setModal] = useState<SimpleModal | null>(null)
   const closeModal = () => setModal(null)
   const [renameTarget, setRenameTarget] = useState<SavedFilterDto | null>(null)
@@ -480,14 +410,8 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const [removeFilesAsk, setRemoveFilesAsk] = useState<{ series: SeriesDto | null; binRefused: boolean } | null>(null)
   const [deleteOne, setDeleteOne] = useState<{ series: SeriesDto; binRefused: boolean } | null>(null)
   const [deleteOneFiles, setDeleteOneFiles] = useState(false)
-
   const hasQuery = debouncedQuery.trim().length > 0
-  const titlesOf = useMemo(
-    () => hasQuery ? titleIndex(series ?? [], (s) => [s.title, s.displayTitle, s.originalTitle, ...(s.altTitleNames ?? [])]) : null,
-    [series, hasQuery],
-  )
-
-  // Mirrors src/Maki.Api/Services/LibraryFilterEvaluator.cs; keep both in step.
+  const titlesOf = useMemo(() => hasQuery ? titleIndex(series ?? [], (s) => [s.title, s.displayTitle, s.originalTitle, ...(s.altTitleNames ?? [])]) : null, [series, hasQuery])
   const visible = useMemo(() => {
     const wantedTags = !untaggedOnly && tagFilter.length > 0 ? tagFilter.map(Number) : null
     const excludedTags = !untaggedOnly && excludeTagFilter.length > 0 ? excludeTagFilter.map(Number) : null
@@ -524,8 +448,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       if (animeFilter !== 'all' && s.hasAnime !== (animeFilter === 'has')) return false
       if (clashFilter !== 'all' && (s.numberingClash != null) !== (clashFilter === 'clash')) return false
       if (overrideFilter.length > 0 && !(
-        (overrideFilter.includes('readCleanup') && s.readFileCleanup !== 'Default') ||
-        (overrideFilter.includes('pageConversion') && s.pageConversion !== 'Default')
+        (overrideFilter.includes('readCleanup') && s.readFileCleanup !== 'Default') || (overrideFilter.includes('pageConversion') && s.pageConversion !== 'Default')
       )) return false
       if (addedCutoff != null && (toTime(s.added) ?? 0) < addedCutoff) return false
       if (sourceState !== 'all' && !matchesSourceState(s, sourceState)) return false
@@ -546,27 +469,19 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     if (isOffline) list = [...list.filter((s) => availableOffline.has(s.id)), ...list.filter((s) => !availableOffline.has(s.id))]
     return list
   }, [
-    series, titlesOf, debouncedQuery, statusFilter, typeFilter, tagFilter, tagMatch, genreFilter, genreMatch,
-    excludeTagFilter, excludeGenreFilter, untaggedOnly, metaTagFilter, metaTagMatch, monitoredFilter,
-    completeness, readRange, readTracking, sort, sortDir, contentRatingFilter, readingStatusFilter,
-    sourceFilter, sourceMatch, sourceState, fileSourceFilter, fileSourceMatch, chapterMin, chapterMax,
-    chapterMode, qualityProfileFilter, ratingState, ratingRange, communityRange, yearMin, yearMax,
-    creditFilter, publisherFilter, rootFolderFilter, incognitoFilter, mutedFilter, animeFilter,
-    clashFilter, overrideFilter, addedWithin, onDevice, offlineSeries, isOffline, availableOffline,
+    series, titlesOf, debouncedQuery, statusFilter, typeFilter, tagFilter, tagMatch, genreFilter, genreMatch, excludeTagFilter, excludeGenreFilter, untaggedOnly, metaTagFilter,
+    metaTagMatch, monitoredFilter, completeness, readRange, readTracking, sort, sortDir, contentRatingFilter, readingStatusFilter, sourceFilter, sourceMatch, sourceState,
+    fileSourceFilter, fileSourceMatch, chapterMin, chapterMax, chapterMode, qualityProfileFilter, ratingState, ratingRange, communityRange, yearMin, yearMax, creditFilter,
+    publisherFilter, rootFolderFilter, incognitoFilter, mutedFilter, animeFilter, clashFilter, overrideFilter, addedWithin, onDevice, offlineSeries, isOffline, availableOffline,
   ])
-
   const groups = useMemo(() => groupSeries(visible, groupBy, { tags: tags ?? [], rootFolders: rootFolders ?? [] }), [visible, groupBy, tags, rootFolders])
-  const hasCommunityRatings = useMemo(
-    () => (series ?? []).some((s) => s.communityRating != null) || communityRange[0] > 0 || communityRange[1] < 10,
-    [series, communityRange],
-  )
+  const hasCommunityRatings = useMemo(() => (series ?? []).some((s) => s.communityRating != null) || communityRange[0] > 0 || communityRange[1] < 10, [series, communityRange])
   const statusOptions = useMemo(() => ['all', ...[...new Set((series ?? []).map((s) => s.status))].sort()], [series])
   const typeOptions = useMemo(() => {
     const present = new Set((series ?? []).map((s) => s.type))
     return TYPE_OPTIONS.filter((v) => present.has(v)).map((v) => ({ value: v, label: renderLabel(TYPE_LABELS[v]) }))
   }, [series, renderLabel, i18n.locale])
   const tagOptions = useMemo(() => (tags ?? []).map((t) => ({ value: String(t.id), name: t.label, label: `${t.label} (${t.seriesCount})` })), [tags])
-
   useEffect(() => {
     if (tags == null) return
     const known = new Set(tagOptions.map((o) => o.value))
@@ -574,7 +489,6 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     setTagFilter(dropStale)
     setExcludeTagFilter(dropStale)
   }, [tags, tagOptions, setTagFilter, setExcludeTagFilter])
-
   const creditOptions = useMemo(() => (filtersOpen || creditFilter.length > 0 ? facetOptions(series, creditsOf) : EMPTY_FACET_OPTIONS), [series, filtersOpen, creditFilter.length])
   const publisherOptions = useMemo(() => (filtersOpen || publisherFilter.length > 0 ? facetOptions(series, (s) => (s.publisher ? [s.publisher] : undefined)) : EMPTY_FACET_OPTIONS), [series, filtersOpen, publisherFilter.length])
   const rootFolderOptions = useMemo(() => (rootFolders ?? []).map((f) => ({ value: String(f.id), label: f.path })), [rootFolders])
@@ -587,43 +501,33 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     () => allowedContentRatings(me?.maxContentRating).map((v) => ({ value: v, label: renderLabel(CONTENT_RATING_LABELS[v]) })),
     [me?.maxContentRating, renderLabel, i18n.locale],
   )
-  const readingStatusOptions = useMemo(
-    () => READING_STATUSES.map((v) => ({ value: v, label: renderLabel(readingStatusVisual(v).label) })),
-    [renderLabel, i18n.locale],
-  )
+  const readingStatusOptions = useMemo(() => READING_STATUSES.map((v) => ({ value: v, label: renderLabel(readingStatusVisual(v).label) })), [renderLabel, i18n.locale])
   const { overrideOptions, groupByOptions, sortOptions, sourceStateOptions, chapterModeOptions, ratingStateOptions, matchModeOptions } = useMemo(() => {
     const mapOpts = (vals: readonly string[], labels: Record<string, MessageDescriptor>) => vals.map((value) => ({ value, label: _(labels[value]) }))
     return {
       overrideOptions: mapOpts(OVERRIDE_VALUES, OVERRIDE_LABELS),
       groupByOptions: mapOpts(GROUP_BY_VALUES.filter((v) => v !== 'rootFolder' || (rootFolders ?? []).length > 1 || groupBy === 'rootFolder'), GROUP_BY_LABELS),
-      sortOptions: mapOpts(scopeSorts, SORT_LABELS),
-      sourceStateOptions: mapOpts(SOURCE_STATE_VALUES, SOURCE_STATE_LABELS),
+      sortOptions: mapOpts(scopeSorts, SORT_LABELS), sourceStateOptions: mapOpts(SOURCE_STATE_VALUES, SOURCE_STATE_LABELS),
       chapterModeOptions: mapOpts(CHAPTER_MODE_VALUES, CHAPTER_MODE_LABELS),
-      ratingStateOptions: mapOpts(RATING_STATE_VALUES, RATING_STATE_LABELS),
-      matchModeOptions: mapOpts(MATCH_MODE_VALUES, MATCH_MODE_LABELS),
+      ratingStateOptions: mapOpts(RATING_STATE_VALUES, RATING_STATE_LABELS), matchModeOptions: mapOpts(MATCH_MODE_VALUES, MATCH_MODE_LABELS),
     }
   }, [rootFolders, groupBy, scopeSorts, _, i18n.locale])
-
   const filterValues: LibraryFilterValues = {
-    status: statusFilter, types: typeFilter, contentRatings: contentRatingFilter, readingStatuses: readingStatusFilter,
-    chapterMode, chapterMin, chapterMax, yearMin, yearMax, addedWithin, credits: creditFilter, publishers: publisherFilter,
-    anime: animeFilter, clash: clashFilter, tags: tagFilter, tagMatch, excludeTags: excludeTagFilter, untaggedOnly,
-    genres: genreFilter, genreMatch, excludeGenres: excludeGenreFilter, metaTags: metaTagFilter, metaTagMatch,
-    ratingState, ratingRange, communityRange, readRange, monitored: monitoredFilter, qualityProfile: qualityProfileFilter,
-    completeness, sourceState, sources: sourceFilter, sourceMatch, fileSources: fileSourceFilter, fileSourceMatch,
+    status: statusFilter, types: typeFilter, contentRatings: contentRatingFilter, readingStatuses: readingStatusFilter, chapterMode, chapterMin, chapterMax, yearMin, yearMax,
+    addedWithin, credits: creditFilter, publishers: publisherFilter, anime: animeFilter, clash: clashFilter, tags: tagFilter, tagMatch, excludeTags: excludeTagFilter, untaggedOnly,
+    genres: genreFilter, genreMatch, excludeGenres: excludeGenreFilter, metaTags: metaTagFilter, metaTagMatch, ratingState, ratingRange, communityRange, readRange,
+    monitored: monitoredFilter, qualityProfile: qualityProfileFilter, completeness, sourceState, sources: sourceFilter, sourceMatch, fileSources: fileSourceFilter, fileSourceMatch,
     rootFolders: rootFolderFilter, incognito: incognitoFilter, muted: mutedFilter, overrides: overrideFilter,
   }
   const filterSetters: LibraryFilterSetters = {
-    status: setStatusFilter, types: setTypeFilter, contentRatings: setContentRatingFilter, readingStatuses: setReadingStatusFilter,
-    chapterMode: setChapterMode, chapterMin: setChapterMin, chapterMax: setChapterMax, yearMin: setYearMin, yearMax: setYearMax,
-    addedWithin: setAddedWithin, credits: setCreditFilter, publishers: setPublisherFilter, anime: setAnimeFilter, clash: setClashFilter,
-    tags: setTagFilter, tagMatch: setTagMatch, excludeTags: setExcludeTagFilter, untaggedOnly: setUntaggedOnly,
-    genres: setGenreFilter, genreMatch: setGenreMatch, excludeGenres: setExcludeGenreFilter, metaTags: setMetaTagFilter,
-    metaTagMatch: setMetaTagMatch, ratingState: setRatingState, ratingRange: setRatingRange, communityRange: setCommunityRange,
-    readRange: setReadRange, monitored: setMonitoredFilter, qualityProfile: setQualityProfileFilter, completeness: setCompleteness,
-    sourceState: setSourceState, sources: setSourceFilter, sourceMatch: setSourceMatch, fileSources: setFileSourceFilter,
-    fileSourceMatch: setFileSourceMatch, rootFolders: setRootFolderFilter, incognito: setIncognitoFilter, muted: setMutedFilter,
-    overrides: setOverrideFilter,
+    status: setStatusFilter, types: setTypeFilter, contentRatings: setContentRatingFilter, readingStatuses: setReadingStatusFilter, chapterMode: setChapterMode,
+    chapterMin: setChapterMin, chapterMax: setChapterMax, yearMin: setYearMin, yearMax: setYearMax, addedWithin: setAddedWithin, credits: setCreditFilter,
+    publishers: setPublisherFilter, anime: setAnimeFilter, clash: setClashFilter, tags: setTagFilter, tagMatch: setTagMatch, excludeTags: setExcludeTagFilter,
+    untaggedOnly: setUntaggedOnly, genres: setGenreFilter, genreMatch: setGenreMatch, excludeGenres: setExcludeGenreFilter, metaTags: setMetaTagFilter,
+    metaTagMatch: setMetaTagMatch, ratingState: setRatingState, ratingRange: setRatingRange, communityRange: setCommunityRange, readRange: setReadRange,
+    monitored: setMonitoredFilter, qualityProfile: setQualityProfileFilter, completeness: setCompleteness, sourceState: setSourceState,
+    sources: setSourceFilter, sourceMatch: setSourceMatch, fileSources: setFileSourceFilter, fileSourceMatch: setFileSourceMatch,
+    rootFolders: setRootFolderFilter, incognito: setIncognitoFilter, muted: setMutedFilter, overrides: setOverrideFilter,
   }
   const filterOptions: LibraryFilterOptions = {
     statuses: statusOptions.filter((s) => s !== 'all').map((s) => ({ value: s, label: renderLabel(seriesStatusVisual(s).label) })),
@@ -632,27 +536,20 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     metaTags: metaTagOptions, sources: sourceOptions, fileSources: fileSourceOptions, rootFolders: rootFolderOptions,
     overrides: overrideOptions,
     qualityProfiles: [
-      { value: 'all', label: t`Any` },
-      { value: DEFAULT_PROFILE_FILTER, label: t`Instance default` },
+      { value: 'all', label: t`Any` }, { value: DEFAULT_PROFILE_FILTER, label: t`Instance default` },
       ...(upgradeProfiles ?? []).map((p) => ({ value: String(p.id), label: p.name })),
     ],
     sourceStates: sourceStateOptions, chapterModes: chapterModeOptions, ratingStates: ratingStateOptions, matchModes: matchModeOptions,
   }
-
   const currentSpec = (): LibraryFilterSpec => ({
-    query, status: statusFilter, types: typeFilter, tagIds: untaggedOnly ? [] : tagFilter.map(Number), tagMatch,
-    monitored: monitoredFilter, completeness, sort, sortDir: sortDirOverride, genres: genreFilter,
-    excludeTagIds: untaggedOnly ? [] : excludeTagFilter.map(Number), excludeGenres: excludeGenreFilter, untaggedOnly,
-    genreMatch, metadataTags: metaTagFilter, metadataTagMatch: metaTagMatch, readMin: readRange[0], readMax: readRange[1],
-    chapterMin, chapterMax, chapterMode, contentRatings: contentRatingFilter, readingStatuses: readingStatusFilter,
-    sources: sourceFilter, sourceMatch, sourceState, fileSources: fileSourceFilter, fileSourceMatch,
-    qualityProfile: qualityProfileFilter, ratingState, ratingMin: ratingRange[0], ratingMax: ratingRange[1],
-    communityRatingMin: communityRange[0], communityRatingMax: communityRange[1], yearMin, yearMax,
-    credits: creditFilter, publishers: publisherFilter, rootFolderIds: rootFolderFilter.map(Number),
-    incognito: incognitoFilter, muted: mutedFilter, anime: animeFilter, numberingClash: clashFilter,
-    overrides: overrideFilter, addedWithinDays: addedWithin, groupBy,
+    query, status: statusFilter, types: typeFilter, tagIds: untaggedOnly ? [] : tagFilter.map(Number), tagMatch, monitored: monitoredFilter, completeness, sort,
+    sortDir: sortDirOverride, genres: genreFilter, excludeTagIds: untaggedOnly ? [] : excludeTagFilter.map(Number), excludeGenres: excludeGenreFilter, untaggedOnly, genreMatch,
+    metadataTags: metaTagFilter, metadataTagMatch: metaTagMatch, readMin: readRange[0], readMax: readRange[1], chapterMin, chapterMax, chapterMode,
+    contentRatings: contentRatingFilter, readingStatuses: readingStatusFilter, sources: sourceFilter, sourceMatch, sourceState, fileSources: fileSourceFilter, fileSourceMatch,
+    qualityProfile: qualityProfileFilter, ratingState, ratingMin: ratingRange[0], ratingMax: ratingRange[1], communityRatingMin: communityRange[0],
+    communityRatingMax: communityRange[1], yearMin, yearMax, credits: creditFilter, publishers: publisherFilter, rootFolderIds: rootFolderFilter.map(Number),
+    incognito: incognitoFilter, muted: mutedFilter, anime: animeFilter, numberingClash: clashFilter, overrides: overrideFilter, addedWithinDays: addedWithin, groupBy,
   })
-
   const applySpec = (spec: LibraryFilterSpec, id: number | null) => {
     const merged = { ...DEFAULT_SPEC, ...spec }
     const allowed: string[] = allowedContentRatings(me?.maxContentRating)
@@ -678,7 +575,6 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     setSortDirOverride(merged.sortDir === 'asc' || merged.sortDir === 'desc' ? merged.sortDir : '')
     setActiveFilterId(id)
   }
-
   const countTrue = (...flags: boolean[]) => flags.filter(Boolean).length
   const groupCounts: Record<FilterGroup, number> = {
     series: countTrue(statusFilter !== 'all', typeFilter.length > 0, contentRatingFilter.length > 0, readingStatusFilter.length > 0, chapterMin != null || chapterMax != null, yearMin != null || yearMax != null, creditFilter.length > 0, publisherFilter.length > 0, animeFilter !== 'all', clashFilter !== 'all', addedWithin != null),
@@ -689,20 +585,17 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const activeFilterCount = groupCounts.series + groupCounts.tags + groupCounts.ratings + groupCounts.monitoring
   const activeChips = useActiveFilterChips(filterValues, filterSetters, filterOptions)
   const specActive = query.trim() !== '' || activeFilterCount > 0
-
   const defaultFilter = (savedFilters ?? []).find((f) => f.isDefault)
   useEffect(() => {
     if (!freshView || defaultApplied.current || savedFilters == null) return
     defaultApplied.current = true
     if (defaultFilter && !specActive && activeFilterId === null) applySpec(defaultFilter.spec, defaultFilter.id)
   }, [freshView, savedFilters])
-
   useLayoutEffect(() => {
     if (urlHydrated || urlSpec === null) return
     applySpec({ ...DEFAULT_SPEC, ...urlSpec }, null)
     setUrlHydrated(true)
   }, [])
-
   const viewParams = (() => {
     const params = specToParams({ ...currentSpec(), query }, { ...DEFAULT_SPEC, sort: defaultSort })
     if (shownView !== 'grid') params.set(VIEW_PARAM, shownView)
@@ -712,22 +605,18 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     if (!urlHydrated || query !== debouncedQuery) return
     if (viewParams !== searchParams.toString()) setSearchParams(new URLSearchParams(viewParams), { replace: true })
   }, [viewParams, urlHydrated, query, debouncedQuery, setSearchParams])
-
   const moveSavedFilter = (f: SavedFilterDto, by: -1 | 1) => {
     const ids = (savedFilters ?? []).map((x) => x.id)
     const from = ids.indexOf(f.id)
     const to = from + by
-    if (from === -1 || to < 0 || to >= ids.length) return
-    ;[ids[from], ids[to]] = [ids[to], ids[from]]
+    if (from === -1 || to < 0 || to >= ids.length) return;[ids[from], ids[to]] = [ids[to], ids[from]]
     reorderSavedFilters.mutate(ids)
   }
   const filtersActive = specActive || onDevice
-
   const visibleRef = useRef(visible)
   const displayOrder = useMemo(() => (groups ?? []).filter((g) => !collapsedGroups.isCollapsed(g.key)).flatMap((g) => g.items), [groups, collapsedGroups.isCollapsed])
   useEffect(() => { visibleRef.current = groups == null ? visible : displayOrder }, [visible, groups, displayOrder])
   const selectAnchor = useRef<number | null>(null)
-
   const toggle = useCallback((id: number, shiftKey = false) => {
     const ids = visibleRef.current.map((s) => s.id)
     const from = selectAnchor.current === null ? -1 : ids.indexOf(selectAnchor.current)
@@ -741,7 +630,6 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     selectAnchor.current = id
     setSelected((s) => { const next = new Set(s); if (next.has(id)) next.delete(id); else next.add(id); return next })
   }, [])
-
   const selectBtnRef = useRef<HTMLButtonElement>(null)
   const restoreSelectFocusRef = useRef(false)
   const exitSelectMode = useCallback((restoreFocus = false) => {
@@ -750,16 +638,13 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     setSelectMode(false)
     setSelected(new Set())
   }, [])
-
   useEffect(() => {
     if (selectMode || !restoreSelectFocusRef.current) return
     restoreSelectFocusRef.current = false
     const active = document.activeElement
     if (!active || active === document.body) selectBtnRef.current?.focus({ preventScroll: true })
   }, [selectMode])
-
   const anyOverlayOpen = filtersOpen || modal != null || renameTarget != null || settingModal != null || restoreAsk != null || removeFilesAsk != null || deleteOne != null
-
   useEffect(() => {
     if (!selectMode || anyOverlayOpen || busy !== null) return
     const onKeyDown = (e: KeyboardEvent) => {
@@ -772,7 +657,6 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [selectMode, anyOverlayOpen, busy, exitSelectMode])
-
   const removeSavedFilter = (f: SavedFilterDto) => {
     deleteSavedFilter.mutate(f.id, {
       onSuccess: () => {
@@ -785,9 +669,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
               <Text size="sm"><Trans>Deleted saved filter {name}.</Trans></Text>
               <Button size="xs" variant="subtle" style={{ flexShrink: 0 }} onClick={() => {
                 notifications.hide(toastId)
-                restoreSavedFilter.mutate(f, {
-                  onError: (err) => notifications.show({ color: 'var(--danger)', message: now`Failed to restore filter: ${errorText(err)}` }),
-                })
+                restoreSavedFilter.mutate(f, { onError: (err) => errToast(now`Failed to restore filter: ${errorText(err)}`), })
               }}>
                 <Trans>Undo</Trans>
               </Button>
@@ -798,7 +680,6 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     })
     if (activeFilterId === f.id) setActiveFilterId(null)
   }
-
   const runBulk = async (action: string, fn: ((id: number) => Promise<unknown>) | SeriesBulkRequest) => {
     const ids = [...selected]
     const total = ids.length
@@ -833,10 +714,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           done = count
           update()
         }, stop.signal)
-      } catch (err) {
-        failed = total - ok
-        firstFailure ??= errorText(err)
-      }
+      } catch (err) { failed = total - ok; firstFailure ??= errorText(err) }
     }
     const stoppedEarly = stop.signal.aborted && ok + failed < total
     const firstError = firstFailure ?? ''
@@ -845,30 +723,22 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       loading: false,
       color: failed ? 'var(--warn)' : 'var(--ok)',
       message: failed
-        ? stoppedEarly
-          ? now`${name}: stopped, ${ok}/${total} succeeded, first error: ${firstError}`
-          : now`${name}: ${ok}/${total} succeeded, first error: ${firstError}`
-        : stoppedEarly
-          ? now`${name}: stopped after ${ok}/${total}`
-          : now`${name}: ${ok}/${total} succeeded`,
+        ? stoppedEarly ? now`${name}: stopped, ${ok}/${total} succeeded, first error: ${firstError}` : now`${name}: ${ok}/${total} succeeded, first error: ${firstError}`
+        : stoppedEarly ? now`${name}: stopped after ${ok}/${total}` : now`${name}: ${ok}/${total} succeeded`,
       autoClose: 8000,
       withCloseButton: true,
     })
     setBusy(null)
     invalidateAll(queryClient, [['series'], ['chapters']])
   }
-
-  const invalidateArchiveSide = () =>
-    invalidateAll(queryClient, [['recycle-bin'], ['series-files'], ...affectedKeys.map((k) => [k])])
+  const invalidateArchiveSide = () => invalidateAll(queryClient, [['recycle-bin'], ['series-files'], ...affectedKeys.map((k) => [k])])
   const seriesById = (id: number) => allSeries?.find((s) => s.id === id)
-
   const { mutate: restoreMutate } = restoreSeries
   const restoreOne = useCallback(
     (id: number, redownloadRemoved: boolean) =>
       restoreMutate({ id, redownloadRemoved }, { onSuccess: (result) => { setRestoreAsk(null); showRestoreResult(result, redownloadRemoved) } }),
     [restoreMutate],
   )
-
   const runRestoreBulk = (redownload: boolean) => {
     setRestoreAsk(null)
     let queued = 0
@@ -883,71 +753,49 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       exitSelectMode()
     })
   }
-
   const restoreSelected = () => {
     const removed = [...selected].map(seriesById).reduce((n, s) => (s && needsRedownloadChoice(s) ? n + s.removedChapterCount : n), 0)
     if (removed > 0) setRestoreAsk({ series: null, removed })
     else runRestoreBulk(false)
   }
-
   const { onRate } = useStableActions({
     onRate: (seriesId: number, value: number | null) => {
       const target = seriesById(seriesId)
       if (!target) return
       rateSeries.rate(target, value, (soFar) => {
         const rating = value === null ? null : formatRating(value)
-        notifications.show({
-          color: 'var(--ok)',
-          message: rating === null ? now`Rating cleared` : soFar ? now`Rated ${rating}/10 so far` : now`Rated ${rating}/10`,
-        })
+        okToast(rating === null ? now`Rating cleared` : soFar ? now`Rated ${rating}/10 so far` : now`Rated ${rating}/10`)
       })
     },
   })
-
   const onCardAction = useCallback((action: ArchivedCardAction, s: SeriesDto) => {
     if (action === 'restore') {
       if (needsRedownloadChoice(s)) setRestoreAsk({ series: s, removed: s.removedChapterCount })
       else restoreOne(s.id, false)
-    } else if (action === 'removeFiles') {
-      setRemoveFilesAsk({ series: s, binRefused: false })
-    } else {
-      setDeleteOneFiles(false)
-      setDeleteOne({ series: s, binRefused: false })
-    }
+    } else if (action === 'removeFiles') { setRemoveFilesAsk({ series: s, binRefused: false }) } else { setDeleteOneFiles(false); setDeleteOne({ series: s, binRefused: false }) }
   }, [restoreOne])
-
   const removeFilesOne = (s: SeriesDto, permanent: boolean) =>
     removeArchivedFiles.mutate({ id: s.id, permanent }, {
-      onSuccess: () => { setRemoveFilesAsk(null); notifications.show({ color: 'var(--ok)', message: now`Files removed` }) },
+      onSuccess: () => { setRemoveFilesAsk(null); okToast(now`Files removed`) },
       onError: (err) => { if (offersPermanentDelete(err)) setRemoveFilesAsk({ series: s, binRefused: true }) },
     })
-
   const removeFilesSelected = () => {
     setRemoveFilesAsk(null)
-    void runBulk('Remove files', (id) =>
-      (seriesById(id)?.chapterFileCount ?? 0) > 0 ? apiPost(`/series/${id}/archive/removefiles`, { permanent: false }) : Promise.resolve(),
-    ).then(invalidateArchiveSide)
+    void runBulk('Remove files', (id) => (seriesById(id)?.chapterFileCount ?? 0) > 0 ? apiPost(`/series/${id}/archive/removefiles`, { permanent: false }) : Promise.resolve()).then(invalidateArchiveSide)
   }
-
   const deleteOneNow = (permanent: boolean) => {
     if (!deleteOne) return
     const target = deleteOne.series
     deleteSeries.mutate({ id: target.id, deleteFiles: deleteOneFiles, permanent }, {
-      onSuccess: () => { setDeleteOne(null); notifications.show({ color: 'var(--ok)', message: now`Series removed` }) },
+      onSuccess: () => { setDeleteOne(null); okToast(now`Series removed`) },
       onError: (err) => { if (offersPermanentDelete(err)) setDeleteOne({ series: target, binRefused: true }) },
     })
   }
-
   const undoArchive = async (ids: number[]) => {
-    try {
-      for (const id of ids) await apiPost(`/series/${id}/restore`, { redownloadRemoved: false })
-    } catch (err) {
-      notifications.show({ color: 'var(--danger)', message: errorText(err) })
-    }
+    try { for (const id of ids) await apiPost(`/series/${id}/restore`, { redownloadRemoved: false }) } catch (err) { errToast(errorText(err)) }
     invalidateAll(queryClient, [['series'], ['chapters']])
     invalidateArchiveSide()
   }
-
   const archiveSelected = (permanent = false) => {
     const ids = permanent ? archiveBinRefused : [...selected]
     const removeFiles = archiveRemoveFiles && canDelete
@@ -962,9 +810,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         const ok = archived.length
         const total = ids.length
         const firstError = refused[0]?.error ?? refused[0]?.code ?? ''
-        if (refused.length > 0) {
-          notifications.show({ color: 'var(--warn)', autoClose: 8000, message: now`${name}: ${ok}/${total} succeeded, first error: ${firstError}` })
-        } else if (ok > 0) {
+        if (refused.length > 0) { notifications.show({ color: 'var(--warn)', autoClose: 8000, message: now`${name}: ${ok}/${total} succeeded, first error: ${firstError}` }) } else if (ok > 0) {
           const toastId = notifications.show({
             color: 'var(--ok)',
             autoClose: removeFiles ? 4000 : 8000,
@@ -984,15 +830,12 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       },
     })
   }
-
   const openSetting = (setting: BulkSetting) => { setSettingValue(BULK_SETTING_FIRST[setting]); setSettingModal(setting) }
-
   const runReadState = (state: 'read' | 'unread') => {
     closeModal()
     void runBulk(state === 'read' ? 'Mark read' : 'Mark unread', (id) => apiPost(`/reader/series/${id}/state`, { state }))
       .then(() => invalidateAll(queryClient, [['reader-progress'], ['reader-continue'], ['home'], ['progress']]))
   }
-
   const settingOptions: Record<BulkSetting, { value: string; label: ReactNode; hint?: ReactNode }[]> = {
     Incognito: incognitoOptions.map((o) => ({ value: o.value, label: o.label, hint: INCOGNITO_HELP[o.value] && _(INCOGNITO_HELP[o.value]) })),
     'Read file cleanup': [
@@ -1003,11 +846,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     'Page conversion': [
       { value: 'Default', label: <Trans>Follow the rules</Trans>, hint: <Trans>The page conversion rules in Settings decide.</Trans> },
       { value: 'Never', label: <Trans>Never</Trans>, hint: <Trans>Pages stay as they were downloaded.</Trans> },
-      ...PAGE_CONVERSION_STOPS.map((stop) => ({
-        value: stop.charAt(0).toUpperCase() + stop.slice(1),
-        label: _(STOP_LABELS[stop]),
-        hint: _(STOP_HINTS[stop]),
-      })),
+      ...PAGE_CONVERSION_STOPS.map((stop) => ({ value: stop.charAt(0).toUpperCase() + stop.slice(1), label: _(STOP_LABELS[stop]), hint: _(STOP_HINTS[stop]) })),
     ],
   }
   const settingTitles: Record<BulkSetting, string> = {
@@ -1015,9 +854,8 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     'Read file cleanup': plural(selected.size, { one: 'Clean up read files for # series', other: 'Clean up read files for # series' }),
     'Page conversion': plural(selected.size, { one: 'Set page conversion for # series', other: 'Set page conversion for # series' }),
   }
-
   type BulkAction = { key: string; label: ReactNode; icon: ReactNode; run: () => void }
-  const bulkActions: BulkAction[] = (archivedScope
+  const rawBulkActions: (BulkAction | false | undefined)[] = archivedScope
     ? [
         canArchive && { key: 'Restore', label: <Trans context="series">Restore</Trans>, icon: <IconArchiveOff size={16} />, run: restoreSelected },
         canDelete && { key: 'Remove files', label: <Trans>Remove files</Trans>, icon: <IconFileOff size={16} />, run: () => setRemoveFilesAsk({ series: null, binRefused: false }) },
@@ -1041,21 +879,15 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         canDelete && { key: 'Read file cleanup', label: <Trans>Clean up read files</Trans>, icon: <IconTrashX size={16} />, run: () => openSetting('Read file cleanup') },
         can('Admin') && { key: 'Page conversion', label: <Trans>Page conversion</Trans>, icon: <IconPhotoCog size={16} />, run: () => openSetting('Page conversion') },
       ]
-  ).filter((a): a is BulkAction => Boolean(a))
-
+  const bulkActions = rawBulkActions.filter((a): a is BulkAction => Boolean(a))
   const removeKey = archivedScope ? 'Delete' : 'Remove'
   const bulkArchiveOffered = !archivedScope && canArchive
   const openArchive = () => { setArchiveRemoveFiles(false); setArchiveBinRefused([]); setModal('archive') }
   const primaryActions = bulkActions.slice(0, 4)
   const moreActions = bulkActions.slice(4)
   const bulkDisabled = (key: string) => selected.size === 0 || (busy !== null && busy !== key)
-
   const selectable = groups == null ? visible : displayOrder
-  useEffect(() => {
-    const shownIds = new Set(selectable.map((s) => s.id))
-    setSelected((prev) => pruneSelection(prev, shownIds))
-  }, [selectable])
-
+  useEffect(() => { const shownIds = new Set(selectable.map((s) => s.id)); setSelected((prev) => pruneSelection(prev, shownIds)) }, [selectable])
   const allSelected = selectable.length > 0 && selectable.every((s) => selected.has(s.id))
   const selectedCount = selected.size
   const windowOn = visible.length >= WINDOW_MIN_ITEMS
@@ -1065,7 +897,6 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const shownCount = visible.length
   const loadErrorMessage = error ? (error instanceof Error ? error.message : String(error)) : null
   const showChrome = isLoading || error != null || (series != null && series.length > 0)
-
   const indexRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const panel = indexRef.current
@@ -1080,7 +911,6 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     observer.observe(strip)
     return () => observer.disconnect()
   }, [showChrome])
-
   useEffect(() => {
     const panel = indexRef.current
     if (!panel) return
@@ -1097,7 +927,6 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     window.addEventListener('resize', schedule)
     return () => { cancelInitial(); cancelAnimationFrame(frame); stop(); window.removeEventListener('resize', schedule) }
   }, [showChrome])
-
   useLayoutEffect(() => {
     const anchor = viewAnchorRef.current
     if (!anchor) return
@@ -1119,7 +948,6 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     window.addEventListener('touchstart', stop, { passive: true })
     window.addEventListener('pointerdown', stop, { passive: true })
     window.addEventListener('keydown', onScrollKey)
-
     const tryRestore = () => {
       if (cancelled || viewAnchorRef.current !== anchor) return
       const anchorLine = Math.max(0, indexRef.current?.getBoundingClientRect().bottom ?? 0) + 8
@@ -1165,11 +993,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     return stop
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shownView])
-
-  const reverseSort = () => {
-    const next: SortDir = sortDir === 'asc' ? 'desc' : 'asc'
-    setSortDirOverride(next === SORT_DEFAULT_DIR[sort] ? '' : next)
-  }
+  const reverseSort = () => { const next: SortDir = sortDir === 'asc' ? 'desc' : 'asc'; setSortDirOverride(next === SORT_DEFAULT_DIR[sort] ? '' : next) }
   const sortByColumn = (value: string) => {
     if (value === sort) return reverseSort()
     setSort(value)
@@ -1177,7 +1001,6 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   }
   const tagsById = useMemo(() => new Map((tags ?? []).map((tag) => [tag.id, tag])), [tags])
   const profileNames = useMemo(() => new Map((upgradeProfiles ?? []).map((p) => [p.id, p.name])), [upgradeProfiles])
-
   const archiveCount = archiveBinRefused.length || selectedCount
   const seriesTitle = deleteOne?.series.displayTitle ?? ''
   const removeFilesTitle = removeFilesAsk?.series?.displayTitle ?? ''
@@ -1189,18 +1012,13 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   }, [archivedScope, series])
   const archivedFigures = [
     { label: t({ message: 'Archived', context: 'series' }), value: series?.length ?? 0 },
-    { label: t`Files kept`, value: archivedFilesKept, tone: 'ok' as const },
-    { label: t`Files removed`, value: archivedFilesRemoved },
+    { label: t`Files kept`, value: archivedFilesKept, tone: 'ok' as const }, { label: t`Files removed`, value: archivedFilesRemoved },
   ]
-
   const showScopeSwitch = (archivedScope || archivedCount > 0) && !selectMode
   const scopeSwitch = (phone: boolean) => (
     <div
-      role="radiogroup"
-      aria-label={t`Library view`}
-      data-phone={phone || undefined}
-      className={`library-scope-switch ${phone ? 'mantine-hidden-from-sm' : 'mantine-visible-from-sm'}`}
-      onKeyDown={onRovingKeyDown}
+      role="radiogroup" aria-label={t`Library view`} data-phone={phone || undefined}
+      className={`library-scope-switch ${phone ? 'mantine-hidden-from-sm' : 'mantine-visible-from-sm'}`} onKeyDown={onRovingKeyDown}
     >
       <button type="button" role="radio" aria-checked={scope === 'library'} tabIndex={scope === 'library' ? 0 : -1} className="library-scope-option" data-active={scope === 'library' || undefined} onClick={() => navigate('/library')}>
         {t`Library`}
@@ -1210,16 +1028,14 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       </button>
     </div>
   )
-
   const renderItems = (items: SeriesDto[], innerRef: (el: HTMLDivElement | null) => void, last: boolean) => {
     if (shownView === 'table') {
       return (
         <LazyLibraryTableBody innerRef={innerRef}>
           {items.map((s) => (
             <LazyLibraryTableRow
-              key={s.id} series={s} columns={tableColumns} selectMode={selectMode} selected={selected.has(s.id)}
-              readTracking={readTracking} onToggle={toggle} offline={offlineOf(s.id)} tagsById={tagsById}
-              profileNames={profileNames} sourceLabel={sourceLabel}
+              key={s.id} series={s} columns={tableColumns} selectMode={selectMode} selected={selected.has(s.id)} readTracking={readTracking}
+              onToggle={toggle} offline={offlineOf(s.id)} tagsById={tagsById} profileNames={profileNames} sourceLabel={sourceLabel}
             />
           ))}
         </LazyLibraryTableBody>
@@ -1246,40 +1062,29 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           ),
         )}
         {last && !archivedScope && !selectMode && (series?.length ?? 0) < 12 && (
-          <Link to="/add" className="library-add-cell" aria-label={can('AddSeries') ? t`Add a series` : t`Request series`}>
-            <IconPlus size={24} aria-hidden />
-          </Link>
+          <Link to="/add" className="library-add-cell" aria-label={can('AddSeries') ? t`Add a series` : t`Request series`}><IconPlus size={24} aria-hidden /></Link>
         )}
       </SimpleGrid>
     )
   }
-
   const itemsBody =
-    groups == null ? (
-      <WindowedItems items={visible} enabled={windowOn}>{(slice, innerRef) => renderItems(slice, innerRef, true)}</WindowedItems>
-    ) : (
+    groups == null ? (<WindowedItems items={visible} enabled={windowOn}>{(slice, innerRef) => renderItems(slice, innerRef, true)}</WindowedItems>) : (
       <div className="library-groups" data-view={shownView}>
         {groups.map((group, i) => {
           const folded = collapsedGroups.isCollapsed(group.key)
           return (
             <Fragment key={group.key}>
               <LibraryGroupHeader group={group} collapsed={folded} onToggle={() => collapsedGroups.toggle(group.key)} asRow={shownView === 'table'} />
-              {!folded && (
-                <WindowedItems items={group.items} enabled={windowOn}>
-                  {(slice, innerRef) => renderItems(slice, innerRef, i === groups.length - 1)}
-                </WindowedItems>
-              )}
+              {!folded && (<WindowedItems items={group.items} enabled={windowOn}>{(slice, innerRef) => renderItems(slice, innerRef, i === groups.length - 1)}</WindowedItems>)}
             </Fragment>
           )
         })}
       </div>
     )
-
   return (
     <SurfaceFrame width="full" pageStyle="editorial">
       <PageHeader
-        className="library-page-header"
-        title={t`Library`}
+        className="library-page-header" title={t`Library`}
         actions={
           showChrome && !selectMode ? (
             <>
@@ -1297,31 +1102,22 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         }
       />
       {showScopeSwitch && scopeSwitch(true)}
-
       {showChrome && (
         <Panel ref={indexRef} p={0} className="library-index layer-sunken">
           <FigureStrip
-            flush
-            loading={isLoading}
-            className="library-index-metrics"
+            flush loading={isLoading} className="library-index-metrics"
             figures={archivedScope ? archivedFigures : [
-              { label: t`Series`, value: stats.total },
-              { label: t`Monitored`, value: stats.monitored, tip: t`Series Maki keeps checking for new chapters.` },
+              { label: t`Series`, value: stats.total }, { label: t`Monitored`, value: stats.monitored, tip: t`Series Maki keeps checking for new chapters.` },
               { label: t`On disk`, value: stats.downloaded, tone: 'ok' },
               { label: t`Missing`, value: stats.missing, tone: 'warn', tip: t`Chapters you want that aren't on disk yet.` },
               ...(stats.inQueue > 0 ? [{ label: t`In queue`, value: stats.inQueue, tone: 'info' as const }] : []),
             ]}
           />
-
           {selectMode ? (
             <Group className="library-selection-bar" justify="space-between" wrap="wrap" gap="xs">
               <Group gap="xs" wrap="nowrap">
-                <ActionIcon hiddenFrom="sm" variant="default" disabled={busy !== null} onClick={() => exitSelectMode(true)} aria-label={t`Done`}>
-                  <IconX size={16} />
-                </ActionIcon>
-                <Text size="sm" c="var(--ink-3)" className="tnum" style={{ whiteSpace: 'nowrap' }}>
-                  <Plural value={selectedCount} one="# selected" other="# selected" />
-                </Text>
+                <ActionIcon hiddenFrom="sm" variant="default" disabled={busy !== null} onClick={() => exitSelectMode(true)} aria-label={t`Done`}><IconX size={16} /></ActionIcon>
+                <Text size="sm" c="var(--ink-3)" className="tnum" style={{ whiteSpace: 'nowrap' }}><Plural value={selectedCount} one="# selected" other="# selected" /></Text>
                 <Button size="xs" variant="subtle" onClick={() => { selectAnchor.current = null; setSelected(allSelected ? new Set() : new Set(selectable.map((s) => s.id))) }}>
                   {allSelected ? <Trans>Clear all</Trans> : filtersActive ? <Trans>Select filtered</Trans> : <Trans>Select all</Trans>}
                 </Button>
@@ -1342,8 +1138,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                     <Button
                       size="xs" variant="default" rightSection={<IconChevronDown size={16} />}
                       disabled={selected.size === 0 || (busy !== null && !moreActions.some((a) => a.key === busy))}
-                      loading={moreActions.some((a) => a.key === busy)}
-                      className={moreActions.length === 0 ? 'library-bulk-more-phone' : undefined}
+                      loading={moreActions.some((a) => a.key === busy)} className={moreActions.length === 0 ? 'library-bulk-more-phone' : undefined}
                     >
                       <Text span inherit visibleFrom="sm"><Trans>More</Trans></Text>
                       <Text span inherit hiddenFrom="sm"><Trans>Actions</Trans></Text>
@@ -1392,16 +1187,12 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                 </CountIndicator>
                 <SortControl className="library-sort-control" value={sort} options={sortOptions} direction={sortDir} onChange={(v) => { setSort(v); setSortDirOverride('') }} onReverse={reverseSort} />
                 <FilterMenuButton className="library-group-by" icon={IconListTree} label={t`Group by`} anyLabel={_(GROUP_BY_LABELS.none)} value={groupBy === 'none' ? null : groupBy} options={groupByOptions.filter((o) => o.value !== 'none')} onChange={(v) => setGroupBy(v ?? 'none')} />
-                {filtersActive && !isLoading && (
-                  <Text size="sm" c="var(--ink-3)" className="tnum library-toolbar-count">{t`${visibleCount} of ${totalCount}`}</Text>
-                )}
+                {filtersActive && !isLoading && (<Text size="sm" c="var(--ink-3)" className="tnum library-toolbar-count">{t`${visibleCount} of ${totalCount}`}</Text>)}
                 <Group className="library-view-controls" gap="sm" wrap="nowrap">
                   <Box visibleFrom="sm"><ViewModeToggle value={shownView} withTable={!archivedScope} onChange={chooseView} /></Box>
                   {shownView === 'table' && (
                     <Tooltip label={t`Columns`}>
-                      <ActionIcon visibleFrom="sm" variant="default" size="input-sm" aria-label={t`Columns`} onClick={() => setModal('columns')}>
-                        <IconColumns size={16} />
-                      </ActionIcon>
+                      <ActionIcon visibleFrom="sm" variant="default" size="input-sm" aria-label={t`Columns`} onClick={() => setModal('columns')}><IconColumns size={16} /></ActionIcon>
                     </Tooltip>
                   )}
                   {!archivedScope && <LuckyButton candidates={luckyPool} onPick={(id) => navigate(`/series/${id}`, { state: { lucky: true } })} />}
@@ -1442,7 +1233,6 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           )}
         </Panel>
       )}
-
       {showChrome && (shownSavedFilters.length > 0 || filtersActive || offlineSeries.size > 0) && (
         <Group className="library-saved-filters" data-select-muted={selectMode || undefined} inert={selectMode} gap="xs" wrap="wrap">
           {offlineSeries.size > 0 && (
@@ -1451,27 +1241,20 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
             </TagChip>
           )}
           {activeChips.map(({ key, label: filterLabel, onRemove }) => (
-            <TagChip key={key} active aria-pressed={undefined} aria-label={t`Remove filter: ${filterLabel}`} onClick={onRemove}>
-              {filterLabel}<IconX size={12} aria-hidden />
-            </TagChip>
+            <TagChip key={key} active aria-pressed={undefined} aria-label={t`Remove filter: ${filterLabel}`} onClick={onRemove}>{filterLabel}<IconX size={12} aria-hidden /></TagChip>
           ))}
           {filtersActive && (
             <Button size="compact-xs" variant="subtle" color="var(--neutral)" leftSection={<IconX size={16} />} onClick={() => { applySpec(DEFAULT_SPEC, null); setOnDeviceOnly(false) }}>
               <Trans>Clear</Trans>
             </Button>
           )}
-          {shownSavedFilters.length > 0 && (
-            <span className="library-saved-label"><IconBookmark size={16} /><Trans>Saved filters</Trans></span>
-          )}
+          {shownSavedFilters.length > 0 && (<span className="library-saved-label"><IconBookmark size={16} /><Trans>Saved filters</Trans></span>)}
           {shownSavedFilters.map((f, index, all) => {
             const { name } = f
             return (
               <Group key={f.id} gap={2}>
                 <TagChip active={activeFilterId === f.id} onClick={() => applySpec(f.spec, f.id)}>
-                  <Group gap={4} wrap="nowrap" component="span">
-                    {f.isDefault && <IconStar size={13} aria-label={t`Opens by default`} />}
-                    {f.name}
-                  </Group>
+                  <Group gap={4} wrap="nowrap" component="span">{f.isDefault && <IconStar size={13} aria-label={t`Opens by default`} />} {f.name}</Group>
                 </TagChip>
                 <Menu position="bottom-end" withinPortal>
                   <Menu.Target><OverflowButton size={24} aria-label={t`Options for ${name}`} /></Menu.Target>
@@ -1500,23 +1283,18 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           )}
         </Group>
       )}
-
       {filtersOpen && (
         <LazyBoundary onError={() => setFiltersOpen(false)}>
           <Suspense fallback={null}>
             <LazyLibraryFilterPanel
-              opened onClose={() => setFiltersOpen(false)} values={filterValues} set={filterSetters}
-              options={filterOptions} hasCommunityRatings={hasCommunityRatings} readTracking={readTracking}
-              showRootFolder={showRootFolderFilter} shownCount={shownCount} activeCount={activeFilterCount}
-              onReset={() => applySpec(DEFAULT_SPEC, null)}
-              onManageTags={() => { setFiltersOpen(false); setModal('tagManager') }}
+              opened onClose={() => setFiltersOpen(false)} values={filterValues} set={filterSetters} options={filterOptions} hasCommunityRatings={hasCommunityRatings}
+              readTracking={readTracking} showRootFolder={showRootFolderFilter} shownCount={shownCount} activeCount={activeFilterCount}
+              onReset={() => applySpec(DEFAULT_SPEC, null)} onManageTags={() => { setFiltersOpen(false); setModal('tagManager') }}
             />
           </Suspense>
         </LazyBoundary>
       )}
-
       {modal === 'tagManager' && <Suspense fallback={null}><LazyTagManagerModal opened onClose={closeModal} /></Suspense>}
-
       <ActionModal
         open={modal === 'saveFilter'} onClose={closeModal} title={t`Save this filter`}
         description={<><Trans>Includes the search, sort and every filter.</Trans>{' '}<Trans>Reusing the name of the active preset overwrites it.</Trans></>}
@@ -1529,7 +1307,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
             { id: active && active.name === filterName.trim() ? active.id : undefined, name: filterName.trim(), spec: currentSpec() },
             {
               onSuccess: (saved) => { setActiveFilterId(saved.id); closeModal() },
-              onError: (err) => { const detail = errorText(err); notifications.show({ color: 'var(--danger)', message: now`Failed to save filter: ${detail}` }) },
+              onError: (err) => { const detail = errorText(err); errToast(now`Failed to save filter: ${detail}`) },
             },
           )
         }}>
@@ -1540,7 +1318,6 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </ModalFooter>
         </Stack>
       </ActionModal>
-
       <ActionModal open={renameTarget != null} onClose={() => setRenameTarget(null)} size={MODAL_SIZE.narrow} title={t`Rename saved filter`}>
         <Stack component="form" gap="md" onSubmit={(e: FormEvent) => {
           e.preventDefault()
@@ -1548,8 +1325,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           const name = renameValue.trim()
           if (!target || !name) return
           saveFilter.mutate({ id: target.id, name, spec: target.spec }, {
-            onSuccess: () => setRenameTarget(null),
-            onError: (err) => { const detail = errorText(err); notifications.show({ color: 'var(--danger)', message: now`Failed to rename filter: ${detail}` }) },
+            onSuccess: () => setRenameTarget(null), onError: (err) => { const detail = errorText(err); errToast(now`Failed to rename filter: ${detail}`) },
           })
         }}>
           <TextInput label={t`Name`} value={renameValue} onChange={(e) => setRenameValue(e.currentTarget.value)} data-autofocus />
@@ -1559,7 +1335,6 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </ModalFooter>
         </Stack>
       </ActionModal>
-
       <ActionModal open={modal === 'tag'} onClose={closeModal} title={plural(selectedCount, { one: 'Tag # series', other: 'Tag # series' })}>
         <Stack gap="md">
           <MultiSelect label={t`Add`} data={tagOptions} value={tagsToAdd} onChange={setTagsToAdd} searchable clearable comboboxProps={{ withinPortal: true }} />
@@ -1568,14 +1343,13 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
             <Button variant="default" onClick={closeModal}><Trans>Cancel</Trans></Button>
             <Button disabled={tagsToAdd.length === 0 && tagsToRemove.length === 0} loading={bulkTag.isPending} onClick={() =>
               bulkTag.mutate({ seriesIds: [...selected], add: tagsToAdd.map(Number), remove: tagsToRemove.map(Number) }, {
-                onSuccess: ({ updated }) => { closeModal(); notifications.show({ color: 'var(--ok)', message: plural(updated, { one: 'Tagged # series', other: 'Tagged # series' }) }) },
-                onError: (err) => { const detail = errorText(err); notifications.show({ color: 'var(--danger)', message: now`Failed to tag: ${detail}` }) },
+                onSuccess: ({ updated }) => { closeModal(); okToast(plural(updated, { one: 'Tagged # series', other: 'Tagged # series' })) },
+                onError: (err) => { const detail = errorText(err); errToast(now`Failed to tag: ${detail}`) },
               })
             }><Trans>Apply</Trans></Button>
           </ModalFooter>
         </Stack>
       </ActionModal>
-
       <ActionModal
         open={modal === 'autoMatch'} onClose={closeModal} size={MODAL_SIZE.narrow}
         title={plural(selectedCount, { one: 'Auto-match sources for # series', other: 'Auto-match sources for # series' })}
@@ -1599,15 +1373,12 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           }><Trans>Auto-match</Trans></Button>
         </ModalFooter>
       </ActionModal>
-
       <ActionModal
         open={modal === 'rename'} onClose={closeModal} size={MODAL_SIZE.narrow}
         title={plural(selectedCount, { one: 'Rename files of # series', other: 'Rename files of # series' })}
         description={<Trans>Renames each series folder and its chapter files to match the naming formats in Settings.</Trans>}
       >
-        <Text size="sm" c="var(--ink-3)" mb="lg">
-          <Trans>A series with a download in progress, or with two chapters that would get the same name, is skipped.</Trans>
-        </Text>
+        <Text size="sm" c="var(--ink-3)" mb="lg"><Trans>A series with a download in progress, or with two chapters that would get the same name, is skipped.</Trans></Text>
         <ModalFooter>
           <Button variant="default" onClick={closeModal}><Trans>Cancel</Trans></Button>
           <Button leftSection={<IconPencil size={16} />} onClick={() => { closeModal(); void runBulk('Rename', { path: '/series/rename/bulk' }) }}>
@@ -1615,7 +1386,6 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </ActionModal>
-
       <ActionModal
         open={modal === 'comicInfo'} onClose={closeModal} size={MODAL_SIZE.narrow}
         title={plural(selectedCount, { one: 'Update ComicInfo for # series', other: 'Update ComicInfo for # series' })}
@@ -1642,7 +1412,6 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           }}><Trans>Update</Trans></Button>
         </ModalFooter>
       </ActionModal>
-
       <ActionModal
         open={modal === 'readState'} onClose={closeModal} size={MODAL_SIZE.narrow}
         title={plural(selectedCount, { one: 'Mark # series read or unread', other: 'Mark # series read or unread' })}
@@ -1655,16 +1424,12 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           <Button leftSection={<IconCheck size={16} />} onClick={() => runReadState('read')}><Trans>Mark read</Trans></Button>
         </ModalFooter>
       </ActionModal>
-
       <ActionModal
-        open={settingModal != null} onClose={() => setSettingModal(null)}
-        title={shownSetting ? settingTitles[shownSetting] : undefined}
+        open={settingModal != null} onClose={() => setSettingModal(null)} title={shownSetting ? settingTitles[shownSetting] : undefined}
         description={shownSetting === 'Page conversion' ? <Trans>Files already converted stay as they are.</Trans> : undefined}
       >
         <Radio.Group value={settingValue} onChange={setSettingValue} aria-label={shownSetting ? _(BULK_ACTION_LABELS[shownSetting]) : undefined} mb="lg">
-          <Stack gap="sm">
-            {shownSetting && settingOptions[shownSetting].map((o) => <Radio key={o.value} value={o.value} label={o.label} description={o.hint} />)}
-          </Stack>
+          <Stack gap="sm">{shownSetting && settingOptions[shownSetting].map((o) => <Radio key={o.value} value={o.value} label={o.label} description={o.hint} />)}</Stack>
         </Radio.Group>
         <ModalFooter>
           <Button variant="default" onClick={() => setSettingModal(null)}><Trans>Cancel</Trans></Button>
@@ -1678,73 +1443,56 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           }}><Trans>Apply</Trans></Button>
         </ModalFooter>
       </ActionModal>
-
       {modal === 'delete' && (
         <Suspense fallback={null}>
           <LazyRemoveSeriesDialog
-            opened onClose={closeModal}
-            title={plural(selectedCount, { one: 'Remove # series?', other: 'Remove # series?' })}
-            confirmLabel={<Plural value={selectedCount} one="Remove # series" other="Remove # series" />}
-            deleteFiles={deleteFiles} onDeleteFilesChange={setDeleteFiles}
+            opened onClose={closeModal} title={plural(selectedCount, { one: 'Remove # series?', other: 'Remove # series?' })}
+            confirmLabel={<Plural value={selectedCount} one="Remove # series" other="Remove # series" />} deleteFiles={deleteFiles} onDeleteFilesChange={setDeleteFiles}
             onConfirm={() => { closeModal(); void runBulk(removeKey, (id) => apiDelete(`/series/${id}?deleteFiles=${deleteFiles}`)).then(() => exitSelectMode()) }}
           >
             <Trans>Their chapters go with them, and Maki stops monitoring them.</Trans>
           </LazyRemoveSeriesDialog>
         </Suspense>
       )}
-
       {modal === 'archive' && (
         <Suspense fallback={null}>
           <LazyArchiveSeriesDialog
-            opened onClose={() => { closeModal(); setArchiveBinRefused([]) }}
-            title={plural(archiveCount, { one: '# series', other: '# series' })}
-            removeFiles={archiveRemoveFiles} onRemoveFilesChange={setArchiveRemoveFiles}
-            canRemoveFiles={canDelete} loading={bulkArchive.isPending}
-            onConfirm={() => archiveSelected()}
-            onConfirmPermanent={archiveBinRefused.length > 0 ? () => archiveSelected(true) : undefined}
+            opened onClose={() => { closeModal(); setArchiveBinRefused([]) }} title={plural(archiveCount, { one: '# series', other: '# series' })}
+            removeFiles={archiveRemoveFiles} onRemoveFilesChange={setArchiveRemoveFiles} canRemoveFiles={canDelete} loading={bulkArchive.isPending}
+            onConfirm={() => archiveSelected()} onConfirmPermanent={archiveBinRefused.length > 0 ? () => archiveSelected(true) : undefined}
           />
         </Suspense>
       )}
-
       {restoreAsk != null && (
         <Suspense fallback={null}>
           <LazyRestoreSeriesDialog
-            opened onClose={() => setRestoreAsk(null)}
-            seriesId={restoreAsk.series?.id ?? null} removedCount={restoreAsk.removed}
-            canDownload={can('DownloadChapters')} loading={restoreSeries.isPending}
-            onRestore={(redownload) => { if (restoreAsk.series) restoreOne(restoreAsk.series.id, redownload); else runRestoreBulk(redownload) }}
+            opened onClose={() => setRestoreAsk(null)} seriesId={restoreAsk.series?.id ?? null} removedCount={restoreAsk.removed} canDownload={can('DownloadChapters')}
+            loading={restoreSeries.isPending} onRestore={(redownload) => { if (restoreAsk.series) restoreOne(restoreAsk.series.id, redownload); else runRestoreBulk(redownload) }}
           />
         </Suspense>
       )}
-
       {removeFilesAsk != null && (
         <Suspense fallback={null}>
           <LazyRemoveArchivedFilesDialog
             opened onClose={() => setRemoveFilesAsk(null)}
             title={removeFilesAsk.series ? t`Remove the files of ${removeFilesTitle}?` : plural(selectedCount, { one: 'Remove the files of # series?', other: 'Remove the files of # series?' })}
-            loading={removeArchivedFiles.isPending}
-            onConfirm={() => { if (removeFilesAsk.series) removeFilesOne(removeFilesAsk.series, false); else removeFilesSelected() }}
+            loading={removeArchivedFiles.isPending} onConfirm={() => { if (removeFilesAsk.series) removeFilesOne(removeFilesAsk.series, false); else removeFilesSelected() }}
             onConfirmPermanent={removeFilesAsk.series && removeFilesAsk.binRefused ? () => removeFilesAsk.series && removeFilesOne(removeFilesAsk.series, true) : undefined}
           />
         </Suspense>
       )}
-
       {deleteOne != null && (
         <Suspense fallback={null}>
           <LazyRemoveSeriesDialog
-            opened onClose={() => setDeleteOne(null)} title={t`Remove ${seriesTitle}?`}
-            deleteFiles={deleteOneFiles} onDeleteFilesChange={setDeleteOneFiles}
-            loading={deleteSeries.isPending} onConfirm={() => deleteOneNow(false)}
-            onConfirmPermanent={deleteOne.binRefused ? () => deleteOneNow(true) : undefined}
+            opened onClose={() => setDeleteOne(null)} title={t`Remove ${seriesTitle}?`} deleteFiles={deleteOneFiles} onDeleteFilesChange={setDeleteOneFiles}
+            loading={deleteSeries.isPending} onConfirm={() => deleteOneNow(false)} onConfirmPermanent={deleteOne.binRefused ? () => deleteOneNow(true) : undefined}
           >
             <Trans>Its chapters go with it, and Maki stops monitoring it.</Trans>
           </LazyRemoveSeriesDialog>
         </Suspense>
       )}
-
       <ActionModal
-        open={modal === 'monitor'} onClose={closeModal}
-        title={plural(selectedCount, { one: 'Set monitoring for # series', other: 'Set monitoring for # series' })}
+        open={modal === 'monitor'} onClose={closeModal} title={plural(selectedCount, { one: 'Set monitoring for # series', other: 'Set monitoring for # series' })}
         description={
           <>
             <Trans>Applies to chapters released later.</Trans>{' '}
@@ -1761,10 +1509,8 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           <Button onClick={() => { closeModal(); void runBulk('Set monitoring', { path: '/series/monitormode/bulk', body: { mode: monitorMode } }) }}><Trans>Apply</Trans></Button>
         </ModalFooter>
       </ActionModal>
-
       <ActionModal
-        open={modal === 'profile'} onClose={closeModal}
-        title={plural(selectedCount, { one: 'Set quality profile for # series', other: 'Set quality profile for # series' })}
+        open={modal === 'profile'} onClose={closeModal} title={plural(selectedCount, { one: 'Set quality profile for # series', other: 'Set quality profile for # series' })}
         description={<Trans>Instance default clears each series' own choice.</Trans>}
       >
         <div className="library-profile-choices">
@@ -1780,16 +1526,14 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           <Button variant="default" onClick={closeModal}><Trans>Cancel</Trans></Button>
           <Button loading={bulkUpgradeProfile.isPending} onClick={() =>
             bulkUpgradeProfile.mutate({ seriesIds: [...selected], upgradeProfileId: bulkProfile === DEFAULT_PROFILE_FILTER ? null : Number(bulkProfile) }, {
-              onSuccess: ({ updated }) => { closeModal(); notifications.show({ color: 'var(--ok)', message: plural(updated, { one: 'Quality profile set for # series', other: 'Quality profile set for # series' }) }) },
-              onError: (err) => { const detail = errorText(err); notifications.show({ color: 'var(--danger)', message: now`Failed to set the quality profile: ${detail}` }) },
+              onSuccess: ({ updated }) => { closeModal(); okToast(plural(updated, { one: 'Quality profile set for # series', other: 'Quality profile set for # series' })) },
+              onError: (err) => { const detail = errorText(err); errToast(now`Failed to set the quality profile: ${detail}`) },
             })
           }><Trans>Apply</Trans></Button>
         </ModalFooter>
       </ActionModal>
-
       <ActionModal
-        open={modal === 'readingStatus'} onClose={closeModal}
-        title={plural(selectedCount, { one: 'Set reading status for # series', other: 'Set reading status for # series' })}
+        open={modal === 'readingStatus'} onClose={closeModal} title={plural(selectedCount, { one: 'Set reading status for # series', other: 'Set reading status for # series' })}
         description={<Trans>Trackers you have connected are updated too.</Trans>}
       >
         <SegmentedControl aria-label={t`Reading status`} fullWidth orientation="vertical" value={bulkReadingStatusValue} onChange={(v) => setBulkReadingStatusValue(v as ReadingStatus)} data={readingStatusOptions} mb="lg" />
@@ -1797,16 +1541,14 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           <Button variant="default" onClick={closeModal}><Trans>Cancel</Trans></Button>
           <Button loading={bulkReadingStatus.isPending} onClick={() =>
             bulkReadingStatus.mutate({ seriesIds: [...selected], status: bulkReadingStatusValue }, {
-              onSuccess: ({ updated }) => { closeModal(); notifications.show({ color: 'var(--ok)', message: plural(updated, { one: 'Reading status updated for # series', other: 'Reading status updated for # series' }) }) },
-              onError: (err) => { const detail = errorText(err); notifications.show({ color: 'var(--danger)', message: now`Failed to update reading status: ${detail}` }) },
+              onSuccess: ({ updated }) => { closeModal(); okToast(plural(updated, { one: 'Reading status updated for # series', other: 'Reading status updated for # series' })) },
+              onError: (err) => { const detail = errorText(err); errToast(now`Failed to update reading status: ${detail}`) },
             })
           }><Trans>Apply</Trans></Button>
         </ModalFooter>
       </ActionModal>
-
       <ActionModal
-        open={modal === 'notify'} onClose={closeModal}
-        title={plural(selectedCount, { one: 'Set notifications for # series', other: 'Set notifications for # series' })}
+        open={modal === 'notify'} onClose={closeModal} title={plural(selectedCount, { one: 'Set notifications for # series', other: 'Set notifications for # series' })}
         description={<Trans>This only changes your own bell.</Trans>}
       >
         <SegmentedControl aria-label={t`Notifications`} fullWidth value={notifyMode} onChange={(v) => setNotifyMode(v as SeriesNotificationMode)} data={notificationOptions} mb="xs" />
@@ -1815,16 +1557,14 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           <Button variant="default" onClick={closeModal}><Trans>Cancel</Trans></Button>
           <Button loading={bulkNotifications.isPending} onClick={() =>
             bulkNotifications.mutate({ seriesIds: [...selected], mode: notifyMode }, {
-              onSuccess: ({ updated }) => { closeModal(); notifications.show({ color: 'var(--ok)', message: plural(updated, { one: 'Notifications updated for # series', other: 'Notifications updated for # series' }) }) },
-              onError: (err) => { const detail = errorText(err); notifications.show({ color: 'var(--danger)', message: now`Failed to update notifications: ${detail}` }) },
+              onSuccess: ({ updated }) => { closeModal(); okToast(plural(updated, { one: 'Notifications updated for # series', other: 'Notifications updated for # series' })) },
+              onError: (err) => { const detail = errorText(err); errToast(now`Failed to update notifications: ${detail}`) },
             })
           }><Trans>Apply</Trans></Button>
         </ModalFooter>
       </ActionModal>
-
       <ActionModal
-        open={modal === 'move'} onClose={closeModal}
-        title={plural(selectedCount, { one: 'Move # series', other: 'Move # series' })}
+        open={modal === 'move'} onClose={closeModal} title={plural(selectedCount, { one: 'Move # series', other: 'Move # series' })}
         description={
           <>
             <Trans>Re-triggers a Kavita scan of both locations either way.</Trans>{' '}
@@ -1849,7 +1589,6 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </ModalFooter>
         </Stack>
       </ActionModal>
-
       {isLoading && (shownView === 'table'
         ? <TableSkeleton columns={tableColumns.length + 1 + (selectMode ? 1 : 0)} rows={10} />
         : <PosterSkeletons density={density} viewMode={shownView === 'grid' ? 'grid' : 'list'} colsByDensity={POSTER_COLS_BY_DENSITY} />)}
@@ -1858,23 +1597,15 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       )}
       {archivedScope && series && series.length === 0 && (
         <EmptyState
-          art="shelf"
-          title={t({ message: 'Nothing archived', context: 'series' })}
+          art="shelf" title={t({ message: 'Nothing archived', context: 'series' })}
           description={t({ message: 'Archiving stops source checks and keeps your reading history and rating.', context: 'series' })}
-          actionLabel={t`Back to the library`}
-          actionTo="/library"
+          actionLabel={t`Back to the library`} actionTo="/library"
         />
       )}
       {!archivedScope && series && series.length === 0 && (
         <EmptyState
-          art="shelf"
-          title={t`Your library is empty`}
-          actionLabel={can('AddSeries') ? t`Add a series` : t`Request series`}
-          actionTo="/add"
-          actionIcon={<IconPlus size={16} />}
-          secondaryActionLabel={can('ImportLibrary') ? t`Import a folder` : undefined}
-          secondaryActionTo="/import"
-          secondaryActionIcon={<IconFolderDown size={16} />}
+          art="shelf" title={t`Your library is empty`} actionLabel={can('AddSeries') ? t`Add a series` : t`Request series`} actionTo="/add" actionIcon={<IconPlus size={16} />}
+          secondaryActionLabel={can('ImportLibrary') ? t`Import a folder` : undefined} secondaryActionTo="/import" secondaryActionIcon={<IconFolderDown size={16} />}
         />
       )}
       {series && series.length > 0 && visible.length === 0 && (
@@ -1898,11 +1629,8 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   )
 }
 
-function LibraryColumnsModal({ opened, onClose, columns, onChange }: {
-  opened: boolean
-  onClose: () => void
-  columns: LibraryColumn[]
-  onChange: (columns: LibraryColumn[]) => void
+function LibraryColumnsModal({ opened, onClose, columns, onChange }:  {
+  opened: boolean; onClose: () => void; columns: LibraryColumn[]; onChange: (columns: LibraryColumn[]) => void;
 }) {
   const { _ } = useLingui()
   const { t } = useLinguiMacro()
@@ -1911,14 +1639,12 @@ function LibraryColumnsModal({ opened, onClose, columns, onChange }: {
     const from = columns.indexOf(column)
     const to = from + by
     if (from === -1 || to < 0 || to >= columns.length) return
-    const next = [...columns]
-    ;[next[from], next[to]] = [next[to], next[from]]
+    const next = [...columns];[next[from], next[to]] = [next[to], next[from]]
     onChange(next)
   }
   return (
-    <Modal opened={opened} onClose={onClose} size={MODAL_SIZE.narrow} title={<ModalHeading title={t`Columns`} description={<Trans>The cover and title always show.</Trans>} />} closeButtonProps={{ 'aria-label': t`Close` }}>
-      <Stack gap="xs">
-        {[...columns, ...hidden].map((column) => {
+    <FormModal opened={opened} onClose={onClose} size={MODAL_SIZE.narrow} closeButtonProps={{ 'aria-label': t`Close` }} title={t`Columns`} description={<Trans>The cover and title always show.</Trans>} gap="xs">
+      {[...columns, ...hidden].map((column) => {
           const shown = columns.includes(column)
           const index = columns.indexOf(column)
           const label = _(LIBRARY_COLUMN_LABELS[column])
@@ -1934,10 +1660,7 @@ function LibraryColumnsModal({ opened, onClose, columns, onChange }: {
             </Group>
           )
         })}
-        <ModalFooter>
-          <Button variant="subtle" onClick={() => onChange([...DEFAULT_LIBRARY_COLUMNS])}><Trans>Reset to default</Trans></Button>
-        </ModalFooter>
-      </Stack>
-    </Modal>
+        <ModalFooter><Button variant="subtle" onClick={() => onChange([...DEFAULT_LIBRARY_COLUMNS])}><Trans>Reset to default</Trans></Button></ModalFooter>
+    </FormModal>
   )
 }

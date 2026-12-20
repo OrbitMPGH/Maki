@@ -1,7 +1,3 @@
-/**
- * `crypto.randomUUID` only exists in secure contexts, so a self-hosted instance reached over plain
- * HTTP on a LAN address has none. `getRandomValues` has no such restriction.
- */
 export function randomUUID(): string {
   if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
   const bytes = crypto.getRandomValues(new Uint8Array(16))

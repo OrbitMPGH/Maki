@@ -1,19 +1,14 @@
-import { api, apiPost, ApiError } from './client'
+import { api, ApiError } from './client'
 import { onHubEvent } from './signalr'
 
 export interface SeriesBulkRequest { path: string; body?: Record<string, unknown> }
 export interface SeriesBulkFailure { seriesId: number; title: string | null; error: string }
-
 export interface SeriesBulkStatus {
   operationId: string; action: string; state: 'queued' | 'running' | 'finished' | 'cancelled'
   total: number; done: number; succeeded: number; failed: number; failures: SeriesBulkFailure[]
 }
-
 interface QueuedResponse { operationId?: string | null; total?: number; updated?: number; skipped: number[] }
-
-export interface SeriesBulkResult {
-  succeeded: number; failed: number; firstError: string | null; skipped: number; stopped: boolean
-}
+export interface SeriesBulkResult { succeeded: number; failed: number; firstError: string | null; skipped: number; stopped: boolean }
 
 /** Matches SeriesBulkOperations.MaxSeries on the server. */
 const CHUNK = 5000
@@ -41,18 +36,12 @@ function waitFor(id: string, onStatus: (s: SeriesBulkStatus) => void, stop: Abor
       if (status.state === 'finished' || status.state === 'cancelled') settle(status)
     }
     const poll = async () => {
-      try {
-        handle(await api<SeriesBulkStatus>(`/series/bulk/${id}`))
-        failures = 0
-      } catch (err) {
+      try { handle(await api<SeriesBulkStatus>(`/series/bulk/${id}`)); failures = 0 } catch (err) {
         if (err instanceof ApiError && (err.status === 404 || err.status === 401 || err.status === 403)) return settle(last)
         if (++failures >= MAX_POLL_FAILURES) settle(last)
       }
     }
-    const cancel = () => {
-      void apiPost(`/series/bulk/${id}/cancel`).catch(() => {})
-      settle(last)
-    }
+    const cancel = () => { void api(`/series/bulk/${id}/cancel`, { method: 'POST' }).catch(() => {}); settle(last) }
     const off = onHubEvent<SeriesBulkStatus>('seriesBulkProgress', handle)
     const timer = setInterval(() => void poll(), POLL_MS)
     stop.addEventListener('abort', cancel)
@@ -70,20 +59,12 @@ export async function runSeriesBulk(
   const result: SeriesBulkResult = { succeeded: 0, failed: 0, firstError: null, skipped: 0, stopped: false }
   let doneBefore = 0
   for (let start = 0; start < ids.length; start += CHUNK) {
-    if (stop.aborted) {
-      result.stopped = true
-      break
-    }
-    const queued = await apiPost<QueuedResponse>(request.path, { ...request.body, seriesIds: ids.slice(start, start + CHUNK) })
+    if (stop.aborted) { result.stopped = true; break }
+    const queued = await api<QueuedResponse>(request.path, { method: 'POST', body: JSON.stringify({ ...request.body, seriesIds: ids.slice(start, start + CHUNK) }) })
     result.skipped += queued.skipped.length
     doneBefore += queued.skipped.length
     const { operationId } = queued
-    if (!operationId) {
-      result.succeeded += queued.updated ?? 0
-      doneBefore += queued.updated ?? 0
-      onProgress(doneBefore, result)
-      continue
-    }
+    if (!operationId) { result.succeeded += queued.updated ?? 0; doneBefore += queued.updated ?? 0; onProgress(doneBefore, result); continue }
     const { succeeded: succeededBefore, failed: failedBefore } = result
     const final = await waitFor(
       operationId,
@@ -96,10 +77,7 @@ export async function runSeriesBulk(
       stop,
     )
     doneBefore += queued.total ?? 0
-    if (final?.state === 'cancelled' || stop.aborted) {
-      result.stopped = true
-      break
-    }
+    if (final?.state === 'cancelled' || stop.aborted) { result.stopped = true; break }
   }
   return result
 }

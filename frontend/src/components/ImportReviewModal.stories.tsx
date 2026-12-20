@@ -8,18 +8,14 @@ import { ImportReviewModal } from './ImportReviewModal'
 
 const settled = fn()
 const meta = {
-  component: ImportReviewModal, tags: ['ai-generated'],
-  args: { queueItemId: awaitingImportItem.id, onClose: fn() },
-  parameters: { msw: [spyJson('post', '/queue/:id/import', (b) => settled(b), { imported: 2, linked: 14, skipped: 1, deleted: 6 })] },
-  beforeEach: () => { settled.mockClear() },
+  component: ImportReviewModal, tags: ['ai-generated'], args: { queueItemId: awaitingImportItem.id, onClose: fn() },
+  parameters: { msw: [spyJson('post', '/queue/:id/import', (b) => settled(b), { imported: 2, linked: 14, skipped: 1, deleted: 6 })] }, beforeEach: () => { settled.mockClear() },
 } satisfies Meta<typeof ImportReviewModal>
 export default meta
 type Story = StoryObj<typeof meta>
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
-
 const reviewStory = (run: (d: Scope, el: HTMLElement, ctx: PlayCtx) => Promise<void>, extra?: Omit<Story, 'play'>): Story => ({
-  ...extra,
-  play: async (ctx) => { const el = await bodyOf(ctx.canvasElement).findByRole('dialog', { name: 'Review import' }); await run(within(el), el, ctx) },
+  ...extra, play: async (ctx) => { const el = await bodyOf(ctx.canvasElement).findByRole('dialog', { name: 'Review import' }); await run(within(el), el, ctx) },
 })
 const errorStory = (handler: ReturnType<typeof getFail>, text: string, btn: string): Story => ({
   parameters: { msw: [handler] },
@@ -29,7 +25,6 @@ const errorStory = (handler: ReturnType<typeof getFail>, text: string, btn: stri
     await waitFor(() => expect(b.getByRole('button', { name: btn })).toBeVisible())
   },
 })
-
 export const Default = reviewStory(async (d, el, { args, userEvent }) => {
   await d.findByRole('checkbox', { name: 'Import Clockwork Tea House v01.cbz' })
   await waitFor(() => { expect(el).toHaveTextContent('12 replaced'); expect(el).toHaveTextContent('2 new'); expect(d.getByText(/6 files go to the trash/)).toBeVisible() })

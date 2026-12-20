@@ -3,8 +3,7 @@ import { expect, fn, waitFor } from 'storybook/test'
 import { getJson, spyJson } from '../../../.storybook/mocks/api'
 import { librarySeries } from '../../../.storybook/mocks/home'
 import {
-  bodyOf, calledTimes, calledWith, clickBtn, clickRole, noRole, noText,
-  seeRole, seeRoles, seeText, textPlay, withWidth, type Scope,
+  bodyOf, calledTimes, calledWith, clickBtn, clickRole, noRole, noText, seeRole, seeRoles, seeText, textPlay, withWidth, type Scope,
 } from '../../../.storybook/storyHelpers'
 import { setCardProgress } from '../../lib/cardProgress'
 import { CoverCard } from './CoverCard'
@@ -13,7 +12,6 @@ const [lanterns, kitchen, ironPetal, , shiokaze, ashen, , bluefin, graveRobber, 
 const readingProgress = () => { setCardProgress('reading'); return () => setCardProgress('downloads') }
 const imgOf = (c: Scope, name: string | RegExp) => c.findByRole('img', { name })
 const notificationsSet = fn()
-
 const meta = {
   component: CoverCard, tags: ['ai-generated'], parameters: { layout: 'centered' }, decorators: [withWidth(200)],
   args: { series: lanterns, selectMode: false, selected: false, readTracking: true, onToggle: fn() },
@@ -21,10 +19,8 @@ const meta = {
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 const card = (series: typeof lanterns, play?: Story['play'], extra?: Partial<Story['args']>): Story => ({ args: { series, ...extra }, ...(play && { play }) })
 const readingBar = (series: typeof lanterns, play: Story['play']): Story => ({ args: { series }, beforeEach: readingProgress, play })
-
 export const PartlyRead: Story = {
   play: async ({ canvas }) => {
     await waitFor(() => expect(canvas.getByRole('link')).toHaveAttribute('href', '/series/1'))
@@ -85,8 +81,7 @@ export const SelectMode: Story = {
   play: async ({ args, canvas, userEvent }) => {
     const box = await canvas.findByRole('checkbox')
     await expect(box).toHaveAttribute('aria-checked', 'false')
-    await userEvent.click(box); await calledWith(args.onToggle, 1, false)
-    ;(args.onToggle as ReturnType<typeof fn>).mockClear()
+    await userEvent.click(box); await calledWith(args.onToggle, 1, false);(args.onToggle as ReturnType<typeof fn>).mockClear()
     box.focus(); await userEvent.keyboard(' ')
     await calledTimes(args.onToggle, 1); await expect(args.onToggle).toHaveBeenCalledWith(1)
   },
@@ -124,6 +119,5 @@ export const WithMenuNotMonitored: Story = card({ ...neon, notificationMode: 'Mu
   await seeRoles(bodyOf(canvasElement), 'menuitem', 'Monitor for new chapters', 'Unmute notifications')
 }, { menu: true })
 export const WithMenuInSelectMode: Story = {
-  args: { menu: true, selectMode: true },
-  play: async ({ canvas }) => { await seeRole(canvas, 'checkbox'); await noRole(canvas, 'button', /^More options for /) },
+  args: { menu: true, selectMode: true }, play: async ({ canvas }) => { await seeRole(canvas, 'checkbox'); await noRole(canvas, 'button', /^More options for /) },
 }

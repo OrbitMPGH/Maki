@@ -121,6 +121,20 @@ for (const f of present.filter((f) => /^frontend\/src\/.*\.tsx$/.test(f) && !/\.
   if (!failure || !pending) fail('list-state', `${f}: renders an empty state but never reads the query's ${!failure ? 'failure' : 'pending state'}; use ListState or listState()`)
 }
 
+// --- Compact EF Core migration Designers
+const migrationFiles = present
+  .filter((f) => /^src\/Maki\.Data\/Migrations\/[^/]+\.cs$/.test(f) && !f.endsWith('.Designer.cs') && !f.endsWith('ModelSnapshot.cs'))
+  .sort()
+const sqliteRebuildRe = /\b(?:DropColumn|AlterColumn|AddForeignKey|DropForeignKey|AddPrimaryKey|DropPrimaryKey|AddUniqueConstraint|DropUniqueConstraint|AddCheckConstraint|DropCheckConstraint)\b/
+const hasRebuild = migrationFiles.map((f) => sqliteRebuildRe.test(stripComments(read(f))))
+for (let i = 0; i < migrationFiles.length; i++) {
+  const designer = migrationFiles[i].replace(/\.cs$/, '.Designer.cs')
+  if (!existsSync(path.join(root, designer))) continue
+  if (!/\bBuildTargetModel\b/.test(stripComments(read(designer)))) continue
+  const needed = hasRebuild[i] || (i + 1 < migrationFiles.length && hasRebuild[i + 1]) || i === migrationFiles.length - 1
+  if (!needed) fail('migration-designer', `${designer} contains BuildTargetModel but neither this migration nor the next one has SQLite table-rebuild operations`)
+}
+
 // --- Diff-based checks
 const base = resolveBase()
 if (base) {

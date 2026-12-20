@@ -7,17 +7,12 @@ interface ItemInit {
   id: number; type: InboxEventType; title: string; body: string; at: string
   level?: InboxItem['level']; seriesId?: number; chapterId?: number; url?: string | null; read?: boolean; repeatCount?: number
 }
-
 const item = (init: ItemInit): InboxItem => ({
-  id: init.id, type: init.type, level: init.level ?? 'info', title: init.title, body: init.body,
-  seriesId: init.seriesId ?? null, chapterId: init.chapterId ?? null,
-  url: init.url !== undefined ? init.url : init.seriesId ? `/series/${init.seriesId}` : null,
-  coverUrl: init.seriesId ? cover(init.seriesId) : null,
-  createdAt: init.at, read: init.read ?? false, repeatCount: init.repeatCount ?? 1,
+  id: init.id, type: init.type, level: init.level ?? 'info', title: init.title, body: init.body, seriesId: init.seriesId ?? null,
+  chapterId: init.chapterId ?? null, url: init.url !== undefined ? init.url : init.seriesId ? `/series/${init.seriesId}` : null,
+  coverUrl: init.seriesId ? cover(init.seriesId) : null, createdAt: init.at, read: init.read ?? false, repeatCount: init.repeatCount ?? 1,
 })
-
 const title = (id: number) => seriesById(id).title
-
 export const inboxItems: InboxItem[] = [
   item({ id: 120, type: 'newChapterAvailable', title: `New chapters: ${title(1)}`, body: 'Chapters 142 and 143 are available.', at: minutesAgo(5), seriesId: 1, chapterId: 4201 }),
   item({ id: 119, type: 'chapterDownloaded', title: `Downloaded: ${title(5)}`, body: '9 chapters are ready to read.', at: minutesAgo(42), seriesId: 5, repeatCount: 3 }),
@@ -41,11 +36,9 @@ export const inboxItems: InboxItem[] = [
   item({ id: 101, type: 'torrentProposalPending', level: 'warning', title: `Volume release proposed: ${title(12)}`, body: 'A torrent release could replace files in this series.', at: daysAgo(9), seriesId: 12, read: true }),
   item({ id: 100, type: 'importListFinished', title: 'Import list finished', body: 'AniList sync added 3 series and requested 1.', at: daysAgo(10), read: true }),
 ]
-
 const ADMIN_ONLY: InboxEventType[] = ['requestSubmitted', 'healthIssue', 'updateAvailable', 'importFinished', 'backupFinished', 'upgradeRestoreFailed']
 export const readerInboxItems: InboxItem[] = inboxItems.filter((i) => !ADMIN_ONLY.includes(i.type))
 export const longInbox: InboxItem[] = Array.from({ length: 120 }, (_, n) => ({ ...inboxItems[n % 8], id: 500 - n, createdAt: hoursAgo(n * 2 + 1), read: n > 6 }))
-
 export const inboxPrefs: InboxPrefs = {
   types: Object.fromEntries(
     ['newChapterAvailable', 'smartDownloadQueued', 'chapterDownloaded', 'downloadFailed', 'achievementUnlocked', 'levelUp', 'requestSubmitted', 'requestApproved', 'requestRejected', 'requestEdited', 'healthIssue', 'updateAvailable', 'importFinished', 'backupFinished'].map((k) => [k, true]),
@@ -71,23 +64,9 @@ export function inboxHandlers(items: InboxItem[] = inboxItems, options: { pageSi
     }),
     getJson('/inbox/unread-count', () => ({ count: unread() })),
     getJson('/inbox/prefs', inboxPrefs),
-    http.post(api('/inbox/read-all'), () => {
-      const marked = unread()
-      live = live.map((i) => ({ ...i, read: true }))
-      return HttpResponse.json({ marked })
-    }),
-    http.post(api('/inbox/:id/read'), ({ params }) => {
-      live = live.map((i) => (i.id === Number(params.id) ? { ...i, read: true } : i))
-      return new HttpResponse(null, { status: 204 })
-    }),
-    http.delete(api('/inbox/:id'), ({ params }) => {
-      live = live.filter((i) => i.id !== Number(params.id))
-      return new HttpResponse(null, { status: 204 })
-    }),
-    http.delete(api('/inbox'), () => {
-      const deleted = live.length
-      live = []
-      return HttpResponse.json({ deleted })
-    }),
+    http.post(api('/inbox/read-all'), () => { const marked = unread(); live = live.map((i) => ({ ...i, read: true })); return HttpResponse.json({ marked }) }),
+    http.post(api('/inbox/:id/read'), ({ params }) => { live = live.map((i) => (i.id === Number(params.id) ? { ...i, read: true } : i)); return new HttpResponse(null, { status: 204 }) }),
+    http.delete(api('/inbox/:id'), ({ params }) => { live = live.filter((i) => i.id !== Number(params.id)); return new HttpResponse(null, { status: 204 }) }),
+    http.delete(api('/inbox'), () => { const deleted = live.length; live = []; return HttpResponse.json({ deleted }) }),
   ]
 }

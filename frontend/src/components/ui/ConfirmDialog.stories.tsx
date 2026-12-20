@@ -12,18 +12,13 @@ function WithDialogAbove(args: ComponentProps<typeof ConfirmDialog>) {
   const [above, setAbove] = useState(true)
   return <><ConfirmDialog {...args} /><Modal opened={above} onClose={() => setAbove(false)} title="Search" zIndex={1100}><TextInput aria-label="Search" data-autofocus /></Modal></>
 }
-
 const meta = {
   component: ConfirmDialog, tags: ['ai-generated'],
-  args: {
-    opened: true, onClose: fn(), onConfirm: fn(), title: 'Delete Favourites?', confirmLabel: 'Delete tag',
-    children: "It comes off 14 series, which stay in your library. This can't be undone.",
-  },
+  args: { opened: true, onClose: fn(), onConfirm: fn(), title: 'Delete Favourites?', confirmLabel: 'Delete tag', children: "It comes off 14 series, which stay in your library. This can't be undone." },
 } satisfies Meta<typeof ConfirmDialog>
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = {
   play: async ({ args, canvasElement, userEvent }) => {
     const dialog = await dlg(canvasElement, 'Delete Favourites?')
@@ -50,8 +45,7 @@ export const DefaultTone: Story = {
 export const EscapeInDialogAbove: Story = {
   render: (args) => <WithDialogAbove {...args} />,
   play: async ({ args, canvasElement, userEvent }) => {
-    const body = bodyOf(canvasElement)
-    ;(await body.findByRole('textbox', { name: 'Search' })).focus(); await userEvent.keyboard('{Escape}')
+    const body = bodyOf(canvasElement);(await body.findByRole('textbox', { name: 'Search' })).focus(); await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(body.queryByRole('textbox', { name: 'Search' })).toBeNull())
     await expect(args.onClose).not.toHaveBeenCalled(); await expect(body.getByRole('dialog', { name: 'Delete Favourites?' })).toBeVisible()
   },

@@ -1,26 +1,12 @@
-"""Whole-page blind A/B judge with mandatory position swap over public synthetic shelves.
-
-    python distribution/judge-page.py estimate|show|run|resume|report|stats ...
-
-Only public catalogue text from mangabaka.db and public synthetic shelves are sent.
-"""
-import argparse
-import hashlib
-import json
-import os
-import sqlite3
-import sys
-import urllib.request
+"""Whole-page blind A/B judge with mandatory position swap over public synthetic shelves."""
+import argparse, hashlib, json, os, sqlite3, sys, urllib.request
 from pathlib import Path
 from urllib.parse import urlparse
-
 import judge_common as jc
 from dist_common import bootstrap_ci
-
 RUBRIC_VERSION = "page-ab-v2"
 DEFAULT_DEPTH = 30
 DEFAULT_FORBID_FAMILY = "qwen"
-
 RUBRIC = """You are comparing two candidate recommendation pages (Page A and Page B) for a manga, manhwa and manhua reading app.
 
 You are given a reader's SHELF (their tastes by share, plus representative titles from each strand of the shelf) and two blind top-N recommendation pages (Page A and Page B) the reader has not read. Judge strictly from the text given. Do not reward fame or assume plot facts not in the text.
@@ -46,18 +32,8 @@ Then choose "winner": "A", "B", or "tie" for which page this reader would rather
 - Prefer "tie" only when the two pages are genuinely close in quality.
 - Do not favour Page A over Page B for coming first.
 - "reason" is one direct sentence of at most 30 words naming what decided the comparison."""
-
-SCHEMA = {
-    "type": "object",
-    "properties": {
-        **{k: {"type": "integer", "enum": [0, 1, 2, 3]} for k in ("fit_a", "fit_b", "coverage_a", "coverage_b", "variety_a", "variety_b")},
-        "winner": {"type": "string", "enum": ["A", "B", "tie"]},
-        "reason": {"type": "string"},
-    },
-    "required": ["fit_a", "fit_b", "coverage_a", "coverage_b", "variety_a", "variety_b", "winner", "reason"],
-    "additionalProperties": False,
-}
-
+SCHEMA = {"type": "object", "properties": {**{k: {"type": "integer", "enum": [0, 1, 2, 3]} for k in ("fit_a", "fit_b", "coverage_a", "coverage_b", "variety_a", "variety_b")}, "winner": {"type": "string", "enum": ["A", "B", "tie"]}, "reason": {"type": "string"},},
+    "required": ["fit_a", "fit_b", "coverage_a", "coverage_b", "variety_a", "variety_b", "winner", "reason"], "additionalProperties": False,}
 PAGE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS page_comparison (
     shelf_id TEXT NOT NULL, page_a_hash TEXT NOT NULL, page_b_hash TEXT NOT NULL,
@@ -71,73 +47,41 @@ CREATE TABLE IF NOT EXISTS page_batch (
     requests INTEGER NOT NULL, meta_json TEXT NOT NULL, submitted_at TEXT NOT NULL, ingested_at TEXT
 );
 """
-
-
-def open_store() -> sqlite3.Connection:
-    return jc.open_store(PAGE_SCHEMA)
-
-
+def open_store() -> sqlite3.Connection: return jc.open_store(PAGE_SCHEMA)
 def load_shelves(path: Path) -> list[dict]:
     shelves = []
     with path.open(encoding="utf-8") as fh:
         header = next(fh).rstrip("\n").split("\t")
         for line in fh:
-            if not line.strip():
-                continue
+            if not line.strip(): continue
             row = dict(zip(header, line.rstrip("\n").split("\t")))
-            shelves.append({
-                "id": row["shelf_id"],
-                "lanes_visible": row["lanes_visible"] == "1",
-                "label": row["label"],
-                "strands": json.loads(row["strands_json"]),
-                "seeds": [int(x) for x in row["seed_ids"].split(",") if x],
-            })
+            shelves.append({"id": row["shelf_id"], "lanes_visible": row["lanes_visible"] == "1", "label": row["label"], "strands": json.loads(row["strands_json"]), "seeds": [int(x) for x in row["seed_ids"].split(",") if x],})
     return shelves
-
-
 def load_pages(path: Path) -> dict[str, list[int]]:
     pages = {}
     with path.open(encoding="utf-8") as fh:
         next(fh, None)
         for line in fh:
             cells = line.rstrip("\n").split("\t")
-            if line.strip() and len(cells) >= 2:
-                pages[cells[0]] = [int(x) for x in cells[1].split(",") if x]
+            if line.strip() and len(cells) >= 2: pages[cells[0]] = [int(x) for x in cells[1].split(",") if x]
     return pages
-
-
-def page_hash(ids: list[int]) -> str:
-    return hashlib.sha256(",".join(str(i) for i in ids).encode()).hexdigest()[:16]
-
-
+def page_hash(ids: list[int]) -> str: return hashlib.sha256(",".join(str(i) for i in ids).encode()).hexdigest()[:16]
 def check_cross_family(model: str, forbid_family: str | None, allow_same_family: bool = False) -> None:
-    if allow_same_family or not forbid_family:
-        return
+    if allow_same_family or not forbid_family: return
     needle = forbid_family.strip().lower()
     if needle and needle in (model or "").lower():
-        raise ValueError(
-            f"refusing judge model '{model}': matches forbidden profile-writer family '{forbid_family}'. "
-            "Use a cross-family judge (e.g. Gemma 4 or Claude Opus) or pass --allow-same-family explicitly."
-        )
-
-
+        raise ValueError(f"refusing judge model '{model}': matches forbidden profile-writer family '{forbid_family}'. " "Use a cross-family judge (e.g. Gemma 4 or Claude Opus) or pass --allow-same-family explicitly.")
 def compact_card(rank: int, card: dict, concise: bool = False) -> str:
     meta = [card["type"] + (f" ({card['origin']})" if card["origin"] else "")]
-    if card["year"]:
-        meta.append(str(card["year"]))
-    if card["rating"] and card["rating"] != "safe":
-        meta.append(card["rating"])
+    if card["year"]: meta.append(str(card["year"]))
+    if card["rating"] and card["rating"] != "safe": meta.append(card["rating"])
     genres = ", ".join(card["genres"][:(4 if concise else 5)]) or "none"
     tags = ", ".join(card["central"][:(5 if concise else 8)])
     syn = jc.clean_synopsis(card["synopsis"], limit=80 if concise else 190) if card["synopsis"] else ""
     parts = [f"{rank}. {card['title']} [{', '.join(meta)}] | Genres: {genres}"]
-    if tags:
-        parts.append(f"Tags: {tags}")
-    if syn:
-        parts.append(f"Plot: {syn}")
+    if tags: parts.append(f"Tags: {tags}")
+    if syn: parts.append(f"Plot: {syn}")
     return " | ".join(parts)
-
-
 def render_shelf(shelf: dict, cards: dict[int, dict], show_label: bool = False) -> str:
     head = f"Shelf summary: {shelf['label']} ({len(shelf['seeds'])} series)" if show_label else f"Reader shelf ({len(shelf['seeds'])} series)"
     lines = [head]
@@ -150,106 +94,62 @@ def render_shelf(shelf: dict, cards: dict[int, dict], show_label: bool = False) 
             t = ", ".join(c["central"][:5])
             lines.append(f"  - {c['title']} ({c['type']}{yr}): {', '.join(c['genres'][:4])}" + (f" | {t}" if t else ""))
     return "\n".join(lines)
-
-
 def render_prompt(shelf: dict, page_a: list[int], page_b: list[int], cards: dict[int, dict], show_label: bool = False) -> str:
     fmt = lambda page: "\n".join(compact_card(i, cards[cid], concise=i > 15) for i, cid in enumerate(page, 1) if cid in cards)
     return f"<shelf>\n{render_shelf(shelf, cards, show_label=show_label)}\n</shelf>\n\n<page_a>\n{fmt(page_a)}\n</page_a>\n\n<page_b>\n{fmt(page_b)}\n</page_b>"
-
-
-def request_params(model: str, effort: str, prompt: str) -> dict:
-    return jc.request_params(model, effort, prompt, RUBRIC, SCHEMA)
-
-
+def request_params(model: str, effort: str, prompt: str) -> dict: return jc.request_params(model, effort, prompt, RUBRIC, SCHEMA)
 def build_tasks(shelves: list[dict], pages_a: dict[str, list[int]], pages_b: dict[str, list[int]], depth: int):
     tasks = []
     for sh in shelves:
         sid = sh["id"]
-        if sid not in pages_a or sid not in pages_b:
-            continue
+        if sid not in pages_a or sid not in pages_b: continue
         pa, pb = pages_a[sid][:depth], pages_b[sid][:depth]
         ha, hb = page_hash(pa), page_hash(pb)
-        if ha != hb:
-            tasks.extend(((sh, pa, pb, ha, hb), (sh, pb, pa, hb, ha)))
+        if ha != hb: tasks.extend(((sh, pa, pb, ha, hb), (sh, pb, pa, hb, ha)))
     return tasks
-
-
-def load_needed_cards(tasks):
-    return jc.load_cards({i for sh, pa, pb, _, _ in tasks for i in (*sh["seeds"], *pa, *pb)})
-
-
-def rubric_id(show_label: bool) -> str:
-    return f"{RUBRIC_VERSION}+label" if show_label else RUBRIC_VERSION
-
-
+def load_needed_cards(tasks): return jc.load_cards({i for sh, pa, pb, _, _ in tasks for i in (*sh["seeds"], *pa, *pb)})
+def rubric_id(show_label: bool) -> str: return f"{RUBRIC_VERSION}+label" if show_label else RUBRIC_VERSION
 def resolve_openai_compat_auth(base_url: str, api_key_env: str | None = None) -> str | None:
     parsed = urlparse(base_url)
     is_loopback = (parsed.hostname or "").lower() in ("localhost", "127.0.0.1", "::1")
     if api_key_env is not None:
         key = os.environ.get(api_key_env, "").strip()
-        if not key:
-            raise ValueError(f"--openai-api-key-env '{api_key_env}' is not set or empty")
-        if not is_loopback and parsed.scheme.lower() != "https":
-            raise ValueError(f"refusing to send credentials from '{api_key_env}' over non-HTTPS remote URL '{base_url}'")
+        if not key: raise ValueError(f"--openai-api-key-env '{api_key_env}' is not set or empty")
+        if not is_loopback and parsed.scheme.lower() != "https": raise ValueError(f"refusing to send credentials from '{api_key_env}' over non-HTTPS remote URL '{base_url}'")
         return key
     return (os.environ.get("JUDGE_OPENAI_API_KEY", "").strip() or None) if is_loopback else None
-
-
 def validate_judge_payload(d: dict) -> tuple[list[int], str, str] | None:
-    if not isinstance(d, dict):
-        return None
+    if not isinstance(d, dict): return None
     try:
         vals = []
         for k in ("fit_a", "fit_b", "coverage_a", "coverage_b", "variety_a", "variety_b"):
             raw = d[k]
-            if isinstance(raw, bool) or not isinstance(raw, int) or not (0 <= raw <= 3):
-                return None
+            if isinstance(raw, bool) or not isinstance(raw, int) or not (0 <= raw <= 3): return None
             vals.append(raw)
         winner = d["winner"]
-        if not isinstance(winner, str) or winner not in ("A", "B", "tie"):
-            return None
+        if not isinstance(winner, str) or winner not in ("A", "B", "tie"): return None
         return vals, winner, str(d.get("reason", ""))[:400]
-    except (KeyError, TypeError, ValueError):
-        return None
-
-
+    except (KeyError, TypeError, ValueError): return None
 def _insert_comparison(conn, shelf_id: str, ha: str, hb: str, judge: str, rubric: str, depth: int, vals, winner, reason, status, tin, tout):
-    conn.execute(
-        "INSERT OR REPLACE INTO page_comparison VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        (shelf_id, ha, hb, judge, rubric, depth, *vals, winner, reason, status, tin, tout, jc.now()),
-    )
-
-
+    conn.execute("INSERT OR REPLACE INTO page_comparison VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (shelf_id, ha, hb, judge, rubric, depth, *vals, winner, reason, status, tin, tout, jc.now()),)
 def store_message(conn, shelf_id: str, ha: str, hb: str, judge: str, depth: int, message, rubric: str = RUBRIC_VERSION) -> str:
     kind, payload, (tin, tout) = jc.extract_message_json(message)
     if kind == "refused":
         _insert_comparison(conn, shelf_id, ha, hb, judge, rubric, depth, (None,) * 6, None, "refused", "refused", tin, tout)
         return "refused"
     validated = validate_judge_payload(payload) if kind == "ok" else None
-    if validated is None:
-        return "retry"
+    if validated is None: return "retry"
     vals, winner, reason = validated
     _insert_comparison(conn, shelf_id, ha, hb, judge, rubric, depth, vals, winner, reason, "ok", tin, tout)
     return "ok"
-
-
 def pending_tasks(conn, tasks, judge: str, depth: int, rubric: str = RUBRIC_VERSION):
-    done = {
-        tuple(r) for r in conn.execute(
-            "SELECT shelf_id, page_a_hash, page_b_hash FROM page_comparison WHERE judge=? AND rubric=? AND depth=? AND status='ok'",
-            (judge, rubric, depth),
-        )
-    }
+    done = {tuple(r) for r in conn.execute("SELECT shelf_id, page_a_hash, page_b_hash FROM page_comparison WHERE judge=? AND rubric=? AND depth=? AND status='ok'", (judge, rubric, depth),)}
     return [t for t in tasks if (t[0]["id"], t[3], t[4]) not in done]
-
-
 def _load_ctx(args):
     shelves = load_shelves(Path(args.shelves))
     pa, pb = load_pages(Path(args.a)), load_pages(Path(args.b))
     show_label = getattr(args, "show_label", False)
     return shelves, pa, pb, show_label, rubric_id(show_label), f"{args.model}/{args.effort}"
-
-
 def cmd_estimate(args) -> int:
     conn = open_store()
     shelves, pa, pb, show_label, rubric, judge = _load_ctx(args)
@@ -268,63 +168,42 @@ def cmd_estimate(args) -> int:
     jc.print_price_estimates(len(todo), tokens_in, tokens_out, show_sync=True, decimals=2)
     print("Nothing was sent.")
     return 0
-
-
 def cmd_show(args) -> int:
     shelves = load_shelves(Path(args.shelves))
     sh = next((s for s in shelves if s["id"] == args.shelf), None)
-    if sh is None:
-        sys.exit(f"shelf {args.shelf} not found")
+    if sh is None: sys.exit(f"shelf {args.shelf} not found")
     pa, pb = load_pages(Path(args.a))[args.shelf][:args.depth], load_pages(Path(args.b))[args.shelf][:args.depth]
     cards = jc.load_cards(set(sh["seeds"]) | set(pa) | set(pb))
     print(RUBRIC + "\n\n" + render_prompt(sh, pa, pb, cards, show_label=getattr(args, "show_label", False)))
     return 0
-
-
 def _openai_compat_opener():
     class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
-        def redirect_request(self, req, fp, code, msg, headers, newurl):
-            raise ValueError(f"refusing HTTP {code} redirect to '{newurl}' on OpenAI-compatible judge endpoint")
+        def redirect_request(self, req, fp, code, msg, headers, newurl): raise ValueError(f"refusing HTTP {code} redirect to '{newurl}' on OpenAI-compatible judge endpoint")
     return urllib.request.build_opener(_NoRedirectHandler())
-
-
 def _call_openai_compat(base_url: str, model: str, prompt: str, api_key: str | None) -> tuple[dict, int, int]:
-    payload = {
-        "model": model, "temperature": 0.0,
-        "response_format": {"type": "json_schema", "json_schema": {"name": "page_ab", "schema": SCHEMA, "strict": True}},
-        "messages": [{"role": "system", "content": RUBRIC}, {"role": "user", "content": prompt}],
-    }
+    payload = {"model": model, "temperature": 0.0, "response_format": {"type": "json_schema", "json_schema": {"name": "page_ab", "schema": SCHEMA, "strict": True}}, "messages": [{"role": "system", "content": RUBRIC}, {"role": "user", "content": prompt}],}
     headers = {"Content-Type": "application/json"}
-    if api_key:
-        headers["Authorization"] = f"Bearer {api_key}"
+    if api_key: headers["Authorization"] = f"Bearer {api_key}"
     req = urllib.request.Request(base_url.rstrip("/") + "/chat/completions", data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
-    with _openai_compat_opener().open(req, timeout=180) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
+    with _openai_compat_opener().open(req, timeout=180) as resp: data = json.loads(resp.read().decode("utf-8"))
     usage = data.get("usage") or {}
     return json.loads(data["choices"][0]["message"]["content"]), int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0)
-
-
 def cmd_run(args) -> int:
     try:
         check_cross_family(args.model, args.forbid_family, args.allow_same_family)
-    except ValueError as exc:
-        sys.exit(f"error: {exc}")
-
+    except ValueError as exc: sys.exit(f"error: {exc}")
     conn = open_store()
     shelves, pa, pb, show_label, rubric, judge = _load_ctx(args)
     todo = pending_tasks(conn, build_tasks(shelves, pa, pb, args.depth), judge, args.depth, rubric)
-    if args.limit:
-        todo = todo[:args.limit]
+    if args.limit: todo = todo[:args.limit]
     if not todo:
         print(f"nothing to judge for {judge} ({rubric})")
         return 0
     cards = load_needed_cards(todo)
-
     if args.openai_base_url:
         try:
             api_key = resolve_openai_compat_auth(args.openai_base_url, getattr(args, "openai_api_key_env", None))
-        except ValueError as exc:
-            sys.exit(f"error: {exc}")
+        except ValueError as exc: sys.exit(f"error: {exc}")
         print(f"judge : {judge} via {args.openai_base_url}, rubric {rubric}, depth {args.depth}")
         print(f"tasks : {len(todo)} (OpenAI-compatible sync, auth={'bearer' if api_key else 'none'})")
         for i, (sh, a, b, ha, hb) in enumerate(todo, 1):
@@ -338,13 +217,10 @@ def cmd_run(args) -> int:
             conn.commit()
             print(f"  [{i}/{len(todo)}] {sh['id']} -> {winner}")
         return 0
-
     import anthropic
-
     client = anthropic.Anthropic()
     print(f"judge : {judge}, rubric {rubric}, depth {args.depth}")
     print(f"tasks : {len(todo)} ({'sync' if args.sync else 'Message Batches, half price'})")
-
     if args.sync:
         tot_in = tot_out = tot_cr = tot_cw = 0
         counts: dict[str, int] = {}
@@ -360,7 +236,6 @@ def cmd_run(args) -> int:
         cost = jc.calc_cost(args.model, tot_in, tot_out, cache_w=tot_cw, cache_r=tot_cr) or 0.0
         print(f"sync done: {counts}, tokens in={tot_in} out={tot_out} cache_w={tot_cw} cache_r={tot_cr}, actual ~${cost:.4f}")
         return 0
-
     meta = {f"p{idx}": [sh["id"], ha, hb] for idx, (sh, _, _, ha, hb) in enumerate(todo)}
     items = [(f"p{idx}", render_prompt(sh, a, b, cards, show_label=show_label)) for idx, (sh, a, b, _, _) in enumerate(todo)]
     batch = jc.create_anthropic_batch(client, items, model=args.model, effort=args.effort, rubric=RUBRIC, schema=SCHEMA)
@@ -368,11 +243,8 @@ def cmd_run(args) -> int:
     conn.commit()
     print(f"  submitted {batch.id} with {len(items)} requests")
     return cmd_resume(args)
-
-
 def cmd_resume(args) -> int:
     import anthropic
-
     conn = open_store()
     waiting = conn.execute("SELECT id, judge, rubric, depth, meta_json FROM page_batch WHERE ingested_at IS NULL ORDER BY submitted_at").fetchall()
     if not waiting:
@@ -394,65 +266,39 @@ def cmd_resume(args) -> int:
                 tot_out += u.output_tokens
                 tot_cr += getattr(u, "cache_read_input_tokens", 0) or 0
                 tot_cw += getattr(u, "cache_creation_input_tokens", 0) or 0
-            else:
-                status = entry.result.type
+            else: status = entry.result.type
             counts[status] = counts.get(status, 0) + 1
         conn.execute("UPDATE page_batch SET ingested_at = ? WHERE id = ?", (jc.now(), batch_id))
         conn.commit()
         cost = jc.calc_cost(judge, tot_in, tot_out, batch_price=True, cache_w=tot_cw, cache_r=tot_cr)
-        if cost is None:
-            cost = 0.5 * (tot_in * 4.0 + tot_cw * 5.0 + tot_cr * 0.4 + tot_out * 20.0) / 1e6
+        if cost is None: cost = 0.5 * (tot_in * 4.0 + tot_cw * 5.0 + tot_cr * 0.4 + tot_out * 20.0) / 1e6
         print(f"  {batch_id}: {counts}, tokens in={tot_in} out={tot_out} cw={tot_cw} cr={tot_cr}, actual batch ~${cost:.4f}")
     return 0
-
-
-def boot(diffs: list[float], reps: int = 10000):
-    return bootstrap_ci(diffs, reps=reps, seed=20261129)
-
-
+def boot(diffs: list[float], reps: int = 10000): return bootstrap_ci(diffs, reps=reps, seed=20261129)
 def objective_strand_coverage(shelf: dict, page: list[int], cards: dict[int, dict]) -> dict[str, float]:
     out = {}
     denom = max(len(page), 1)
     for st in shelf["strands"]:
         req, forb = set(st["req"]), set(st["forbid"])
-        hits = sum(
-            1 for cid in page if (c := cards.get(cid)) and c["type"] == st["type"]
-            and req.issubset(c["genres"]) and not (forb & set(c["genres"]))
-        )
+        hits = sum(1 for cid in page if (c := cards.get(cid)) and c["type"] == st["type"] and req.issubset(c["genres"]) and not (forb & set(c["genres"])))
         out[st["name"]] = hits / denom
     return out
-
-
 def cmd_report(args) -> int:
     conn = open_store()
     shelves, pa_map, pb_map, _, rubric, judge = _load_ctx(args)
-    cards = jc.load_cards(
-        {i for sh in shelves for i in sh["seeds"]}
-        | {i for m in (pa_map, pb_map) for p in m.values() for i in p[:args.depth]}
-    )
-
-    q_cmp = (
-        "SELECT fit_a, fit_b, coverage_a, coverage_b, variety_a, variety_b, winner, reason "
-        "FROM page_comparison WHERE shelf_id=? AND page_a_hash=? AND page_b_hash=? AND judge=? AND rubric=? AND depth=? AND status='ok'"
-    )
+    cards = jc.load_cards({i for sh in shelves for i in sh["seeds"]} | {i for m in (pa_map, pb_map) for p in m.values() for i in p[:args.depth]})
+    q_cmp = ("SELECT fit_a, fit_b, coverage_a, coverage_b, variety_a, variety_b, winner, reason " "FROM page_comparison WHERE shelf_id=? AND page_a_hash=? AND page_b_hash=? AND judge=? AND rubric=? AND depth=? AND status='ok'")
     rows = []
     for sh in shelves:
         sid = sh["id"]
-        if sid not in pa_map or sid not in pb_map:
-            continue
+        if sid not in pa_map or sid not in pb_map: continue
         pa, pb = pa_map[sid][:args.depth], pb_map[sid][:args.depth]
         ha, hb = page_hash(pa), page_hash(pb)
         cov_a, cov_b = objective_strand_coverage(sh, pa, cards), objective_strand_coverage(sh, pb, cards)
         sides = sh["strands"][1:]
-        base = {
-            "shelf": sh,
-            "side_a": sum(cov_a[s["name"]] for s in sides),
-            "side_b": sum(cov_b[s["name"]] for s in sides),
-            "side_target": sum(s["share"] for s in sides),
-        }
+        base = {"shelf": sh, "side_a": sum(cov_a[s["name"]] for s in sides), "side_b": sum(cov_b[s["name"]] for s in sides), "side_target": sum(s["share"] for s in sides),}
         if ha == hb:
-            rows.append({**base, "identical": True, "judged": True, "consistent": True, "verdict": "tie", "net": 0.0,
-                         "fit_a": None, "fit_b": None, "dfit": 0.0, "cov_a": None, "cov_b": None, "dcov": 0.0, "var_a": None, "var_b": None, "dvar": 0.0})
+            rows.append({**base, "identical": True, "judged": True, "consistent": True, "verdict": "tie", "net": 0.0, "fit_a": None, "fit_b": None, "dfit": 0.0, "cov_a": None, "cov_b": None, "dcov": 0.0, "var_a": None, "var_b": None, "dvar": 0.0})
             continue
         r1 = conn.execute(q_cmp, (sid, ha, hb, judge, rubric, args.depth)).fetchone()
         r2 = conn.execute(q_cmp, (sid, hb, ha, judge, rubric, args.depth)).fetchone()
@@ -465,22 +311,14 @@ def cmd_report(args) -> int:
         w1 = r1[6] if r1[6] in ("A", "B") else "tie"
         w2 = "B" if r2[6] == "A" else "A" if r2[6] == "B" else "tie"
         verdict = w1 if w1 == w2 else "inconsistent"
-        rows.append({
-            **base, "identical": False, "judged": True, "consistent": w1 == w2, "verdict": verdict,
-            "net": 1.0 if verdict == "B" else -1.0 if verdict == "A" else 0.0,
-            "fit_a": fit_a, "fit_b": fit_b, "dfit": fit_b - fit_a,
-            "cov_a": cov_ja, "cov_b": cov_jb, "dcov": cov_jb - cov_ja,
-            "var_a": var_a, "var_b": var_b, "dvar": var_b - var_a, "r1": r1[7], "r2": r2[7],
-        })
-
+        rows.append({**base, "identical": False, "judged": True, "consistent": w1 == w2, "verdict": verdict, "net": 1.0 if verdict == "B" else -1.0 if verdict == "A" else 0.0, "fit_a": fit_a, "fit_b": fit_b, "dfit": fit_b - fit_a, "cov_a": cov_ja, "cov_b": cov_jb, "dcov": cov_jb - cov_ja,
+            "var_a": var_a, "var_b": var_b, "dvar": var_b - var_a, "r1": r1[7], "r2": r2[7],})
     judged = [r for r in rows if r["judged"]]
     non_id = [r for r in judged if not r["identical"]]
     print(f"Page A/B report ({judge}, {rubric}, depth {args.depth}): A={args.a} vs B={args.b}")
     print(f"shelves: {len(rows)} total, {len(judged)} judged ({len(rows) - len(judged)} missing), {len(non_id)} non-identical")
-
     def summarize(label: str, subset: list[dict]):
-        if not subset:
-            return
+        if not subset: return
         sub_ni = [r for r in subset if not r["identical"]]
         wb, wa, wt, wi = (sum(r["verdict"] == v for r in subset) for v in ("B", "A", "tie", "inconsistent"))
         cons = sum(r["consistent"] for r in sub_ni) / len(sub_ni) if sub_ni else 1.0
@@ -496,7 +334,6 @@ def cmd_report(args) -> int:
         sa, sb, st = (sum(r[k] for r in subset) / len(subset) for k in ("side_a", "side_b", "side_target"))
         ms, los, his = boot([r["side_b"] - r["side_a"] for r in subset])
         print(f"  objective side share: {sa:.1%} -> {sb:.1%} (shelf {st:.1%})  diff {ms*100:+.1f} [{los*100:+.1f}, {his*100:+.1f}] pts")
-
     summarize("ALL", judged)
     summarize("lanes_visible=1", [r for r in judged if r["shelf"]["lanes_visible"]])
     summarize("lanes_visible=0 (ShelfLanes blind spot)", [r for r in judged if not r["shelf"]["lanes_visible"]])
@@ -507,28 +344,19 @@ def cmd_report(args) -> int:
             tag = "VIS" if sh["lanes_visible"] else "BLIND"
             print(f"  {sh['id']:30} [{tag:5}] verdict={r['verdict']:12} side={r['side_a']:.0%}->{r['side_b']:.0%} (target {r['side_target']:.0%}) dfit={r['dfit']:+.1f} dcov={r['dcov']:+.1f} dvar={r['dvar']:+.1f}")
     return 0
-
-
 def cmd_stats(args) -> int:
     conn = open_store()
-    rows = conn.execute(
-        "SELECT judge, rubric, depth, status, COUNT(*), COALESCE(SUM(input_tokens),0), COALESCE(SUM(output_tokens),0) "
-        "FROM page_comparison GROUP BY 1,2,3,4 ORDER BY 1,2,3,4"
-    ).fetchall()
+    rows = conn.execute("SELECT judge, rubric, depth, status, COUNT(*), COALESCE(SUM(input_tokens),0), COALESCE(SUM(output_tokens),0) " "FROM page_comparison GROUP BY 1,2,3,4 ORDER BY 1,2,3,4").fetchall()
     if not rows:
         print("no page comparisons stored")
         return 0
     print(f"{'judge':26}{'rubric':12}{'depth':>6}{'status':>8}{'n':>6}{'in_tok':>10}{'out_tok':>9}")
-    for judge, rubric, depth, status, count, tin, tout in rows:
-        print(f"{judge:26}{rubric:12}{depth:6}{status:>8}{count:6}{tin:10,}{tout:9,}")
+    for judge, rubric, depth, status, count, tin, tout in rows: print(f"{judge:26}{rubric:12}{depth:6}{status:>8}{count:6}{tin:10,}{tout:9,}")
     return 0
-
-
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="command", required=True)
-
     def common(sp):
         sp.add_argument("--shelves", default="distribution/synthetic-shelves.tsv")
         sp.add_argument("--a", required=True, help="baseline pages TSV (shelf_id<TAB>id,id,...)")
@@ -539,26 +367,17 @@ def main() -> int:
         sp.add_argument("--show-label", action="store_true", help="include synthetic archetype label header (default hidden)")
         sp.add_argument("--forbid-family", default=DEFAULT_FORBID_FAMILY, help="refuse judge models matching this substring (default: qwen)")
         sp.add_argument("--allow-same-family", action="store_true", help="override --forbid-family guard")
-
-    for name, fn, needs_common in (("estimate", cmd_estimate, True), ("show", cmd_show, True), ("run", cmd_run, True),
-                                   ("resume", cmd_resume, False), ("report", cmd_report, True), ("stats", cmd_stats, False)):
+    for name, fn, needs_common in (("estimate", cmd_estimate, True), ("show", cmd_show, True), ("run", cmd_run, True), ("resume", cmd_resume, False), ("report", cmd_report, True), ("stats", cmd_stats, False)):
         sp = sub.add_parser(name)
-        if needs_common:
-            common(sp)
-        if name == "show":
-            sp.add_argument("--shelf", required=True)
+        if needs_common: common(sp)
+        if name == "show": sp.add_argument("--shelf", required=True)
         elif name == "run":
             sp.add_argument("--sync", action="store_true")
             sp.add_argument("--limit", type=int)
             sp.add_argument("--openai-base-url", default=None, help="local OpenAI-compatible base URL for cross-family open-model judging")
             sp.add_argument("--openai-api-key-env", default=None, help="explicit env var holding Bearer token for --openai-base-url")
-        elif name == "report":
-            sp.add_argument("--verbose", action="store_true")
+        elif name == "report": sp.add_argument("--verbose", action="store_true")
         sp.set_defaults(run=fn)
-
     args = p.parse_args()
     return args.run(args)
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+if __name__ == "__main__": sys.exit(main())

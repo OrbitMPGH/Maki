@@ -9,7 +9,6 @@ const meta = {
 } satisfies Meta<typeof SeriesCell>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Linked: Story = { play: async ({ canvas }) => { await expect(await canvas.findByRole('link', { name: 'Lanterns Over Kasumi' })).toHaveAttribute('href', '/series/1') } }
 export const Small: Story = { args: { small: true } }
 export const TitleOnly: Story = { args: { detail: undefined } }

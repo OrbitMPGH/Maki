@@ -8,11 +8,9 @@ import type { ScoutSnapshot, SourceOrderDto } from '../api/upgrades'
 import { SourceMappingsSection } from './SourceMappingsSection'
 
 type ScoutSrc = ScoutSnapshot['sources'][number]
-const src = (mappingId: number, state: ScoutSrc['state'], done = 3, measured = done, problem: ScoutSrc['problem'] = null): ScoutSrc =>
-  ({ mappingId, state, planned: 3, done, measured, problem })
+const src = (mappingId: number, state: ScoutSrc['state'], done = 3, measured = done, problem: ScoutSrc['problem'] = null): ScoutSrc => ({ mappingId, state, planned: 3, done, measured, problem })
 const finishedScout: ScoutSnapshot = {
-  running: false, probes: 6, done: 6, measured: 6, startedAtUtc: hoursAgo(2), finishedAtUtc: hoursAgo(1),
-  chapters: ['Ch. 12', 'Ch. 60', 'Ch. 131'], sources: [src(11, 'done'), src(12, 'done')],
+  running: false, probes: 6, done: 6, measured: 6, startedAtUtc: hoursAgo(2), finishedAtUtc: hoursAgo(1), chapters: ['Ch. 12', 'Ch. 60', 'Ch. 131'], sources: [src(11, 'done'), src(12, 'done')],
 }
 const msw = (...h: Parameters<typeof seriesMsw>) => ({ parameters: { msw: seriesMsw(...h) } })
 const withOrder = (patch: Partial<SourceOrderDto>) => msw(getJson('/sourcemapping/quality', { ...sourceOrderFor(1), ...patch }))
@@ -24,14 +22,12 @@ async function openLinkModal(canvas: Scope, u: ClickUser, el: HTMLElement) {
   return dialogOf('Link a source', el)
 }
 const nearMisses = [{
-  id: 1, sourceName: 'weebcentral', sourceSeriesId: 'kasumi-lanterns', title: 'Kasumi no Chochin',
-  url: 'https://weebcentral.example/series/kasumi-lanterns', coverUrl: null, author: 'Aoi Hoshino',
-  language: 'en', description: 'A lantern keeper in a mountain village guards the lights that guide the dead home.', score: 0.52,
+  id: 1, sourceName: 'weebcentral', sourceSeriesId: 'kasumi-lanterns', title: 'Kasumi no Chochin', url: 'https://weebcentral.example/series/kasumi-lanterns', coverUrl: null,
+  author: 'Aoi Hoshino', language: 'en', description: 'A lantern keeper in a mountain village guards the lights that guide the dead home.', score: 0.52,
 }]
 const meta = { component: SourceMappingsSection, tags: ['ai-generated'], args: { seriesId: 1, seriesTitle: 'Lanterns Over Kasumi' }, parameters: { layout: 'padded', msw: seriesMsw() } } satisfies Meta<typeof SourceMappingsSection>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Linked: Story = { play: textPlay('MangaDex', 'Comick') }
 export const Narrow: Story = {
   ...phoneViewport,
@@ -51,8 +47,7 @@ export const NearMissWithNothingLinked: Story = {
   play: async ({ canvas }) => { await seeText(canvas, 'Is this it?'); await seeRole(canvas, 'button', /^Dismiss Kasumi no Chochin/) },
 }
 export const MatchingInBackground: Story = {
-  args: { matching: true }, ...msw(getJson('/sourcemapping', [])),
-  play: textPlay(/Searching sources for a match|Matching the remaining sources/),
+  args: { matching: true }, ...msw(getJson('/sourcemapping', [])), play: textPlay(/Searching sources for a match|Matching the remaining sources/),
 }
 const reordered = fn()
 export const ManualPriorityOrder: Story = {
@@ -85,18 +80,11 @@ export const MeasurementRunning: Story = {
   ...withOrder({ scout: { ...finishedScout, running: true, done: 2, measured: 2, finishedAtUtc: null, sources: [src(11, 'measuring', 2), src(12, 'waiting', 0)] } }),
   play: async ({ canvas }) => { await waitFor(() => expect(canvas.getAllByText(/Measuring/).length).toBeGreaterThan(0)) },
 }
-export const MeasurementFinishedSuggestsReorder: Story = {
-  ...withOrder({ scout: finishedScout, order: [12, 11, 13], qualityOrder: [11, 12] }),
-  play: rolePlay('button', 'Use best quality first'),
-}
+export const MeasurementFinishedSuggestsReorder: Story = { ...withOrder({ scout: finishedScout, order: [12, 11, 13], qualityOrder: [11, 12] }), play: rolePlay('button', 'Use best quality first') }
 export const MeasurementFailed: Story = {
-  ...withOrder({ scout: { ...finishedScout, measured: 0, sources: [src(11, 'failed', 3, 0, 'failed'), src(12, 'failed', 3, 0, 'cooldown')] } }),
-  play: textPlay(/Nothing could be measured/),
+  ...withOrder({ scout: { ...finishedScout, measured: 0, sources: [src(11, 'failed', 3, 0, 'failed'), src(12, 'failed', 3, 0, 'cooldown')] } }), play: textPlay(/Nothing could be measured/),
 }
-export const SourceSwitchedOffGlobally: Story = {
-  ...msw(getJson('/sourcemapping', [{ ...mappingsFor(1)[0], sourceName: 'shonenplaza' }, ...mappingsFor(1).slice(1)])),
-  play: textPlay('Source off'),
-}
+export const SourceSwitchedOffGlobally: Story = { ...msw(getJson('/sourcemapping', [{ ...mappingsFor(1)[0], sourceName: 'shonenplaza' }, ...mappingsFor(1).slice(1)])), play: textPlay('Source off') }
 export const RemoveAsksForCleanup: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click((await canvas.findAllByRole('button', { name: /^Remove mapping/ }))[0])

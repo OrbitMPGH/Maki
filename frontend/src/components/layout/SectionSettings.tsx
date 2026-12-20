@@ -2,14 +2,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { Button, SegmentedControl } from '@mantine/core'
 import {
-  IconArrowBarToDown,
-  IconArrowBarToUp,
-  IconArrowDown,
-  IconArrowUp,
-  IconLayoutRows,
-  IconPencil,
-  IconSelector,
-  IconTrash,
+  IconArrowBarToDown, IconArrowBarToUp, IconArrowDown, IconArrowUp, IconLayoutRows, IconPencil, IconSelector, IconTrash,
 } from '../../lib/icons'
 import type { PageSection } from '../../api/hooks'
 import type { CustomRail } from '../../api/customRails'
@@ -21,50 +14,25 @@ import type { SectionDef } from './pageLayout'
 
 type Page = 'main' | 'move'
 const PARENTS: Record<Page, Page> = { main: 'main', move: 'main' }
-
 export interface SectionSettingsProps {
-  section: PageSection
-  index: number
-  total: number
-  def: SectionDef | undefined
-  rail: CustomRail | undefined
-  panelHint?: (sectionKey: string, panelKey: string) => MessageDescriptor | null
-  optionHint?: (sectionKey: string, optionKey: string) => MessageDescriptor | null
-  sheet?: boolean
-  onChange: (patch: Partial<PageSection>) => void
-  onMove: (to: number) => void
-  onEditRail: () => void
-  onDeleteRail: () => void
+  section: PageSection; index: number; total: number; def: SectionDef | undefined; rail: CustomRail | undefined;
+  panelHint?: (sectionKey: string, panelKey: string) => MessageDescriptor | null;
+  optionHint?: (sectionKey: string, optionKey: string) => MessageDescriptor | null; sheet?: boolean;
+  onChange: (patch: Partial<PageSection>) => void; onMove: (to: number) => void; onEditRail: () => void; onDeleteRail: () => void;
 }
 
-export function SectionSettings({
-  section,
-  index,
-  total,
-  def,
-  rail,
-  panelHint,
-  optionHint,
-  sheet = false,
-  onChange,
-  onMove,
-  onEditRail,
-  onDeleteRail,
-}: SectionSettingsProps) {
+export function SectionSettings({ section, index, total, def, rail, panelHint, optionHint, sheet = false, onChange, onMove, onEditRail, onDeleteRail }: SectionSettingsProps) {
   const { t } = useLingui()
   const renderLabel = useLabel()
   const pages = useDrillPages<Page>('main', PARENTS)
   const first = index <= 0
   const last = index >= total - 1
   const position = index + 1
-
   const main = (
     <>
       {def?.description && <div className="layout-settings-about">{renderLabel(def.description)}</div>}
       <DrillSwitch label={t`Show this section`} checked={section.enabled} onChange={(enabled) => onChange({ enabled })} />
-      {def?.hero && (
-        <DrillSwitch label={t`Lead with a hero`} checked={section.hero ?? false} onChange={(hero) => onChange({ hero })} />
-      )}
+      {def?.hero && (<DrillSwitch label={t`Lead with a hero`} checked={section.hero ?? false} onChange={(hero) => onChange({ hero })} />)}
       {def?.options?.map((option) => {
         const hint = optionHint?.(section.key, option.key)
         const waits = option.hero === true && !section.hero
@@ -76,13 +44,8 @@ export function SectionSettings({
           return (
             <DrillField key={option.key} icon={option.icon ?? IconLayoutRows} title={renderLabel(option.label)} help={hint || waits ? help : undefined}>
               <SegmentedControl
-                aria-label={renderLabel(option.label)}
-                fullWidth
-                size="xs"
-                disabled={waits}
-                value={checked ? 'on' : 'off'}
-                onChange={(v) => set(v === 'on')}
-                data={[{ value: 'off', label: renderLabel(off) }, { value: 'on', label: renderLabel(on) }]}
+                aria-label={renderLabel(option.label)} fullWidth size="xs" disabled={waits} value={checked ? 'on' : 'off'}
+                onChange={(v) => set(v === 'on')} data={[{ value: 'off', label: renderLabel(off) }, { value: 'on', label: renderLabel(on) }]}
               />
             </DrillField>
           )
@@ -97,10 +60,7 @@ export function SectionSettings({
             const hint = panelHint?.(section.key, panel.key)
             return (
               <DrillSwitch
-                key={panel.key}
-                label={panelDef ? renderLabel(panelDef.label) : panel.key}
-                hint={hint ? renderLabel(hint) : undefined}
-                checked={panel.enabled}
+                key={panel.key} label={panelDef ? renderLabel(panelDef.label) : panel.key} hint={hint ? renderLabel(hint) : undefined} checked={panel.enabled}
                 onChange={(enabled) => onChange({ panels: section.panels!.map((p) => (p.key === panel.key ? { ...p, enabled } : p)) })}
               />
             )
@@ -112,9 +72,7 @@ export function SectionSettings({
           <div className="layout-settings-divider" />
           <DrillRow icon={IconPencil} label={t`Edit rail`} chevron={false} onClick={onEditRail} />
           <DrillRow icon={IconTrash} label={t`Delete rail`} chevron={false} onClick={onDeleteRail} />
-          <div className="layout-settings-about">
-            <Trans>Rail changes save straight away. Done saves the layout.</Trans>
-          </div>
+          <div className="layout-settings-about"><Trans>Rail changes save straight away. Done saves the layout.</Trans></div>
         </>
       )}
       {!sheet && (
@@ -125,30 +83,21 @@ export function SectionSettings({
       )}
     </>
   )
-
   if (sheet) {
     return (
       <div className="layout-settings">
         {main}
         <div className="layout-settings-moves">
-          <Button variant="default" leftSection={<IconArrowUp size={16} />} disabled={first} onClick={() => onMove(index - 1)}>
-            <Trans>Move up</Trans>
-          </Button>
-          <Button variant="default" leftSection={<IconArrowDown size={16} />} disabled={last} onClick={() => onMove(index + 1)}>
-            <Trans>Move down</Trans>
-          </Button>
+          <Button variant="default" leftSection={<IconArrowUp size={16} />} disabled={first} onClick={() => onMove(index - 1)}><Trans>Move up</Trans></Button>
+          <Button variant="default" leftSection={<IconArrowDown size={16} />} disabled={last} onClick={() => onMove(index + 1)}><Trans>Move down</Trans></Button>
         </div>
       </div>
     )
   }
-
   const moves = [
-    { icon: IconArrowBarToUp, label: t`Top`, disabled: first, to: 0 },
-    { icon: IconArrowUp, label: t`Up`, disabled: first, to: index - 1 },
-    { icon: IconArrowDown, label: t`Down`, disabled: last, to: index + 1 },
-    { icon: IconArrowBarToDown, label: t`Bottom`, disabled: last, to: total - 1 },
+    { icon: IconArrowBarToUp, label: t`Top`, disabled: first, to: 0 }, { icon: IconArrowUp, label: t`Up`, disabled: first, to: index - 1 },
+    { icon: IconArrowDown, label: t`Down`, disabled: last, to: index + 1 }, { icon: IconArrowBarToDown, label: t`Bottom`, disabled: last, to: total - 1 },
   ]
-
   return (
     <div
       className="layout-settings"
@@ -162,9 +111,7 @@ export function SectionSettings({
         {pages.page === 'main' ? main : (
           <>
             <DrillBack ref={pages.backRef} title={t`Move`} onBack={pages.back} />
-            {moves.map((m) => (
-              <DrillRow key={m.label} icon={m.icon} label={m.label} chevron={false} disabled={m.disabled} onClick={() => onMove(m.to)} />
-            ))}
+            {moves.map((m) => (<DrillRow key={m.label} icon={m.icon} label={m.label} chevron={false} disabled={m.disabled} onClick={() => onMove(m.to)} />))}
           </>
         )}
       </DrillPanes>

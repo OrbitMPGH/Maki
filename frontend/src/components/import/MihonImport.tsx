@@ -7,12 +7,7 @@ import { ApiError } from '../../api/client'
 import { errorText } from '../../api/errorText'
 import { IMPORT_BATCH_SIZE } from '../../api/libraryImport'
 import {
-  importMihon,
-  parseMihonBackup,
-  resolveMihon,
-  type MihonImportResult,
-  type MihonParseResponse,
-  type MihonResolveResult,
+  importMihon, parseMihonBackup, resolveMihon, type MihonImportResult, type MihonParseResponse, type MihonResolveResult,
 } from '../../api/mihonImport'
 import { randomUUID } from '../../lib/uuid'
 import { Callout } from '../ui/Callout'
@@ -29,14 +24,9 @@ type Phase =
   | { kind: 'review' }
   | { kind: 'importing'; done: number; total: number }
   | { kind: 'done' }
-
 const MAX_BACKUP_MB = 100
 const MAX_BACKUP_BYTES = MAX_BACKUP_MB * 1024 * 1024
 
-/**
- * Importing a Mihon backup: upload, match every library manga to MangaBaka in batches, review, then
- * create the series in batches. The server is stateless, so each step is driven from here.
- */
 export function MihonImport() {
   const { t } = useLingui()
   const queryClient = useQueryClient()
@@ -46,20 +36,9 @@ export function MihonImport() {
   const [rows, setRows] = useState<MihonRow[]>([])
   const [error, setError] = useState<string | null>(null)
   const [outcomes, setOutcomes] = useState<MihonOutcomeRow[]>([])
-  // What a failed resolve batch leaves behind: finished results and the offset to resume from.
-  const partialRef = useRef<{ data: MihonParseResponse; results: Map<number, MihonResolveResult>; offset: number } | null>(
-    null,
-  )
-  // Bumped to abandon a resolve or import loop that is still awaiting a batch (cancel, restart or unmount).
+  const partialRef = useRef<{ data: MihonParseResponse; results: Map<number, MihonResolveResult>; offset: number } | null>(null)
   const runRef = useRef(0)
-
-  useEffect(
-    () => () => {
-      runRef.current++
-    },
-    [],
-  )
-
+  useEffect(() => () => { runRef.current++ }, [])
   const reset = () => {
     setFile(null)
     setParsed(null)
@@ -69,29 +48,16 @@ export function MihonImport() {
     partialRef.current = null
     setPhase({ kind: 'pick' })
   }
-
-  const sizeMessage = () =>
-    t`That backup is larger than the ${MAX_BACKUP_MB} MB limit, so it can't be imported.`
-
+  const sizeMessage = () =>t`That backup is larger than the ${MAX_BACKUP_MB} MB limit, so it can't be imported.`
   const finishResolve = (data: MihonParseResponse, results: Map<number, MihonResolveResult>) => {
     partialRef.current = null
     setRows(
       data.manga.map((manga) => ({
-        manga,
-        result: results.get(manga.index) ?? {
-          index: manga.index,
-          status: 'notFound',
-          matchedBy: null,
-          match: null,
-          candidates: [],
-          library: 'none',
-          seriesId: null,
-        },
+        manga, result: results.get(manga.index) ?? { index: manga.index, status: 'notFound', matchedBy: null, match: null, candidates: [], library: 'none', seriesId: null },
       })),
     )
     setPhase({ kind: 'review' })
   }
-
   const resolveAll = async (
     data: MihonParseResponse,
     from = 0,
@@ -105,15 +71,7 @@ export function MihonImport() {
       for (; i < data.manga.length; i += IMPORT_BATCH_SIZE) {
         const batch = data.manga.slice(i, i + IMPORT_BATCH_SIZE)
         const res = await resolveMihon(
-          batch.map(({ index, title, author, aniListId, malId, kitsuId, mangaBakaId }) => ({
-            index,
-            title,
-            author,
-            aniListId,
-            malId,
-            kitsuId,
-            mangaBakaId,
-          })),
+          batch.map(({ index, title, author, aniListId, malId, kitsuId, mangaBakaId }) => ({ index, title, author, aniListId, malId, kitsuId, mangaBakaId })),
         )
         if (token !== runRef.current) return
         for (const r of res) results.set(r.index, r)
@@ -127,53 +85,35 @@ export function MihonImport() {
     }
     finishResolve(data, results)
   }
-
   const retryResolve = () => {
     const partial = partialRef.current
     if (partial) void resolveAll(partial.data, partial.offset, partial.results)
   }
-
   const continueWithPartial = () => {
     const partial = partialRef.current
     if (partial) finishResolve(partial.data, partial.results)
   }
-
   const startParse = () => {
     if (!file) return
-    if (file.size > MAX_BACKUP_BYTES) {
-      setError(sizeMessage())
-      return
-    }
+    if (file.size > MAX_BACKUP_BYTES) { setError(sizeMessage()); return }
     parse.mutate(file)
   }
-
   const parse = useMutation({
     mutationFn: parseMihonBackup,
     meta: { silent: true },
     onSuccess: (data) => {
       setParsed(data)
       setError(null)
-      if (data.manga.length === 0) {
-        setPhase({ kind: 'pick' })
-        return
-      }
+      if (data.manga.length === 0) { setPhase({ kind: 'pick' }); return }
       void resolveAll(data)
     },
     onError: (e) => setError(e instanceof ApiError && e.status === 413 ? sizeMessage() : errorText(e)),
   })
-
-  const cancelResolve = () => {
-    runRef.current++
-    reset()
-  }
-
+  const cancelResolve = () => { runRef.current++; reset() }
   const runImport = async (groups: MihonGroup[], options: MihonImportOptions) => {
     const runId = randomUUID()
     const token = ++runRef.current
-    const refresh = () =>
-      void Promise.all(
-        [['series'], ['tags'], ['chapters']].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
-      )
+    const refresh = () => void Promise.all([['series'], ['tags'], ['chapters']].map((queryKey) => queryClient.invalidateQueries({ queryKey })))
     const { applyTags, applyReadState } = options
     const collected: MihonOutcomeRow[] = []
     const titles = new Map(groups.map((g) => [g.providerId, g.title]))
@@ -187,26 +127,12 @@ export function MihonImport() {
           runId,
           ...options,
           items: batch.map((g) => ({
-            providerId: g.providerId,
-            categories: applyTags ? g.categories : [],
-            readNumbers: applyReadState ? g.readNumbers : [],
+            providerId: g.providerId, categories: applyTags ? g.categories : [], readNumbers: applyReadState ? g.readNumbers : [],
             trackerLastRead: applyReadState ? g.trackerLastRead : null,
           })),
         })
-      } catch (e) {
-        // A batch the server never answered: report its rows as failed and carry on with the rest.
-        const reason = errorText(e)
-        results = batch.map((g) => ({
-          providerId: g.providerId,
-          outcome: 'failed' as const,
-          seriesId: null,
-          reason,
-        }))
-      }
-      if (token !== runRef.current) {
-        refresh()
-        return
-      }
+      } catch (e) { const reason = errorText(e); results = batch.map((g) => ({ providerId: g.providerId, outcome: 'failed' as const, seriesId: null, reason })) }
+      if (token !== runRef.current) { refresh(); return }
       for (const r of results) collected.push({ ...r, title: titles.get(r.providerId) ?? r.providerId })
       setOutcomes([...collected])
       setPhase({ kind: 'importing', done: Math.min(i + batch.length, groups.length), total: groups.length })
@@ -214,23 +140,14 @@ export function MihonImport() {
     setPhase({ kind: 'done' })
     refresh()
   }
-
-  if (phase.kind === 'review' && parsed) {
-    return <MihonReview parsed={parsed} rows={rows} onStart={(g, o) => void runImport(g, o)} />
-  }
-
-  if (phase.kind === 'done') {
-    return <MihonSummary results={outcomes} onReset={reset} />
-  }
-
+  if (phase.kind === 'review' && parsed) { return <MihonReview parsed={parsed} rows={rows} onStart={(g, o) => void runImport(g, o)} /> }
+  if (phase.kind === 'done') { return <MihonSummary results={outcomes} onReset={reset} /> }
   if (phase.kind === 'resolveFailed') {
     const { done, total, message } = phase
     return (
       <Panel>
         <Stack gap="sm">
-          <Callout tone="danger" role="alert">
-            {message}
-          </Callout>
+          <Callout tone="danger" role="alert"> {message} </Callout>
           <Text size="sm" c="var(--ink-2)">
             <Trans>
               {done} of {total} matched before this stopped. Retry to carry on, or review what matched so far. The
@@ -238,73 +155,43 @@ export function MihonImport() {
             </Trans>
           </Text>
           <Group>
-            <Button onClick={retryResolve}>
-              <Trans>Retry</Trans>
-            </Button>
-            <Button variant="default" onClick={continueWithPartial}>
-              <Trans>Continue to review with what resolved</Trans>
-            </Button>
-            <Button variant="subtle" onClick={cancelResolve}>
-              <Trans>Cancel</Trans>
-            </Button>
+            <Button onClick={retryResolve}><Trans>Retry</Trans></Button>
+            <Button variant="default" onClick={continueWithPartial}><Trans>Continue to review with what resolved</Trans></Button>
+            <Button variant="subtle" onClick={cancelResolve}><Trans>Cancel</Trans></Button>
           </Group>
         </Stack>
       </Panel>
     )
   }
-
   if (phase.kind === 'resolving' || phase.kind === 'importing') {
     const { done, total } = phase
     return (
       <Panel>
         <Stack gap="sm">
-          <PanelTitle>
-            {phase.kind === 'resolving' ? <Trans>Matching your library to MangaBaka</Trans> : <Trans>Importing</Trans>}
-          </PanelTitle>
+          <PanelTitle>{phase.kind === 'resolving' ? <Trans>Matching your library to MangaBaka</Trans> : <Trans>Importing</Trans>}</PanelTitle>
           <Progress value={total === 0 ? 0 : (100 * done) / total} animated />
           <Text size="sm" c="var(--ink-3)">
             <Trans>
               {done} of {total}
             </Trans>
           </Text>
-          {phase.kind === 'resolving' ? (
-            <div>
-              <Button variant="default" onClick={cancelResolve}>
-                <Trans>Cancel</Trans>
-              </Button>
-            </div>
-          ) : (
-            <Text size="xs" c="var(--ink-3)">
-              <Trans>Keep this page open until it finishes. Leaving it stops the import; run it again to carry on.</Trans>
-            </Text>
+          {phase.kind === 'resolving' ? (<div><Button variant="default" onClick={cancelResolve}><Trans>Cancel</Trans></Button></div>) : (
+            <Text size="xs" c="var(--ink-3)"><Trans>Keep this page open until it finishes. Leaving it stops the import; run it again to carry on.</Trans></Text>
           )}
         </Stack>
       </Panel>
     )
   }
-
   return (
     <Panel>
       <Stack gap="sm">
         <FileInput
           label={t`Mihon backup`}
           description={t`In Mihon, open More > Settings > Data and storage > Create backup, then choose the .tachibk file it makes. Only manga in your library are imported.`}
-          placeholder={t`Choose a .tachibk file`}
-          accept=".tachibk,.proto.gz,.gz"
-          leftSection={<IconFileZip size={16} />}
-          value={file}
-          onChange={(f) => {
-            setFile(f)
-            setError(null)
-            setParsed(null)
-          }}
-          clearable
+          placeholder={t`Choose a .tachibk file`} accept=".tachibk,.proto.gz,.gz" leftSection={<IconFileZip size={16} />} value={file}
+          onChange={(f) => { setFile(f); setError(null); setParsed(null) }} clearable
         />
-        {error && (
-          <Callout tone="danger" role="alert">
-            {error}
-          </Callout>
-        )}
+        {error && (<Callout tone="danger" role="alert"> {error} </Callout>)}
         {parsed && parsed.manga.length === 0 && (
           <Text size="sm" c="var(--ink-2)">
             <Plural
@@ -314,11 +201,7 @@ export function MihonImport() {
             />
           </Text>
         )}
-        <div>
-          <Button disabled={!file} loading={parse.isPending} onClick={startParse}>
-            <Trans>Read backup</Trans>
-          </Button>
-        </div>
+        <div><Button disabled={!file} loading={parse.isPending} onClick={startParse}><Trans>Read backup</Trans></Button></div>
       </Stack>
     </Panel>
   )

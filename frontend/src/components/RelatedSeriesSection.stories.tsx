@@ -6,16 +6,12 @@ import { uiSettings } from '../../.storybook/mocks/shared'
 import { noRole, seeRole, seeText } from '../../.storybook/storyHelpers'
 import { RelatedSeriesSection } from './RelatedSeriesSection'
 
-const meta = {
-  component: RelatedSeriesSection, tags: ['ai-generated'], args: { seriesId: 1 }, parameters: { layout: 'padded', msw: seriesMsw() },
-} satisfies Meta<typeof RelatedSeriesSection>
+const meta = { component: RelatedSeriesSection, tags: ['ai-generated'], args: { seriesId: 1 }, parameters: { layout: 'padded', msw: seriesMsw() } } satisfies Meta<typeof RelatedSeriesSection>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = { play: async ({ canvas }) => { await seeRole(canvas, 'heading', 'Related series'); await seeText(canvas, 'Sequel', 'Spin-off', 'Side story') } }
 export const NothingRelated: Story = {
-  parameters: { msw: seriesMsw(getJson('/series/:id/related', [])) },
-  play: async ({ canvasElement }) => { await expect(canvasElement.querySelector('h2, h3')).toBeNull() },
+  parameters: { msw: seriesMsw(getJson('/series/:id/related', [])) }, play: async ({ canvasElement }) => { await expect(canvasElement.querySelector('h2, h3')).toBeNull() },
 }
 export const HiddenInSettings: Story = {
   parameters: { msw: seriesMsw(getJson('/settings/ui', { ...uiSettings, seriesSections: { related: false, similar: true } })) },

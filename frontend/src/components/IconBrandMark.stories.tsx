@@ -3,13 +3,9 @@ import { expect, waitFor } from 'storybook/test'
 import { IconBrandMark, type BrandMood } from './IconBrandMark'
 
 const MOODS: BrandMood[] = ['awake', 'asleep', 'asking', 'pleased']
-const meta = {
-  component: IconBrandMark, tags: ['ai-generated'], args: { size: 96 },
-  argTypes: { mood: { control: 'select', options: MOODS } },
-} satisfies Meta<typeof IconBrandMark>
+const meta = { component: IconBrandMark, tags: ['ai-generated'], args: { size: 96 }, argTypes: { mood: { control: 'select', options: MOODS } } } satisfies Meta<typeof IconBrandMark>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const AllMoods: Story = {
   render: (args) => (
     <div style={{ display: 'flex', gap: 32 }}>

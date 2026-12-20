@@ -10,7 +10,6 @@ const meta = {
 } satisfies Meta<typeof SeriesReadingPanel>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = {
   play: async ({ canvas }) => {
     await seeRole(canvas, 'heading', 'Your reading')
@@ -20,8 +19,7 @@ export const Default: Story = {
   },
 }
 export const CaughtUp: Story = {
-  args: { estimate: null },
-  play: async ({ canvas }) => { await seeText(canvas, '11h 44m'); await noText(canvas, 'Time to finish') },
+  args: { estimate: null }, play: async ({ canvas }) => { await seeText(canvas, '11h 44m'); await noText(canvas, 'Time to finish') },
 }
 export const NoTimeline: Story = {
   args: { stats: { ...seriesReadingStats, sittings: 0, timeline: [], chapterMedianSeconds: null }, estimate: null },
@@ -31,9 +29,7 @@ export const MonthlyHistory: Story = {
   args: {
     stats: {
       ...seriesReadingStats, bucketUnit: 'month',
-      timeline: [0, 3600, 7200, 5400, 0, 0, 1800, 9000, 12000, 6000, 4000, 2400].map((seconds, i) => ({
-        bucket: i === 0 ? '2025-12' : `2026-${String(i).padStart(2, '0')}`, seconds,
-      })),
+      timeline: [0, 3600, 7200, 5400, 0, 0, 1800, 9000, 12000, 6000, 4000, 2400].map((seconds, i) => ({ bucket: i === 0 ? '2025-12' : `2026-${String(i).padStart(2, '0')}`, seconds })),
     },
   },
   play: async ({ canvas }) => { await seeRole(canvas, 'list', 'Time per month'); await seeText(canvas, 'This month: 40m') },

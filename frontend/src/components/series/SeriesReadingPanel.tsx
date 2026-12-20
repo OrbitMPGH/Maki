@@ -11,25 +11,10 @@ import { relativeTime } from '../ui/time'
 import { Tooltip } from '../ui/Tooltip'
 
 export interface ReadTimeEstimate {
-  seconds: number
-  remainingChapters: number
-  style: 'scrolling' | 'paged'
-  sampleChapters: number
-  seriesSpecific: boolean
+  seconds: number; remainingChapters: number; style: 'scrolling' | 'paged'; sampleChapters: number; seriesSpecific: boolean;
 }
 
-/**
- * "Your reading" on the series Details tab: time spent in the built-in reader, pace, time left and
- * a per-week (or per-month) bar strip. The caller renders it only when there are stats, so a series
- * read in another app has no panel rather than an empty one.
- */
-export function SeriesReadingPanel({
-  stats,
-  estimate,
-}: {
-  stats: SeriesReadingStats
-  estimate: ReadTimeEstimate | null
-}) {
+export function SeriesReadingPanel({ stats, estimate }:  { stats: SeriesReadingStats; estimate: ReadTimeEstimate | null }) {
   const figures: Figure[] = [
     {
       label: t`Time read`,
@@ -43,9 +28,7 @@ export function SeriesReadingPanel({
   if (stats.chapterMedianSeconds != null) {
     const usual = stats.elsewhereMedianSeconds
     figures.push({
-      label: t`Per chapter`,
-      value: formatReadingTime(stats.chapterMedianSeconds),
-      hint: usual != null ? t`Usually ${formatReadingTime(usual)} in other series` : undefined,
+      label: t`Per chapter`, value: formatReadingTime(stats.chapterMedianSeconds), hint: usual != null ? t`Usually ${formatReadingTime(usual)} in other series` : undefined,
     })
   }
   if (estimate) {
@@ -53,44 +36,26 @@ export function SeriesReadingPanel({
     const chaptersLeft = plural(remainingChapters, { one: '# chapter left', other: '# chapters left' })
     const readingTime = formatReadingTime(estimate.seconds)
     figures.push({
-      label: t`Time to finish`,
-      value: t`About ${readingTime}`,
+      label: t`Time to finish`, value: t`About ${readingTime}`,
       hint: estimate.style === 'scrolling' ? t`${chaptersLeft} at your scrolling pace` : t`${chaptersLeft} at your paged pace`,
     })
   }
   const lastRead = relativeTime(stats.lastReadAt)
-  figures.push({
-    label: t`Reading since`,
-    value: formatRecentDate(stats.firstReadAt),
-    hint: t`Last read ${lastRead}`,
-  })
-
+  figures.push({ label: t`Reading since`, value: formatRecentDate(stats.firstReadAt), hint: t`Last read ${lastRead}`, })
   return (
     <Panel className="series-detail-reading-panel series-machine">
-      <PanelTitle order={2} icon={IconClock}>
-        {t`Your reading`}
-      </PanelTitle>
+      <PanelTitle order={2} icon={IconClock}>{t`Your reading`}</PanelTitle>
       <FigureStrip figures={figures} flush className="series-reading-figures" />
       {stats.timeline.length > 0 && <ReadingTimeline stats={stats} />}
     </Panel>
   )
 }
 
-/**
- * The last line of the series band's Progress card. Nothing at all for a series with no reading
- * recorded and no pace to estimate from, so the card ends on its bars.
- */
 export function ReadingFootLine({ firstReadAt, estimate }: { firstReadAt: string | null; estimate: ReadTimeEstimate | null }) {
   if (!firstReadAt && !estimate) return null
   const since = firstReadAt ? formatRecentDate(firstReadAt) : null
   const toFinish = estimate ? formatReadingTime(estimate.seconds) : null
-
-  return (
-    <div className="series-progress-foot tnum">
-      {since && <span>{t`Reading since ${since}`}</span>}
-      {toFinish && <span>{t`About ${toFinish} to finish`}</span>}
-    </div>
-  )
+  return <div className="series-progress-foot tnum">{since && <span>{t`Reading since ${since}`}</span>} {toFinish && <span>{t`About ${toFinish} to finish`}</span>}</div>
 }
 
 function ReadingTimeline({ stats }: { stats: SeriesReadingStats }) {
@@ -100,13 +65,9 @@ function ReadingTimeline({ stats }: { stats: SeriesReadingStats }) {
   const current = timeline[timeline.length - 1]
   const currentTime = formatTimeSpent(current.seconds)
   const title = weekly ? t`Time per week` : t`Time per month`
-
   return (
     <div className="series-reading-timeline">
-      <div className="series-reading-timeline-head">
-        <span>{title}</span>
-        <span className="tnum">{weekly ? t`This week: ${currentTime}` : t`This month: ${currentTime}`}</span>
-      </div>
+      <div className="series-reading-timeline-head"><span>{title}</span><span className="tnum">{weekly ? t`This week: ${currentTime}` : t`This month: ${currentTime}`}</span></div>
       <div className="series-reading-bars" role="list" aria-label={title}>
         {timeline.map((b, i) => {
           const label = formatStatsBucket(b.bucket)
@@ -117,9 +78,7 @@ function ReadingTimeline({ stats }: { stats: SeriesReadingStats }) {
               <div className="series-reading-bar-slot" role="listitem">
                 <VisuallyHidden>{tip}</VisuallyHidden>
                 <div
-                  className="series-reading-bar"
-                  data-empty={b.seconds === 0 || undefined}
-                  data-current={i === timeline.length - 1 || undefined}
+                  className="series-reading-bar" data-empty={b.seconds === 0 || undefined} data-current={i === timeline.length - 1 || undefined}
                   style={b.seconds > 0 ? { height: `${Math.max(6, (b.seconds / max) * 100)}%` } : undefined}
                 />
               </div>
@@ -127,10 +86,7 @@ function ReadingTimeline({ stats }: { stats: SeriesReadingStats }) {
           )
         })}
       </div>
-      <div className="series-reading-timeline-axis tnum">
-        <span>{formatStatsBucket(timeline[0].bucket)}</span>
-        <span>{formatStatsBucket(current.bucket)}</span>
-      </div>
+      <div className="series-reading-timeline-axis tnum"><span>{formatStatsBucket(timeline[0].bucket)}</span><span>{formatStatsBucket(current.bucket)}</span></div>
     </div>
   )
 }

@@ -7,7 +7,6 @@ import { LightActionIcon, LightBadge, LightGroup, LightStack, LightSwitch, Light
 const meta = { component: LightBadge, tags: ['ai-generated'], args: { color: 'teal', children: 'Downloaded' } } satisfies Meta<typeof LightBadge>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Badges: Story = {
   render: () => (
     <LightGroup gap={8} wrap="wrap">
@@ -37,10 +36,7 @@ export const Actions: Story = {
   ),
 }
 export const Switch: Story = {
-  render: function Render() {
-    const [on, setOn] = useState(true)
-    return <LightSwitch checked={on} disabled={false} onChange={(e) => setOn(e.currentTarget.checked)} aria-label="Wanted" />
-  },
+  render: function Render() { const [on, setOn] = useState(true); return <LightSwitch checked={on} disabled={false} onChange={(e) => setOn(e.currentTarget.checked)} aria-label="Wanted" /> },
   play: async ({ canvas, userEvent }) => {
     const toggle = await canvas.findByRole('switch', { name: 'Wanted' })
     await isChecked(canvas, 'switch', 'Wanted', true)

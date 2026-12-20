@@ -8,18 +8,13 @@ import { bodyOf, clickBtn, isEnabled, noRole, noText, openDialog, seeRoles, seeT
 import { ImportListsSection } from './ImportListsSection'
 
 const withLists = (patch: Partial<typeof importListsStatus>) => settingsMsw(getJson('/importlists', { ...importListsStatus, ...patch }))
-const meta = {
-  component: ImportListsSection, tags: ['ai-generated'], decorators: [withMaxWidth(860)],
-  parameters: { layout: 'padded', msw: settingsMsw() },
-} satisfies Meta<typeof ImportListsSection>
+const meta = { component: ImportListsSection, tags: ['ai-generated'], decorators: [withMaxWidth(860)], parameters: { layout: 'padded', msw: settingsMsw() } } satisfies Meta<typeof ImportListsSection>
 export default meta
 type Story = StoryObj<typeof meta>
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
-
 const aniListStory = (run: (ctx: PlayCtx) => Promise<void>, extra?: Omit<Story, 'play'>): Story => ({
   ...extra, play: async (ctx) => { await clickBtn(ctx.canvas, ctx.userEvent, /^AniList/); await run(ctx) },
 })
-
 export const Default: Story = {
   play: async ({ canvas, userEvent }) => {
     await seeText(canvas, /^Not connected: .*MyAnimeList/, '1 list entry could not be matched and was not added to the library.')
@@ -40,7 +35,6 @@ export const SyncEverythingConfirm = aniListStory(async ({ canvas, canvasElement
 })
 export const RunNow = aniListStory(async ({ canvas, userEvent }) => { await clickBtn(canvas, userEvent, 'Run now'); await isEnabled(canvas, 'button', 'Run now') })
 export const ReaderFilesRequests = aniListStory(async ({ canvas }) => { await seeText(canvas, 'Entries are filed as requests for an admin to approve.') }, { parameters: { auth: 'reader' } })
-
 let lastEntryRetried = false
 export const ResolvingTheLastEntryClosesTheReview: Story = {
   beforeEach: () => { lastEntryRetried = false },

@@ -6,7 +6,6 @@ import { RatingCheckpointPrompt } from './RatingCheckpointPrompt'
 const meta = { component: RatingCheckpointPrompt, tags: ['ai-generated'], args: { checkpoint: 'hooked', onRate: fn(), onDismiss: fn() } } satisfies Meta<typeof RatingCheckpointPrompt>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Hooked: Story = { play: async ({ canvas }) => { await seeText(canvas, 'How is it going so far?'); await noRole(canvas, 'button', /Still a/) } }
 export const CaughtUpKeepsTheScore: Story = {
   args: { checkpoint: 'caughtUp', soFar: 7 },

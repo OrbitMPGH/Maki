@@ -9,23 +9,17 @@ const meta = {
   tags: ['ai-generated'],
   parameters: { layout: 'padded' },
   args: {
-    id: 'example',
-    title: 'Download queue',
-    description: 'How many chapters download at once and what happens when one fails.',
-    children: <Switch label="Retry failed downloads" defaultChecked />,
+    id: 'example', title: 'Download queue', description: 'How many chapters download at once and what happens when one fails.', children: <Switch label="Retry failed downloads" defaultChecked />,
   },
   decorators: [withMaxWidth(760)],
 } satisfies Meta<typeof SettingsSection>
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Clean: Story = {
   play: async ({ canvas }) => { await seeRole(canvas, 'heading', 'Download queue'); await noText(canvas, 'Unsaved') },
 }
-export const WithHeadingActions: Story = {
-  args: { actions: <Button size="xs" variant="default">New profile</Button> },
-}
+export const WithHeadingActions: Story = { args: { actions: <Button size="xs" variant="default">New profile</Button> } }
 export const Dirty: Story = {
   args: { dirty: true, onSave: fn(), onDiscard: fn() },
   play: async ({ args, canvas, userEvent }) => {
@@ -36,17 +30,10 @@ export const Dirty: Story = {
     await expect(args.onDiscard).toHaveBeenCalledOnce()
   },
 }
-export const Saving: Story = {
-  args: { dirty: true, saving: true, onSave: fn(), onDiscard: fn() },
-  play: async ({ canvas }) => { await isDisabled(canvas, 'button', 'Discard') },
-}
-export const SaveDisabled: Story = {
-  args: { dirty: true, saveDisabled: true, onSave: fn() },
-  play: async ({ canvas }) => { await isDisabled(canvas, 'button', 'Save') },
-}
+export const Saving: Story = { args: { dirty: true, saving: true, onSave: fn(), onDiscard: fn() }, play: async ({ canvas }) => { await isDisabled(canvas, 'button', 'Discard') } }
+export const SaveDisabled: Story = { args: { dirty: true, saveDisabled: true, onSave: fn() }, play: async ({ canvas }) => { await isDisabled(canvas, 'button', 'Save') } }
 export const DirtyWithoutSaveHandlerShowsNothing: Story = {
-  args: { dirty: true },
-  play: async ({ canvas }) => { await canvas.findByRole('heading', { name: 'Download queue' }); await noText(canvas, 'Unsaved') },
+  args: { dirty: true }, play: async ({ canvas }) => { await canvas.findByRole('heading', { name: 'Download queue' }); await noText(canvas, 'Unsaved') },
 }
 export const LongDescription: Story = {
   args: {

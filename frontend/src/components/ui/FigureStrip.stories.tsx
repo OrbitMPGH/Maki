@@ -4,7 +4,6 @@ import { noText, seeText, type Scope } from '../../../.storybook/storyHelpers'
 import { FigureStrip } from './FigureStrip'
 
 const itemOf = (c: Scope, label: string) => c.getByText(label).closest('.figure-strip-item')
-
 const meta = {
   component: FigureStrip, tags: ['ai-generated'],
   args: { figures: [{ label: 'Queued', value: 12 }, { label: 'Downloading', value: 3, tone: 'info' }, { label: 'Completed', value: 1480, tone: 'ok' }, { label: 'Failed', value: 0, tone: 'danger' }] },
@@ -12,7 +11,6 @@ const meta = {
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = {
   play: async ({ canvas }) => {
     await seeText(canvas, '1,480')
@@ -30,9 +28,6 @@ export const WithDelta: Story = {
 }
 export const FormattedWithHints: Story = {
   args: { figures: [{ label: 'You finish', value: '62%', hint: '31 of 50 series' }, { label: 'Typical chapter', value: '-', zero: true }, { label: 'Biggest day', value: '24 chapters' }] },
-  play: async ({ canvas }) => {
-    await seeText(canvas, '31 of 50 series')
-    await waitFor(() => expect(itemOf(canvas, 'Typical chapter')).toHaveAttribute('data-zero', 'true'))
-  },
+  play: async ({ canvas }) => { await seeText(canvas, '31 of 50 series'); await waitFor(() => expect(itemOf(canvas, 'Typical chapter')).toHaveAttribute('data-zero', 'true')) },
 }
 export const Loading: Story = { args: { loading: true }, play: async ({ canvas }) => { await seeText(canvas, 'Completed'); await noText(canvas, '1,480') } }

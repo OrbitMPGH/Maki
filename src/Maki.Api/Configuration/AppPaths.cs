@@ -1,28 +1,21 @@
 namespace Maki.Api.Configuration;
 
 // State root resolution: MAKI_CONFIG_DIR, else /config (Docker), else per-user AppData\Maki.
-public class AppPaths
-{
+public class AppPaths {
     public const string SharedDumpVariable = "MAKI_SHARED_DUMP_DIR";
-
     public AppPaths() : this(Resolve(), Environment.GetEnvironmentVariable(SharedDumpVariable)) { }
-
-    public AppPaths(string configDir, string? sharedDumpDir = null)
-    {
+    public AppPaths(string configDir, string? sharedDumpDir = null) {
         ConfigDir = configDir;
         SharesMangaBakaDump = !string.IsNullOrWhiteSpace(sharedDumpDir)
             && !string.Equals(Path.GetFullPath(sharedDumpDir).TrimEnd('\\', '/'),
                 Path.GetFullPath(configDir).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
         MangaBakaDbPath = Path.Combine(SharesMangaBakaDump ? sharedDumpDir! : ConfigDir, "mangabaka.db");
-
         foreach (var dir in (string[])[ConfigDir, DataProtectionKeysDir, LogDir, CacheDir, MediaCoverDir, BackupDir])
             Directory.CreateDirectory(dir);
     }
 
     internal static string ResolveConfigDir() => Resolve();
-
-    private static string Resolve()
-    {
+    private static string Resolve() {
         var configured = Environment.GetEnvironmentVariable("MAKI_CONFIG_DIR");
         if (!string.IsNullOrWhiteSpace(configured)) return configured;
         return Directory.Exists("/config")

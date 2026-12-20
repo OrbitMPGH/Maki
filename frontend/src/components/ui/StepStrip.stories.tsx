@@ -8,8 +8,7 @@ const meta = {
   args: {
     label: 'Import progress',
     steps: [
-      { label: 'Scan', hint: '/library/manga', state: 'done' },
-      { label: 'Review', hint: '3 folders selected', state: 'current' },
+      { label: 'Scan', hint: '/library/manga', state: 'done' }, { label: 'Review', hint: '3 folders selected', state: 'current' },
       { label: 'Import', hint: 'Link files and report results', state: 'todo' },
     ],
   },
@@ -17,7 +16,6 @@ const meta = {
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Strip: Story = {
   play: async ({ canvas }) => {
     const items = await canvas.findAllByRole('listitem')
@@ -35,6 +33,4 @@ export const Clickable: Story = {
 export const Rail: Story = {
   args: { layout: 'rail', label: 'Setup steps', steps: [{ label: 'Welcome', state: 'done' }, { label: 'Library', hint: 'No folder yet', tone: 'warn', state: 'current' }, { label: 'Discovery', state: 'todo' }] },
 }
-export const Five: Story = {
-  args: { steps: ['Source', 'Format', 'Options', 'Estimate', 'Review'].map((label, i) => ({ label, state: i < 2 ? 'done' : i === 2 ? 'current' : 'todo' })) },
-}
+export const Five: Story = { args: { steps: ['Source', 'Format', 'Options', 'Estimate', 'Review'].map((label, i) => ({ label, state: i < 2 ? 'done' : i === 2 ? 'current' : 'todo' })) } }

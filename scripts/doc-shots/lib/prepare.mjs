@@ -1,6 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
-
 const DAY = 86400000
 const ALIGNED_KEY = 'docshots.alignedAt'
 const RUN_ENDED_KEY = 'docshots.runEndedAt'
@@ -10,9 +9,7 @@ const SKIP_TABLES = new Set(['AppConfig', 'UserSettings', 'sqlite_stat1', '__EFM
 const SKIP_COLUMNS = new Set(['AnimeSignals.StartDate', 'AnimeSignals.EndDate'])
 const STAMP = /^(\d{4})-(\d{2})-(\d{2})(?:([ T])(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?)?(Z|[+-]\d{2}:\d{2})?$/
 const FORWARD = /next|expires|until|announced|release|due|scheduled/i
-
 const sqlStamp = (ms, suffix = '') => new Date(ms).toISOString().replace('T', ' ').replace('Z', suffix)
-
 function parse(text) {
   const m = STAMP.exec(text)
   if (!m) return null
@@ -20,7 +17,6 @@ function parse(text) {
   const ms = Date.UTC(+y, +mo - 1, +d, +(h ?? 0), +(mi ?? 0), +(s ?? 0), frac ? Number((frac + '000').slice(0, 3)) : 0)
   return { ms, sep, hasSeconds: s !== undefined, frac, tz: tz ?? '' }
 }
-
 function format(p, ms) {
   const d = new Date(ms)
   const pad = (n, w = 2) => String(n).padStart(w, '0')
@@ -31,7 +27,6 @@ function format(p, ms) {
   if (p.frac) time += '.' + (pad(d.getUTCMilliseconds(), 3) + p.frac.slice(3)).slice(0, p.frac.length).padEnd(p.frac.length, '0')
   return `${date}${p.sep}${time}${p.tz}`
 }
-
 function shiftDates(db, aligned, runEnded, now) {
   const [lo, hi, sinceAligned, sinceRun] = [aligned - SHIFT_BEFORE, aligned + SHIFT_AFTER, now - aligned, Math.max(0, now - Math.max(runEnded, aligned))]
   let changed = 0
@@ -57,11 +52,8 @@ function shiftDates(db, aligned, runEnded, now) {
   }
   return changed
 }
-
 const getConfig = (db, key) => db.prepare('select Value from AppConfig where Key = ?').get(key)?.Value
-const setConfig = (db, key, value) =>
-  db.prepare('insert into AppConfig (Key, Value) values (?, ?) on conflict(Key) do update set Value = excluded.Value').run(key, value)
-
+const setConfig = (db, key, value) => db.prepare('insert into AppConfig (Key, Value) values (?, ?) on conflict(Key) do update set Value = excluded.Value').run(key, value)
 function stageStates(db, states) {
   const seriesId = (title) => {
     const row = db.prepare('select Id from Series where Title like ? order by Id limit 1').get(`%${title}%`)
@@ -77,8 +69,6 @@ function stageStates(db, states) {
       }
     }
   }
-
-  // Keep only the files intentionally staged as missing; clear all other missing-file records.
   const keepMissing = new Set()
   forChapters(states.missing, (c) => { if (c.ChapterFileId) keepMissing.add(c.ChapterFileId) })
   const stale = db.prepare('select Id, ChapterFileId from HealthFiles where Size < 0').all().filter((r) => !keepMissing.has(r.ChapterFileId))
@@ -86,12 +76,8 @@ function stageStates(db, states) {
     const stmt = db.prepare(sql)
     for (const r of stale) stmt.run(r.Id)
   }
-
   const stamp = sqlStamp(Date.now())
-  const missingJson = JSON.stringify({
-    status: 'complete', hash: null, pages: [],
-    problems: [{ kind: 'missing', severity: 'error', messageKey: 'health.finding.missing', paramsJson: null }], verified: true,
-  })
+  const missingJson = JSON.stringify({ status: 'complete', hash: null, pages: [], problems: [{ kind: 'missing', severity: 'error', messageKey: 'health.finding.missing', paramsJson: null }], verified: true })
   forChapters(states.missing, (c) => {
     if (!c.ChapterFileId || db.prepare('select 1 from HealthFiles where ChapterFileId = ?').get(c.ChapterFileId)) return
     const f = db.prepare('select RelativePath, SeriesId from ChapterFiles where Id = ?').get(c.ChapterFileId)
@@ -108,7 +94,6 @@ function stageStates(db, states) {
        values (?, ?, 'missing', 'error', '', 'open', ?, 'health.finding.missing', null)`,
     ).run(hf.Id, hf.Version, stamp)
   }
-
   const removedAt = sqlStamp(Date.now() - 2 * DAY, '0000')
   forChapters(states.removed, (c) => {
     if (c.ChapterFileId) {
@@ -120,14 +105,10 @@ function stageStates(db, states) {
   })
   forChapters(states.delisted, (c) => db.prepare('update Chapters set DelistedAt = coalesce(DelistedAt, ?) where Id = ?').run(removedAt, c.Id))
   forChapters(states.wanted, (c) => { if (!c.ChapterFileId) db.prepare('update Chapters set Wanted = 1 where Id = ?').run(c.Id) })
-
   const archivedAt = sqlStamp(Date.now() - 5 * DAY, '0000')
-  for (const title of states.archived ?? []) {
-    db.prepare('update Series set ArchivedAt = coalesce(ArchivedAt, ?), ArchivedByUserId = coalesce(ArchivedByUserId, 1) where Id = ?').run(archivedAt, seriesId(title))
-  }
+  for (const title of states.archived ?? []) { db.prepare('update Series set ArchivedAt = coalesce(ArchivedAt, ?), ArchivedByUserId = coalesce(ArchivedByUserId, 1) where Id = ?').run(archivedAt, seriesId(title)) }
   return [`cleared ${stale.length} missing-file records`]
 }
-
 function quietTrackers(db, now) {
   setConfig(db, 'scrobble.lastsyncat', new Date(now).toISOString())
   setConfig(db, 'mangabaka.dumprefreshedat', new Date(now - DAY).toISOString())
@@ -140,7 +121,6 @@ function quietTrackers(db, now) {
   const inbox = db.prepare('delete from UserNotifications where MessageKey is not null').run().changes
   return `quietened trackers (${fixed} states, ${dropped} log errors) and the inbox (${inbox} added by runs)`
 }
-
 export function prepare(configDir, states, now = Date.now()) {
   const db = new DatabaseSync(join(configDir, 'maki.db'))
   try {
@@ -157,17 +137,9 @@ export function prepare(configDir, states, now = Date.now()) {
   } catch (err) {
     if (db.isTransaction) db.exec('rollback')
     throw err
-  } finally {
-    db.close()
-  }
+  } finally { db.close() }
 }
-
 export function markRunEnded(configDir, at = Date.now()) {
   const db = new DatabaseSync(join(configDir, 'maki.db'))
-  try {
-    db.exec('pragma busy_timeout = 5000')
-    setConfig(db, RUN_ENDED_KEY, new Date(at).toISOString())
-  } finally {
-    db.close()
-  }
+  try { db.exec('pragma busy_timeout = 5000'); setConfig(db, RUN_ENDED_KEY, new Date(at).toISOString()) } finally { db.close() }
 }

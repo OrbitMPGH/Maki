@@ -7,10 +7,7 @@ import type { RangePreset } from './StatsRange'
 
 const meta = {
   component: RangeControl, tags: ['ai-generated'],
-  args: {
-    preset: '30d', year: 2026, month: null, yearOptions: ['2024', '2025', '2026'], size: 'sm',
-    onPresetChange: () => {}, onYearChange: () => {}, onMonthChange: () => {},
-  },
+  args: { preset: '30d', year: 2026, month: null, yearOptions: ['2024', '2025', '2026'], size: 'sm', onPresetChange: () => {}, onYearChange: () => {}, onMonthChange: () => {} },
   render: function Render(args) {
     const [preset, setPreset] = useState<RangePreset>(args.preset)
     const [year, setYear] = useState(args.year)
@@ -20,7 +17,6 @@ const meta = {
 } satisfies Meta<typeof RangeControl>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Presets: Story = {
   play: async ({ canvas, userEvent }) => { await clickText(canvas, userEvent, '90 days'); await isChecked(canvas, 'radio', '90 days'); await noRole(canvas, 'combobox', 'Year') },
 }

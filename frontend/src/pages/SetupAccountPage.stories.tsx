@@ -13,17 +13,11 @@ async function fillPasswords(canvas: Scope, user: TypeUser, submit = true) {
   if (submit) await clickBtn(canvas, user, 'Create account')
 }
 const submitStory = (handler: ReturnType<typeof postJson>, check: (c: Scope) => Promise<void>): Story => ({
-  parameters: { msw: [handler] },
-  play: async ({ canvas, userEvent }) => { await fillPasswords(canvas, userEvent); await check(canvas) },
+  parameters: { msw: [handler] }, play: async ({ canvas, userEvent }) => { await fillPasswords(canvas, userEvent); await check(canvas) },
 })
-
-const meta = {
-  component: SetupAccountPage, tags: ['ai-generated'],
-  parameters: { layout: 'fullscreen', auth: 'signedOut' },
-} satisfies Meta<typeof SetupAccountPage>
+const meta = { component: SetupAccountPage, tags: ['ai-generated'], parameters: { layout: 'fullscreen', auth: 'signedOut' } } satisfies Meta<typeof SetupAccountPage>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = {
   play: async ({ canvas }) => {
     await seeRole(canvas, 'heading', 'Create your account')

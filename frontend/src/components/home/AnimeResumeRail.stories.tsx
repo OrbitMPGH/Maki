@@ -6,15 +6,11 @@ import { animeResumeAllPage, animeResumeItems } from '../../../.storybook/mocks/
 import { bodyOf, calledWith, clickBtn, clickRole, seeRole, seeText } from '../../../.storybook/storyHelpers'
 import { AnimeResumeExpandModal, AnimeResumeRail } from './AnimeResumeRail'
 
-const meta = {
-  component: AnimeResumeRail, tags: ['ai-generated'], args: { items: animeResumeItems, onOpen: fn() }, parameters: { layout: 'padded' },
-} satisfies Meta<typeof AnimeResumeRail>
+const meta = { component: AnimeResumeRail, tags: ['ai-generated'], args: { items: animeResumeItems, onOpen: fn() }, parameters: { layout: 'padded' } } satisfies Meta<typeof AnimeResumeRail>
 export default meta
 type Story = StoryObj<typeof meta>
-
 const renderModal: Story['render'] = (args) => <AnimeResumeExpandModal opened onClose={fn()} onOpen={args.onOpen} />
 const dismissed = new Set<number>()
-
 export const Default: Story = {
   play: async ({ canvas }) => { await waitFor(() => expect(canvas.getByRole('link', { name: /Clockwork Tea House/ })).toHaveAttribute('href', '/series/7')) },
 }
@@ -53,12 +49,10 @@ export const NotReadingFromExpandedModal: Story = {
 }
 export const LibraryOnly: Story = { args: { items: animeResumeItems.filter((i) => i.seriesId != null) } }
 export const ExpandedModal: Story = {
-  render: renderModal,
-  play: async ({ canvasElement }) => { const b = bodyOf(canvasElement); await seeText(b, '9 titles'); await seeRole(b, 'dialog') },
+  render: renderModal, play: async ({ canvasElement }) => { const b = bodyOf(canvasElement); await seeText(b, '9 titles'); await seeRole(b, 'dialog') },
 }
 export const ExpandedModalLoading: Story = { parameters: { msw: [getHang('/home/from-anime')] }, render: renderModal }
 export const ExpandedModalFailed: Story = {
-  parameters: { msw: [getFail('/home/from-anime')] }, render: renderModal,
-  play: async ({ canvasElement }) => { await seeText(bodyOf(canvasElement), /couldn't load this rail/i) },
+  parameters: { msw: [getFail('/home/from-anime')] }, render: renderModal, play: async ({ canvasElement }) => { await seeText(bodyOf(canvasElement), /couldn't load this rail/i) },
 }
 export const ExpandedModalEmpty: Story = { parameters: { msw: [getJson('/home/from-anime', { items: [], total: 0 })] }, render: renderModal }

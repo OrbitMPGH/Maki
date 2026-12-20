@@ -4,23 +4,13 @@ import { SETTINGS_ENTRIES, SETTINGS_ENTRY_ALIASES, SETTINGS_TAB_ALIASES, type Se
 
 type TabSection = ComponentType<{ id: string }>
 
-/**
- * A tab's cards as one lazy chunk. Once the chunk is in, the cards render straight from it, so a tab
- * warmed ahead of the switch never passes through the Suspense fallback.
- */
 function tabChunk(load: () => Promise<{ default: TabSection }>) {
   let resolved: TabSection | null = null
   let pending: Promise<{ default: TabSection }> | null = null
   const loadOnce = () => {
     pending ??= load().then(
-      (mod) => {
-        resolved = mod.default
-        return mod
-      },
-      (err) => {
-        pending = null
-        throw err
-      },
+      (mod) => { resolved = mod.default; return mod },
+      (err) => { pending = null; throw err },
     )
     return pending
   }
@@ -28,21 +18,13 @@ function tabChunk(load: () => Promise<{ default: TabSection }>) {
   const Section = (props: { id: string }) => createElement(resolved ?? Lazy, props)
   return { Section, warm: () => (resolved ? Promise.resolve(true) : warmChunk(loadOnce)) }
 }
-
 export const TAB_CHUNKS: Partial<Record<SettingsTabKey, ReturnType<typeof tabChunk>>> = {
-  preferences: tabChunk(() => import('./tabs/PreferencesTabSection')),
-  reading: tabChunk(() => import('./tabs/ReadingTabSection')),
-  library: tabChunk(() => import('./tabs/LibraryTabSection')),
-  downloads: tabChunk(() => import('./tabs/DownloadsTabSection')),
-  integrations: tabChunk(() => import('./tabs/IntegrationsTabSection')),
-  users: tabChunk(() => import('./tabs/UsersTabSection')),
+  preferences: tabChunk(() => import('./tabs/PreferencesTabSection')), reading: tabChunk(() => import('./tabs/ReadingTabSection')),
+  library: tabChunk(() => import('./tabs/LibraryTabSection')), downloads: tabChunk(() => import('./tabs/DownloadsTabSection')),
+  integrations: tabChunk(() => import('./tabs/IntegrationsTabSection')), users: tabChunk(() => import('./tabs/UsersTabSection')),
   system: tabChunk(() => import('./tabs/SystemTabSection')),
 }
 
-/**
- * The route loader waits on this, so a direct link to a tab mounts its cards rather than a column of
- * placeholders. Only the tab the address names; the rest are warmed once the page is up.
- */
 export function settingsTabReady(): Promise<unknown> {
   if (!window.location.pathname.endsWith('/settings')) return Promise.resolve()
   const params = new URLSearchParams(window.location.search)
@@ -53,7 +35,6 @@ export function settingsTabReady(): Promise<unknown> {
   return TAB_CHUNKS[key as SettingsTabKey]?.warm() ?? Promise.resolve()
 }
 
-/** Fetches the other tabs' chunks one at a time while idle, so a tab switch lands on its cards. */
 export function useWarmSettingsTabs() {
   useEffect(() => {
     if (skipSpeculativeFetch()) return
@@ -62,14 +43,9 @@ export function useWarmSettingsTabs() {
     let cancelIdle = () => {}
     const next = (i: number) => {
       if (cancelled || i >= queue.length) return
-      cancelIdle = whenIdle(() => {
-        if (!cancelled) void queue[i]!.warm().finally(() => next(i + 1))
-      })
+      cancelIdle = whenIdle(() => { if (!cancelled) void queue[i]!.warm().finally(() => next(i + 1)) })
     }
     next(0)
-    return () => {
-      cancelled = true
-      cancelIdle()
-    }
+    return () => { cancelled = true; cancelIdle() }
   }, [])
 }

@@ -10,9 +10,7 @@ const raw =
   'After his senpai vanishes during the Sengoku period, a shy kouhai named Shota Aikawa joins a wandering ronin. ' +
   'The senpai left one clue: a scroll from **Hanagumo Youkai Kitan**, and a note that the qi of the mountain is failing. ' +
   'Ritsu Sengoku, a rival from his old dojo, follows them.'
-const tags: MangaBakaTag[] = (
-  [['Older Uke Younger Seme', 'core'], ['Senpai-Kouhai Relationship', 'defining'], ['Travel', 'defining'], ['Shounen', 'recurrent']] as const
-).map(([name, weight]) => ({ name, weight, description: null, isSpoiler: false }))
+const tags: MangaBakaTag[] = ([['Older Uke Younger Seme', 'core'], ['Senpai-Kouhai Relationship', 'defining'], ['Travel', 'defining'], ['Shounen', 'recurrent']] as const).map(([name, weight]) => ({ name, weight, description: null, isSpoiler: false }))
 const Demo = ({ seriesTags }: { seriesTags: string[] }) => (
   <div style={{ maxWidth: 640, display: 'grid', gap: 24 }}>
     <Text size="sm" c="var(--ink-3)" style={{ lineHeight: 1.66 }}><GlossaryText text={raw.replace(/\*\*/g, '')} tags={seriesTags} raw={raw} /></Text>
@@ -23,7 +21,6 @@ const meta = { component: Demo, tags: ['ai-generated'], args: { seriesTags: tags
 export default meta
 type Story = StoryObj<typeof meta>
 const underlined = (root: HTMLElement) => [...root.querySelectorAll('.gloss-word')].map((el) => el.textContent)
-
 export const Synopsis: Story = {
   play: async ({ canvas, canvasElement }) => {
     await canvas.findByText('senpai')
@@ -53,12 +50,10 @@ export const KeyboardToggle: Story = {
   },
 }
 export const MartialArtsSeries: Story = {
-  args: { seriesTags: [...tags.map((t) => t.name), 'Martial Arts'] },
-  play: async ({ canvas }) => { await waitFor(() => expect(canvas.getByText('qi')).toHaveClass('gloss-word')) },
+  args: { seriesTags: [...tags.map((t) => t.name), 'Martial Arts'] }, play: async ({ canvas }) => { await waitFor(() => expect(canvas.getByText('qi')).toHaveClass('gloss-word')) },
 }
 const edgeRaw = "He reads **senpai** stories and greets his senpai's friend. Not mahou. shoujo manga is fine. Set **in** a ronin town, it is a boys-love story."
 const Edges = () => <Text size="sm"><GlossaryText text={edgeRaw.replace(/\*\*/g, '')} tags={[]} raw={edgeRaw} /></Text>
 export const MatcherEdges: StoryObj<typeof Edges> = {
-  render: () => <Edges />,
-  play: async ({ canvasElement }) => { await waitFor(() => expect(underlined(canvasElement)).toEqual(['senpai', 'shoujo', 'ronin', 'boys-love'])) },
+  render: () => <Edges />, play: async ({ canvasElement }) => { await waitFor(() => expect(underlined(canvasElement)).toEqual(['senpai', 'shoujo', 'ronin', 'boys-love'])) },
 }

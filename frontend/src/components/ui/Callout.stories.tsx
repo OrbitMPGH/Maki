@@ -5,17 +5,12 @@ import { rolePlay, textPlay } from '../../../.storybook/storyHelpers'
 import { IconLink } from '../../lib/icons'
 import { Callout } from './Callout'
 
-const meta = {
-  component: Callout, tags: ['ai-generated'],
-  args: { children: "2 files in the series folder aren't linked to any chapter." },
-} satisfies Meta<typeof Callout>
+const meta = { component: Callout, tags: ['ai-generated'], args: { children: "2 files in the series folder aren't linked to any chapter." } } satisfies Meta<typeof Callout>
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Warn: Story = {
-  args: { tone: 'warn', icon: IconLink, role: 'status' },
-  play: async ({ canvas }) => { await expect(await canvas.findByRole('status')).toHaveAttribute('data-tone', 'warn') },
+  args: { tone: 'warn', icon: IconLink, role: 'status' }, play: async ({ canvas }) => { await expect(await canvas.findByRole('status')).toHaveAttribute('data-tone', 'warn') },
 }
 export const WithActions: Story = {
   args: { tone: 'warn', icon: IconLink, actions: <><Button size="xs" variant="default">Relink files</Button><Button size="xs" variant="subtle">Link by hand</Button></> },

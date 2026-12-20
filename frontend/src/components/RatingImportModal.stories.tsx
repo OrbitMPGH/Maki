@@ -5,25 +5,17 @@ import { importEmpty, importFailed, importReady, importRunning, ratingImportHand
 import { bodyOf, clickBtn, clickRole, isDisabled, isEnabled, noRole, seeRole, seeText, type Scope } from '../../.storybook/storyHelpers'
 import { RatingImportModal } from './RatingImportModal'
 
-const meta = {
-  component: RatingImportModal, tags: ['ai-generated'], parameters: { layout: 'fullscreen' },
-  args: { service: 'anilist', label: 'AniList', opened: true, onClose: fn() },
-} satisfies Meta<typeof RatingImportModal>
+const meta = { component: RatingImportModal, tags: ['ai-generated'], parameters: { layout: 'fullscreen' }, args: { service: 'anilist', label: 'AniList', opened: true, onClose: fn() } } satisfies Meta<typeof RatingImportModal>
 export default meta
 type Story = StoryObj<typeof meta>
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
-
 const modal = (run: (b: Scope, u: PlayCtx['userEvent'], onClose: PlayCtx['args']['onClose']) => Promise<unknown>, extra?: Partial<Story>): Story => ({
-  ...extra,
-  play: async ({ args, canvasElement, userEvent }) => { await run(bodyOf(canvasElement), userEvent, args.onClose) },
+  ...extra, play: async ({ args, canvasElement, userEvent }) => { await run(bodyOf(canvasElement), userEvent, args.onClose) },
 })
 const importState = (data: Parameters<typeof ratingImportHandlers>[0], text: string | RegExp, retry = false) => modal(async (b) => {
   await seeText(b, text); if (retry) await seeRole(b, 'button', 'Retry')
 }, { parameters: { msw: ratingImportHandlers(data) } })
-
-export const Ready = modal(async (b) => {
-  await seeRole(b, 'dialog', 'Import ratings from AniList'); await seeText(b, '6 of 6 selected'); await isEnabled(b, 'button', 'Apply 6')
-})
+export const Ready = modal(async (b) => { await seeRole(b, 'dialog', 'Import ratings from AniList'); await seeText(b, '6 of 6 selected'); await isEnabled(b, 'button', 'Apply 6') })
 export const ApplyingASelection = modal(async (b, u, onClose) => {
   await b.findByText('6 of 6 selected')
   await clickRole(b, u, 'checkbox', 'Lanterns Over Kasumi'); await clickRole(b, u, 'checkbox', 'Snowfield Letters')

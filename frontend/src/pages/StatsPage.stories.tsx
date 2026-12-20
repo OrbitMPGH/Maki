@@ -4,18 +4,11 @@ import { statsPageBase } from '../../.storybook/mocks/insights'
 import { bodyOf, clickRole, isChecked, isEnabled, noRole, rolePlay, route, seeRole, seeText } from '../../.storybook/storyHelpers'
 import StatsPage from './StatsPage'
 
-const meta = {
-  component: StatsPage, tags: ['ai-generated'],
-  parameters: { layout: 'fullscreen', ...route('/stats'), msw: statsPageBase() },
-} satisfies Meta<typeof StatsPage>
+const meta = { component: StatsPage, tags: ['ai-generated'], parameters: { layout: 'fullscreen', ...route('/stats'), msw: statsPageBase() } } satisfies Meta<typeof StatsPage>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = {
-  play: async ({ canvas }) => {
-    await seeRole(canvas, 'heading', 'Stats')
-    await seeText(canvas, 'Day by day', 'Hour of day and weekday', 'Finish rate', 'Growth', 'Level 12')
-  },
+  play: async ({ canvas }) => { await seeRole(canvas, 'heading', 'Stats'); await seeText(canvas, 'Day by day', 'Hour of day and weekday', 'Finish rate', 'Growth', 'Level 12') },
 }
 export const AdminReaderPicker: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -27,15 +20,10 @@ export const AdminReaderPicker: Story = {
   },
 }
 export const Reader: Story = {
-  parameters: { auth: 'reader', msw: statsPageBase() },
-  play: async ({ canvas }) => { await seeText(canvas, 'Day by day'); await noRole(canvas, 'combobox', 'Reader') },
+  parameters: { auth: 'reader', msw: statsPageBase() }, play: async ({ canvas }) => { await seeText(canvas, 'Day by day'); await noRole(canvas, 'combobox', 'Reader') },
 }
 export const AllTime: Story = {
-  play: async ({ canvas, userEvent }) => {
-    await clickRole(canvas, userEvent, 'radio', 'All time')
-    await isChecked(canvas, 'radio', 'All time')
-    await seeText(canvas, 'Day by day')
-  },
+  play: async ({ canvas, userEvent }) => { await clickRole(canvas, userEvent, 'radio', 'All time'); await isChecked(canvas, 'radio', 'All time'); await seeText(canvas, 'Day by day') },
 }
 export const YearDrillDown: Story = {
   play: async ({ canvas, userEvent }) => {

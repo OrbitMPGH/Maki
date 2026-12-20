@@ -1,34 +1,22 @@
-// Copies the shots the docs site uses from out/ into site/src/assets/ui/ as WebP, and removes unused ones.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadTool } from '../readme-images/chrome.mjs'
-
 const { default: sharp } = await loadTool('sharp')
 const here = dirname(fileURLToPath(import.meta.url))
 const repo = resolve(here, '..', '..')
 const docs = join(repo, 'site', 'src', 'content', 'docs')
 const assets = join(repo, 'site', 'src', 'assets', 'ui')
 const out = join(here, 'out')
-
 const walk = (dir, match) =>
-  readdirSync(dir).flatMap((name) => {
-    const p = join(dir, name)
-    return statSync(p).isDirectory() ? walk(p, match) : match.test(name) ? [p] : []
-  })
-
+  readdirSync(dir).flatMap((name) => { const p = join(dir, name); return statSync(p).isDirectory() ? walk(p, match) : match.test(name) ? [p] : [] })
 const used = new Set()
 for (const page of walk(docs, /\.mdx?$/)) {
   for (const m of readFileSync(page, 'utf8').matchAll(/assets\/ui\/([\w-]+\/[\w-]+)\.webp/g)) used.add(m[1])
 }
-
 const missing = [...used].filter((name) => !existsSync(join(out, `${name}.png`)))
-if (missing.length) {
-  console.error(`The docs use shots that out/ does not have. Run npm run shots first:\n  ${missing.join('\n  ')}`)
-  process.exit(1)
-}
-
+if (missing.length) { console.error(`The docs use shots that out/ does not have. Run npm run shots first:\n  ${missing.join('\n  ')}`); process.exit(1) }
 async function writeWithRetry(path, data) {
   for (let attempt = 1; ; attempt++) {
     try { return await writeFile(path, data) } catch (err) {
@@ -37,7 +25,6 @@ async function writeWithRetry(path, data) {
     }
   }
 }
-
 let bytes = 0
 for (const name of [...used].sort()) {
   const target = join(assets, `${name}.webp`)
@@ -46,7 +33,6 @@ for (const name of [...used].sort()) {
   await writeWithRetry(target, webp)
   bytes += webp.length
 }
-
 let removed = 0
 if (existsSync(assets)) {
   for (const file of walk(assets, /\.webp$/)) {
@@ -54,5 +40,4 @@ if (existsSync(assets)) {
     if (!used.has(name)) { await rm(file); removed++ }
   }
 }
-
 console.log(`${used.size} images written to site/src/assets/ui (${(bytes / 1048576).toFixed(1)} MB)${removed ? `, ${removed} unused removed` : ''}.`)

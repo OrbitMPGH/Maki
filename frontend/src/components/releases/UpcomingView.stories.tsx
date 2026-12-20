@@ -7,7 +7,6 @@ import { UpcomingView } from './UpcomingView'
 const meta = { component: UpcomingView, tags: ['ai-generated'] } satisfies Meta<typeof UpcomingView>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Timeline: Story = {
   play: async ({ canvas }) => {
     await waitFor(() => expect(canvas.getAllByText('Lanterns Over Kasumi').length).toBeGreaterThan(0))
@@ -39,10 +38,7 @@ export const NamesStayWhileDaysScroll: Story = {
     await waitFor(() => expect(Math.round(name.getBoundingClientRect().left)).toBe(Math.round(before)))
   },
 }
-export const Phone: Story = {
-  ...phoneViewport,
-  play: async ({ canvas }) => { await waitFor(() => expect(canvas.getAllByText('Lanterns Over Kasumi').length).toBeGreaterThan(0)) },
-}
+export const Phone: Story = { ...phoneViewport, play: async ({ canvas }) => { await waitFor(() => expect(canvas.getAllByText('Lanterns Over Kasumi').length).toBeGreaterThan(0)) } }
 export const NothingToPlace: Story = { parameters: { msw: [getJson('/upcoming', [])] }, play: textPlay('No release estimates yet') }
 export const Loading: Story = {
   parameters: { msw: [getHang('/upcoming')] },
@@ -53,6 +49,5 @@ export const Loading: Story = {
   },
 }
 export const LoadFailed: Story = {
-  parameters: { msw: [getFail('/upcoming')] },
-  play: async ({ canvas }) => { await seeText(canvas, "Couldn't load upcoming releases"); await seeRole(canvas, 'button', 'Retry') },
+  parameters: { msw: [getFail('/upcoming')] }, play: async ({ canvas }) => { await seeText(canvas, "Couldn't load upcoming releases"); await seeRole(canvas, 'button', 'Retry') },
 }

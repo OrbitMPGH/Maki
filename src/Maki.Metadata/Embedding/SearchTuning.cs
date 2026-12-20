@@ -1,9 +1,6 @@
-using Maki.Metadata.Catalogue;
-
 namespace Maki.Metadata.Embedding;
 
-public sealed record SearchTuning
-{
+public sealed record SearchTuning {
     public static readonly SearchTuning Default = new();
     public double RrfK { get; init; } = 60;
     public double TagRrfK { get; init; } = 60;

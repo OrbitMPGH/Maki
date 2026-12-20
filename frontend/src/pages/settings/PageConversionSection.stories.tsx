@@ -9,25 +9,13 @@ import {
 } from '../../../.storybook/storyHelpers'
 import { PageConversionSection } from './PageConversionSection'
 
-const meta = {
-  component: PageConversionSection,
-  tags: ['ai-generated'],
-  parameters: { layout: 'padded', msw: settingsMsw() },
-  decorators: [withMaxWidth(860)],
-} satisfies Meta<typeof PageConversionSection>
+const meta = { component: PageConversionSection, tags: ['ai-generated'], parameters: { layout: 'padded', msw: settingsMsw() }, decorators: [withMaxWidth(860)] } satisfies Meta<typeof PageConversionSection>
 
 export default meta
 type Story = StoryObj<typeof meta>
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
-
-const pc = (play: (ctx: PlayCtx) => Promise<unknown>, ...h: HttpHandler[]): Story => ({
-  ...(h.length ? { parameters: { msw: settingsMsw(...h) } } : {}),
-  play: async (ctx) => { await play(ctx) },
-})
-const paused = (hold: string) => getJson('/pageconversion', {
-  ...pageConversionRunning, pass: { ...pageConversionRunning.pass, state: 'paused', hold, currentFile: null },
-})
-
+const pc = (play: (ctx: PlayCtx) => Promise<unknown>, ...h: HttpHandler[]): Story => ({ ...(h.length ? { parameters: { msw: settingsMsw(...h) } } : {}), play: async (ctx) => { await play(ctx) } })
+const paused = (hold: string) => getJson('/pageconversion', { ...pageConversionRunning, pass: { ...pageConversionRunning.pass, state: 'paused', hold, currentFile: null } })
 export const AfterAPass = pc(async ({ canvas }) => {
   await seeText(
     canvas, 'WebP, Balanced, 2 rules', '1 series has its own setting in its menu.', 'PNG pages are kept lossless.',
@@ -37,7 +25,6 @@ export const AfterAPass = pc(async ({ canvas }) => {
   await noRole(canvas, 'radio')
   await isEnabled(canvas, 'button', 'Convert library')
 })
-
 const onParallelSave = fn()
 export const PagesConvertedAtOnce: Story = {
   ...pc(async ({ canvas, canvasElement, userEvent }) => {
@@ -49,24 +36,16 @@ export const PagesConvertedAtOnce: Story = {
     await clickRole(body, userEvent, 'option', '8')
     await calledWith(onParallelSave, { limit: 8 })
     await waitFor(() => expect(select).toHaveValue('8'))
-  }, spyJson(
-    'put', '/pageconversion/parallel',
-    (b: { limit: number | null }) => onParallelSave(b),
-    (b) => ({ ...pageConversionIdle, parallel: { ...pageConversionIdle.parallel, limit: b.limit } }),
-  )),
+  }, spyJson('put', '/pageconversion/parallel', (b: { limit: number | null }) => onParallelSave(b), (b) => ({ ...pageConversionIdle, parallel: { ...pageConversionIdle.parallel, limit: b.limit } }))),
   beforeEach: () => onParallelSave.mockClear(),
 }
-
 export const Off = pc(async ({ canvas }) => {
   await seeText(canvas, 'Off', /Choose a format to convert them/)
   await expect(canvas.getByRole('link', { name: 'Set up conversion' })).toHaveAttribute('href', '/settings/page-conversion')
   await noRole(canvas, 'link', 'Change settings')
   await isDisabled(canvas, 'button', 'Convert library')
 }, getJson('/pageconversion', pageConversionOff))
-export const Running = pc(async ({ canvas }) => {
-  await seeRole(canvas, 'button', 'Pause')
-  await seeText(canvas, 'Lanterns Over Kasumi (2021)/Lanterns Over Kasumi - c040.cbz', 'AVIF, High')
-}, getJson('/pageconversion', pageConversionRunning))
+export const Running = pc(async ({ canvas }) => { await seeRole(canvas, 'button', 'Pause'); await seeText(canvas, 'Lanterns Over Kasumi (2021)/Lanterns Over Kasumi - c040.cbz', 'AVIF, High') }, getJson('/pageconversion', pageConversionRunning))
 export const PausedForDisk = pc(async ({ canvas }) => {
   await seeText(canvas, /less than 1 GB free/)
   await isEnabled(canvas, 'button', 'Resume')
@@ -79,7 +58,4 @@ export const Loading = pc(async ({ canvas }) => {
   await seeRole(canvas, 'heading', 'Page conversion')
   await noRole(canvas, 'link', /Change settings|Set up conversion/)
 }, getHang('/pageconversion'))
-export const LoadFailed = pc(async ({ canvas }) => {
-  await seeText(canvas, "Couldn't load page conversion")
-  await seeRole(canvas, 'button', 'Retry')
-}, getFail('/pageconversion'))
+export const LoadFailed = pc(async ({ canvas }) => { await seeText(canvas, "Couldn't load page conversion"); await seeRole(canvas, 'button', 'Retry') }, getFail('/pageconversion'))

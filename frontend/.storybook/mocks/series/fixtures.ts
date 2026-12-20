@@ -1,10 +1,8 @@
 import type {
-  ChapterDto, ChapterFileQualityDto, CompareSnapshot, MetadataLink, SeriesDto,
-  SeriesFileDto, SeriesScrobbleDto, SourceMappingDto, TagDto,
+  ChapterDto, ChapterFileQualityDto, CompareSnapshot, MetadataLink, SeriesDto, SeriesFileDto, SeriesScrobbleDto, SourceMappingDto, TagDto,
 } from '../../../src/api/types'
 import type {
-  MangaBakaDetail, RecommendationItem, ReleaseRowDto, RelinkPlan, ResolvedSourceUrl,
-  SeriesRenamePlan, SourceInfo, SourceSearchResult,
+  MangaBakaDetail, RecommendationItem, ReleaseRowDto, RelinkPlan, ResolvedSourceUrl, SeriesRenamePlan, SourceInfo, SourceSearchResult,
 } from '../../../src/api/hooks'
 import type { ChapterProgressDto } from '../../../src/api/reader'
 import type { SeriesAnimeResume } from '../../../src/api/animeResume'
@@ -15,46 +13,30 @@ import { cover, daysAgo, hoursAgo } from '../api'
 
 const sourceKeys: Record<string, string> = { MangaDex: 'mangadex', 'Asura Scans': 'asurascans', Comick: 'comick', 'Weeb Central': 'weebcentral' }
 export const sourceKey = (entry: CatalogueEntry) => sourceKeys[entry.source] ?? 'mangadex'
-
 export const tags: TagDto[] = [
-  { id: 1, label: 'Favourites', color: 'grape', seriesCount: 6 },
-  { id: 2, label: 'Reading now', color: 'blue', seriesCount: 4 },
-  { id: 3, label: 'Weekend binge', color: 'orange', seriesCount: 3 },
-  { id: 4, label: 'Re-read someday', color: 'teal', seriesCount: 2 },
+  { id: 1, label: 'Favourites', color: 'grape', seriesCount: 6 }, { id: 2, label: 'Reading now', color: 'blue', seriesCount: 4 },
+  { id: 3, label: 'Weekend binge', color: 'orange', seriesCount: 3 }, { id: 4, label: 'Re-read someday', color: 'teal', seriesCount: 2 },
 ]
-
-export const rootFolders = [
-  { id: 1, path: '/library/manga', freeSpace: 412_000_000_000, accessible: true },
-  { id: 2, path: '/library/manhwa', freeSpace: 98_000_000_000, accessible: true },
-]
-
+export const rootFolders = [{ id: 1, path: '/library/manga', freeSpace: 412_000_000_000, accessible: true }, { id: 2, path: '/library/manhwa', freeSpace: 98_000_000_000, accessible: true }]
 const tier = (t: UpgradeProfileDto['tiers'][number]['tier'], allowed = true) => ({ tier: t, allowed, grouped: false })
-
 export const upgradeProfiles: UpgradeProfileDto[] = [
   {
     id: 1, name: 'Balanced', description: 'Prefers official releases, accepts scanlators.',
-    tiers: [tier('volume'), tier('official'), tier('scanlator'), tier('aggregator'), tier('unknown', false)],
-    cutoff: 'official', upgradesEnabled: true, minScoreDelta: 5, maxTierScoreDrop: null, upgradeUntilScore: 0,
-    formatScores: [], resolutionWeight: 100, compressionWeight: 50, pageTolerancePercent: 10,
-    allowReplacingUnknown: true, version: 1, seriesCount: 7,
+    tiers: [tier('volume'), tier('official'), tier('scanlator'), tier('aggregator'), tier('unknown', false)], cutoff: 'official', upgradesEnabled: true, minScoreDelta: 5, maxTierScoreDrop: null,
+    upgradeUntilScore: 0, formatScores: [], resolutionWeight: 100, compressionWeight: 50, pageTolerancePercent: 10, allowReplacingUnknown: true, version: 1, seriesCount: 7,
   },
   {
-    id: 2, name: 'Archive quality', description: null,
-    tiers: [tier('volume'), tier('official'), tier('scanlator', false), tier('aggregator', false), tier('unknown', false)],
-    cutoff: 'volume', upgradesEnabled: true, minScoreDelta: 10, maxTierScoreDrop: 20, upgradeUntilScore: 0,
-    formatScores: [], resolutionWeight: 200, compressionWeight: 100, pageTolerancePercent: 5,
+    id: 2, name: 'Archive quality', description: null, tiers: [tier('volume'), tier('official'), tier('scanlator', false), tier('aggregator', false), tier('unknown', false)], cutoff: 'volume',
+    upgradesEnabled: true, minScoreDelta: 10, maxTierScoreDrop: 20, upgradeUntilScore: 0, formatScores: [], resolutionWeight: 200, compressionWeight: 100, pageTolerancePercent: 5,
     allowReplacingUnknown: false, version: 1, seriesCount: 2,
   },
 ]
-
 export const fileQuality = (fileId: number, overrides: Partial<ChapterFileQualityDto> = {}): ChapterFileQualityDto => ({
   fileId, tier: 'scanlator', group: 'Lantern Scans', pageCount: 24, medianWidth: 1200, medianHeight: 1800,
   imageFormat: 'jpg', measured: true, score: 62, cutoffMet: false, trusted: false, ...overrides,
 })
-
 export const links = (entry: CatalogueEntry): MetadataLink[] => [
-  { site: 'mangabaka', url: `https://mangabaka.example/series/${entry.mangaBakaId}` },
-  { site: 'anilist', url: `https://anilist.example/manga/${entry.mangaBakaId}` },
+  { site: 'mangabaka', url: `https://mangabaka.example/series/${entry.mangaBakaId}` }, { site: 'anilist', url: `https://anilist.example/manga/${entry.mangaBakaId}` },
   { site: 'myanimelist', url: `https://myanimelist.example/manga/${entry.mangaBakaId}` },
 ]
 
@@ -62,28 +44,17 @@ export function seriesDto(id: number, overrides: Partial<SeriesDto> = {}): Serie
   const e = seriesById(id)
   const downloaded = Math.min(e.chapters, Math.max(e.read, Math.round(e.chapters * 0.92)))
   return baseSeriesDto(e, {
-    altTitles: [{ title: e.title, language: 'en' }, { title: e.nativeTitle, language: e.type === 'Manhwa' ? 'ko' : e.type === 'Manhua' ? 'zh' : 'ja' }],
-    tagIds: e.id % 2 === 1 ? [1, 2] : [3], monitored: e.status === 'Ongoing', monitorNewItems: 'all',
-    rootFolderId: e.type === 'Manhwa' ? 2 : 1, rootFolderPath: `/library/${e.type === 'Manhwa' ? 'manhwa' : 'manga'}/${e.title}`,
-    totalChapters: e.status === 'Ongoing' ? null : e.chapters, totalVolumes: Math.ceil(e.chapters / 9),
-    publisher: 'Northwind Press', rating: e.id % 3 === 0 ? 9 : null, aniListId: e.mangaBakaId + 100, malId: e.mangaBakaId + 200,
-    links: links(e), added: daysAgo(210), chapterFileCount: downloaded,
-    readingStatus: e.read > 0 ? 'Reading' : 'PlanToRead',
-    readTimeEstimate: e.read < e.chapters
-      ? { seconds: (e.chapters - e.read) * 540, remainingChapters: e.chapters - e.read, style: 'paged', sampleChapters: 12, seriesSpecific: true }
-      : null,
+    altTitles: [{ title: e.title, language: 'en' }, { title: e.nativeTitle, language: e.type === 'Manhwa' ? 'ko' : e.type === 'Manhua' ? 'zh' : 'ja' }], tagIds: e.id % 2 === 1 ? [1, 2] : [3],
+    monitored: e.status === 'Ongoing', monitorNewItems: 'all', rootFolderId: e.type === 'Manhwa' ? 2 : 1, rootFolderPath: `/library/${e.type === 'Manhwa' ? 'manhwa' : 'manga'}/${e.title}`,
+    totalChapters: e.status === 'Ongoing' ? null : e.chapters, totalVolumes: Math.ceil(e.chapters / 9), publisher: 'Northwind Press', rating: e.id % 3 === 0 ? 9 : null,
+    aniListId: e.mangaBakaId + 100, malId: e.mangaBakaId + 200, links: links(e), added: daysAgo(210), chapterFileCount: downloaded, readingStatus: e.read > 0 ? 'Reading' : 'PlanToRead',
+    readTimeEstimate: e.read < e.chapters ? { seconds: (e.chapters - e.read) * 540, remainingChapters: e.chapters - e.read, style: 'paged', sampleChapters: 12, seriesSpecific: true } : null,
     ...overrides,
   })
 }
-
 export interface ChapterShape {
-  missing?: number[]
-  unwanted?: number[]
-  specials?: number[]
-  trailingMissing?: number
-  upgradeable?: number
-  limit?: number
-  fileMissing?: number[]
+  missing?: number[]; unwanted?: number[]; specials?: number[]; trailingMissing?: number; upgradeable?: number; limit?: number;
+  fileMissing?: number[];
 }
 
 export function chaptersFor(id: number, shape: ChapterShape = {}): ChapterDto[] {
@@ -117,16 +88,13 @@ export function chaptersFor(id: number, shape: ChapterShape = {}): ChapterDto[] 
 
 export function progressFor(id: number, chapters: ChapterDto[], readOverride?: number): ChapterProgressDto[] {
   const read = readOverride ?? seriesById(id).read
-  return chapters
-    .filter((c) => c.number != null && c.number <= read && c.hasFile)
+  return chapters .filter((c) => c.number != null && c.number <= read && c.hasFile)
     .map((c, i) => ({ chapterId: c.id, pageIndex: 23, pageCount: 24, completed: true, external: false, watched: false, unreadAt: null, updatedAt: hoursAgo(2 + i) }))
 }
-
 const sInfo = (name: string, displayName: string, baseUrl: string, rank: number, extra: Partial<SourceInfo> = {}): SourceInfo => ({
   name, displayName, baseUrl, needsFlareSolverr: false, supportsLanguageFilter: false, supportedLanguages: ['en'],
   enabled: true, kind: 'aggregator', content: ['manga'], rating: 'general', defaultEnabled: true, defaultRank: rank, ...extra,
 })
-
 export const sourceInfos: SourceInfo[] = [
   sInfo('mangadex', 'MangaDex', 'https://mangadex.example', 1, { supportsLanguageFilter: true, supportedLanguages: ['en', 'es', 'fr'], quality: { rating: 'good', bitsPerPixel: 1.4, basis: 'library', samples: 48, series: 9 } }),
   sInfo('asurascans', 'Asura Scans', 'https://asura.example', 2, { needsFlareSolverr: true, kind: 'scanlator', content: ['manhwa'], quality: { rating: 'fair', bitsPerPixel: 0.9, basis: 'baseline', samples: 10, series: 3 } }),
@@ -166,21 +134,17 @@ export function filesFor(id: number, chapters: ChapterDto[]): SeriesFileDto[] {
   const title = seriesById(id).title
   return [
     ...chapters.filter((c) => c.hasFile).slice(0, 12).map((c, i): SeriesFileDto => ({
-      relativePath: `${title} - Ch.${c.number}.cbz`, fileName: `${title} - Ch.${c.number}.cbz`,
-      size: 18_000_000 + i * 750_000, sourceName: c.fileSourceName, onDisk: true, status: 'linked',
-      parsedLabel: `Ch.${c.number}`, isVolume: false, mappedChapters: [String(c.number)], quality: c.fileQuality,
+      relativePath: `${title} - Ch.${c.number}.cbz`, fileName: `${title} - Ch.${c.number}.cbz`, size: 18_000_000 + i * 750_000, sourceName: c.fileSourceName,
+      onDisk: true, status: 'linked', parsedLabel: `Ch.${c.number}`, isVolume: false, mappedChapters: [String(c.number)], quality: c.fileQuality,
     })),
     { relativePath: 'extras/Bonus booklet.cbz', fileName: 'Bonus booklet.cbz', size: 31_000_000, sourceName: null, onDisk: true, status: 'unrecognized', parsedLabel: null, isVolume: false, mappedChapters: [], quality: null },
     { relativePath: `${title} v03.cbz`, fileName: `${title} v03.cbz`, size: 212_000_000, sourceName: null, onDisk: true, status: 'unlinked', parsedLabel: 'Vol.3', isVolume: true, mappedChapters: [], quality: null },
     { relativePath: `${title} - Ch.9999.cbz`, fileName: `${title} - Ch.9999.cbz`, size: 0, sourceName: 'mangadex', onDisk: false, status: 'missing', parsedLabel: 'Ch.9999', isVolume: false, mappedChapters: ['9999'], quality: null },
   ]
 }
-
 const scrobbleSvc = (service: string, label: string, extra: Partial<SeriesScrobbleDto['services'][number]> = {}) => ({
-  service, label, connected: false, remoteId: null, method: null, url: null, chapter: 0, volume: 0,
-  status: null, syncedAt: null, error: null, reviewReason: null, reviewCandidates: [], ...extra,
+  service, label, connected: false, remoteId: null, method: null, url: null, chapter: 0, volume: 0, status: null, syncedAt: null, error: null, reviewReason: null, reviewCandidates: [], ...extra,
 })
-
 export const scrobble: SeriesScrobbleDto = {
   configured: true, matched: true, kavitaSeriesId: 412,
   services: [
@@ -195,20 +159,17 @@ export const scrobble: SeriesScrobbleDto = {
     scrobbleSvc('mangaupdates', 'MangaUpdates'),
   ],
 }
-
 export const recommendationItem = (entry: CatalogueEntry, extra: Partial<RecommendationItem> = {}): RecommendationItem => ({
-  providerId: String(entry.mangaBakaId), title: entry.title, coverUrl: cover(entry.id), thumbUrl: cover(entry.id),
-  thumbUrlHiDpi: cover(entry.id), year: entry.year, description: entry.synopsis, status: entry.status.toLowerCase(),
-  rating: entry.rating * 10, totalChapters: entry.chapters, matchedGenres: entry.genres.slice(0, 2),
-  matchedTags: entry.tags.slice(0, 1), authorMatch: false, relationKind: null, relatedToTitle: null, becauseOfTitle: null, ...extra,
+  providerId: String(entry.mangaBakaId), title: entry.title, coverUrl: cover(entry.id), thumbUrl: cover(entry.id), thumbUrlHiDpi: cover(entry.id), year: entry.year, description: entry.synopsis,
+  status: entry.status.toLowerCase(), rating: entry.rating * 10, totalChapters: entry.chapters, matchedGenres: entry.genres.slice(0, 2), matchedTags: entry.tags.slice(0, 1), authorMatch: false,
+  relationKind: null, relatedToTitle: null, becauseOfTitle: null, ...extra,
 })
 
 export function relatedItems(id: number): RecommendationItem[] {
   const others = catalogue.filter((s) => s.id !== id)
   const from = seriesById(id).title
   return [
-    recommendationItem(others[2], { relationKind: 'Sequel', relatedToTitle: from }),
-    recommendationItem(others[5], { relationKind: 'Spin-off', relatedToTitle: from }),
+    recommendationItem(others[2], { relationKind: 'Sequel', relatedToTitle: from }), recommendationItem(others[5], { relationKind: 'Spin-off', relatedToTitle: from }),
     recommendationItem(others[8], { relationKind: 'Side story', relatedToTitle: from }),
   ]
 }
@@ -223,38 +184,27 @@ export function similarItems(id: number): RecommendationItem[] {
 export function providerDetail(id: number, overrides: Partial<MangaBakaDetail> = {}): MangaBakaDetail {
   const e = seriesById(id)
   return {
-    providerId: String(e.mangaBakaId), title: e.title, nativeTitle: e.nativeTitle, romanizedTitle: null, altTitles: [],
-    description: e.synopsis, coverUrl: cover(e.id), year: e.year, type: e.type.toLowerCase(), status: e.status.toLowerCase(),
-    contentRating: 'safe', rating: e.rating * 10,
-    sourceRatings: [{ source: 'anilist', rating: e.rating * 10 - 2 }, { source: 'myanimelist', rating: e.rating * 10 + 1 }],
-    totalChapters: e.chapters, finalVolume: null, authors: [e.author], artists: [e.artist], publishers: ['Northwind Press'],
-    genres: e.genres, tags: e.tags.map((name, i) => ({ name, weight: String(90 - i * 10), description: null, isSpoiler: i === 2 })),
-    links: links(e), malId: e.mangaBakaId + 200, aniListId: e.mangaBakaId + 100, kitsuId: null,
-    hasAnime: false, animeStart: null, animeEnd: null, readerHint: { score: 91, baseline: 84, readers: 1260 }, animeResume: null, ...overrides,
+    providerId: String(e.mangaBakaId), title: e.title, nativeTitle: e.nativeTitle, romanizedTitle: null, altTitles: [], description: e.synopsis, coverUrl: cover(e.id), year: e.year,
+    type: e.type.toLowerCase(), status: e.status.toLowerCase(), contentRating: 'safe', rating: e.rating * 10,
+    sourceRatings: [{ source: 'anilist', rating: e.rating * 10 - 2 }, { source: 'myanimelist', rating: e.rating * 10 + 1 }], totalChapters: e.chapters, finalVolume: null, authors: [e.author],
+    artists: [e.artist], publishers: ['Northwind Press'], genres: e.genres, tags: e.tags.map((name, i) => ({ name, weight: String(90 - i * 10), description: null, isSpoiler: i === 2 })),
+    links: links(e), malId: e.mangaBakaId + 200, aniListId: e.mangaBakaId + 100, kitsuId: null, hasAnime: false, animeStart: null, animeEnd: null,
+    readerHint: { score: 91, baseline: 84, readers: 1260 }, animeResume: null, ...overrides,
   }
 }
-
 export const animeResume: SeriesAnimeResume = {
-  animeTitle: 'Lanterns Over Kasumi', services: ['anilist'], score: 0.93, basis: 'allSeasons',
-  coveredTo: 38, resumeAt: 39, coveredLabel: 'Ch. 38', nextLabel: 'Ch. 39', nextFrom: 39, nextTo: 46,
-  readTo: 12, resumeChapterId: 1390, resumeChapterLabel: 'Ch. 39', resumeDownloaded: true, unmarkedCount: 26,
+  animeTitle: 'Lanterns Over Kasumi', services: ['anilist'], score: 0.93, basis: 'allSeasons', coveredTo: 38, resumeAt: 39, coveredLabel: 'Ch. 38',
+  nextLabel: 'Ch. 39', nextFrom: 39, nextTo: 46, readTo: 12, resumeChapterId: 1390, resumeChapterLabel: 'Ch. 39', resumeDownloaded: true, unmarkedCount: 26,
 }
-
 export const scanStatusDone: SeriesScanStatus = {
-  state: 'done', queuedAtUtc: hoursAgo(5), finishedAtUtc: hoursAgo(5),
-  chaptersChecked: 142, probed: 24, queued: 3, skipped: { cutoff_met: 80, trusted: 4 },
+  state: 'done', queuedAtUtc: hoursAgo(5), finishedAtUtc: hoursAgo(5), chaptersChecked: 142, probed: 24, queued: 3, skipped: { cutoff_met: 80, trusted: 4 },
 }
-
 export const torrentProposal = (seriesId: number, overrides: Partial<TorrentProposalDto> = {}): TorrentProposalDto => ({
-  id: 77, seriesId, seriesTitle: seriesById(seriesId).title,
-  title: `[Northwind] ${seriesById(seriesId).title} v01-v05 (Digital) (1600px)`,
-  indexer: 'Nyaa Mirror', sizeBytes: 1_480_000_000,
-  span: { volumeStart: 1, volumeEnd: 5, chapters: [], wholeSeries: false }, reasons: ['adds_missing_chapters'],
-  upgradeCount: 41, alreadyMetCount: 3, skippedCount: 2, missingCount: 0, unknownCount: 0, score: 214, tier: 'volume',
-  status: 'pending', createdAtUtc: hoursAgo(9), resolvedAtUtc: null, queueItemId: null,
-  seriesCoverUrl: `/api/v1/mediacover/${seriesId}/cover.jpg`, ...overrides,
+  id: 77, seriesId, seriesTitle: seriesById(seriesId).title, title: `[Northwind] ${seriesById(seriesId).title} v01-v05 (Digital) (1600px)`, indexer: 'Nyaa Mirror', sizeBytes: 1_480_000_000,
+  span: { volumeStart: 1, volumeEnd: 5, chapters: [], wholeSeries: false }, reasons: ['adds_missing_chapters'], upgradeCount: 41, alreadyMetCount: 3, skippedCount: 2, missingCount: 0,
+  unknownCount: 0, score: 214, tier: 'volume', status: 'pending', createdAtUtc: hoursAgo(9), resolvedAtUtc: null, queueItemId: null, seriesCoverUrl: `/api/v1/mediacover/${seriesId}/cover.jpg`,
+  ...overrides,
 })
-
 export const releases: ReleaseRowDto[] = [
   {
     guid: 'rel-1', title: '[Northwind] Lanterns Over Kasumi v01-v05 (Digital) (1600px)', size: 1_480_000_000,
@@ -262,8 +212,7 @@ export const releases: ReleaseRowDto[] = [
     parsed: { span: { volumeStart: 1, volumeEnd: 5, chapters: [], wholeSeries: false }, tier: 'volume', score: 214, verdict: 'proposal', reasons: ['adds_missing_chapters'], upgradeCount: 41, alreadyMetCount: 3, missingCount: 2, titleMatched: true, rivalTitle: null },
   },
   {
-    guid: 'rel-2', title: 'Lanterns Over Kasumi - Complete (Scans)', size: 6_400_000_000,
-    indexer: 'Nyaa Mirror', seeders: 4, leechers: 0, protocol: 'torrent', infoUrl: null,
+    guid: 'rel-2', title: 'Lanterns Over Kasumi - Complete (Scans)', size: 6_400_000_000, indexer: 'Nyaa Mirror', seeders: 4, leechers: 0, protocol: 'torrent', infoUrl: null,
     parsed: { span: { volumeStart: null, volumeEnd: null, chapters: [], wholeSeries: true }, tier: 'scanlator', score: 70, verdict: 'ignore', reasons: ['whole_series_pack'], upgradeCount: 0, alreadyMetCount: 120, missingCount: 0, titleMatched: true, rivalTitle: null },
   },
   {
@@ -283,10 +232,8 @@ export function relinkPlan(seriesId: number): RelinkPlan {
       { relativePath: 'extras/scan0042.cbz', fileName: 'scan0042.cbz', size: 9_000_000, label: null, isVolume: false, recognized: false, confidence: null, chapters: [], gains: [], loses: [], superseded: false, excluded: false },
     ],
     chapters: [
-      { id: 1010, label: 'Ch.1', number: 1, state: 'movesToVolume', toLabel: 'Vol.1' },
-      { id: 1020, label: 'Ch.2', number: 2, state: 'becomesReadable', toLabel: 'Vol.1' },
-      { id: 1030, label: 'Ch.3', number: 3, state: 'unchanged', toLabel: null },
-      { id: 1040, label: 'Ch.4', number: 4, state: 'availableNotLinked', toLabel: null },
+      { id: 1010, label: 'Ch.1', number: 1, state: 'movesToVolume', toLabel: 'Vol.1' }, { id: 1020, label: 'Ch.2', number: 2, state: 'becomesReadable', toLabel: 'Vol.1' },
+      { id: 1030, label: 'Ch.3', number: 3, state: 'unchanged', toLabel: null }, { id: 1040, label: 'Ch.4', number: 4, state: 'availableNotLinked', toLabel: null },
       { id: 1050, label: 'Ch.5', number: 5, state: 'missing', toLabel: null },
     ],
   }
@@ -295,10 +242,8 @@ export function relinkPlan(seriesId: number): RelinkPlan {
 export function renamePlan(seriesId: number, overrides: Partial<SeriesRenamePlan> = {}): SeriesRenamePlan {
   const e = seriesById(seriesId)
   return {
-    seriesId, title: e.title, folderFrom: e.title, folderTo: `${e.title} (${e.year})`,
-    folderChanged: true, hasChanges: true, conflicts: [], fingerprint: 'plan-1',
-    files: [1, 2, 3, 4].map((n) => ({ chapterFileId: 700 + n, from: `${e.title} - Ch.${n}.cbz`, to: `${e.title} (${e.year}) - c00${n}.cbz` })),
-    ...overrides,
+    seriesId, title: e.title, folderFrom: e.title, folderTo: `${e.title} (${e.year})`, folderChanged: true, hasChanges: true, conflicts: [], fingerprint: 'plan-1',
+    files: [1, 2, 3, 4].map((n) => ({ chapterFileId: 700 + n, from: `${e.title} - Ch.${n}.cbz`, to: `${e.title} (${e.year}) - c00${n}.cbz` })), ...overrides,
   }
 }
 
@@ -322,17 +267,13 @@ export function compareSnapshot(seriesId: number, overrides: Partial<CompareSnap
     ...overrides,
   }
 }
-
 export const sourceSearchResults = (query: string): SourceSearchResult[] => [
   { sourceSeriesId: 'a1', title: query, url: 'https://comick.example/comic/a1', coverUrl: cover(1), description: 'A lamplighter who reads memories caught in flame.' },
   { sourceSeriesId: 'a2', title: `${query}: Side Stories`, url: 'https://comick.example/comic/a2', coverUrl: cover(5), description: null },
 ]
-
 export const resolvedSourceUrl: ResolvedSourceUrl = {
-  sourceName: 'comick', displayName: 'Comick', sourceSeriesId: 'a1', title: 'Lanterns Over Kasumi',
-  url: 'https://comick.example/comic/a1', coverUrl: cover(1),
+  sourceName: 'comick', displayName: 'Comick', sourceSeriesId: 'a1', title: 'Lanterns Over Kasumi', url: 'https://comick.example/comic/a1', coverUrl: cover(1),
 }
-
 export const seriesConversionNone = { convertedFiles: 0, savedBytes: 0, restorableFiles: 0, restorableBytes: 0, checkedWith: [] } satisfies SeriesConversion
 export const seriesConversionRestorable = { convertedFiles: 64, savedBytes: 3_221_225_472, restorableFiles: 48, restorableBytes: 2_684_354_560, checkedWith: ['webp:high', 'avif:balanced+png'] } satisfies SeriesConversion
 export const undoRestored = { restored: 48, skipped: 0, reasons: [] } satisfies UndoConversionResult

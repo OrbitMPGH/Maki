@@ -7,12 +7,9 @@ import { bodyOf, clickBtn, dialogOf, isEnabled, noRole, noText, rolePlay, seeRol
 import { ContinueHero } from './ContinueHero'
 import { ReadingWeeks } from './ReadingWeeks'
 
-const meta = {
-  component: ContinueHero, tags: ['ai-generated'], args: { items: continueReading }, parameters: { layout: 'padded' },
-} satisfies Meta<typeof ContinueHero>
+const meta = { component: ContinueHero, tags: ['ai-generated'], args: { items: continueReading }, parameters: { layout: 'padded' } } satisfies Meta<typeof ContinueHero>
 export default meta
 type Story = StoryObj<typeof meta>
-
 const lead = continueReading[0]
 const leadOnly = continueReading.slice(0, 1)
 const lastPagesMsw = [
@@ -21,12 +18,9 @@ const lastPagesMsw = [
     pages: Array.from({ length: 9 }, (_, i) => ({ chapterId: lead.chapterId, chapterLabel: 'Ch.132', page: 11 - i, here: i === 0 })),
   }),
   getJson('/reader/series/:id/reading-map', {
-    chapters: Array.from({ length: 142 }, (_, i) => ({
-      id: i + 1 === 132 ? lead.chapterId : 1001 + i, label: `Ch.${i + 1}`, number: i + 1, volume: null, read: i + 1 < 132, onDisk: i + 1 !== 130,
-    })),
+    chapters: Array.from({ length: 142 }, (_, i) => ({ id: i + 1 === 132 ? lead.chapterId : 1001 + i, label: `Ch.${i + 1}`, number: i + 1, volume: null, read: i + 1 < 132, onDisk: i + 1 !== 130 })),
   }),
 ]
-
 export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { level: 2, name: 'Lanterns Over Kasumi' })).toBeVisible()
@@ -51,17 +45,11 @@ export const NotStartedChapter: Story = {
     await noText(canvas, 'Continue reading')
   },
 }
-export const WithoutPageCount: Story = {
-  args: { items: [continueReading[2], ...continueReading.slice(0, 2)] },
-  play: async ({ canvas }) => { await noRole(canvas, 'progressbar') },
-}
+export const WithoutPageCount: Story = { args: { items: [continueReading[2], ...continueReading.slice(0, 2)] }, play: async ({ canvas }) => { await noRole(canvas, 'progressbar') } }
 export const WithoutCover: Story = { args: { items: [{ ...notStarted[2], page: 4 }, ...continueReading.slice(0, 3)] } }
 export const ManyInNextUp: Story = { args: { items: [...continueReading, ...continueReading.map((i) => ({ ...i, chapterId: i.chapterId + 5000 }))] } }
 export const MenuInHero: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await clickBtn(canvas, userEvent, 'More options for Lanterns Over Kasumi')
-    await seeRole(bodyOf(canvasElement), 'menuitem', 'Open series')
-  },
+  play: async ({ canvas, canvasElement, userEvent }) => { await clickBtn(canvas, userEvent, 'More options for Lanterns Over Kasumi'); await seeRole(bodyOf(canvasElement), 'menuitem', 'Open series') },
 }
 export const QueueBeside: Story = {
   args: { queue: 'beside' },

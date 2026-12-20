@@ -2,20 +2,17 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor } from 'storybook/test'
 import { getFail, getHang, getRoutes } from '../../../../.storybook/mocks/api'
 import {
-  leaderboard, progressSummaryHandler, progressSummaryNewcomer,
-  progressSummaryOff, progressSummaryRich, sectionProps,
+  leaderboard, progressSummaryHandler, progressSummaryNewcomer, progressSummaryOff, progressSummaryRich, sectionProps,
 } from '../../../../.storybook/mocks/insights'
 import { noRole, noText, seeText, textPlay } from '../../../../.storybook/storyHelpers'
 import ProgressSection from './ProgressSection'
 
 const meta = {
-  component: ProgressSection, tags: ['ai-generated'],
-  parameters: { layout: 'padded', msw: [progressSummaryHandler(progressSummaryRich)] },
+  component: ProgressSection, tags: ['ai-generated'], parameters: { layout: 'padded', msw: [progressSummaryHandler(progressSummaryRich)] },
   decorators: [(Story) => <div className="stats-layout"><Story /></div>], args: sectionProps,
 } satisfies Meta<typeof ProgressSection>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = { play: textPlay('Level 12', 'Goals', 'Leaderboard', 'Badges', /Closest badge/) }
 export const NewReader: Story = {
   parameters: { msw: [progressSummaryHandler(progressSummaryNewcomer), ...getRoutes({ '/progress/achievements': [], '/progress/leaderboard': leaderboard.slice(0, 1) })] },

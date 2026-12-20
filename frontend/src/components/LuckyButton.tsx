@@ -8,24 +8,14 @@ import { pickRandom, prefersReducedMotion, useDiceTumble } from '../lib/lucky'
 import { fadeInImage } from '../lib/useImageReveal'
 import { Tooltip } from './ui/Tooltip'
 
-export interface LuckyCandidate {
-  key: string
-  title: string
-  coverUrl: string | null
-}
-
+export interface LuckyCandidate { key: string; title: string; coverUrl: string | null }
 const FLIP_STEPS = [50, 60, 70, 90, 120, 160, 220, 280]
 const HOLD_MS = 350
 
 export function DiceIcon({ size = 18, spinRef }: { size?: number; spinRef?: Ref<HTMLSpanElement> }) {
-  return (
-    <span ref={spinRef} className="lucky-dice">
-      <IconDice5 size={size} />
-    </span>
-  )
+  return <span ref={spinRef} className="lucky-dice"> <IconDice5 size={size} /> </span>
 }
 
-/** A few random faces from the pool, never the same one twice in a row, ending on the winner. */
 function flipSequence(pool: LuckyCandidate[], winner: LuckyCandidate): LuckyCandidate[] {
   const count = 6 + Math.floor(Math.random() * 3)
   const faces: LuckyCandidate[] = []
@@ -38,19 +28,8 @@ function flipSequence(pool: LuckyCandidate[], winner: LuckyCandidate): LuckyCand
   return faces
 }
 
-export function LuckyButton({
-  candidates,
-  onPick,
-  size = 36,
-  variant = 'icon',
-  onDismiss,
-}: {
-  candidates: LuckyCandidate[]
-  onPick: (key: string) => void
-  size?: MantineSize | number
-  variant?: 'icon' | 'pill'
-  /** Pill only: the close X. */
-  onDismiss?: () => void
+export function LuckyButton({ candidates, onPick, size = 36, variant = 'icon', onDismiss }:   {
+  candidates: LuckyCandidate[]; onPick: (key: string) => void; size?: MantineSize | number; variant?: 'icon' | 'pill'; onDismiss?: () => void;
 }) {
   const { t } = useLingui()
   const { scope, tumble } = useDiceTumble()
@@ -60,7 +39,6 @@ export function LuckyButton({
   const timers = useRef<number[]>([])
   const onPickRef = useRef(onPick)
   onPickRef.current = onPick
-
   useEffect(
     () => () => {
       for (const id of timers.current) window.clearTimeout(id)
@@ -68,24 +46,16 @@ export function LuckyButton({
     },
     [],
   )
-
   const empty = candidates.length === 0
-
   const roll = () => {
     if (rolling.current || empty) return
     const winner = pickRandom(candidates)
     if (!winner) return
-    if (prefersReducedMotion()) {
-      onPick(winner.key)
-      return
-    }
+    if (prefersReducedMotion()) { onPick(winner.key); return }
     rolling.current = true
     const faces = flipSequence(candidates, winner)
-    for (const f of faces) {
-      if (f.coverUrl) new Image().src = f.coverUrl
-    }
+    for (const f of faces) { if (f.coverUrl) new Image().src = f.coverUrl }
     void tumble(700)
-    // A pool of one has no faces to flip through, so its only face is the winner from the start.
     setRevealed(faces.length === 1)
     setFace(faces[0])
     let at = 0
@@ -110,24 +80,15 @@ export function LuckyButton({
       }, at + HOLD_MS),
     )
   }
-
   const label = empty ? t`Nothing to roll` : t`Feeling lucky`
-
   const dropdown = (
     <Popover.Dropdown className="lucky-roll" p="xs">
       <div className="lucky-roll-cover">
-        {face?.coverUrl ? (
-          <img {...fadeInImage} src={face.coverUrl} alt="" decoding="async" />
-        ) : face ? (
-          <div className="cover-placeholder" aria-hidden />
-        ) : null}
+        {face?.coverUrl ? (<img {...fadeInImage} src={face.coverUrl} alt="" decoding="async" />) : face ? (<div className="cover-placeholder" aria-hidden />) : null}
       </div>
-      <Text className="lucky-roll-title" size="xs" fw={600} lineClamp={2} data-shown={revealed || undefined}>
-        {revealed && face ? face.title : ' '}
-      </Text>
+      <Text className="lucky-roll-title" size="xs" fw={600} lineClamp={2} data-shown={revealed || undefined}>{revealed && face ? face.title : ' '}</Text>
     </Popover.Dropdown>
   )
-
   if (variant === 'pill') {
     return (
       <div className="lucky-pill" role="group">
@@ -135,9 +96,7 @@ export function LuckyButton({
           <Popover.Target>
             <UnstyledButton className="lucky-pill-roll" onClick={roll} disabled={empty} aria-label={t`Roll again`}>
               <DiceIcon spinRef={scope} />
-              <span>
-                <Trans>Roll again</Trans>
-              </span>
+              <span><Trans>Roll again</Trans></span>
             </UnstyledButton>
           </Popover.Target>
           {dropdown}
@@ -146,19 +105,11 @@ export function LuckyButton({
       </div>
     )
   }
-
   return (
     <Popover opened={face !== null} position="bottom" withArrow trapFocus={false}>
       <Popover.Target>
         <Tooltip label={label} disabled={face !== null}>
-          <ActionIcon
-            size={size}
-            variant="default"
-            onClick={roll}
-            data-disabled={empty || undefined}
-            aria-disabled={empty || undefined}
-            aria-label={label}
-          >
+          <ActionIcon size={size} variant="default" onClick={roll} data-disabled={empty || undefined} aria-disabled={empty || undefined} aria-label={label}>
             <DiceIcon spinRef={scope} />
           </ActionIcon>
         </Tooltip>

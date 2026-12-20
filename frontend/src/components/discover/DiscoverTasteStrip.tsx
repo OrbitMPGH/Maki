@@ -2,13 +2,8 @@ import { Skeleton, VisuallyHidden } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
 import { useTasteProfile } from '../../api/hooks'
 
-/** Facets named on the strip. Past five it stops being a summary and starts being the Taste tab. */
 const SHOWN = 5
 
-/**
- * The tags steering the picks, at the top of the Your taste tab. Tags stay ordered by weighted
- * taste strength, while the percentage says how many of the reader's series carry the tag.
- */
 export function DiscoverTasteStrip() {
   const { t } = useLingui()
   const { data, isLoading } = useTasteProfile('read')
@@ -17,16 +12,11 @@ export function DiscoverTasteStrip() {
   if (isLoading) {
     return (
       <div className="discover-taste-strip" aria-hidden>
-        <div className="discover-taste-chips">
-          {Array.from({ length: SHOWN }, (_, i) => (
-            <Skeleton key={i} h={30} w={88 + (i % 3) * 14} radius="md" />
-          ))}
-        </div>
+        <div className="discover-taste-chips">{Array.from({ length: SHOWN }, (_, i) => (<Skeleton key={i} h={30} w={88 + (i % 3) * 14} radius="md" />))}</div>
       </div>
     )
   }
   if (facets.length === 0) return null
-
   return (
     <div className="discover-taste-strip">
       <div className="discover-taste-chips">

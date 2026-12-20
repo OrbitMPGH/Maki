@@ -4,19 +4,7 @@ import type { MessageDescriptor } from '@lingui/core'
 import { useSources } from './api/hooks'
 import { useLabel } from './i18n-context'
 
-/**
- * Keys that show up in the same slot as a source name but aren't a registered `ISource`: a queue
- * item with no resolved `SourceMapping` (`QueueController`), a torrent grab with no per-site
- * mapping, and a `ChapterFile.SourceName` sentinel for a file the user brought in from disk or a
- * rescan turned up (`downloads.md`).
- */
-const SPECIAL_SOURCE_LABELS: Record<string, MessageDescriptor> = {
-  import: msg`Imported`,
-  rescan: msg`Rescan`,
-  torrent: msg`Torrent`,
-  Manual: msg`Manual`,
-  '?': msg`Unresolved`,
-}
+const SPECIAL_SOURCE_LABELS: Record<string, MessageDescriptor> = { import: msg`Imported`, rescan: msg`Rescan`, torrent: msg`Torrent`, Manual: msg`Manual`, '?': msg`Unresolved`, }
 
 /**
  * Display name for a raw source/origin key, as it shows up on download-queue rows, the series

@@ -3,20 +3,11 @@ import { expect } from 'storybook/test'
 import { withMaxWidth, type TextMatch } from '../../../.storybook/storyHelpers'
 import { CustomSourceReport } from './CustomSourceReport'
 
-const meta = {
-  component: CustomSourceReport,
-  tags: ['ai-generated'],
-  parameters: { layout: 'padded' },
-  decorators: [withMaxWidth(560)],
-} satisfies Meta<typeof CustomSourceReport>
+const meta = { component: CustomSourceReport, tags: ['ai-generated'], parameters: { layout: 'padded' }, decorators: [withMaxWidth(560)] } satisfies Meta<typeof CustomSourceReport>
 
 export default meta
 type Story = StoryObj<typeof meta>
-
-const hasTexts = (...texts: TextMatch[]): Story['play'] => async ({ canvas }) => {
-  for (const t of texts) await expect(await canvas.findByText(t)).toBeInTheDocument()
-}
-
+const hasTexts = (...texts: TextMatch[]): Story['play'] => async ({ canvas }) => { for (const t of texts) await expect(await canvas.findByText(t)).toBeInTheDocument() }
 export const LockedAndGroups: Story = {
   args: {
     report: {

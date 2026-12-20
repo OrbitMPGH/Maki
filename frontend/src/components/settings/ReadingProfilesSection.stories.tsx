@@ -10,18 +10,11 @@ import {
 import { DEFAULT_PREFS } from '../../pages/reader/prefs'
 import { ReadingProfilesSection } from './ReadingProfilesSection'
 
-const meta = {
-  component: ReadingProfilesSection,
-  tags: ['ai-generated'],
-  parameters: { layout: 'padded', msw: settingsMsw() },
-  decorators: [withMaxWidth(820)],
-} satisfies Meta<typeof ReadingProfilesSection>
+const meta = { component: ReadingProfilesSection, tags: ['ai-generated'], parameters: { layout: 'padded', msw: settingsMsw() }, decorators: [withMaxWidth(820)] } satisfies Meta<typeof ReadingProfilesSection>
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 const story = (play: Story['play'], ...h: HttpHandler[]): Story => ({ ...(h.length ? { parameters: { msw: settingsMsw(...h) } } : {}), play })
-
 export const Default = story(textPlay('Manga, right to left', 'Webtoon scroll', 'Night reading', 'Everything else'))
 export const EditAProfile = story(async ({ canvas, userEvent }) => {
   await canvas.findByText('Manga, right to left')

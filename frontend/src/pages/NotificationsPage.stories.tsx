@@ -10,19 +10,11 @@ import NotificationsPage from './NotificationsPage'
 const FIRST = 'New chapters: Lanterns Over Kasumi'
 const withInbox = (items: InboxItem[], options?: { pageSize?: number }) => layerHandlers(() => inboxHandlers(items, options))
 const inbox = (items: InboxItem[], play?: Story['play'], options?: { pageSize?: number }, parameters?: Story['parameters']): Story => ({
-  ...(parameters ? { parameters } : {}),
-  beforeEach: withInbox(items, options),
-  ...(play ? { play } : {}),
+  ...(parameters ? { parameters } : {}), beforeEach: withInbox(items, options), ...(play ? { play } : {}),
 })
-
-const meta = {
-  component: NotificationsPage, tags: ['ai-generated'],
-  parameters: { layout: 'fullscreen', ...route('/notifications', ['/notifications']) },
-  beforeEach: withInbox(inboxItems),
-} satisfies Meta<typeof NotificationsPage>
+const meta = { component: NotificationsPage, tags: ['ai-generated'], parameters: { layout: 'fullscreen', ...route('/notifications', ['/notifications']) }, beforeEach: withInbox(inboxItems) } satisfies Meta<typeof NotificationsPage>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = {
   play: async ({ canvas }) => {
     await seeText(canvas, FIRST, 'Download failed: Iron Petal Academy')
@@ -72,10 +64,7 @@ export const OlderMayMatch = inbox(
   },
   { pageSize: 3 },
 )
-export const Empty = inbox([], async ({ canvas }) => {
-  await seeText(canvas, 'No notifications yet')
-  await isDisabled(canvas, 'button', 'Mark all read')
-})
+export const Empty = inbox([], async ({ canvas }) => { await seeText(canvas, 'No notifications yet'); await isDisabled(canvas, 'button', 'Mark all read') })
 export const AllRead = inbox(inboxItems.map((i) => ({ ...i, read: true })), async ({ canvas, userEvent }) => {
   await canvas.findByText(FIRST)
   await isDisabled(canvas, 'button', 'Mark all read')
@@ -85,8 +74,7 @@ export const AllRead = inbox(inboxItems.map((i) => ({ ...i, read: true })), asyn
 export const LongBacklog = inbox(longInbox, undefined, { pageSize: 25 })
 export const LongText = inbox([
   {
-    ...inboxItems[0],
-    title: 'New chapters: Grave Robber of the Seventh Hall and the Lanterns Over Kasumi crossover special edition volume',
+    ...inboxItems[0], title: 'New chapters: Grave Robber of the Seventh Hall and the Lanterns Over Kasumi crossover special edition volume',
     body: 'Chapters 142, 143, 144, 145, 146 and 147 are available from three sources, and two of them replaced files that were already downloaded in a lower quality tier.',
   },
   { ...inboxItems[1], coverUrl: null },
@@ -94,14 +82,9 @@ export const LongText = inbox([
 ])
 export const Loading: Story = { beforeEach: layerHandlers(() => [getHang('/inbox')]) }
 export const LoadError: Story = {
-  beforeEach: layerHandlers(() => [getFail('/inbox', 500)]),
-  play: async ({ canvas }) => { await seeText(canvas, "Couldn't load your notifications"); await seeRole(canvas, 'button', 'Retry') },
+  beforeEach: layerHandlers(() => [getFail('/inbox', 500)]), play: async ({ canvas }) => { await seeText(canvas, "Couldn't load your notifications"); await seeRole(canvas, 'button', 'Retry') },
 }
-export const Reader = inbox(readerInboxItems, async ({ canvas }) => {
-  await canvas.findByText(FIRST)
-  await seeRole(canvas, 'tab', 'Downloads')
-  await noRole(canvas, 'tab', 'System')
-}, undefined, { auth: 'reader' })
+export const Reader = inbox(readerInboxItems, async ({ canvas }) => { await canvas.findByText(FIRST); await seeRole(canvas, 'tab', 'Downloads'); await noRole(canvas, 'tab', 'System') }, undefined, { auth: 'reader' })
 export const MarkAllRead: Story = {
   play: async ({ canvas, userEvent }) => {
     await canvas.findByText(FIRST)

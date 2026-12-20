@@ -16,43 +16,19 @@ import { okButtonVars } from '../ui/status'
 import { MONITOR_OPTIONS } from '../series/SeriesActionsMenu'
 import { ImportMatchFinder } from './ImportMatchFinder'
 import {
-  MATCHED_BY_LABELS,
-  buildGroups,
-  effectiveMatch,
-  isChecked,
-  isSelectable,
-  rowFilter,
-  type MihonFilter,
-  type MihonGroup,
-  type MihonRow,
+  MATCHED_BY_LABELS, buildGroups, effectiveMatch, isChecked, isSelectable, rowFilter, type MihonFilter, type MihonGroup, type MihonRow,
   type MihonRowChoice,
 } from './mihonRows'
 import { Tooltip } from '../ui/Tooltip'
 
 // list-state-file: the rows come from props, and the empty state is a filter that matches none of them.
 const PAGE_SIZE = 100
-
-/** The folder picker's value for "let the root folder rules decide". */
 const BY_RULES = 'rules'
-
 export interface MihonImportOptions {
-  /** Null lets the root folder rules pick a folder per series. */
-  rootFolderId: number | null
-  monitored: boolean
-  monitorNewItems: string | null
-  applyTags: boolean
-  applyReadState: boolean
+  rootFolderId: number | null; monitored: boolean; monitorNewItems: string | null; applyTags: boolean; applyReadState: boolean;
 }
 
-export function MihonReview({
-  parsed,
-  rows,
-  onStart,
-}: {
-  parsed: MihonParseResponse
-  rows: MihonRow[]
-  onStart: (groups: MihonGroup[], options: MihonImportOptions) => void
-}) {
+export function MihonReview({ parsed, rows, onStart }:  { parsed: MihonParseResponse; rows: MihonRow[]; onStart: (groups: MihonGroup[], options: MihonImportOptions) => void }) {
   const { t } = useLingui()
   const label = useLabel()
   const { can } = useAuth()
@@ -69,66 +45,38 @@ export function MihonReview({
   const [filter, setFilter] = useState<MihonFilter>('all')
   const [page, setPage] = useState(1)
   const [finderFor, setFinderFor] = useState<MihonRow | null>(null)
-
   const anyCategories = rows.some((r) => r.manga.categories.length > 0)
-  // With more than one folder the default is the root folder rules, which fall back to the first.
   const offerRules = (rootFolders?.length ?? 0) > 1
   const effectiveRoot = rootFolderId ?? (offerRules ? BY_RULES : rootFolders?.[0] ? String(rootFolders[0].id) : null)
-
   const counts = useMemo(() => {
     const c: Record<MihonFilter, number> = { all: rows.length, matched: 0, needsReview: 0, notFound: 0, inLibrary: 0 }
     for (const row of rows) c[rowFilter(row, choices[row.manga.index])]++
     return c
   }, [rows, choices])
-
-  const filtered = useMemo(
-    () => (filter === 'all' ? rows : rows.filter((r) => rowFilter(r, choices[r.manga.index]) === filter)),
-    [rows, choices, filter],
-  )
+  const filtered = useMemo(() => (filter === 'all' ? rows : rows.filter((r) => rowFilter(r, choices[r.manga.index]) === filter)), [rows, choices, filter])
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const safePage = Math.min(page, pageCount)
   const pageRows = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
-
   const selectable = filtered.filter((r) => isSelectable(r, choices[r.manga.index]))
   const checkedInFilter = selectable.filter((r) => isChecked(r, choices[r.manga.index])).length
   const groups = useMemo(() => buildGroups(rows, choices), [rows, choices])
-
-  const patch = (index: number, change: Partial<MihonRowChoice>) =>
-    setChoices((c) => ({ ...c, [index]: { ...c[index], ...change } }))
-
+  const patch = (index: number, change: Partial<MihonRowChoice>) => setChoices((c) => ({ ...c, [index]: { ...c[index], ...change } }))
   const selectAllInFilter = (checked: boolean) =>
     setChoices((c) => {
       const next = { ...c }
       for (const row of selectable) next[row.manga.index] = { ...next[row.manga.index], checked }
       return next
     })
-
-  const pickManual = (row: MihonRow, match: MetadataSearchResult) => {
-    patch(row.manga.index, { manual: match, checked: true })
-    setFinderFor(null)
-  }
-
+  const pickManual = (row: MihonRow, match: MetadataSearchResult) => { patch(row.manga.index, { manual: match, checked: true }); setFinderFor(null) }
   const chips: { key: MihonFilter; text: string }[] = [
-    { key: 'all', text: t`All` },
-    { key: 'matched', text: t`Matched` },
-    { key: 'needsReview', text: t`Needs review` },
-    { key: 'notFound', text: t`Not found` },
-    { key: 'inLibrary', text: t`In library` },
+    { key: 'all', text: t`All` }, { key: 'matched', text: t`Matched` }, { key: 'needsReview', text: t`Needs review` },
+    { key: 'notFound', text: t`Not found` }, { key: 'inLibrary', text: t`In library` },
   ]
-
   const start = () => {
     if (!effectiveRoot || groups.length === 0) return
-    onStart(groups, {
-      rootFolderId: effectiveRoot === BY_RULES ? null : Number(effectiveRoot),
-      monitored,
-      monitorNewItems,
-      applyTags: applyTags && canTag,
-      applyReadState,
-    })
+    onStart(groups, { rootFolderId: effectiveRoot === BY_RULES ? null : Number(effectiveRoot), monitored, monitorNewItems, applyTags: applyTags && canTag, applyReadState })
   }
-
   const skippedNonLibrary = parsed.skippedNonLibrary
-
   return (
     <Stack gap="md">
       <Text size="sm" c="var(--ink-2)">
@@ -141,7 +89,6 @@ export function MihonReview({
           />
         )}
       </Text>
-
       <Panel>
         <Stack gap="sm">
           <Select
@@ -155,11 +102,7 @@ export function MihonReview({
             allowDeselect={false}
           />
           <Group gap="xl" align="flex-start">
-            <Switch
-              label={t`Monitor for new chapters`}
-              checked={monitored}
-              onChange={(e) => setMonitored(e.currentTarget.checked)}
-            />
+            <Switch label={t`Monitor for new chapters`} checked={monitored} onChange={(e) => setMonitored(e.currentTarget.checked)} />
             <Select
               label={t`New chapters`}
               data={MONITOR_OPTIONS.map((o) => ({ value: o.value, label: label(o.label) }))}
@@ -173,55 +116,30 @@ export function MihonReview({
           {canTag && (
             <Switch
               label={t`Apply categories as tags`}
-              description={
-                anyCategories
-                  ? t`Each Mihon category becomes a tag on the series. Manga in Mihon's Default category get no tag.`
-                  : t`This backup has no categories.`
-              }
-              checked={applyTags}
-              disabled={!anyCategories}
-              onChange={(e) => setApplyTags(e.currentTarget.checked)}
+              description={ anyCategories ? t`Each Mihon category becomes a tag on the series. Manga in Mihon's Default category get no tag.` : t`This backup has no categories.` }
+              checked={applyTags} disabled={!anyCategories} onChange={(e) => setApplyTags(e.currentTarget.checked)}
             />
           )}
           <Switch
-            label={t`Mark chapters read in Mihon as read`}
-            description={t`Series read counts only include downloaded chapters.`}
-            checked={applyReadState}
-            onChange={(e) => setApplyReadState(e.currentTarget.checked)}
+            label={t`Mark chapters read in Mihon as read`} description={t`Series read counts only include downloaded chapters.`}
+            checked={applyReadState} onChange={(e) => setApplyReadState(e.currentTarget.checked)}
           />
         </Stack>
       </Panel>
-
       <Group gap="xs" role="group" aria-label={t`Filter by match status`}>
         {chips.map((chip) => (
-          <TagChip
-            key={chip.key}
-            active={filter === chip.key}
-            onClick={() => {
-              setFilter(chip.key)
-              setPage(1)
-            }}
-          >
+          <TagChip key={chip.key} active={filter === chip.key} onClick={() => { setFilter(chip.key); setPage(1) }}>
             {chip.text} ({counts[chip.key]})
           </TagChip>
         ))}
       </Group>
-
       <Group justify="space-between" align="center">
         <Checkbox
           label={<Plural value={selectable.length} one="Select all # in this view" other="Select all # in this view" />}
-          checked={selectable.length > 0 && checkedInFilter === selectable.length}
-          indeterminate={checkedInFilter > 0 && checkedInFilter < selectable.length}
-          disabled={selectable.length === 0}
-          onChange={(e) => selectAllInFilter(e.currentTarget.checked)}
+          checked={selectable.length > 0 && checkedInFilter === selectable.length} indeterminate={checkedInFilter > 0 && checkedInFilter < selectable.length}
+          disabled={selectable.length === 0} onChange={(e) => selectAllInFilter(e.currentTarget.checked)}
         />
-        <Button
-          color="var(--ok)"
-          vars={okButtonVars}
-          leftSection={<IconPackageImport size={16} />}
-          disabled={groups.length === 0 || !effectiveRoot}
-          onClick={start}
-        >
+        <Button color="var(--ok)" vars={okButtonVars} leftSection={<IconPackageImport size={16} />} disabled={groups.length === 0 || !effectiveRoot} onClick={start}>
           <Plural value={groups.length} one="Import # series" other="Import # series" />
         </Button>
       </Group>
@@ -240,26 +158,13 @@ export function MihonReview({
           </Trans>
         </Text>
       )}
-
-      {filtered.length === 0 && (
-        <EmptyState compact framed mood="asleep" title={t`Nothing matches this filter`} />
-      )}
-
+      {filtered.length === 0 && (<EmptyState compact framed mood="asleep" title={t`Nothing matches this filter`} />)}
       {filtered.length > 0 && (
         <Panel p={0} className="table-panel">
           <Table.ScrollContainer minWidth={760}>
             <Table className="panel-table ops-table import-table" data-actions-last>
               <Table.Thead>
-                <Table.Tr>
-                  <Table.Th w={40} />
-                  <Table.Th>
-                    <Trans>Mihon title</Trans>
-                  </Table.Th>
-                  <Table.Th>
-                    <Trans>Match</Trans>
-                  </Table.Th>
-                  <Table.Th w={140} />
-                </Table.Tr>
+                <Table.Tr><Table.Th w={40} /><Table.Th><Trans>Mihon title</Trans></Table.Th><Table.Th><Trans>Match</Trans></Table.Th><Table.Th w={140} /></Table.Tr>
               </Table.Thead>
               <Table.Tbody>
                 {pageRows.map((row) => {
@@ -270,36 +175,20 @@ export function MihonReview({
                   return (
                     <Table.Tr key={row.manga.index}>
                       <Table.Td>
-                        <Tooltip
-                          label={t`This series is already in the library, but you can't see it, so it can't be changed here.`}
-                          disabled={library !== 'elsewhere'}
-                          maw={240}
-                        >
+                        <Tooltip label={t`This series is already in the library, but you can't see it, so it can't be changed here.`} disabled={library !== 'elsewhere'} maw={240}>
                           <span>
                             <Checkbox
-                              aria-label={t`Import ${title}`}
-                              checked={isChecked(row, choice)}
-                              disabled={!selectableRow}
+                              aria-label={t`Import ${title}`} checked={isChecked(row, choice)} disabled={!selectableRow}
                               onChange={(e) => patch(row.manga.index, { checked: e.currentTarget.checked })}
                             />
                           </span>
                         </Tooltip>
                       </Table.Td>
                       <Table.Td>
-                        <Text size="sm" fw={600}>
-                          {title}
-                        </Text>
+                        <Text size="sm" fw={600}> {title} </Text>
                         <Group gap={4} mt={2}>
-                          {categories.map((c) => (
-                            <TagChip key={c} size="sm">
-                              {c}
-                            </TagChip>
-                          ))}
-                          {readCount > 0 && (
-                            <Text size="xs" c="var(--ink-3)">
-                              <Plural value={readCount} one="# chapter read" other="# chapters read" />
-                            </Text>
-                          )}
+                          {categories.map((c) => (<TagChip key={c} size="sm"> {c} </TagChip>))}
+                          {readCount > 0 && (<Text size="xs" c="var(--ink-3)"><Plural value={readCount} one="# chapter read" other="# chapters read" /></Text>)}
                         </Group>
                       </Table.Td>
                       <Table.Td>
@@ -324,37 +213,17 @@ export function MihonReview({
                           <Group wrap="nowrap" gap="xs">
                             <Thumb src={match.coverUrl} width={32} />
                             <div style={{ minWidth: 0 }}>
-                              <Text size="sm" lineClamp={1}>
-                                {match.title}
-                                {match.year ? ` (${match.year})` : ''}
-                              </Text>
+                              <Text size="sm" lineClamp={1}> {match.title} {match.year ? ` (${match.year})` : ''} </Text>
                               <Group gap={4}>
-                                {matchedBy && !choice?.manual && (
-                                  <LightBadge color="var(--neutral)">
-                                    {label(MATCHED_BY_LABELS[matchedBy])}
-                                  </LightBadge>
-                                )}
-                                {library !== 'none' && (
-                                  <LightBadge color={library === 'elsewhere' ? 'var(--warn)' : 'var(--ok)'}>
-                                    <Trans>In library</Trans>
-                                  </LightBadge>
-                                )}
+                                {matchedBy && !choice?.manual && (<LightBadge color="var(--neutral)"> {label(MATCHED_BY_LABELS[matchedBy])} </LightBadge>)}
+                                {library !== 'none' && (<LightBadge color={library === 'elsewhere' ? 'var(--warn)' : 'var(--ok)'}><Trans>In library</Trans></LightBadge>)}
                               </Group>
                             </div>
                           </Group>
-                        ) : (
-                          <Text size="sm" c="var(--danger)">
-                            <Trans>No match found.</Trans>
-                          </Text>
-                        )}
+                        ) : (<Text size="sm" c="var(--danger)"><Trans>No match found.</Trans></Text>)}
                       </Table.Td>
                       <Table.Td>
-                        <Button
-                          size="xs"
-                          variant="light"
-                          leftSection={<IconSearch size={16} />}
-                          onClick={() => setFinderFor(row)}
-                        >
+                        <Button size="xs" variant="light" leftSection={<IconSearch size={16} />} onClick={() => setFinderFor(row)}>
                           {match ? <Trans>Change</Trans> : <Trans>Find match</Trans>}
                         </Button>
                       </Table.Td>
@@ -366,17 +235,8 @@ export function MihonReview({
           </Table.ScrollContainer>
         </Panel>
       )}
-
       {pageCount > 1 && <Pagination total={pageCount} value={safePage} onChange={setPage} />}
-
-      {finderFor && (
-        <ImportMatchFinder
-          name={finderFor.manga.title}
-          initialQuery={finderFor.manga.title}
-          onPick={(m) => pickManual(finderFor, m)}
-          onClose={() => setFinderFor(null)}
-        />
-      )}
+      {finderFor && (<ImportMatchFinder name={finderFor.manga.title} initialQuery={finderFor.manga.title} onPick={(m) => pickManual(finderFor, m)} onClose={() => setFinderFor(null)} />)}
     </Stack>
   )
 }

@@ -24,10 +24,7 @@ export function MidwayList({ items, emptyText }: { items: MidwaySeriesDto[]; emp
               <div className="stats-row-title"><SeriesLink id={item.seriesId} title={item.title} /></div>
               <div className="stats-row-meter"><span style={{ width: `${pct}%` }} /></div>
             </div>
-            <div className="stats-row-value">
-              {formatNumber(item.read)} / {formatNumber(total)}
-              <small><MidwayHint left={total - item.read} etaSeconds={item.etaSeconds} /></small>
-            </div>
+            <div className="stats-row-value">{formatNumber(item.read)} / {formatNumber(total)}<small><MidwayHint left={total - item.read} etaSeconds={item.etaSeconds} /></small></div>
           </li>
         )
       })}

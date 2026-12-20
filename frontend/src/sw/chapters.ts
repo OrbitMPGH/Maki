@@ -7,10 +7,6 @@ const MANIFEST = /^reader\/chapter\/\d+$/
 const PAGE = /^reader\/chapter\/\d+\/page\/\d+$/
 const THUMB = /^reader\/chapter\/\d+\/thumb\/\d+$/
 
-/**
- * A saved copy is replaced only by a live one of the same file version, so a chapter whose file
- * changed keeps opening against the pages stored with it until the re-download finishes.
- */
 async function refreshSaved(cacheName: string, url: string, live: Response): Promise<void> {
   const saved = await matchIn(cacheName, url)
   if (!saved) return
@@ -18,15 +14,9 @@ async function refreshSaved(cacheName: string, url: string, live: Response): Pro
     const [before, now] = (await Promise.all([saved.json(), live.clone().json()])) as { pageVersion?: unknown }[]
     if (before.pageVersion === now.pageVersion) await store(cacheName, url, live)
   } catch {
-    // Not the shape expected; the saved copy stays.
   }
 }
 
-/**
- * The manifest is network first. A live copy refreshes the data cache and, when the chapter is
- * saved on this device, the saved copy too, so a later offline open resumes where reading stopped.
- * Offline, only a saved chapter opens: anything else would show pages that cannot load.
- */
 async function manifest(event: FetchEvent): Promise<Response> {
   const { request } = event
   const before = await currentUser()
@@ -49,7 +39,6 @@ async function manifest(event: FetchEvent): Promise<Response> {
   return offlineResponse()
 }
 
-/** The page URL with and without the `avif` flag, for pages saved before the reader asked with it. */
 function pageVariants(url: string): string[] {
   const parsed = new URL(url)
   const join = parsed.search ? '&' : '?'
@@ -66,7 +55,6 @@ async function savedPage(cacheName: string, url: string): Promise<Response | und
   return undefined
 }
 
-/** Saved pages come from the device; anything else goes to the network and is not kept. */
 async function page(event: FetchEvent): Promise<Response> {
   const userId = await currentUser()
   if (userId !== null) {
@@ -76,14 +64,10 @@ async function page(event: FetchEvent): Promise<Response> {
   return passThrough(event.request)
 }
 
-/** Thumbnails are never saved, but the full page they shrink usually is. */
 async function thumb(event: FetchEvent, url: URL): Promise<Response> {
   const since = userGeneration()
   const res = await tryFetch(event.request)
-  if (res && !isUnreachable(res)) {
-    noteStatus(res, since)
-    return res
-  }
+  if (res && !isUnreachable(res)) { noteStatus(res, since); return res }
   const userId = await currentUser()
   if (userId !== null) {
     const full = `${url.origin}${url.pathname.replace('/thumb/', '/page/')}${url.search}`

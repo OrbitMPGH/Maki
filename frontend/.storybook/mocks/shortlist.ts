@@ -7,15 +7,11 @@ import { catalogueItem } from './discover/fixtures'
 const BASE_ID = 30000
 const noContent = () => new HttpResponse(null, { status: 204 })
 const itemFor = (id: number) => catalogueItem(((id - BASE_ID) % 1000 + 1000) % 1000)
-
 export const shortlistEntry = (item: RecommendationItem, overrides: Partial<Omit<ShortlistEntry, 'item'>> = {}): ShortlistEntry => ({
   mangaBakaId: Number(item.providerId), title: item.title, item, type: 'manga', hasAnime: false, note: null,
   savedFrom: 'other', savedFromDetail: null, createdAtUtc: daysAgo(10), statusChange: null, newChapters: null, library: null, ...overrides,
 })
-
-const entry = (n: number, overrides: Partial<Omit<ShortlistEntry, 'item'>> = {}, item: Partial<RecommendationItem> = {}) =>
-  shortlistEntry({ ...catalogueItem(n), ...item }, overrides)
-
+const entry = (n: number, overrides: Partial<Omit<ShortlistEntry, 'item'>> = {}, item: Partial<RecommendationItem> = {}) => shortlistEntry({ ...catalogueItem(n), ...item }, overrides)
 export const changedEntry = entry(6, { note: 'Wait for the ending before starting.', savedFrom: 'rail:trending', createdAtUtc: daysAgo(70), statusChange: { from: 'Ongoing', to: 'Completed' }, newChapters: 12, hasAnime: true }, { status: 'Completed' })
 export const hiatusEntry = entry(7, { savedFrom: 'importlist', savedFromDetail: 'AniList', createdAtUtc: daysAgo(400), statusChange: { from: 'Ongoing', to: 'Hiatus' }, type: 'manhwa' })
 export const ongoingEntry = entry(3, { savedFrom: 'search', createdAtUtc: daysAgo(20), newChapters: 14 })
@@ -27,23 +23,14 @@ export const removedEntry: ShortlistEntry = {
   savedFrom: 'other', savedFromDetail: null, createdAtUtc: daysAgo(30), statusChange: null, newChapters: null, library: null,
 }
 export const recentEntry = entry(14, { savedFrom: 'rail:popular', createdAtUtc: daysAgo(2), hasAnime: true })
-
 export const shortlistEntries: ShortlistEntry[] = [changedEntry, hiatusEntry, ongoingEntry, oldCompletedEntry, inLibraryEntry, hiddenLibraryEntry, removedEntry, recentEntry]
-
-const idsOf = (list: ShortlistEntry[]): ShortlistIdsResponse => ({
-  ids: [...new Set(list.flatMap((e) => [e.mangaBakaId, ...(e.item ? [Number(e.item.providerId)] : [])]))],
-  count: list.length,
-})
-
+const idsOf = (list: ShortlistEntry[]): ShortlistIdsResponse => ({ ids: [...new Set(list.flatMap((e) => [e.mangaBakaId, ...(e.item ? [Number(e.item.providerId)] : [])]))], count: list.length })
 export const shortlistHandlers: HttpHandler[] = [
   ...getRoutes({ '/shortlist/ids': { ids: [], count: 0 } satisfies ShortlistIdsResponse, '/shortlist': { catalogueAvailable: true, entries: [] } satisfies ShortlistList }),
-  emptyApi('put', '/shortlist/:id'), emptyApi('patch', '/shortlist/:id'), emptyApi('delete', '/shortlist/:id'),
-  ...okRoutes('post', ['/shortlist/:id/acknowledge', '/shortlist/:id/restore']),
+  emptyApi('put', '/shortlist/:id'), emptyApi('patch', '/shortlist/:id'), emptyApi('delete', '/shortlist/:id'), ...okRoutes('post', ['/shortlist/:id/acknowledge', '/shortlist/:id/restore']),
 ]
-
 export const shortlistNoDumpHandlers: HttpHandler[] = getRoutes({
-  '/shortlist/ids': { ids: [], count: 0 } satisfies ShortlistIdsResponse,
-  '/shortlist': { catalogueAvailable: false, entries: [] } satisfies ShortlistList,
+  '/shortlist/ids': { ids: [], count: 0 } satisfies ShortlistIdsResponse, '/shortlist': { catalogueAvailable: false, entries: [] } satisfies ShortlistList,
 })
 
 export function shortlistMock(initial: ShortlistEntry[]) {
@@ -75,9 +62,8 @@ export function shortlistMock(initial: ShortlistEntry[]) {
       if (!target) return noContent()
       list = list.filter((e) => e !== target)
       return HttpResponse.json({
-        mangaBakaId: target.mangaBakaId, title: target.title, note: target.note, savedFrom: target.savedFrom,
-        savedFromDetail: target.savedFromDetail, savedStatus: target.item?.status ?? null,
-        savedTotalChapters: target.item?.totalChapters ?? null, createdAtUtc: target.createdAtUtc,
+        mangaBakaId: target.mangaBakaId, title: target.title, note: target.note, savedFrom: target.savedFrom, savedFromDetail: target.savedFromDetail,
+        savedStatus: target.item?.status ?? null, savedTotalChapters: target.item?.totalChapters ?? null, createdAtUtc: target.createdAtUtc,
       } satisfies RemovedShortlistEntry)
     }),
     http.post(api('/shortlist/:id/restore'), async ({ params, request }) => {

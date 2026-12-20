@@ -11,7 +11,6 @@ const swatches = (count: number) =>
       <div style={{ aspectRatio: '2 / 3', borderRadius: 12, display: 'grid', placeItems: 'center', color: '#fff', fontWeight: 700, background: `hsl(${(i * 37) % 360}, 45%, 38%)` }}>{i + 1}</div>
     </div>
   ))
-
 const meta = {
   component: Rail, tags: ['ai-generated'], parameters: { layout: 'padded' }, args: { children: swatches(24) },
   decorators: [(Story) => <div><SectionHeader icon={IconBook} title="Continue reading" /><Story /></div>],
@@ -19,7 +18,6 @@ const meta = {
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Overflowing: Story = {
   play: async ({ canvas, userEvent }) => {
     const forward = await canvas.findByRole('button', { name: 'Scroll forward' })
@@ -31,10 +29,7 @@ export const Overflowing: Story = {
 }
 export const FitsWithoutScrolling: Story = {
   args: { children: swatches(3) },
-  play: async ({ canvas, canvasElement }) => {
-    await waitFor(() => expect(canvasElement.querySelectorAll('.discover-rail-item')).toHaveLength(3))
-    await noRole(canvas, 'button', 'Scroll forward')
-  },
+  play: async ({ canvas, canvasElement }) => { await waitFor(() => expect(canvasElement.querySelectorAll('.discover-rail-item')).toHaveLength(3)); await noRole(canvas, 'button', 'Scroll forward') },
 }
 export const KeepsFadeAfterScrollingAway: Story = {
   decorators: [(Story) => <><Story /><div style={{ height: '400vh' }} /></>],
@@ -48,6 +43,5 @@ export const KeepsFadeAfterScrollingAway: Story = {
   },
 }
 export const Engine: Story = {
-  args: { engine: true },
-  play: async ({ canvasElement }) => { await waitFor(() => expect(canvasElement.querySelector('.discover-rail')).toHaveAttribute('data-engine', 'true')) },
+  args: { engine: true }, play: async ({ canvasElement }) => { await waitFor(() => expect(canvasElement.querySelector('.discover-rail')).toHaveAttribute('data-engine', 'true')) },
 }

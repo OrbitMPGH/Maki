@@ -1,68 +1,40 @@
-using System.Security.Cryptography;
-using System.Text;
-using Maki.Core.Entities;
-using Maki.Core.Paths;
-using Maki.Core.Reading;
-using Maki.Data;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
-
 namespace Maki.Api.Services;
 
 public record SeriesFilesSummaryDto(int Count, int UnlinkedOnDisk);
 
-public static class SeriesFilesSummary
-{
+public static class SeriesFilesSummary {
     private static readonly TimeSpan ListingLifetime = TimeSpan.FromMinutes(10);
-
     private sealed record DiskListing(string Fingerprint, HashSet<string> Keys);
-
     private static object CacheKey(int seriesId) => (typeof(SeriesFilesSummary), seriesId);
-
-    public static async Task<SeriesFilesSummaryDto?> ForAsync(
-        MakiDbContext db, IMemoryCache cache, int seriesId, CancellationToken ct)
-    {
-        var row = await db.Series
-            .AsNoTracking()
-            .Where(s => s.Id == seriesId)
-            .Select(s => new
-            {
-                Series = new Series { Id = s.Id, RootFolderId = s.RootFolderId, FolderName = s.FolderName },
-                RootPath = s.RootFolder == null ? null : s.RootFolder.Path,
-            })
+    public static async Task<SeriesFilesSummaryDto?> ForAsync(MakiDbContext db, IMemoryCache cache, int seriesId, CancellationToken ct) {
+        var row = await db.Series.AsNoTracking().Where(s => s.Id == seriesId)
+            .Select(
+        s => new { Series = new Series { Id = s.Id, RootFolderId = s.RootFolderId, FolderName = s.FolderName }, RootPath = s.RootFolder == null ? null : s.RootFolder.Path})
             .FirstOrDefaultAsync(ct);
         if (row?.RootPath is null) return null;
-
-        var records = await db.ChapterFiles
-            .AsNoTracking().Where(f => f.SeriesId == seriesId).Select(f => new FileRecord(f.Id, f.RelativePath))
+        var records = await db.ChapterFiles.AsNoTracking().Where(f => f.SeriesId == seriesId).Select(f => new FileRecord(f.Id, f.RelativePath))
             .ToListAsync(ct);
         // Same rule as the full listing: any chapter pointing at the file links it, numbered or not.
-        var linked = (await db.Chapters
-                .Where(c => c.SeriesId == seriesId && c.ChapterFileId != null).Select(c => c.ChapterFileId!.Value)
+        var linked = (await db.Chapters.Where(c => c.SeriesId == seriesId && c.ChapterFileId != null).Select(c => c.ChapterFileId!.Value)
                 .Distinct()
                 .ToListAsync(ct))
             .ToHashSet();
-
         var folders = await SeriesFolders.ForAsync(db, row.Series, ct);
         var fingerprint = Fingerprint(row.RootPath, folders, records);
         HashSet<string> disk;
         if (cache.TryGetValue(CacheKey(seriesId), out DiskListing? cached) && cached!.Fingerprint == fingerprint)
             disk = cached.Keys;
-        else
-        {
+        else {
             disk = List(row.RootPath, folders);
             cache.Set(CacheKey(seriesId), new DiskListing(fingerprint, disk), ListingLifetime);
         }
-
         var recordKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var unlinked = 0;
-        foreach (var record in records)
-        {
+        foreach (var record in records) {
             var key = LibraryPaths.ComparisonKey(record.RelativePath);
             recordKeys.Add(key);
             if (disk.Contains(key) && !linked.Contains(record.Id)) unlinked++;
         }
-
         var untracked = disk.Count(k => !recordKeys.Contains(k));
         return new SeriesFilesSummaryDto(records.Count + untracked, unlinked + untracked);
     }
@@ -73,33 +45,23 @@ public static class SeriesFilesSummary
             CacheKey(seriesId),
             new DiskListing(Fingerprint(rootPath, folders, records), new HashSet<string>(diskKeys, StringComparer.OrdinalIgnoreCase)),
             ListingLifetime);
-
     public record FileRecord(int Id, string RelativePath);
-
-    private static HashSet<string> List(string rootPath, IReadOnlyList<string> folders)
-    {
+    private static HashSet<string> List(string rootPath, IReadOnlyList<string> folders) {
         var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var folder in folders)
-        {
+        foreach (var folder in folders) {
             var seriesDir = Path.Combine(rootPath, folder);
             if (!Directory.Exists(seriesDir)) continue;
-
             foreach (var f in Directory.EnumerateFiles(seriesDir, "*", SearchOption.AllDirectories).Where(ComicFile.IsComic))
                 keys.Add(LibraryPaths.ComparisonKey(Path.Combine(folder, Path.GetRelativePath(seriesDir, f))));
         }
-
         return keys;
     }
 
-    private static string Fingerprint(string rootPath, IReadOnlyList<string> folders, IEnumerable<FileRecord> records)
-    {
+    private static string Fingerprint(string rootPath, IReadOnlyList<string> folders, IEnumerable<FileRecord> records) {
         var text = new StringBuilder(rootPath);
-        foreach (var folder in folders)
-            text.Append('\n').Append(folder);
-
+        foreach (var folder in folders) text.Append('\n').Append(folder);
         foreach (var record in records.OrderBy(r => r.Id))
             text.Append('\n').Append(record.Id).Append('\t').Append(record.RelativePath);
-
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
     }
 }

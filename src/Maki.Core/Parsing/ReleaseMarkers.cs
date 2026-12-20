@@ -3,12 +3,9 @@ using Maki.Core.Localization;
 namespace Maki.Core.Parsing;
 
 internal enum MarkerKind { Volume, WeakVolume, Chapter, VolumeSuffix, ChapterSuffix }
-
 internal sealed record MarkerWord(string Pattern, string Display, MarkerKind Kind, string[] Languages);
 
-/// <summary>Non-English volume and chapter marker words enabled via <see cref="NameParsingProfile"/>.</summary>
-public static class ReleaseMarkers
-{
+public static class ReleaseMarkers {
     internal static readonly MarkerWord[] Words =
     [
         new("tome", "Tome", MarkerKind.Volume, ["fr"]),
@@ -48,20 +45,13 @@ public static class ReleaseMarkers
         new("장", "장", MarkerKind.ChapterSuffix, ["ko"]),
         new("편", "편", MarkerKind.ChapterSuffix, ["ko"])
     ];
-
-    public static IReadOnlyList<string> Languages { get; } = SupportedLanguages.All
-        .Where(code => Words.Any(w => w.Languages.Contains(code)))
-        .ToList();
-
+    public static IReadOnlyList<string> Languages { get; } = SupportedLanguages.All.Where(code => Words.Any(w => w.Languages.Contains(code))).ToList();
     public static string? Language(string? code) =>
         Languages.FirstOrDefault(l => l.Equals(code?.Trim(), StringComparison.OrdinalIgnoreCase));
-
     public static IReadOnlyList<string> VolumeWords(string language) =>
         Display(language, MarkerKind.Volume, MarkerKind.WeakVolume, MarkerKind.VolumeSuffix);
-
     public static IReadOnlyList<string> ChapterWords(string language) =>
         Display(language, MarkerKind.Chapter, MarkerKind.ChapterSuffix);
-
     private static IReadOnlyList<string> Display(string language, params MarkerKind[] kinds) =>
         Words.Where(w => kinds.Contains(w.Kind) && w.Languages.Contains(language)).Select(w => w.Display).ToList();
 }

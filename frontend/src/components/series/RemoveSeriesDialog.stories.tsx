@@ -11,7 +11,6 @@ const meta = {
 } satisfies Meta<typeof RemoveSeriesDialog>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = {
   play: async ({ args, canvasElement, userEvent }) => {
     const d = await dialogOf('Remove Lanterns Over Kasumi?', canvasElement)
@@ -22,10 +21,7 @@ export const Default: Story = {
 }
 export const DeletingFiles: Story = { args: { deleteFiles: true }, play: async ({ canvasElement }) => { await seeText(bodyOf(canvasElement), /recycle bin for 14 days/) } }
 export const TogglesFiles: Story = {
-  render: function Render(args) {
-    const [deleteFiles, setDeleteFiles] = useState(false)
-    return <RemoveSeriesDialog {...args} deleteFiles={deleteFiles} onDeleteFilesChange={setDeleteFiles} />
-  },
+  render: function Render(args) { const [deleteFiles, setDeleteFiles] = useState(false); return <RemoveSeriesDialog {...args} deleteFiles={deleteFiles} onDeleteFilesChange={setDeleteFiles} /> },
   play: async ({ canvasElement, userEvent }) => {
     const d = await dialogOf(undefined, canvasElement)
     await clickRole(d, userEvent, 'checkbox', /also delete files/i); await seeText(d, /recycle bin/)

@@ -3,17 +3,12 @@ import { expect, waitFor } from 'storybook/test'
 import { rolePlay, seeRole, seeText, textPlay, withBox } from '../../../.storybook/storyHelpers'
 import NoteBody from './NoteBody'
 
-const meta = {
-  component: NoteBody, tags: ['ai-generated'], args: { text: 'Plain text.' }, decorators: [withBox({ maxWidth: 420, padding: 16 })],
-} satisfies Meta<typeof NoteBody>
+const meta = { component: NoteBody, tags: ['ai-generated'], args: { text: 'Plain text.' }, decorators: [withBox({ maxWidth: 420, padding: 16 })] } satisfies Meta<typeof NoteBody>
 export default meta
 type Story = StoryObj<typeof meta>
-
 const SPOILER_BTN = 'Spoiler, press to reveal'
-
 export const PlainText: Story = {
-  args: { text: 'The tea cups come back later.\nSecond line keeps its break.' },
-  play: textPlay(/The tea cups come back later/),
+  args: { text: 'The tea cups come back later.\nSecond line keeps its break.' }, play: textPlay(/The tea cups come back later/),
 }
 export const Links: Story = {
   args: { text: 'Notes at https://example.com/notes, and also (http://example.org/page).' },

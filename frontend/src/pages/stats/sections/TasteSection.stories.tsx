@@ -20,14 +20,9 @@ const withTaste = (taste: Partial<ReturnType<typeof insightsFor>['taste']>, play
   },
   play,
 })
-
-const meta = {
-  component: TasteSection, tags: ['ai-generated'], parameters: { layout: 'padded' },
-  decorators: [(Story) => <div className="stats-layout"><Story /></div>], args: sectionProps,
-} satisfies Meta<typeof TasteSection>
+const meta = { component: TasteSection, tags: ['ai-generated'], parameters: { layout: 'padded' }, decorators: [(Story) => <div className="stats-layout"><Story /></div>], args: sectionProps } satisfies Meta<typeof TasteSection>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = { play: textPlay('Lean', 'You vs the crowd', 'Creators you return to', 'Found Family', /You rate 0.6/) }
 export const NewReader: Story = {
   parameters: {

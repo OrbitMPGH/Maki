@@ -5,56 +5,19 @@ import type { ChapterDto, SourceMappingDto } from '../../api/types'
 import { chapterLabel as houseChapterLabel } from '../../format'
 
 export function chapterLabel(c: ChapterDto): string {
-  // A volume entry: a volume file on disk standing in for chapters no source lists.
-  if (!c.isOneShot && c.number === null && c.volume !== null) {
-    const volume = c.volume
-    return staticT`Vol. ${volume}`
-  }
+  if (!c.isOneShot && c.number === null && c.volume !== null) { const volume = c.volume; return staticT`Vol. ${volume}` }
   if (c.isOneShot || c.number === null) return c.title ?? staticT`One-shot`
-  // Prefer the volume the backing file actually is; fall back to metadata volume.
   const volNum = c.fileVolume ?? (c.volume !== null ? String(c.volume) : null)
   const chapterNumber = c.number
   return houseChapterLabel(chapterNumber, volNum)
 }
+export interface ReadState { read: boolean; inProgress: boolean; external: boolean; watched: boolean }
 
-export interface ReadState {
-  read: boolean
-  /** A resume position exists and the chapter isn't finished. */
-  inProgress: boolean
-  /** Read according to Kavita rather than read here, so no page position is known. */
-  external: boolean
-  /** Ticked off without being read. Counts as read everywhere, but never reached the stats log. */
-  watched: boolean
-}
-
-/**
- * Read state of one chapter row, straight off its `ChapterProgress` row, the only source of truth
- * for read state. Nothing is inferred from the series' high-water mark: that mark is forward-only
- * and covers every chapter numbered below it, so one stale Kavita read made a whole run of never
- * opened chapters look read, with no way to correct it.
- *
- * `completed` is the sticky read flag; `pageIndex` is a resume position that may move backwards, so
- * a row with a position but no completion is in progress. A row carrying `unreadAt` is a tombstone
- * left by an explicit mark-unread and is plainly unread: its zero position is not progress.
- */
 export function readStateOf(p: ChapterProgressDto | undefined): ReadState {
-  if (!p || p.unreadAt !== null) {
-    return { read: false, inProgress: false, external: false, watched: false }
-  }
-
-  return {
-    read: p.completed,
-    inProgress: !p.completed && p.pageIndex > 0,
-    external: p.external,
-    watched: p.watched,
-  }
+  if (!p || p.unreadAt !== null) { return { read: false, inProgress: false, external: false, watched: false } }
+  return { read: p.completed, inProgress: !p.completed && p.pageIndex > 0, external: p.external, watched: p.watched }
 }
 
-/**
- * The chapter languages a series' enabled mappings ask their sources for, lower-cased. Null when
- * nothing narrows it down (no mapping, or a source that files chapters under whatever it lists),
- * which `isSkipped` reads as every language.
- */
 export function readLanguagesOf(
   mappings: readonly SourceMappingDto[] | undefined,
   sources: readonly SourceInfo[] | undefined,
@@ -63,30 +26,13 @@ export function readLanguagesOf(
   for (const m of mappings ?? []) {
     if (!m.enabled) continue
     const codes = (m.languageFilter ?? '').split(',').map((code) => code.trim().toLowerCase()).filter(Boolean)
-    if (codes.length > 0) {
-      codes.forEach((code) => languages.add(code))
-    } else if (sources?.find((source) => source.name === m.sourceName)?.supportsLanguageFilter) {
-      languages.add('en')
-    } else {
-      return null
-    }
+    if (codes.length > 0) { codes.forEach((code) => languages.add(code)) } else if (sources?.find((source) => source.name === m.sourceName)?.supportsLanguageFilter) { languages.add('en') } else { return null }
   }
   return languages.size > 0 ? languages : null
 }
+export type FinishedHighWater =  { byLanguage: ReadonlyMap<string, number>; numbers: ReadonlySet<number> }
 
-/**
- * What `isSkipped` needs from the finished chapters: the highest finished number per language
- * (lower-cased code), and every finished number in any language.
- */
-export type FinishedHighWater = {
-  byLanguage: ReadonlyMap<string, number>
-  numbers: ReadonlySet<number>
-}
-
-export function finishedHighWater(
-  chapters: readonly ChapterDto[],
-  progress: ReadonlyMap<number, ChapterProgressDto>,
-): FinishedHighWater {
+export function finishedHighWater(chapters: readonly ChapterDto[], progress: ReadonlyMap<number, ChapterProgressDto>): FinishedHighWater {
   const byLanguage = new Map<string, number>()
   const numbers = new Set<number>()
   for (const c of chapters) {
@@ -98,12 +44,6 @@ export function finishedHighWater(
   return { byLanguage, numbers }
 }
 
-/**
- * A chapter the reader walked past: numbered, wanted, unfinished, in a language they read, while a
- * higher-numbered chapter in that same language is finished. Volume entries and one-shots have no
- * number to be passed, and a chapter whose number was finished in another language was read, not
- * skipped. `readLanguages` of null means any language reads.
- */
 export function isSkipped(
   chapter: ChapterDto,
   highWater: FinishedHighWater,
@@ -122,36 +62,18 @@ export function countSkipped(
   chapters: readonly ChapterDto[],
   progress: ReadonlyMap<number, ChapterProgressDto>,
   readLanguages: ReadonlySet<string> | null,
-): number {
-  const highWater = finishedHighWater(chapters, progress)
-  return chapters.filter((c) => isSkipped(c, highWater, progress, readLanguages)).length
-}
-
+): number { const highWater = finishedHighWater(chapters, progress); return chapters.filter((c) => isSkipped(c, highWater, progress, readLanguages)).length }
 export type FileOrigin = { label: string; scraped: boolean; hint: string }
-
 export const CHAPTER_SORTS = ['asc', 'desc', 'releasedAsc', 'releasedDesc'] as const
 export type ChapterSort = (typeof CHAPTER_SORTS)[number]
-
 export const isReleaseSort = (sort: ChapterSort) => sort === 'releasedAsc' || sort === 'releasedDesc'
 export const isDescendingSort = (sort: ChapterSort) => sort === 'desc' || sort === 'releasedDesc'
 
-/**
- * The chapter list in the requested order. The API sends numbered chapters ascending with
- * unnumbered one-shots after them; descending by number flips only the numbered run, so a pile of
- * one-shots doesn't bury the latest chapter. Release date sorts keep chapters without a date at
- * the end in either direction, and break ties (a batch released the same day) by number in the
- * same direction as the date.
- */
 export function sortChapters(chapters: readonly ChapterDto[], sort: ChapterSort): ChapterDto[] {
   if (sort === 'asc') return [...chapters]
-  if (sort === 'desc') {
-    return [...chapters.filter((c) => c.number !== null).reverse(), ...chapters.filter((c) => c.number === null)]
-  }
+  if (sort === 'desc') { return [...chapters.filter((c) => c.number !== null).reverse(), ...chapters.filter((c) => c.number === null)] }
   const sign = sort === 'releasedAsc' ? 1 : -1
-  const stamp = (c: ChapterDto) => {
-    const time = c.releaseDate ? Date.parse(c.releaseDate) : NaN
-    return Number.isNaN(time) ? null : time
-  }
+  const stamp = (c: ChapterDto) => { const time = c.releaseDate ? Date.parse(c.releaseDate) : NaN; return Number.isNaN(time) ? null : time }
   const order = new Map(chapters.map((c, i) => [c.id, i]))
   return [...chapters].sort((a, b) => {
     const ta = stamp(a)
@@ -165,8 +87,6 @@ export function sortChapters(chapters: readonly ChapterDto[], sort: ChapterSort)
     return (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)
   })
 }
-
-/** The columns the table lets the reader hide. The chapter number, the switch and the row actions always show. */
 export const HIDABLE_CHAPTER_COLUMNS = ['released', 'title', 'source', 'status'] as const
 export type HidableChapterColumn = (typeof HIDABLE_CHAPTER_COLUMNS)[number]
 
@@ -174,35 +94,16 @@ export function parseHiddenColumns(raw: string | null): ReadonlySet<HidableChapt
   const wanted = new Set((raw ?? '').split(','))
   return new Set(HIDABLE_CHAPTER_COLUMNS.filter((key) => wanted.has(key)))
 }
+export const serializeHiddenColumns = (hidden: ReadonlySet<HidableChapterColumn>) => HIDABLE_CHAPTER_COLUMNS.filter((key) => hidden.has(key)).join(',')
 
-export const serializeHiddenColumns = (hidden: ReadonlySet<HidableChapterColumn>) =>
-  HIDABLE_CHAPTER_COLUMNS.filter((key) => hidden.has(key)).join(',')
-
-/**
- * The volume a chapter belongs to: the metadata volume, else the first number of the volume or
- * compilation file backing it ("1-2" files under 1). Null when nothing names one.
- */
 export function volumeOf(c: ChapterDto): number | null {
   if (c.volume !== null) return c.volume
   const fromFile = c.fileVolume?.match(/\d+(?:\.\d+)?/)?.[0]
   return fromFile === undefined ? null : Number(fromFile)
 }
-
-export type VolumeGroup = {
-  key: string
-  /** Null for the trailing "No volume" group. */
-  volume: number | null
-  chapters: ChapterDto[]
-}
-
-/**
- * Where a chapter stands in the download queue, as far as its volume's heading cares. Held is parked
- * (waiting for an early-access release) or waiting on the reader's import decision, which the
- * queue summary doesn't count as active either.
- */
+export type VolumeGroup =  { key: string; volume: number | null; chapters: ChapterDto[] }
 export type VolumeQueueState = 'active' | 'failed' | 'held'
 
-/** Finished and cancelled items no longer say anything about the chapter. */
 export function volumeQueueState(status: string): VolumeQueueState | null {
   if (status === 'Failed') return 'failed'
   if (status === 'Waiting' || status === 'AwaitingImport') return 'held'
@@ -210,16 +111,11 @@ export function volumeQueueState(status: string): VolumeQueueState | null {
   return 'active'
 }
 
-/** Grouping starts on by default only when most chapters name a volume. */
 export function mostHaveVolumes(chapters: readonly ChapterDto[]): boolean {
   if (chapters.length === 0) return false
   return chapters.filter((c) => volumeOf(c) !== null).length * 2 > chapters.length
 }
 
-/**
- * Splits an already sorted list into volumes, keeping each chapter's place within its group.
- * Groups run in volume order (reversed when descending) with chapters that name no volume last.
- */
 export function groupByVolume(chapters: readonly ChapterDto[], descending: boolean): VolumeGroup[] {
   const groups = new Map<string, VolumeGroup>()
   for (const c of chapters) {

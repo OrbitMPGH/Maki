@@ -6,22 +6,11 @@ import { discoverPage, feedbackMutation, resetTabState } from '../../../.storybo
 import { bodyOf, clickBtn, clickRole, isDisabled, isEnabled, noText, seeText, type ClickUser, type Scope } from '../../../.storybook/storyHelpers'
 import { RecommendationFeedbackMenu } from './RecommendationFeedbackMenu'
 
-const meta = {
-  component: RecommendationFeedbackMenu, tags: ['ai-generated'], beforeEach: resetTabState,
-  args: { providerId: '30000' }, parameters: { layout: 'padded', msw: discoverPage() },
-} satisfies Meta<typeof RecommendationFeedbackMenu>
+const meta = { component: RecommendationFeedbackMenu, tags: ['ai-generated'], beforeEach: resetTabState, args: { providerId: '30000' }, parameters: { layout: 'padded', msw: discoverPage() } } satisfies Meta<typeof RecommendationFeedbackMenu>
 export default meta
 type Story = StoryObj<typeof meta>
-
-const ready = async (canvas: Scope, name: string) => {
-  const btn = await canvas.findByRole('button', { name })
-  await waitFor(() => expect(btn).toBeEnabled())
-  return btn
-}
-const openMenu = async (canvas: Scope, user: ClickUser, el: HTMLElement) => {
-  await clickBtn(canvas, user, 'More recommendation feedback actions')
-  return bodyOf(el)
-}
+const ready = async (canvas: Scope, name: string) => { const btn = await canvas.findByRole('button', { name }); await waitFor(() => expect(btn).toBeEnabled()); return btn }
+const openMenu = async (canvas: Scope, user: ClickUser, el: HTMLElement) => { await clickBtn(canvas, user, 'More recommendation feedback actions'); return bodyOf(el) }
 const thumbClickStory = (btn: 'Thumbs up' | 'Thumbs down', text: RegExp, msw?: Story['parameters'], extra?: (b: Scope) => Promise<unknown>): Story => ({
   ...(msw ? { parameters: msw } : {}),
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -31,11 +20,9 @@ const thumbClickStory = (btn: 'Thumbs up' | 'Thumbs down', text: RegExp, msw?: S
     if (extra) await extra(b)
   },
 })
-
 export const Default: Story = { play: async ({ canvas }) => { await expect(await ready(canvas, 'Thumbs up')).toHaveAttribute('aria-pressed', 'false') } }
 export const AlreadyLiked: Story = {
-  args: { providerId: '30001' },
-  play: async ({ canvas }) => { const btn = await ready(canvas, 'Thumbs up'); await waitFor(() => expect(btn).toHaveAttribute('aria-pressed', 'true')) },
+  args: { providerId: '30001' }, play: async ({ canvas }) => { const btn = await ready(canvas, 'Thumbs up'); await waitFor(() => expect(btn).toHaveAttribute('aria-pressed', 'true')) },
 }
 export const DislikedAndHidden: Story = {
   args: { providerId: '30007' },
@@ -50,8 +37,7 @@ export const DislikedAndHidden: Story = {
 export const MenuOpen: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const b = await openMenu(canvas, userEvent, canvasElement)
-    for (const name of ['Hide this title', 'Dismiss for 30 days', 'Seen anime'])
-      await expect(await b.findByRole('menuitem', { name })).toBeInTheDocument()
+    for (const name of ['Hide this title', 'Dismiss for 30 days', 'Seen anime']) await expect(await b.findByRole('menuitem', { name })).toBeInTheDocument()
   },
 }
 export const HideFranchise: Story = {
@@ -76,13 +62,10 @@ export const HideFranchiseLeavesTheShortlist: Story = {
     await seeText(b, /The ones on your shortlist left it\./)
   },
 }
-export const UpdateFails = thumbClickStory('Thumbs down', /Could not update feedback/, {
-  msw: discoverPage(failApi('put', '/recommendations/feedback/:id', 500, 'The feedback store is read-only')),
-})
+export const UpdateFails = thumbClickStory('Thumbs down', /Could not update feedback/, { msw: discoverPage(failApi('put', '/recommendations/feedback/:id', 500, 'The feedback store is read-only')) })
 export const NoChange = thumbClickStory('Thumbs up', /No change: this title was already in that state/, {
   msw: discoverPage(putJson('/recommendations/feedback/:id', {
-    changed: false, eventId: null, feedbackRevision: 8, signalRevision: 3,
-    queueEffect: 'unchanged', tasteEffect: 'unchanged', feedbackEffect: 'neutral', shortlistRemoved: false,
+    changed: false, eventId: null, feedbackRevision: 8, signalRevision: 3, queueEffect: 'unchanged', tasteEffect: 'unchanged', feedbackEffect: 'neutral', shortlistRemoved: false,
     state: { mangaBakaId: 30000, suppression: 'hidden', exposure: [], dismissedUntilUtc: null, revision: 3, title: null, sentiment: 'none', coverUrl: null, genres: null, updatedAtUtc: null },
   })),
 })

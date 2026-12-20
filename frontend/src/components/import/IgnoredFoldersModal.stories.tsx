@@ -8,7 +8,6 @@ const meta = { component: IgnoredFoldersModal, tags: ['ai-generated'], args: { r
 export default meta
 type Story = StoryObj<typeof meta>
 const dlg = (el: HTMLElement) => dialogOf('Ignored folders', el)
-
 export const Default: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const d = await dlg(canvasElement)
@@ -18,8 +17,7 @@ export const Default: Story = {
   },
 }
 export const Empty: Story = {
-  parameters: { msw: [getJson('/libraryimport/ignored', [])] },
-  play: async ({ canvasElement }) => { await seeText(bodyOf(canvasElement), 'No folders are ignored in this root folder.') },
+  parameters: { msw: [getJson('/libraryimport/ignored', [])] }, play: async ({ canvasElement }) => { await seeText(bodyOf(canvasElement), 'No folders are ignored in this root folder.') },
 }
 export const Loading: Story = {
   parameters: { msw: [getHang('/libraryimport/ignored')] },

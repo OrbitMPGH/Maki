@@ -8,8 +8,7 @@ const names: Record<string, string> = { mangadex: 'MangaDex', comick: 'Comick', 
 const meta = {
   component: PriorityList, tags: ['ai-generated'], parameters: { layout: 'padded' }, decorators: [withMaxWidth(420)],
   args: {
-    items: ['mangadex', 'comick', 'asurascans', 'weebcentral'], disabled: ['weebcentral'], onChange: () => {},
-    renderLabel: (id) => names[id] ?? id, toggleLabel: (id) => `Use ${names[id] ?? id}`,
+    items: ['mangadex', 'comick', 'asurascans', 'weebcentral'], disabled: ['weebcentral'], onChange: () => {}, renderLabel: (id) => names[id] ?? id, toggleLabel: (id) => `Use ${names[id] ?? id}`,
   },
   render: function Render(args) {
     const [state, setState] = useState({ items: args.items, disabled: args.disabled })
@@ -18,7 +17,6 @@ const meta = {
 } satisfies Meta<typeof PriorityList>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = {}
 export const ToggleARowOff: Story = {
   play: async ({ canvas, userEvent }) => {
@@ -29,7 +27,4 @@ export const ToggleARowOff: Story = {
     await isChecked(canvas, 'switch', 'Use Weeb Central', false)
   },
 }
-export const WithExtras: Story = {
-  args: { renderExtra: (id) => (id === 'asurascans' ? <Badge size="xs" variant="light">Needs FlareSolverr</Badge> : null) },
-  play: textPlay('Needs FlareSolverr'),
-}
+export const WithExtras: Story = { args: { renderExtra: (id) => (id === 'asurascans' ? <Badge size="xs" variant="light">Needs FlareSolverr</Badge> : null) }, play: textPlay('Needs FlareSolverr') }

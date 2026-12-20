@@ -1,81 +1,51 @@
-using Maki.Core.Quality;
-using Maki.Core.Reading;
-
 namespace Maki.Api.Services.Upscaling;
 
-public sealed record PrepareSnapshot(int Chapters, int Pages, int Waiting)
-{
+public sealed record PrepareSnapshot(int Chapters, int Pages, int Waiting) {
     public static readonly PrepareSnapshot Empty = new(0, 0, 0);
 }
 
 public sealed class UpscalePrepareService(
-    IServiceScopeFactory scopes,
-    IAppSettings settings,
-    UpscaleModelStore store,
-    UpscaleQueue queue,
-    UpscaleCache cache,
-    TimeProvider clock,
-    ILogger<UpscalePrepareService> logger) : BackgroundService
-{
+    IServiceScopeFactory scopes, IAppSettings settings, UpscaleModelStore store, UpscaleQueue queue, UpscaleCache cache,
+    TimeProvider clock, ILogger<UpscalePrepareService> logger) : BackgroundService {
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan Settle = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan FirstRun = TimeSpan.FromMinutes(2);
-
     internal const long FallbackPageBytes = 1_500_000;
-
     private readonly SemaphoreSlim _nudge = new(0, 1);
     private volatile bool _planned;
-
     public PrepareSnapshot Last { get; private set; } = PrepareSnapshot.Empty;
-
-    public void Nudge()
-    {
-        try { _nudge.Release(); }
-        catch (SemaphoreFullException) { }
+    public void Nudge() {
+        try { _nudge.Release(); } catch (SemaphoreFullException) { }
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        try
-        {
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken) {
+        try {
             await WaitAsync(FirstRun, stoppingToken);
-            while (!stoppingToken.IsCancellationRequested)
-            {
-                try { await PlanAsync(stoppingToken); }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
+            while (!stoppingToken.IsCancellationRequested) {
+                try { await PlanAsync(stoppingToken); } catch (Exception ex) when (ex is not OperationCanceledException) {
                     logger.LogWarning(ex, "Planning the chapters to prepare ahead failed");
                 }
                 await WaitAsync(Interval, stoppingToken);
             }
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
+        } catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
     }
 
-    private async Task WaitAsync(TimeSpan timeout, CancellationToken ct)
-    {
+    private async Task WaitAsync(TimeSpan timeout, CancellationToken ct) {
         if (await _nudge.WaitAsync(timeout, ct)) await Task.Delay(Settle, ct);
     }
 
     internal sealed record Target(int UserId, int ChapterId, string Model, int FromPage);
-
-    internal async Task<PrepareSnapshot> PlanAsync(CancellationToken ct)
-    {
+    internal async Task<PrepareSnapshot> PlanAsync(CancellationToken ct) {
         var options = await UpscaleOptions.LoadAsync(settings, ct);
         var prepare = options.PrepareAhead;
         var models = options.Models.Where(store.IsReady).Select(m => m.Value).ToHashSet(StringComparer.Ordinal);
         string? defaultModel;
         using (var services = scopes.CreateScope())
-        {
             defaultModel = (await UpscaleSetup.DefaultModelAsync(settings, store,
                 services.ServiceProvider.GetService<UpscaleModelCatalog>(),
                 services.ServiceProvider.GetService<UpscaleEngines>(), ct))?.Value;
-        }
-
-        if (!options.Enabled || !prepare.Enabled || models.Count == 0)
-        {
-            if (_planned)
-            {
+        if (!options.Enabled || !prepare.Enabled || models.Count == 0) {
+            if (_planned) {
                 queue.SetBackground([]);
                 cache.Hold([]);
                 await cache.EnforceCapAsync(ct);
@@ -83,35 +53,24 @@ public sealed class UpscalePrepareService(
             }
             return Last = PrepareSnapshot.Empty;
         }
-
         await cache.EnsureSeededAsync();
         List<(int UserId, bool AllRootFolders)> users;
-        using (var scope = scopes.CreateScope())
-        {
+        using (var scope = scopes.CreateScope()) {
             var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
-            users = (await db.Users.AsNoTracking()
-                    .Where(u => !u.Disabled && !u.PendingSetup)
-                    .OrderBy(u => u.Id)
+            users = (await db.Users.AsNoTracking().Where(u => !u.Disabled && !u.PendingSetup).OrderBy(u => u.Id)
                     .Select(u => new { u.Id, u.AllRootFolders })
                     .ToListAsync(ct))
                 .Select(u => (u.Id, u.AllRootFolders))
                 .ToList();
         }
-
         var perUser = new List<List<List<Target>>>();
         foreach (var (userId, allRootFolders) in users)
-        {
-            try
-            {
+            try {
                 var series = await TargetsForAsync(userId, allRootFolders, prepare, models, defaultModel, ct);
                 if (series.Count > 0) perUser.Add(series);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
+            } catch (Exception ex) when (ex is not OperationCanceledException) {
                 logger.LogWarning(ex, "Could not plan the chapters to prepare for user {UserId}", userId);
             }
-        }
-
         var ordered = BreadthFirst(perUser);
         var budget = prepare.Mb * 1024L * 1024L;
         var (_, _, average) = cache.HeldStats();
@@ -121,15 +80,12 @@ public sealed class UpscalePrepareService(
         var missing = new List<(UpscaleWorkKey Key, ReaderService.PageSlice Slice)>();
         long used = 0;
         var chapters = 0;
-        using (var scope = scopes.CreateScope())
-        {
+        using (var scope = scopes.CreateScope()) {
             var reader = scope.ServiceProvider.GetRequiredService<ReaderService>();
             var watermarks = scope.ServiceProvider.GetService<Watermarks.WatermarkPages>();
-            foreach (var target in ordered)
-            {
+            foreach (var target in ordered) {
                 var slice = await reader.PageSliceAsync(target.ChapterId, ct);
                 if (slice is null) continue;
-
                 var from = Math.Clamp(target.FromPage, 0, slice.PageCount - 1);
                 var marks = watermarks?.Suffix(slice.ChapterFileId, slice.ArchiveSize);
                 var all = Enumerable.Range(from, slice.PageCount - from)
@@ -139,23 +95,18 @@ public sealed class UpscalePrepareService(
                 var sizes = keys.Select(cache.SizeOf).ToList();
                 var size = sizes.Sum(s => s ?? guess);
                 if (used > 0 && used + size > budget) break;
-
                 used += size;
                 chapters++;
-                foreach (var key in all)
-                {
+                foreach (var key in all) {
                     if (!owners.TryGetValue(key, out var planned)) owners[key] = planned = [];
                     planned.Add(target.UserId);
                 }
-
-                for (var i = 0; i < keys.Count; i++)
-                {
+                for (var i = 0; i < keys.Count; i++) {
                     held.Add(keys[i]);
                     if (sizes[i] is null) missing.Add((keys[i], slice));
                 }
             }
         }
-
         cache.Hold(held);
         queue.SetBackground(missing, owners.ToDictionary(o => o.Key, IReadOnlySet<int> (o) => o.Value));
         await cache.EnforceCapAsync(ct);
@@ -163,85 +114,66 @@ public sealed class UpscalePrepareService(
         return Last = new PrepareSnapshot(chapters, held.Count, missing.Count);
     }
 
-    internal static List<Target> BreadthFirst(IReadOnlyList<List<List<Target>>> perUser)
-    {
+    internal static List<Target> BreadthFirst(IReadOnlyList<List<List<Target>>> perUser) {
         var result = new List<Target>();
         var depth = perUser.SelectMany(u => u).Select(s => s.Count).DefaultIfEmpty(0).Max();
         var longest = perUser.Select(u => u.Count).DefaultIfEmpty(0).Max();
         for (var round = 0; round < depth; round++)
             for (var s = 0; s < longest; s++)
                 foreach (var series in perUser)
-                    if (s < series.Count && round < series[s].Count)
-                        result.Add(series[s][round]);
+                    if (s < series.Count && round < series[s].Count) result.Add(series[s][round]);
         return result;
     }
 
     private async Task<List<List<Target>>> TargetsForAsync(
-        int userId, bool allRootFolders, PrepareOptions prepare, IReadOnlySet<string> models, string? defaultModel, CancellationToken ct)
-    {
+        int userId, bool allRootFolders, PrepareOptions prepare, IReadOnlySet<string> models, string? defaultModel, CancellationToken ct) {
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         db.Scope.SetUser(userId, allRootFolders);
-
-        var states = await db.UserSeriesStates.AsNoTracking()
-            .Where(s => s.Status == ReadingStatus.Reading)
+        var states = await db.UserSeriesStates.AsNoTracking().Where(s => s.Status == ReadingStatus.Reading)
             .Join(db.Series.Where(x => x.PrepareChapters == null || x.PrepareChapters > 0), s => s.SeriesId, x => x.Id,
                 (s, x) => new { s.SeriesId, x.Type, s.ReaderPrefsJson, s.ReadingProfileId, x.PrepareChapters })
             .ToListAsync(ct);
         if (states.Count == 0) return [];
-
         var ids = states.Select(s => s.SeriesId).ToList();
         var since = clock.GetUtcNow().UtcDateTime.AddDays(-prepare.Days);
-        var lastRead = await db.ChapterProgress.AsNoTracking()
-            .OwnedByScopeUser(db)
-            .Where(p => ids.Contains(p.SeriesId) && !p.Watched)
+        var lastRead = await db.ChapterProgress.AsNoTracking().OwnedByScopeUser(db).Where(p => ids.Contains(p.SeriesId) && !p.Watched)
             .GroupBy(p => p.SeriesId)
             .Select(g => new { SeriesId = g.Key, At = g.Max(p => p.UpdatedAt) })
             .ToDictionaryAsync(g => g.SeriesId, g => g.At, ct);
-
         var profiles = new ReadingProfileService(db, new FixedUserSettings(db, userId));
         var eligible = new List<(int SeriesId, string Model, ReaderPrefsSpec Prefs, int Chapters)>();
         var slots = prepare.Series;
-        var candidates = states
-            .Where(s => s.PrepareChapters is not null || lastRead.GetValueOrDefault(s.SeriesId) >= since)
+        var candidates = states.Where(s => s.PrepareChapters is not null || lastRead.GetValueOrDefault(s.SeriesId) >= since)
             .OrderBy(s => s.PrepareChapters is null)
             .ThenByDescending(s => lastRead.GetValueOrDefault(s.SeriesId));
-        foreach (var state in candidates)
-        {
+        foreach (var state in candidates) {
             if (state.PrepareChapters is null && slots == 0) break;
             var prefs = (await profiles.ResolveForAsync(state.Type, state.ReaderPrefsJson, state.ReadingProfileId, ct)).Prefs;
-            if (ServerModel(prefs, defaultModel) is { } model && models.Contains(model))
-            {
+            if (ServerModel(prefs, defaultModel) is { } model && models.Contains(model)) {
                 eligible.Add((state.SeriesId, model, prefs, state.PrepareChapters ?? prepare.Chapters));
                 if (state.PrepareChapters is null) slots--;
             }
         }
         if (eligible.Count == 0) return [];
-
         var next = await scope.ServiceProvider.GetRequiredService<ContinueReadingService>()
             .NextForAsync(eligible.Select(e => e.SeriesId).ToList(), ct);
         var unreadIds = next.Values.SelectMany(n => n.UnreadChapterIds).ToList();
-        var chapters = (await db.Chapters.AsNoTracking()
-                .Where(c => unreadIds.Contains(c.Id) && c.ChapterFile != null)
+        var chapters = (await db.Chapters.AsNoTracking().Where(c => unreadIds.Contains(c.Id) && c.ChapterFile != null)
                 .Select(c => new { c.Id, c.SeriesId, c.Number, c.Volume, c.ChapterFile!.Tier })
                 .ToListAsync(ct))
             .GroupBy(c => c.SeriesId)
             .ToDictionary(g => g.Key, g => ChapterOrder.Sort(g, c => c.Number, c => c.Volume, c => c.Id).ToList());
-        var resume = await db.ChapterProgress.AsNoTracking()
-            .OwnedByScopeUser(db)
+        var resume = await db.ChapterProgress.AsNoTracking().OwnedByScopeUser(db)
             .Where(p => unreadIds.Contains(p.ChapterId) && !p.Completed && p.UnreadAt == null)
             .ToDictionaryAsync(p => p.ChapterId, p => p.PageIndex, ct);
-
         var result = new List<List<Target>>();
-        foreach (var (seriesId, model, prefs, depth) in eligible)
-        {
+        foreach (var (seriesId, model, prefs, depth) in eligible) {
             if (!next.TryGetValue(seriesId, out var first) || !chapters.TryGetValue(seriesId, out var ordered)) continue;
             var start = ordered.FindIndex(c => c.Id == first.ChapterId);
             if (start < 0) continue;
-
             var skip = prefs.EnhanceSkipTiers ?? ReaderPrefsSpec.DefaultEnhanceSkipTiers;
-            var targets = ordered.Skip(start).Take(depth)
-                .Where(c => !skip.Contains(QualitySnapshot.TierName(c.Tier)))
+            var targets = ordered.Skip(start).Take(depth).Where(c => !skip.Contains(QualitySnapshot.TierName(c.Tier)))
                 .Select(c => new Target(userId, c.Id, model, resume.GetValueOrDefault(c.Id)))
                 .ToList();
             if (targets.Count > 0) result.Add(targets);
@@ -254,9 +186,7 @@ public sealed class UpscalePrepareService(
             && method.StartsWith("server:", StringComparison.Ordinal)
             ? method["server:".Length..]
             : null;
-
-    private sealed class FixedUserSettings(MakiDbContext db, int userId) : IUserSettings
-    {
+    private sealed class FixedUserSettings(MakiDbContext db, int userId) : IUserSettings {
         public int UserId => userId;
         public Task<string?> GetAsync(string key, CancellationToken ct = default) => UserSettingsStore.GetAsync(db, userId, key, ct);
         public Task<Dictionary<string, string>> GetManyAsync(IReadOnlyCollection<string> keys, CancellationToken ct = default) => UserSettingsStore.GetManyAsync(db, userId, keys, ct);

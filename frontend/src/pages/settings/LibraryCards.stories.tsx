@@ -13,29 +13,15 @@ import {
   CreditScanSection, LibraryFilesSection, MetadataSection, NameParsingSection, NamingSection, NewSeriesDefaultsSection,
   RecommendationIndexSection, RecycleBinSection, RootFoldersSection, WatermarkSection,
 } from './LibraryCards'
-
-const meta = {
-  component: RootFoldersSection,
-  tags: ['ai-generated'],
-  parameters: { layout: 'padded', msw: settingsMsw() },
-  decorators: [withMaxWidth(860)],
-} satisfies Meta<typeof RootFoldersSection>
+const meta = { component: RootFoldersSection, tags: ['ai-generated'], parameters: { layout: 'padded', msw: settingsMsw() }, decorators: [withMaxWidth(860)] } satisfies Meta<typeof RootFoldersSection>
 
 export default meta
 type Story = StoryObj<typeof meta>
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
-
 const make = (Comp?: ComponentType) => (fn: (ctx: PlayCtx) => Promise<unknown>, ...h: HttpHandler[]): Story => ({
-  ...(Comp ? { render: () => <Comp /> } : {}),
-  ...(h.length ? { parameters: { msw: settingsMsw(...h) } } : {}),
-  play: async (ctx) => { await fn(ctx) },
+  ...(Comp ? { render: () => <Comp /> } : {}), ...(h.length ? { parameters: { msw: settingsMsw(...h) } } : {}), play: async (ctx) => { await fn(ctx) },
 })
-async function visibleDialog(el: HTMLElement) {
-  const dlg = await bodyOf(el).findByRole('dialog')
-  await waitFor(() => expect(dlg).toBeVisible())
-  return within(dlg)
-}
-
+async function visibleDialog(el: HTMLElement) { const dlg = await bodyOf(el).findByRole('dialog'); await waitFor(() => expect(dlg).toBeVisible()); return within(dlg) }
 const rf = make()
 export const RootFolders = rf(async ({ canvas }) => {
   await seeText(canvas, '/library/manga', 'Inaccessible')
@@ -44,9 +30,7 @@ export const RootFolders = rf(async ({ canvas }) => {
 export const RootFoldersLongPathOnPhone: Story = {
   parameters: {
     ...phoneViewport.parameters,
-    msw: settingsMsw(getJson('/rootfolder', [
-      { id: 1, path: 'C:\\Users\\reader\\Documents\\Comics\\Maki\\library-shelf\\manga', freeSpace: 842_000_000_000, accessible: true },
-    ])),
+    msw: settingsMsw(getJson('/rootfolder', [{ id: 1, path: 'C:\\Users\\reader\\Documents\\Comics\\Maki\\library-shelf\\manga', freeSpace: 842_000_000_000, accessible: true }])),
   },
   globals: phoneViewport.globals,
   play: async ({ canvas, canvasElement }) => {
@@ -61,10 +45,7 @@ export const RootFoldersLongPathOnPhone: Story = {
     await expect(tail.scrollWidth).toBeLessThanOrEqual(tail.clientWidth)
   },
 }
-export const RootFoldersEmpty = rf(async ({ canvas }) => {
-  await seeRole(canvas, 'textbox', 'Path')
-  await noRole(canvas, 'table')
-}, getJson('/rootfolder', []))
+export const RootFoldersEmpty = rf(async ({ canvas }) => { await seeRole(canvas, 'textbox', 'Path'); await noRole(canvas, 'table') }, getJson('/rootfolder', []))
 export const RootFolderAdd = rf(async ({ canvas, userEvent }) => {
   const path = await canvas.findByRole('textbox', { name: 'Path' })
   await userEvent.type(path, '/library/new-shelf')
@@ -100,16 +81,12 @@ export const RootFolderRemoveConfirm = rf(async ({ canvas, canvasElement, userEv
   await expect(await dlg.findByRole('button', { name: 'Copy /library/manga' })).toBeInTheDocument()
   await seeRole(dlg, 'button', 'Remove folder')
 })
-
 const metaCard = make(MetadataSection)
 export const Metadata = metaCard(async ({ canvas }) => {
   await seeText(canvas, /Snapshot on disk: 1.7 GB/)
   await noRole(canvas, 'switch', /local MangaBaka database/)
 })
-export const MetadataDownloading = metaCard(
-  ({ canvas }) => isDisabled(canvas, 'button', 'Refresh now'),
-  getJson('/settings/metadata/dump-progress', d.dumpProgressDownloading),
-)
+export const MetadataDownloading = metaCard(({ canvas }) => isDisabled(canvas, 'button', 'Refresh now'), getJson('/settings/metadata/dump-progress', d.dumpProgressDownloading))
 export const MetadataNoSnapshotYet = metaCard(
   textPlay('No snapshot downloaded yet'),
   getJson('/settings/metadata', { dumpPresent: false, dumpSizeBytes: null, dumpRefreshedAt: null, dumpDownloadFailed: false }),
@@ -122,7 +99,6 @@ export const MetadataRefreshNow = metaCard(async ({ canvas, userEvent }) => {
   await clickBtn(canvas, userEvent, 'Refresh now')
   await seeText(bodyOf(), /Refresh started/)
 })
-
 const recs = make(RecommendationIndexSection)
 export const RecommendationIndex = recs(({ canvas }) => isChecked(canvas, 'switch', /^Semantic search and recommendations/))
 export const RecommendationIndexBuilding = recs(
@@ -133,7 +109,6 @@ export const RecommendationIndexOff = recs(
   ({ canvas }) => isChecked(canvas, 'switch', /^Semantic search and recommendations/, false),
   getJson('/settings/recommendations', { ...d.recommendationIndex, embeddingModel: 'off', vectorCount: 0 }),
 )
-
 const defaults = make(NewSeriesDefaultsSection)
 export const NewSeriesDefaults = defaults(async ({ canvas }) => {
   for (const [group, choice] of [['Incognito for Pornographic', 'Full'], ['Incognito for Safe', 'Off'], ['Monitoring', 'Smart']]) {
@@ -144,7 +119,6 @@ export const NewSeriesDefaultsSkipSpecials = defaults(
   ({ canvas }) => isChecked(canvas, 'switch', /^Skip specials/),
   getJson('/settings/monitoring', { unmonitorSpecials: true, defaultMode: 'All' }),
 )
-
 export const LibraryFiles = make(LibraryFilesSection)(async ({ canvas, userEvent }) => {
   const cover = await canvas.findByRole('switch', { name: /^Save a cover.jpg/ })
   await waitFor(() => expect(cover).not.toBeChecked())
@@ -158,7 +132,6 @@ export const CreditScan = make(CreditScanSection)(async ({ canvas, userEvent }) 
   await userEvent.click(scan)
   await waitFor(() => expect(scan).toBeChecked())
 })
-
 const naming = make(NamingSection)
 export const Naming = naming(async ({ canvas, canvasElement, userEvent }) => {
   await seeText(canvas, 'Example: Lanterns Over Kasumi (2021)')
@@ -191,7 +164,6 @@ export const NamingRenameAllConfirm = naming(async ({ canvas, canvasElement, use
   await clickBtn(canvas, userEvent, 'Rename every series to current format')
   await seeRole(await visibleDialog(canvasElement), 'button', 'Rename all')
 })
-
 const parsing = make(NameParsingSection)
 export const NameParsing = parsing(async ({ canvas, userEvent }) => {
   await seeText(canvas, /^Fran/)
@@ -207,7 +179,6 @@ export const NameParsingToggle = parsing(async ({ canvas, userEvent }) => {
   await userEvent.click(spanish)
   await expect(spanish).toBeInTheDocument()
 }, getJson('/settings/nameparsing', { ...d.nameParsing, languages: [] }))
-
 const bin = make(RecycleBinSection)
 export const RecycleBinWithFiles = bin(async ({ canvas, canvasElement, userEvent }) => {
   await seeText(canvas, '3 files, 312 MB')
@@ -215,10 +186,7 @@ export const RecycleBinWithFiles = bin(async ({ canvas, canvasElement, userEvent
   await clickBtn(canvas, userEvent, 'Open recycle bin')
   await seeText(await visibleDialog(canvasElement), 'Lanterns Over Kasumi - c131.cbz')
 })
-export const RecycleBinEmpty = bin(
-  textPlay('The recycle bin is empty.'),
-  getJson('/recyclebin', { ...d.recycleBin, entries: [], totalBytes: 0 }),
-)
+export const RecycleBinEmpty = bin(textPlay('The recycle bin is empty.'), getJson('/recyclebin', { ...d.recycleBin, entries: [], totalBytes: 0 }))
 export const RecycleBinNonAdmin: Story = {
   ...bin(async ({ canvas }) => {
     await seeText(canvas, '3 files, 312 MB')
@@ -232,7 +200,6 @@ export const RecycleBinRetentionEdit = bin(async ({ canvas, userEvent }) => {
   await userEvent.type(days, '30')
   await seeText(canvas, 'Unsaved')
 })
-
 const wm = (over: Record<string, unknown>, ...texts: TextMatch[]): Story => make(WatermarkSection)(
   textPlay(...texts),
   getJson('/settings/watermarks', { enabled: true, series: 0, files: 0, searched: 0, total: 0, working: null, idle: false, ...over }),
@@ -249,11 +216,5 @@ export const WatermarksHolding = wm(
   { searched: 212, total: 5318, working: { series: 'Tower of the Pale Moon', phase: 'searching', file: 2, files: 31, holding: true } },
   'Waiting while pages are read or enhanced: Tower of the Pale Moon',
 )
-export const WatermarksDone = wm(
-  { series: 4, files: 188, searched: 5318, total: 5318, idle: true },
-  'Every chapter file has been searched. New files are searched as they arrive.',
-)
-export const WatermarksRetryLater = wm(
-  { searched: 5310, total: 5318, idle: true },
-  '8 chapter files could not be searched yet and are tried again later.',
-)
+export const WatermarksDone = wm({ series: 4, files: 188, searched: 5318, total: 5318, idle: true }, 'Every chapter file has been searched. New files are searched as they arrive.')
+export const WatermarksRetryLater = wm({ searched: 5310, total: 5318, idle: true }, '8 chapter files could not be searched yet and are tried again later.')

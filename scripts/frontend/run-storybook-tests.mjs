@@ -1,17 +1,14 @@
 #!/usr/bin/env node
-// Runs Storybook Vitest stories, sharding locally on >=12-core machines to avoid single-browser CDP contention.
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-
 const frontendDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../frontend')
 const vitestBin = path.join(frontendDir, 'node_modules/vitest/vitest.mjs')
 const extraArgs = process.argv.slice(2)
 const cpus = os.cpus().length
 const env = { ...process.env, STORYBOOK_DISABLE_TELEMETRY: '1', NODE_ENV: 'production' }
-
 if (extraArgs.length > 0 || process.env.CI || cpus < 12) {
   const child = spawn(process.execPath, [vitestBin, '--project', 'storybook', 'run', ...extraArgs], { cwd: frontendDir, env, stdio: 'inherit' })
   child.on('exit', (code, signal) => { if (signal) process.kill(process.pid, signal); process.exit(code ?? 1) })
@@ -38,16 +35,10 @@ if (extraArgs.length > 0 || process.env.CI || cpus < 12) {
   }
   walk(path.join(frontendDir, 'src'))
   files.sort((a, b) => b.weight - a.weight || a.rel.localeCompare(b.rel))
-
   const shardCount = 2
   const workersPerShard = Math.max(4, Math.min(12, Math.floor((cpus * 3) / 8)))
   const buckets = Array.from({ length: shardCount }, () => ({ weight: 0, files: [] }))
-  for (const file of files) {
-    const lightest = buckets.reduce((a, b) => (b.weight < a.weight ? b : a))
-    lightest.files.push(file.rel)
-    lightest.weight += file.weight
-  }
-
+  for (const file of files) { const lightest = buckets.reduce((a, b) => (b.weight < a.weight ? b : a)); lightest.files.push(file.rel); lightest.weight += file.weight }
   const startedAt = performance.now()
   const results = await Promise.all(
     buckets.map((bucket, index) => new Promise((resolve) => {
@@ -62,15 +53,11 @@ if (extraArgs.length > 0 || process.env.CI || cpus < 12) {
       child.on('exit', (code) => resolve({ index: index + 1, code: code ?? 1, out, err }))
     })),
   )
-
   const failed = results.filter((r) => r.code !== 0)
   if (failed.length) {
-    for (const r of failed) {
-      process.stderr.write(`\n--- Storybook shard ${r.index}/${shardCount} failed (exit ${r.code}) ---\n${r.out}${r.err}`)
-    }
+    for (const r of failed) { process.stderr.write(`\n--- Storybook shard ${r.index}/${shardCount} failed (exit ${r.code}) ---\n${r.out}${r.err}`) }
     process.exit(1)
   }
-
   let totalFiles = 0, totalTests = 0, totalSkipped = 0
   for (const r of results) {
     const clean = r.out.replace(/\x1b\[[0-9;]*m/g, '')

@@ -5,18 +5,15 @@ import { clickBtn, isDisabled, phoneViewport, withWidth } from '../../.storybook
 import { SelectCards } from './SelectCards'
 
 const options = [
-  { value: 'off', title: 'Off', subtitle: 'Titles only' },
-  { value: 'base', title: 'Base', subtitle: 'About 150 MB of RAM' },
+  { value: 'off', title: 'Off', subtitle: 'Titles only' }, { value: 'base', title: 'Base', subtitle: 'About 150 MB of RAM' },
   { value: 'large', title: 'Large', subtitle: 'Better matches, slower' },
 ]
 const meta = {
-  component: SelectCards<string>, tags: ['ai-generated'],
-  args: { options, value: 'base', onChange: () => {}, fillLeft: false },
+  component: SelectCards<string>, tags: ['ai-generated'], args: { options, value: 'base', onChange: () => {}, fillLeft: false },
   render: function Render(args) { const [value, setValue] = useState(args.value); return <SelectCards {...args} value={value} onChange={setValue} /> },
 } satisfies Meta<typeof SelectCards<string>>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = {
   play: async ({ canvas, userEvent }) => {
     await waitFor(() => expect(canvas.getByRole('button', { name: /Base/ })).toHaveAttribute('aria-pressed', 'true'))

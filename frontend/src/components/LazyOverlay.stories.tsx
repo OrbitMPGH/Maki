@@ -13,11 +13,9 @@ function Host({ failing, onFailed }: { failing: boolean; onFailed: () => void })
   const Overlay = failing ? Fails : Loads
   return <><Button onClick={() => setOpen(true)}>Open</Button><LazyOverlay open={open} onFailed={() => { onFailed(); setOpen(false) }}>{() => (open ? <Overlay /> : null)}</LazyOverlay></>
 }
-
 const meta = { component: Host, tags: ['ai-generated'], args: { failing: false, onFailed: fn() }, parameters: { layout: 'centered' } } satisfies Meta<typeof Host>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Opens: Story = { play: async ({ canvas, userEvent }) => { await clickBtn(canvas, userEvent, 'Open'); await seeRole(canvas, 'dialog', 'Loaded overlay') } }
 export const ChunkFails: Story = {
   args: { failing: true },

@@ -5,19 +5,14 @@ import { releases, seriesMsw } from '../../.storybook/mocks/series'
 import { clickBtn, dialogOf, noRole, seeText, type Scope } from '../../.storybook/storyHelpers'
 import { ReleaseSearchModal } from './ReleaseSearchModal'
 
-const meta = {
-  component: ReleaseSearchModal, tags: ['ai-generated'], args: { seriesId: 1, opened: true, onClose: fn() }, parameters: { msw: seriesMsw() },
-} satisfies Meta<typeof ReleaseSearchModal>
+const meta = { component: ReleaseSearchModal, tags: ['ai-generated'], args: { seriesId: 1, opened: true, onClose: fn() }, parameters: { msw: seriesMsw() } } satisfies Meta<typeof ReleaseSearchModal>
 export default meta
 type Story = StoryObj<typeof meta>
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
-
 const rel = (body: Parameters<typeof getJson>[1]) => seriesMsw(getJson('/release', body))
 const search = (run: (d: Scope, u: PlayCtx['userEvent']) => Promise<unknown>, extra?: Partial<Story>): Story => ({
-  ...extra,
-  play: async ({ canvasElement, userEvent }) => { await run(await dialogOf('Search releases', canvasElement), userEvent) },
+  ...extra, play: async ({ canvasElement, userEvent }) => { await run(await dialogOf('Search releases', canvasElement), userEvent) },
 })
-
 export const Results = search(async (d) => {
   await seeText(d, /Northwind\] Lanterns Over Kasumi v01-v05/, /results? from \d+ indexers?/)
   await waitFor(() => expect(d.getAllByRole('button', { name: 'Grab' }).length).toBe(releases.length))

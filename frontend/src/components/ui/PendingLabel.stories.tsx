@@ -10,7 +10,6 @@ const meta = {
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const IdleAndLoading: Story = {
   play: async ({ canvas }) => {
     const buttons = await canvas.findAllByRole('button')

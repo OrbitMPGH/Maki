@@ -8,19 +8,15 @@ import { ActivityButton } from './ActivityButton'
 
 const withQueue = (summary: QueueSummaryDto, items = queueItems) => [getJson('/queue/summary', summary), getJson('/queue', queuePage(items))]
 const meta = {
-  component: ActivityButton, tags: ['ai-generated'],
-  parameters: { layout: 'centered', msw: withQueue({ active: 9, awaitingImport: 0, failed: 2 }) },
+  component: ActivityButton, tags: ['ai-generated'], parameters: { layout: 'centered', msw: withQueue({ active: 9, awaitingImport: 0, failed: 2 }) },
   decorators: [withBox({ minHeight: 560, minWidth: 400, display: 'flex', justifyContent: 'flex-end', alignItems: 'flex-start' })],
 } satisfies Meta<typeof ActivityButton>
 export default meta
 type Story = StoryObj<typeof meta>
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
-
 const popover = (btn: string, run: (d: Scope, ctx: PlayCtx) => Promise<void>, msw?: ReturnType<typeof withQueue>): Story => ({
-  ...(msw ? { parameters: { msw } } : {}),
-  play: async (ctx) => run(await openDialog(ctx.canvas, ctx.userEvent, btn, 'Activity', ctx.canvasElement), ctx),
+  ...(msw ? { parameters: { msw } } : {}), play: async (ctx) => run(await openDialog(ctx.canvas, ctx.userEvent, btn, 'Activity', ctx.canvasElement), ctx),
 })
-
 export const Downloading = popover('Activity, 9 downloads in progress', async (d, { canvasElement, userEvent }) => {
   await waitFor(() => expect(d.getAllByText('Lanterns Over Kasumi').length).toBeGreaterThan(0))
   await seeText(d, '14/22', /^and \d+ more$/)

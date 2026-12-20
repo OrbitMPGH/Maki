@@ -5,10 +5,4 @@ import { queueHandlers } from './operations/queue'
 import { requestsHandlers } from './operations/requests'
 import { upcomingHandlers } from './operations/upcoming'
 
-export const operationsHandlers: HttpHandler[] = [
-  ...queueHandlers,
-  ...requestsHandlers,
-  ...importHandlers,
-  ...healthHandlers,
-  ...upcomingHandlers,
-]
+export const operationsHandlers: HttpHandler[] = [...queueHandlers, ...requestsHandlers, ...importHandlers, ...healthHandlers, ...upcomingHandlers]

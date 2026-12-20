@@ -13,24 +13,15 @@ import {
   DownloadClientCard, DownloadQueueSection, FlareSolverrCard, IndexerSection, ReadFileCleanupSection,
   SourceLanguageSection, SourcePrioritySection, SourceProxyCard, UpgradeScanSection, VolumeReleasesSection,
 } from './DownloadCards'
-
-const meta = {
-  component: DownloadQueueSection,
-  tags: ['ai-generated'],
-  parameters: { layout: 'padded', msw: settingsMsw() },
-  decorators: [withMaxWidth(860)],
-} satisfies Meta<typeof DownloadQueueSection>
+const meta = { component: DownloadQueueSection, tags: ['ai-generated'], parameters: { layout: 'padded', msw: settingsMsw() }, decorators: [withMaxWidth(860)] } satisfies Meta<typeof DownloadQueueSection>
 
 export default meta
 type Story = StoryObj<typeof meta>
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
 type EditUser = ClickUser & { clear: (el: Element) => Promise<void>; type: (el: Element, text: string) => Promise<void> }
-
 const msw = (...h: HttpHandler[]) => (h.length ? { parameters: { msw: settingsMsw(...h) } } : {})
 const make = (Comp?: ComponentType) => (fnPlay: (ctx: PlayCtx) => Promise<unknown>, ...h: HttpHandler[]): Story => ({
-  ...(Comp ? { render: () => <Comp /> } : {}),
-  ...msw(...h),
-  play: async (ctx) => { await fnPlay(ctx) },
+  ...(Comp ? { render: () => <Comp /> } : {}), ...msw(...h), play: async (ctx) => { await fnPlay(ctx) },
 })
 const spyStory = (
   Comp: ComponentType | undefined, path: string,
@@ -38,16 +29,10 @@ const spyStory = (
   ...extra: HttpHandler[]
 ): Story => {
   const spy = fn()
-  return {
-    ...(Comp ? { render: () => <Comp /> } : {}),
-    ...msw(spyJson('put', path, (b) => spy(b)), ...extra),
-    beforeEach: () => spy.mockClear(),
-    play: async (ctx) => { await fnPlay(ctx, spy) },
-  }
+  return { ...(Comp ? { render: () => <Comp /> } : {}), ...msw(spyJson('put', path, (b) => spy(b)), ...extra), beforeEach: () => spy.mockClear(), play: async (ctx) => { await fnPlay(ctx, spy) } }
 }
 const hasVal = (s: Scope, role: string, name: TextMatch, v: string) => waitFor(() => expect(s.getByRole(role, { name })).toHaveValue(v))
-const labelVal = (s: Scope, label: TextMatch, v: string, opts?: Parameters<Scope['getByLabelText']>[1]) =>
-  waitFor(() => expect(s.getByLabelText(label, opts)).toHaveValue(v))
+const labelVal = (s: Scope, label: TextMatch, v: string, opts?: Parameters<Scope['getByLabelText']>[1]) => waitFor(() => expect(s.getByLabelText(label, opts)).toHaveValue(v))
 
 async function openRow(c: Scope, u: ClickUser, row: RegExp) {
   const btn = await c.findByRole('button', { name: row })
@@ -64,17 +49,12 @@ async function editConcurrent(c: Scope, u: EditUser, value: string) {
   await u.type(field, value)
   return field
 }
-async function testUrl(c: Scope, u: ClickUser, url: string) {
-  await hasVal(c, 'textbox', 'URL', url)
-  await clickBtn(c, u, 'Test')
-}
-
+async function testUrl(c: Scope, u: ClickUser, url: string) { await hasVal(c, 'textbox', 'URL', url); await clickBtn(c, u, 'Test') }
 const emptyClient = { kind: null, url: null, username: null, password: null, label: null, pathMapFrom: null, pathMapTo: null }
 const getDl = (patch: Partial<typeof d.downloadSettings>) => getJson('/settings/download', { ...d.downloadSettings, ...patch })
 const getUpgrades = (patch: Partial<typeof d.upgradeSettings>) => getJson('/settings/upgrades', { ...d.upgradeSettings, ...patch })
 const getClient = (patch: Record<string, unknown> = {}) => getJson('/settings/downloadclient', { ...emptyClient, ...patch })
 const afterSeeding = (...h: HttpHandler[]) => [...h, getDl({ removeCompleted: 'afterseeding' })]
-
 const queue = make()
 export const DownloadQueueEditShowsSave = queue(async ({ canvas, userEvent }) => {
   const field = await editConcurrent(canvas, userEvent, '4')
@@ -121,14 +101,12 @@ export const SmartDownload = queue(async ({ canvas, userEvent }) => {
   await hasVal(canvas, 'textbox', 'Fetch more when unread chapters drop to', '5')
   await hasVal(canvas, 'textbox', 'Chapters to fetch each time', '10')
 })
-
 const cleanup = make(ReadFileCleanupSection)
 export const ReadFileCleanupOff = cleanup(({ canvas }) => isChecked(canvas, 'switch', /^Delete read chapters for every series/, false))
 export const ReadFileCleanupOn = cleanup(async ({ canvas }) => {
   await isChecked(canvas, 'switch', /^Delete read chapters for every series/)
   await seeRole(canvas, 'button', /^Days after reading.*14 days/)
 }, getJson('/settings/readcleanup', { ...d.readFileCleanup, enabled: true, days: 14 }))
-
 const langs = make(SourceLanguageSection)
 export const LanguagesToggleMarksUnsaved = langs(async ({ canvas, userEvent }) => {
   await clickBtn(canvas, userEvent, 'Add French')
@@ -151,7 +129,6 @@ export const LanguagesKeepsTheLastOne = langs(
   ({ canvas }) => isDisabled(canvas, 'button', 'Remove English'),
   getJson('/settings/sources/languages', { ...d.sourceLanguages, order: ['en'], disabled: [] }),
 )
-
 const sourcesCard = make(SourcePrioritySection)
 export const Sources = sourcesCard(textPlay(/of 8 sources enabled/, /Covers \d+ languages/))
 export const SourcesPickByQuality = sourcesCard(async ({ canvas, userEvent }) => {
@@ -164,28 +141,17 @@ export const SourcesManageOpensModal = sourcesCard(async ({ canvas, canvasElemen
   const dlg = await bodyOf(canvasElement).findByRole('dialog')
   await waitFor(() => expect(dlg).toBeVisible())
 })
-
 const flare = make(FlareSolverrCard)
 export const FlareSolverr = flare(({ canvas }) => hasVal(canvas, 'textbox', 'URL', 'http://192.168.1.10:8191'))
-export const FlareSolverrTest = flare(async ({ canvas, userEvent }) => {
-  await testUrl(canvas, userEvent, 'http://192.168.1.10:8191')
-  await seeText(bodyOf(), 'FlareSolverr is reachable')
-})
+export const FlareSolverrTest = flare(async ({ canvas, userEvent }) => { await testUrl(canvas, userEvent, 'http://192.168.1.10:8191'); await seeText(bodyOf(), 'FlareSolverr is reachable') })
 export const FlareSolverrUnreachable = flare(async ({ canvas, userEvent }) => {
   await testUrl(canvas, userEvent, 'http://192.168.1.10:8191')
   await isEnabled(canvas, 'button', 'Test')
   await noText(bodyOf(), 'FlareSolverr is reachable')
 }, failApi('post', '/settings/flaresolverr/test', 502, 'Could not connect to http://192.168.1.10:8191.'))
-
 const proxy = make(SourceProxyCard)
-export const SourceProxyNotSetUp = proxy(async ({ canvas }) => {
-  await canvas.findByRole('textbox', { name: 'URL' })
-  await isDisabled(canvas, 'button', 'Test')
-}, getJson('/settings/source-proxy', { url: null, sources: [] }))
-export const SourceProxyTest = proxy(async ({ canvas, userEvent }) => {
-  await testUrl(canvas, userEvent, 'http://192.168.1.20:3128')
-  await seeText(bodyOf(), 'The proxy reached Weeb Central')
-})
+export const SourceProxyNotSetUp = proxy(async ({ canvas }) => { await canvas.findByRole('textbox', { name: 'URL' }); await isDisabled(canvas, 'button', 'Test') }, getJson('/settings/source-proxy', { url: null, sources: [] }))
+export const SourceProxyTest = proxy(async ({ canvas, userEvent }) => { await testUrl(canvas, userEvent, 'http://192.168.1.20:3128'); await seeText(bodyOf(), 'The proxy reached Weeb Central') })
 export const SourceProxyAllowsPrivate = proxy(async ({ canvas, userEvent }) => {
   await testUrl(canvas, userEvent, 'http://192.168.1.20:3128')
   await seeText(bodyOf(), /also connects to private addresses/)
@@ -198,18 +164,10 @@ export const SourceProxySave = spyStory(SourceProxyCard, '/settings/source-proxy
   await clickBtn(canvas, userEvent, 'Save')
   await calledWith(spy, { url: 'http://10.0.0.9:8888', sources: ['weebcentral'] })
 })
-
 const client = make(DownloadClientCard)
-export const DownloadClient = client(async ({ canvas }) => {
-  await labelVal(canvas, 'Client', 'qBittorrent')
-  await hasVal(canvas, 'textbox', 'Username', 'maki')
-})
+export const DownloadClient = client(async ({ canvas }) => { await labelVal(canvas, 'Client', 'qBittorrent'); await hasVal(canvas, 'textbox', 'Username', 'maki') })
 export const DownloadClientNotConfigured = client(({ canvas }) => labelVal(canvas, 'Client', ''), getClient())
-export const DownloadClientDelugeHasNoUsername = client(async ({ canvas }) => {
-  await labelVal(canvas, 'Client', 'Deluge')
-  await noRole(canvas, 'textbox', 'Username')
-}, getClient({ kind: 'deluge', url: 'http://192.168.1.20:8112' }))
-
+export const DownloadClientDelugeHasNoUsername = client(async ({ canvas }) => { await labelVal(canvas, 'Client', 'Deluge'); await noRole(canvas, 'textbox', 'Username') }, getClient({ kind: 'deluge', url: 'http://192.168.1.20:8112' }))
 const upgrades = make(UpgradeScanSection)
 export const UpgradeScan = upgrades(async ({ canvas }) => {
   await isChecked(canvas, 'switch', /^Run the daily scan/)
@@ -219,10 +177,7 @@ export const UpgradeScanOff = upgrades(
   ({ canvas }) => isChecked(canvas, 'switch', /^Run the daily scan/, false),
   getUpgrades({ enabled: false, defaultProfileId: null }),
 )
-export const UpgradeScanNow = upgrades(async ({ canvas, userEvent }) => {
-  await isEnabled(canvas, 'button', 'Scan now')
-  await clickBtn(canvas, userEvent, 'Scan now')
-})
+export const UpgradeScanNow = upgrades(async ({ canvas, userEvent }) => { await isEnabled(canvas, 'button', 'Scan now'); await clickBtn(canvas, userEvent, 'Scan now') })
 export const UpgradeScanSkipReadChapters = spyStory(UpgradeScanSection, '/settings/upgrades', async ({ canvas, userEvent }, spy) => {
   await seeRole(canvas, 'button', /^Read chapters.*Scanned/)
   await openRow(canvas, userEvent, /^Read chapters/)
@@ -232,7 +187,6 @@ export const UpgradeScanSkipReadChapters = spyStory(UpgradeScanSection, '/settin
   await clickBtn(canvas, userEvent, 'Save')
   await calledWith(spy, expect.objectContaining({ unreadOnly: true }))
 })
-
 const volumes = make(VolumeReleasesSection)
 export const VolumeReleasesMissingSearchWithVolumeSearchOff = volumes(async ({ canvas }) => {
   await isChecked(canvas, 'switch', /^Search torrents for chapters no source has/)
@@ -258,17 +212,13 @@ export const VolumeReleasesSaveMinimumSeeders = spyStory(VolumeReleasesSection, 
   await clickBtn(canvas, userEvent, 'Save')
   await calledWith(spy, expect.objectContaining({ torrentMinSeeders: 5, missingSearch: false }))
 })
-
 const indexer = make(IndexerSection)
 export const Indexer = indexer(async ({ canvas }) => {
   await isChecked(canvas, 'checkbox', 'Nyaa Mirror')
   await isChecked(canvas, 'checkbox', 'Tokyo Archive (disabled in Prowlarr)', false)
   await isChecked(canvas, 'checkbox', 'Fakebay')
 })
-export const IndexerNotConfigured = indexer(async ({ canvas }) => {
-  await labelVal(canvas, 'Indexer', 'Prowlarr', { selector: 'input' })
-  await noRole(canvas, 'checkbox', 'Nyaa Mirror')
-}, getJson('/settings/indexer', { ...d.indexerProwlarr, url: null, apiKey: null }))
+export const IndexerNotConfigured = indexer(async ({ canvas }) => { await labelVal(canvas, 'Indexer', 'Prowlarr', { selector: 'input' }); await noRole(canvas, 'checkbox', 'Nyaa Mirror') }, getJson('/settings/indexer', { ...d.indexerProwlarr, url: null, apiKey: null }))
 export const IndexerListFailed = indexer(
   textPlay(/Could not load indexers from Prowlarr/),
   getFail('/settings/indexer/indexers', 502, 'Prowlarr refused the API key.'),
@@ -277,10 +227,7 @@ export const IndexerSwitchBackend = indexer(async ({ canvas, userEvent }) => {
   await userEvent.click(await canvas.findByLabelText('Indexer', { selector: 'input' }))
   await clickRole(bodyOf(), userEvent, 'option', 'Jackett')
   await seeText(canvas, /Save to switch to Jackett/)
-}, http.get(api('/settings/indexer'), ({ request }) =>
-  HttpResponse.json(new URL(request.url).searchParams.get('backend') === 'jackett' ? d.indexerJackett : d.indexerProwlarr),
-))
-
+}, http.get(api('/settings/indexer'), ({ request }) => HttpResponse.json(new URL(request.url).searchParams.get('backend') === 'jackett' ? d.indexerJackett : d.indexerProwlarr)))
 export const DownloadClientRemovesAfterSeeding = client(async ({ canvas, userEvent }) => {
   await seeRole(canvas, 'button', /^Stalled torrents.*Given up after 1 hour/)
   await seeRole(canvas, 'button', /^Finished torrents.*removed after seeding/)

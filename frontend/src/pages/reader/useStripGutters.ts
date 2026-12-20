@@ -6,7 +6,6 @@ import { frameStripSection, mergeStripBands, type StripBand } from './stripFrami
 type Page = StripBand & { index: number; image: HTMLImageElement; height: number }
 type Sample = StripBand & { gutters: StripBand[]; cutBands: StripBand[] }
 type Tile = StripBand & { image: HTMLImageElement; chunk: number; id: string }
-
 const SAMPLE_WIDTH = 320
 const CHUNK_ASPECT = 2
 const SAMPLE_OVERLAP = 16
@@ -25,7 +24,6 @@ const MAX_IDLE_DEFERRALS = 3
 const FLAT_ROW_VAR_MAX = 16
 const FLAT_ROW_MEAN_STEP_MAX = 16
 const FADE_ROW_D2_MAX = 20
-// Cut-cost-only bright background thresholds (never grant permission to skip unseen rows).
 const BRIGHT_GROUND_MIN = 190
 const GROUND_VAR_CAP = FLAT_ROW_VAR_MAX * 4
 const GROUND_MIN_ROW_SHARE = 0.08
@@ -37,17 +35,9 @@ const BOX_EDGE_MIN = 45
 const BOX_EDGE_PERSIST_ROWS = 4
 const BOX_EDGE_MIN_COL_GAP = 4
 
-function distanceTo(band: StripBand, point: number): number {
-  return Math.max(0, band.top - point, point - band.bottom)
-}
+function distanceTo(band: StripBand, point: number): number { return Math.max(0, band.top - point, point - band.bottom) }
 
-function nearbyPages(
-  scroller: HTMLElement,
-  images: readonly (HTMLImageElement | null)[],
-  page: number,
-  low: number,
-  high: number,
-): Page[] {
+function nearbyPages(scroller: HTMLElement, images: readonly (HTMLImageElement | null)[], page: number, low: number, high: number): Page[] {
   const origin = scroller.getBoundingClientRect().top + scroller.clientTop - scroller.scrollTop
   const pages: Page[] = []
   const add = (index: number) => {
@@ -95,9 +85,7 @@ function extractRuns(mask: Uint8Array, share: (row: number) => number): StripBan
       from = -1
     }
   }
-  if (from >= 0 && mask.length - from >= MIN_BAND_ROWS) {
-    bands.push({ top: share(from), bottom: share(mask.length) })
-  }
+  if (from >= 0 && mask.length - from >= MIN_BAND_ROWS) { bands.push({ top: share(from), bottom: share(mask.length) }) }
   return bands
 }
 
@@ -108,11 +96,6 @@ function medianOf(values: number[]): number {
   return values.length % 2 === 1 ? values[mid] : (values[mid - 1] + values[mid]) / 2
 }
 
-/**
- * Finds conservative skippable flat/fade bands (`gutters`) and permissive bright-background
- * edge bands (`cutBands`, never used to authorize skipping unseen rows). Ends are kept in
- * fractions of the original page.
- */
 function sampleGutters(canvas: HTMLCanvasElement, image: HTMLImageElement, chunk: number): Sample | null {
   const { naturalWidth: width, naturalHeight: height } = image
   const chunkHeight = width * CHUNK_ASPECT
@@ -129,13 +112,7 @@ function sampleGutters(canvas: HTMLCanvasElement, image: HTMLImageElement, chunk
   context.fillRect(0, 0, sw, sh)
   context.imageSmoothingQuality = 'high'
   let data: Uint8ClampedArray
-  try {
-    context.drawImage(image, 0, start, width, end - start, 0, 0, sw, sh)
-    data = context.getImageData(0, 0, sw, sh).data
-  } catch {
-    return null
-  }
-
+  try { context.drawImage(image, 0, start, width, end - start, 0, 0, sw, sh); data = context.getImageData(0, 0, sw, sh).data } catch { return null }
   const share = (row: number) => (start + (row / sh) * (end - start)) / height
   const means = new Float32Array(sh * 3)
   const maxVars = new Float32Array(sh)
@@ -146,7 +123,6 @@ function sampleGutters(canvas: HTMLCanvasElement, image: HTMLImageElement, chunk
   const sums = [0, 0, 0]
   const squares = [0, 0, 0]
   const prevPixel = [0, 0, 0]
-
   for (let y = 0; y < sh; y++) {
     sums.fill(0)
     squares.fill(0)
@@ -174,14 +150,10 @@ function sampleGutters(canvas: HTMLCanvasElement, image: HTMLImageElement, chunk
           if (firstEdgeCol < 0) firstEdgeCol = x
           else if (x - firstEdgeCol >= BOX_EDGE_MIN_COL_GAP) hasBoxEdges = true
         }
-      } else {
-        edgeRun[x] = 0
-      }
+      } else { edgeRun[x] = 0 }
     }
     hmax[y] = rowMaxEdge
-    if (hasBoxEdges) {
-      for (let k = Math.max(0, y - BOX_EDGE_PERSIST_ROWS + 1); k <= y; k++) insideBox[k] = 1
-    }
+    if (hasBoxEdges) { for (let k = Math.max(0, y - BOX_EDGE_PERSIST_ROWS + 1); k <= y; k++) insideBox[k] = 1 }
     let rowVar = 0
     let maxDMean = 0
     let maxD2Mean = 0
@@ -200,35 +172,23 @@ function sampleGutters(canvas: HTMLCanvasElement, image: HTMLImageElement, chunk
       }
     }
     maxVars[y] = rowVar
-    const smooth =
-      y === 0 ||
-      maxDMean <= FLAT_ROW_MEAN_STEP_MAX ||
-      (y > 1 && maxVars[y - 1] <= FLAT_ROW_VAR_MAX && maxD2Mean <= FADE_ROW_D2_MAX)
+    const smooth = y === 0 || maxDMean <= FLAT_ROW_MEAN_STEP_MAX || (y > 1 && maxVars[y - 1] <= FLAT_ROW_VAR_MAX && maxD2Mean <= FADE_ROW_D2_MAX)
     if (rowVar <= FLAT_ROW_VAR_MAX && smooth) skippable[y] = 1
   }
-
   const gutters = extractRuns(skippable, share)
   const cutMask = new Uint8Array(skippable)
-
-  // Estimate vertical-window ground color from low-variance rows (capped so busy art chunks
-  // do not fabricate a ground color); only bright grounds contribute permissive cut bands.
   const sortedVars = maxVars.slice().sort()
   const varCutoff = Math.min(GROUND_VAR_CAP, Math.max(20, sortedVars[Math.floor(sortedVars.length * 0.25)] ?? 20))
   const bgR: number[] = []
   const bgG: number[] = []
   const bgB: number[] = []
   for (let y = 0; y < sh; y++) {
-    if (maxVars[y] <= varCutoff) {
-      bgR.push(means[y * 3])
-      bgG.push(means[y * 3 + 1])
-      bgB.push(means[y * 3 + 2])
-    }
+    if (maxVars[y] <= varCutoff) { bgR.push(means[y * 3]); bgG.push(means[y * 3 + 1]); bgB.push(means[y * 3 + 2]) }
   }
   const minGroundRows = Math.max(MIN_BAND_ROWS, Math.floor(sh * GROUND_MIN_ROW_SHARE))
   const groundR = medianOf(bgR)
   const groundG = medianOf(bgG)
   const groundB = medianOf(bgB)
-
   if (bgR.length >= minGroundRows && Math.min(groundR, groundG, groundB) >= BRIGHT_GROUND_MIN) {
     const needed = Math.ceil(sw * BG_ROW_SHARE_MIN)
     for (let y = 0; y < sh; y++) {
@@ -245,17 +205,13 @@ function sampleGutters(canvas: HTMLCanvasElement, image: HTMLImageElement, chunk
       for (let x = 0; x < sw; x++) {
         const offset = (y * sw + x) * 4
         if (
-          Math.abs(data[offset] - groundR) <= BG_PIXEL_TOLERANCE &&
-          Math.abs(data[offset + 1] - groundG) <= BG_PIXEL_TOLERANCE &&
+          Math.abs(data[offset] - groundR) <= BG_PIXEL_TOLERANCE && Math.abs(data[offset + 1] - groundG) <= BG_PIXEL_TOLERANCE &&
           Math.abs(data[offset + 2] - groundB) <= BG_PIXEL_TOLERANCE
-        ) {
-          matching++
-        }
+        ) { matching++ }
       }
       if (matching >= needed) cutMask[y] = 1
     }
   }
-
   const cutBands = extractRuns(cutMask, share)
   return { top: start / height, bottom: end / height, gutters, cutBands }
 }
@@ -272,7 +228,6 @@ export function useStripGutters(
     const strip = container.current
     const scroller = strip?.parentElement
     if (!enabled || !tracker || !strip || !scroller || urls.length === 0) return
-
     const canvas = document.createElement('canvas')
     const cache = new Map<string, Sample | null>()
     const key = (image: HTMLImageElement, chunk: number) => `${image.currentSrc || image.src}:${chunk}`
@@ -290,7 +245,6 @@ export function useStripGutters(
       if (cache.size >= MAX_CHUNKS) cache.delete(cache.keys().next().value!)
       cache.set(id, sampleGutters(canvas, image, chunk))
     }
-
     let cancel: (() => void) | undefined
     let scrolling = false
     let scrollTimer: number | undefined
@@ -300,10 +254,7 @@ export function useStripGutters(
       if (scrolling || !canSample()) return
       if (deadline && !deadline.didTimeout && deadline.timeRemaining() < IDLE_MIN_MS && deferrals < MAX_IDLE_DEFERRALS) {
         deferrals++
-        const timer = window.setTimeout(() => {
-          cancel = undefined
-          schedule()
-        }, IDLE_BACKOFF_MS)
+        const timer = window.setTimeout(() => { cancel = undefined; schedule() }, IDLE_BACKOFF_MS)
         cancel = () => window.clearTimeout(timer)
         return
       }
@@ -323,29 +274,15 @@ export function useStripGutters(
     }
     function schedule() {
       if (scrolling || cancel) return
-      if (typeof requestIdleCallback === 'function') {
-        const id = requestIdleCallback(warm, { timeout: IDLE_TIMEOUT_MS })
-        cancel = () => cancelIdleCallback(id)
-      } else {
-        const id = window.setTimeout(() => warm(), 48)
-        cancel = () => window.clearTimeout(id)
-      }
+      if (typeof requestIdleCallback === 'function') { const id = requestIdleCallback(warm, { timeout: IDLE_TIMEOUT_MS }); cancel = () => cancelIdleCallback(id) } else { const id = window.setTimeout(() => warm(), 48); cancel = () => window.clearTimeout(id) }
     }
     const onScroll = () => {
       scrolling = true
       deferrals = 0
-      if (cancel) {
-        cancel()
-        cancel = undefined
-      }
+      if (cancel) { cancel(); cancel = undefined }
       if (scrollTimer !== undefined) window.clearTimeout(scrollTimer)
-      scrollTimer = window.setTimeout(() => {
-        scrollTimer = undefined
-        scrolling = false
-        schedule()
-      }, SCROLL_SETTLE_MS)
+      scrollTimer = window.setTimeout(() => { scrollTimer = undefined; scrolling = false; schedule() }, SCROLL_SETTLE_MS)
     }
-
     const plan = (
       pages: { item: Page; tiles: Tile[] }[],
       from: number,
@@ -369,10 +306,7 @@ export function useStripGutters(
         let cutAtEnd = false
         let sampledAtStart = false
         let sampledAtEnd = false
-        const project = (band: StripBand) => ({
-          top: item.top + band.top * item.height,
-          bottom: Math.min(item.bottom, item.top + band.bottom * item.height),
-        })
+        const project = (band: StripBand) => ({ top: item.top + band.top * item.height, bottom: Math.min(item.bottom, item.top + band.bottom * item.height) })
         for (const { id } of tiles) {
           const sample = cache.get(id)
           if (!sample) continue
@@ -396,11 +330,9 @@ export function useStripGutters(
             cutAtEnd ||= band.bottom >= item.bottom - 1
           }
         }
-        // An unsampled side of the gap may be art, so the gap only counts once both sides are known.
         if (previous?.index === item.index - 1 && previous.bottom < item.top && previousSampledAtEnd && sampledAtStart) {
           const displayGap = { top: previous.bottom, bottom: item.top }
           coverage.push(displayGap)
-          // A display gap extends a gutter when both images are blank at the join.
           if (previousGutterAtEnd && gutterAtStart) gutters.push(displayGap)
           if (previousCutAtEnd && cutAtStart) cutBands.push(displayGap)
         }
@@ -418,52 +350,30 @@ export function useStripGutters(
         mergeStripBands(cutBands),
       )
     }
-
     tracker.framedTarget = (from, direction, max) => {
       const debug = isAdaptiveDebugEnabled()
       if (!canSample()) {
-        if (debug) {
-          adaptiveDebug.setLastGutterPlan({
-            canSample: false,
-            pageRef: page.current,
-            low: 0,
-            high: 0,
-            pages: [],
-            tiles: [],
-            syncSampledCount: 0,
-          })
-        }
+        if (debug) { adaptiveDebug.setLastGutterPlan({ canSample: false, pageRef: page.current, low: 0, high: 0, pages: [], tiles: [], syncSampledCount: 0 }) }
         return
       }
       const height = scroller.clientHeight
       const low = from - height * LOOKAHEAD
       const high = from + height * (1 + LOOKAHEAD)
-      const pages = points(low, high).sort((a, b) => a.index - b.index)
-        .map((item) => ({ item, tiles: tilesFor(item, low, high, from + height / 2) }))
+      const pages = points(low, high).sort((a, b) => a.index - b.index) .map((item) => ({ item, tiles: tilesFor(item, low, high, from + height / 2) }))
       let framingTrace: StripFramingTrace | undefined
       const onTrace = debug ? (trace: StripFramingTrace) => { framingTrace = trace } : undefined
       const cachedBeforeIds = debug ? new Set(pages.flatMap(({ tiles }) => tiles.filter(({ id }) => cache.has(id)).map(({ id }) => id))) : null
       const syncSampleTimes = debug ? new Map<string, number>() : null
-
       const reportDebug = (returned: number | undefined) => {
         if (!debug) return
         const tileDebug: GutterTileDebug[] = []
         for (const { item, tiles } of pages) {
           for (const tile of tiles) {
             const sample = cache.get(tile.id)
-            const fullGutter = Boolean(
-              sample &&
-                sample.gutters.some((g) => g.top <= sample.top + 0.001 && g.bottom >= sample.bottom - 0.001),
-            )
+            const fullGutter = Boolean(sample && sample.gutters.some((g) => g.top <= sample.top + 0.001 && g.bottom >= sample.bottom - 0.001))
             tileDebug.push({
-              id: tile.id,
-              pageIndex: item.index,
-              chunk: tile.chunk,
-              cachedBefore: cachedBeforeIds?.has(tile.id) ?? false,
-              sampledNow: syncSampleTimes?.has(tile.id) ?? false,
-              guttersCount: sample ? sample.gutters.length : -1,
-              fullGutter,
-              sampleMs: syncSampleTimes?.get(tile.id),
+              id: tile.id, pageIndex: item.index, chunk: tile.chunk, cachedBefore: cachedBeforeIds?.has(tile.id) ?? false, sampledNow: syncSampleTimes?.has(tile.id) ?? false,
+              guttersCount: sample ? sample.gutters.length : -1, fullGutter, sampleMs: syncSampleTimes?.get(tile.id),
             })
           }
         }
@@ -473,15 +383,9 @@ export function useStripGutters(
           low: Math.round(low * 10) / 10,
           high: Math.round(high * 10) / 10,
           pages: pages.map(({ item, tiles }) => ({
-            index: item.index,
-            top: Math.round(item.top * 10) / 10,
-            bottom: Math.round(item.bottom * 10) / 10,
-            height: Math.round(item.height * 10) / 10,
-            naturalWidth: item.image.naturalWidth,
-            naturalHeight: item.image.naturalHeight,
-            complete: item.image.complete,
-            loadedAttr: item.image.dataset.loaded === 'true',
-            tileCount: tiles.length,
+            index: item.index, top: Math.round(item.top * 10) / 10, bottom: Math.round(item.bottom * 10) / 10,
+            height: Math.round(item.height * 10) / 10, naturalWidth: item.image.naturalWidth, naturalHeight: item.image.naturalHeight,
+            complete: item.image.complete, loadedAttr: item.image.dataset.loaded === 'true', tileCount: tiles.length,
           })),
           tiles: tileDebug,
           syncSampledCount: syncSampleTimes?.size ?? 0,
@@ -489,34 +393,22 @@ export function useStripGutters(
           returned: returned === undefined ? undefined : Math.round(returned * 10) / 10,
         })
       }
-
       const target = plan(pages, from, height, direction, max, onTrace)
-      if (target !== undefined) {
-        reportDebug(target)
-        return target
-      }
-
-      // Rapid turns can reach loaded images before the idle callback has sampled them.
+      if (target !== undefined) { reportDebug(target); return target }
       const edge = direction > 0 ? from + height : from
-      const priority = (tile: Tile) => distanceTo(tile, edge) +
-        ((direction > 0 ? tile.bottom <= from : tile.top >= from + height) ? height * 0.85 : 0)
-      const missing = pages.flatMap(({ tiles }) => tiles).filter(({ id }) => !cache.has(id))
-        .sort((a, b) => priority(a) - priority(b))
+      const priority = (tile: Tile) => distanceTo(tile, edge) + ((direction > 0 ? tile.bottom <= from : tile.top >= from + height) ? height * 0.85 : 0)
+      const missing = pages.flatMap(({ tiles }) => tiles).filter(({ id }) => !cache.has(id)) .sort((a, b) => priority(a) - priority(b))
       const deadline = performance.now() + TURN_SAMPLE_BUDGET_MS
       for (const tile of missing.slice(0, TURN_SAMPLE_LIMIT)) {
         const started = debug ? performance.now() : 0
         remember(tile)
         if (syncSampleTimes) syncSampleTimes.set(tile.id, Math.round((performance.now() - started) * 10) / 10)
         const framed = plan(pages, from, height, direction, max, onTrace)
-        if (framed !== undefined) {
-          reportDebug(framed)
-          return framed
-        }
+        if (framed !== undefined) { reportDebug(framed); return framed }
         if (performance.now() >= deadline) break
       }
       reportDebug(undefined)
     }
-
     const observer = new ResizeObserver(schedule)
     observer.observe(scroller)
     observer.observe(strip)

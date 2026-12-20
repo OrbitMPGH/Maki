@@ -23,7 +23,6 @@ const meta = {
 } satisfies Meta<typeof StatsRail>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = {
   play: async ({ canvas }) => {
     await seeRole(canvas, 'navigation', 'Stats sections')

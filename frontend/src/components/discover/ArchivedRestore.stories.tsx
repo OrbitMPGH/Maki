@@ -5,13 +5,9 @@ import { seriesMsw } from '../../../.storybook/mocks/series'
 import { bodyOf, clickBtn, isEnabled, seeText } from '../../../.storybook/storyHelpers'
 import { RestoreArchivedButton } from './ArchivedRestore'
 
-const meta = {
-  component: RestoreArchivedButton, tags: ['ai-generated'], args: { seriesId: 1, onRestored: fn() },
-  parameters: { layout: 'centered', msw: seriesMsw() },
-} satisfies Meta<typeof RestoreArchivedButton>
+const meta = { component: RestoreArchivedButton, tags: ['ai-generated'], args: { seriesId: 1, onRestored: fn() }, parameters: { layout: 'centered', msw: seriesMsw() } } satisfies Meta<typeof RestoreArchivedButton>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Restores: Story = {
   play: async ({ canvas, args, userEvent }) => { await clickBtn(canvas, userEvent, 'Restore'); await waitFor(() => expect(args.onRestored).toHaveBeenCalled()) },
 }

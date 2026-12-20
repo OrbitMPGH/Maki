@@ -1,153 +1,45 @@
-using Maki.Api.Controllers;
-using Maki.Api.Services;
-using Maki.Core.Entities;
-using Maki.Core.Kavita;
-using Maki.Core.Metadata;
-using Maki.Data;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
-
+using Maki.Core.Kavita; using Maki.Core.Metadata;
 namespace Maki.Api.Tests;
-
-/// <summary>
-/// A series with no provider ids is keyed by its title in the stats log. Renaming it by hand must
-/// carry its history to the new key, touch nobody else's rows, and leave adoption of a later re-add
-/// working.
-/// </summary>
-public class SeriesMetadataIdentityTests : IDisposable
-{
+public class SeriesMetadataIdentityTests : IDisposable {
     private readonly TestDb _db = new();
-
     public void Dispose() => _db.Dispose();
-
-    [Fact]
-    public async Task An_id_less_series_keeps_its_history_through_an_edit_and_a_reset()
-    {
-        var id = _db.SeedSeries("Old Name");
-        var other = _db.SeedSeries("Old Name");
-        SeedEvent(id, SeriesIdentity.ForTitle("Old Name"));
-        SeedEvent(other, SeriesIdentity.ForTitle("Old Name"));
-
-        await Edit(id, "New Name");
-
-        Assert.Equal([SeriesIdentity.ForTitle("New Name")], Keys(id));
-        Assert.Equal([SeriesIdentity.ForTitle("Old Name")], Keys(other));
-
-        await using (var db = _db.NewContext())
-        {
-            await Controller(db).Reset(id, new SeriesMetadataController.ResetMetadataRequest(["title"]), CancellationToken.None);
-        }
-
-        // No provider to restore from, so the title and with it the key stay where the edit put them.
+    [Fact] public async Task An_id_less_series_keeps_its_history_through_an_edit_and_a_reset() {
+        var id = _db.SeedSeries("Old Name"); var other = _db.SeedSeries("Old Name"); SeedEvent(id, SeriesIdentity.ForTitle("Old Name")); SeedEvent(other, SeriesIdentity.ForTitle("Old Name")); await Edit(id, "New Name");
+        Assert.Equal([SeriesIdentity.ForTitle("New Name")], Keys(id)); Assert.Equal([SeriesIdentity.ForTitle("Old Name")], Keys(other));
+        await using (var db = _db.NewContext()) { await Controller(db).Reset(id, new SeriesMetadataController.ResetMetadataRequest(["title"]), CancellationToken.None); }
         await using var read = _db.NewContext();
-        var series = await read.Series.SingleAsync(s => s.Id == id);
-        Assert.Equal(SeriesIdentity.For(series), Assert.Single(Keys(id)));
-        Assert.Equal([SeriesIdentity.ForTitle("Old Name")], Keys(other));
+        var series = await read.Series.SingleAsync(s => s.Id == id); Assert.Equal(SeriesIdentity.For(series), Assert.Single(Keys(id))); Assert.Equal([SeriesIdentity.ForTitle("Old Name")], Keys(other));
     }
-
-    // The refresh job saves once per chunk: two old ids the dump merged into one, refreshed in the same chunk, both
-    // passed a check of the database alone and gave two series the same MangaBaka id.
-    [Fact]
-    public async Task Two_series_refreshed_together_do_not_both_adopt_one_merged_id()
-    {
-        var first = _db.SeedSeries("First", configure: s => s.MangaBakaId = 1);
-        var second = _db.SeedSeries("Second", configure: s => s.MangaBakaId = 2);
-
-        await using (var db = _db.NewContext())
-        {
-            foreach (var row in await db.Series.Where(s => s.Id == first || s.Id == second).OrderBy(s => s.Id).ToListAsync())
-            {
-                var (before, key) = (row.MangaBakaId, SeriesIdentity.For(row));
-                row.MangaBakaId = 3;
-                await SeriesIdentityService.SettleRefreshAsync(db, row, before, key, CancellationToken.None);
-            }
-
+    [Fact] public async Task Two_series_refreshed_together_do_not_both_adopt_one_merged_id() {
+        var first = _db.SeedSeries("First", configure: s => s.MangaBakaId = 1); var second = _db.SeedSeries("Second", configure: s => s.MangaBakaId = 2);
+        await using (var db = _db.NewContext()) {
+            foreach (var row in await db.Series.Where(s => s.Id == first || s.Id == second).OrderBy(s => s.Id).ToListAsync()) { var (before, key) = (row.MangaBakaId, SeriesIdentity.For(row)); row.MangaBakaId = 3; await SeriesIdentityService.SettleRefreshAsync(db, row, before, key, CancellationToken.None); }
             await db.SaveChangesAsync();
         }
-
         await using var read = _db.NewContext();
-        var ids = await read.Series.Where(s => s.Id == first || s.Id == second)
-            .OrderBy(s => s.Id).Select(s => s.MangaBakaId).ToListAsync();
-        Assert.Equal([3, 2], ids);
+        var ids = await read.Series.Where(s => s.Id == first || s.Id == second).OrderBy(s => s.Id).Select(s => s.MangaBakaId).ToListAsync(); Assert.Equal([3, 2], ids);
     }
-
-    [Fact]
-    public async Task A_series_with_provider_ids_keeps_its_key()
-    {
-        var id = _db.SeedSeries("Old Name", configure: s => s.MangaBakaId = 42);
-        SeedEvent(id, "mb:42");
-
-        await Edit(id, "New Name");
-
-        Assert.Equal(["mb:42"], Keys(id));
-    }
-
-    [Fact]
-    public async Task A_re_added_copy_under_the_new_title_still_adopts_the_history()
-    {
-        var id = _db.SeedSeries("Old Name");
-        SeedEvent(id, SeriesIdentity.ForTitle("Old Name"));
-        await Edit(id, "New Name");
-
+    [Fact] public async Task A_series_with_provider_ids_keeps_its_key() { var id = _db.SeedSeries("Old Name", configure: s => s.MangaBakaId = 42); SeedEvent(id, "mb:42"); await Edit(id, "New Name"); Assert.Equal(["mb:42"], Keys(id)); }
+    [Fact] public async Task A_re_added_copy_under_the_new_title_still_adopts_the_history() {
+        var id = _db.SeedSeries("Old Name"); SeedEvent(id, SeriesIdentity.ForTitle("Old Name")); await Edit(id, "New Name");
         await using var db = _db.NewContext();
-        await db.StatsEvents.ExecuteUpdateAsync(u => u.SetProperty(e => e.SeriesId, (int?)null));
-        var readded = _db.SeedSeries("New Name");
-        var series = await db.Series.SingleAsync(s => s.Id == readded);
-
-        var (events, _) = await new SeriesIdentityService(db, NullLogger<SeriesIdentityService>.Instance)
-            .AdoptOrphansAsync(series, CancellationToken.None);
-
-        Assert.Equal(1, events);
+        await db.StatsEvents.ExecuteUpdateAsync(u => u.SetProperty(e => e.SeriesId, (int?)null)); var readded = _db.SeedSeries("New Name"); var series = await db.Series.SingleAsync(s => s.Id == readded);
+        var (events, _) = await new SeriesIdentityService(db, NullLogger<SeriesIdentityService>.Instance).AdoptOrphansAsync(series, CancellationToken.None); Assert.Equal(1, events);
         Assert.Equal([SeriesIdentity.ForTitle("New Name")], Keys(readded));
     }
-
-    private async Task Edit(int id, string title)
-    {
-        await using var db = _db.NewContext();
-        await Controller(db).Edit(
-            id, new SeriesMetadataController.EditMetadataRequest(["title"], Title: title), CancellationToken.None);
-    }
-
-    private void SeedEvent(int seriesId, string key)
-    {
+    private async Task Edit(int id, string title) { await using var db = _db.NewContext(); await Controller(db).Edit(id, new SeriesMetadataController.EditMetadataRequest(["title"], Title: title), CancellationToken.None); }
+    private void SeedEvent(int seriesId, string key) {
         using var db = _db.NewContext();
-        db.StatsEvents.Add(new StatsEvent
-        {
-            Type = StatsEventType.ChaptersRead,
-            Timestamp = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
-            UserId = 1,
-            SeriesId = seriesId,
-            SeriesKey = key,
-            SeriesTitle = "Old Name",
-        });
+        db.StatsEvents.Add(new StatsEvent { Type = StatsEventType.ChaptersRead, Timestamp = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), UserId = 1, SeriesId = seriesId, SeriesKey = key, SeriesTitle = "Old Name", });
         db.SaveChanges();
     }
-
-    private List<string?> Keys(int seriesId)
-    {
-        using var db = _db.NewContext();
-        return db.StatsEvents.Where(e => e.SeriesId == seriesId).Select(e => e.SeriesKey).ToList();
-    }
-
+    private List<string?> Keys(int seriesId) { using var db = _db.NewContext(); return db.StatsEvents.Where(e => e.SeriesId == seriesId).Select(e => e.SeriesKey).ToList(); }
     private SeriesMetadataController Controller(MakiDbContext db) =>
-        new(new TestLocalizer(), db, new SeriesMetadataRefreshService([new NoProvider()], null!),
-            new SeriesMetadataChangeLog(db, new RecordingInbox(), new RecordingNotifications(),
-                new TestUserLocaleResolver(), new TestLocalizer(), TimeProvider.System,
-                NullLogger<SeriesMetadataChangeLog>.Instance),
-            new SeriesIdentityService(db, NullLogger<SeriesIdentityService>.Instance),
-            new TestCurrentUser(1),
-            new KavitaScanService(new KavitaClient(new StubHttpClientFactory("{}")), new FakeAppSettings(),
-                _db.ScopeFactory(), NullLogger<KavitaScanService>.Instance));
-
-    private sealed class NoProvider : IMetadataProvider
-    {
+        new(new TestLocalizer(), db, new SeriesMetadataRefreshService([new NoProvider()], null!), new SeriesMetadataChangeLog(db, new RecordingInbox(), new RecordingNotifications(), new TestUserLocaleResolver(), new TestLocalizer(), TimeProvider.System, NullLogger<SeriesMetadataChangeLog>.Instance), new SeriesIdentityService(db, NullLogger<SeriesIdentityService>.Instance), new TestCurrentUser(1),
+            new KavitaScanService(new KavitaClient(new StubHttpClientFactory("{}")), new FakeAppSettings(), _db.ScopeFactory(), NullLogger<KavitaScanService>.Instance));
+    private sealed class NoProvider : IMetadataProvider {
         public string Name => "stub";
-
-        public Task<IReadOnlyList<MetadataSearchResult>> SearchAsync(
-            string query, string maxContentRating, CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyList<MetadataSearchResult>>([]);
-
-        public Task<SeriesMetadata?> GetAsync(string providerId, CancellationToken ct = default) =>
-            Task.FromResult<SeriesMetadata?>(null);
+        public Task<IReadOnlyList<MetadataSearchResult>> SearchAsync(string query, string maxContentRating, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<MetadataSearchResult>>([]);
+        public Task<SeriesMetadata?> GetAsync(string providerId, CancellationToken ct = default) => Task.FromResult<SeriesMetadata?>(null);
     }
 }

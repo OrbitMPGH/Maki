@@ -15,23 +15,13 @@ const gate = (progress: DumpProgress) => [
   ...getRoutes({ '/settings/metadata': missing, '/settings/metadata/dump-progress': progress }),
   http.post(api('/settings/metadata/refresh'), () => { refresh(); return HttpResponse.json({ started: true, alreadyRunning: false }) }),
 ]
-const readerStory = (play: Story['play'], ...extra: ReturnType<typeof getJson>[]): Story => ({
-  parameters: { auth: 'reader', msw: [getJson('/settings/metadata', missing), ...extra] },
-  play,
-})
+const readerStory = (play: Story['play'], ...extra: ReturnType<typeof getJson>[]): Story => ({ parameters: { auth: 'reader', msw: [getJson('/settings/metadata', missing), ...extra] }, play })
 const adminRetry = (progress: DumpProgress, message: string, button: string): Story => ({
-  parameters: { msw: gate(progress) },
-  play: async ({ canvas, userEvent }) => { await seeText(canvas, message); await clickBtn(canvas, userEvent, button); await calledTimes(refresh, 1) },
+  parameters: { msw: gate(progress) }, play: async ({ canvas, userEvent }) => { await seeText(canvas, message); await clickBtn(canvas, userEvent, button); await calledTimes(refresh, 1) },
 })
-
-const meta = {
-  component: MetadataGatePage, tags: ['ai-generated'],
-  parameters: { layout: 'fullscreen', msw: gate(downloadingDump) },
-  beforeEach: () => { refresh.mockClear() },
-} satisfies Meta<typeof MetadataGatePage>
+const meta = { component: MetadataGatePage, tags: ['ai-generated'], parameters: { layout: 'fullscreen', msw: gate(downloadingDump) }, beforeEach: () => { refresh.mockClear() } } satisfies Meta<typeof MetadataGatePage>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const AdminDownloading: Story = {
   play: async ({ canvas }) => {
     await seeRole(canvas, 'heading', 'Getting the metadata database ready')

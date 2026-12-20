@@ -1,12 +1,8 @@
-using System.Xml;
-using System.Xml.Serialization;
-
 namespace Maki.Core.ComicInfo;
 
 // ComicInfo.xml v2.0 schema. Declaration order doesn't matter; ComicInfoBuilder.Serialize orders elements.
 [XmlRoot("ComicInfo")]
-public class ComicInfo
-{
+public class ComicInfo {
     public string? Title { get; set; }
     public string? Series { get; set; }
     public string? LocalizedSeries { get; set; }

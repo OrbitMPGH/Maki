@@ -12,21 +12,11 @@ export default function AddSeriesPage() {
   const location = useLocation()
   const navigate = useNavigate()
   const seed = (location.state as { catalogueSeed?: CatalogueSeed } | null)?.catalogueSeed ?? null
-
-  // Drop router seed once consumed so reload/back does not replay it over current browsing.
-  useEffect(() => {
-    if (seed) navigate(`${location.pathname}${location.search}`, { replace: true, state: null })
-  }, [seed, navigate, location.pathname, location.search])
-
+  useEffect(() => { if (seed) navigate(`${location.pathname}${location.search}`, { replace: true, state: null }) }, [seed, navigate, location.pathname, location.search])
   return (
     <>
       <PageHeader title={can('AddSeries') ? t`Add series` : t`Request series`} />
-      <CatalogueBrowser
-        scope="discover"
-        seededQuery={searchParams.get('q')}
-        seededBrowse={seed}
-        placeholder={t`Search by title, description, or by feel`}
-      />
+      <CatalogueBrowser scope="discover" seededQuery={searchParams.get('q')} seededBrowse={seed} placeholder={t`Search by title, description, or by feel`} />
     </>
   )
 }

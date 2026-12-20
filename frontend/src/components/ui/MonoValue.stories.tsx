@@ -7,11 +7,9 @@ const FILE = 'Lanterns Over Kasumi Vol.05 Ch.048 (Scanlator Group).cbz'
 const waitTipTarget = (el: HTMLElement, sel: string) =>
   waitFor(() => { const n = el.querySelector<HTMLElement>(sel); if (!n) throw new Error('not clipped yet'); return n })
 const tipOf = (el: HTMLElement) => bodyOf(el).findByRole('tooltip', { hidden: true })
-
 const meta = { component: MonoValue, tags: ['ai-generated'], decorators: [withWidth(240)] } satisfies Meta<typeof MonoValue>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const FileName: Story = {
   args: { value: FILE, full: `Lanterns Over Kasumi/${FILE}`, copy: true },
   play: async ({ canvas }) => {
@@ -47,8 +45,5 @@ export const KeyboardCopyClosesTip: Story = {
 }
 export const FitsWithoutTip: Story = {
   args: { value: '12345' },
-  play: async ({ canvasElement }) => {
-    await waitFor(() => expect(canvasElement.querySelector('.mono-value-text')).not.toBeNull())
-    await expect(canvasElement.querySelector('[data-tip]')).toBeNull()
-  },
+  play: async ({ canvasElement }) => { await waitFor(() => expect(canvasElement.querySelector('.mono-value-text')).not.toBeNull()); await expect(canvasElement.querySelector('[data-tip]')).toBeNull() },
 }

@@ -6,18 +6,10 @@ import { libraryFor, libraryGrowthHandler, libraryHandler, sectionProps } from '
 import { noText, seeRole, seeText, textPlay } from '../../../../.storybook/storyHelpers'
 import LibrarySection from './LibrarySection'
 
-const lib = (patch: Partial<ReturnType<typeof libraryFor>>, play: Story['play']): Story => ({
-  parameters: { msw: [getJson('/stats/library', () => ({ ...libraryFor('rich'), ...patch }))] },
-  play,
-})
-
-const meta = {
-  component: LibrarySection, tags: ['ai-generated'], parameters: { layout: 'padded' },
-  decorators: [(Story) => <div className="stats-layout"><Story /></div>], args: sectionProps,
-} satisfies Meta<typeof LibrarySection>
+const lib = (patch: Partial<ReturnType<typeof libraryFor>>, play: Story['play']): Story => ({ parameters: { msw: [getJson('/stats/library', () => ({ ...libraryFor('rich'), ...patch }))] }, play })
+const meta = { component: LibrarySection, tags: ['ai-generated'], parameters: { layout: 'padded' }, decorators: [(Story) => <div className="stats-layout"><Story /></div>], args: sectionProps } satisfies Meta<typeof LibrarySection>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = { play: textPlay('Growth', 'Composition', 'Biggest on disk', 'Genres in the library', /delivered/) }
 export const ReaderRequests = lib({ requests: { allUsers: false, open: 1, resolved90d: 2, medianResolveHours: null } }, textPlay('Your requests'))
 export const EmptyLibrary: Story = {
@@ -28,13 +20,10 @@ export const EmptyLibrary: Story = {
     await noText(canvas, 'Growth')
   },
 }
-export const TwelveMonths: Story = {
-  args: { range: { from: '2025-10-20', to: '2026-10-19' }, previous: { from: '2024-10-20', to: '2025-10-19' }, preset: '12m', windowLabel: 'the last 12 months' },
-}
+export const TwelveMonths: Story = { args: { range: { from: '2025-10-20', to: '2026-10-19' }, previous: { from: '2024-10-20', to: '2025-10-19' }, preset: '12m', windowLabel: 'the last 12 months' } }
 export const Loading: Story = { parameters: { msw: [getHang('/stats/library')] } }
 export const LoadFailed: Story = {
-  parameters: { msw: [getFail('/stats/library', 500)] },
-  play: async ({ canvas }) => { await seeText(canvas, "Couldn't load library stats"); await seeRole(canvas, 'button', 'Retry') },
+  parameters: { msw: [getFail('/stats/library', 500)] }, play: async ({ canvas }) => { await seeText(canvas, "Couldn't load library stats"); await seeRole(canvas, 'button', 'Retry') },
 }
 export const GrowthFailed: Story = {
   parameters: { msw: [getFail('/stats/library/growth', 500)] },

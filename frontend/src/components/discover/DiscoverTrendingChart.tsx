@@ -15,24 +15,9 @@ import { fadeInImage } from '../../lib/useImageReveal'
 import { FadeCover } from './FadeCover'
 import { StatusMark } from './StatusMark'
 
-/** The most ranks on the page, on the widest chart: number one plus five columns of three. CSS hides
- *  the columns a narrower chart has no room for, down to three (the top ten). */
 const SHOWN = 16
 
-/**
- * Trending as a chart rather than another poster rail. Number one is the chart's first and largest
- * entry, with its cover and synopsis; the next ranks follow in columns of three read top to bottom. Every
- * entry carries how far it climbed this month, which is what puts it on the chart.
- */
-export function DiscoverTrendingChart({
-  items,
-  seriesIdFor,
-  onOpen,
-}: {
-  items: RecommendationItem[]
-  seriesIdFor: (item: RecommendationItem) => number | null
-  onOpen: OpenItem
-}) {
+export function DiscoverTrendingChart({ items, seriesIdFor, onOpen }:  { items: RecommendationItem[]; seriesIdFor: (item: RecommendationItem) => number | null; onOpen: OpenItem }) {
   const { t } = useLingui()
   const [first, ...rest] = items.slice(0, SHOWN)
   if (!first) return null
@@ -40,44 +25,25 @@ export function DiscoverTrendingChart({
   const cover = heroCoverUrl(first)
   const owned = seriesIdFor(first) != null
   const synopsis = cleanSynopsis(first.description)
-
   return (
     <div className="discover-chart">
       <div className="discover-chart-first">
-        <span className="discover-chart-rank">
-          <span aria-hidden>1</span>
-          <VisuallyHidden>{t`Number 1`}</VisuallyHidden>
-        </span>
+        <span className="discover-chart-rank"><span aria-hidden>1</span><VisuallyHidden>{t`Number 1`}</VisuallyHidden></span>
         <button
-          type="button"
-          className="discover-chart-poster"
-          onClick={() => onOpen(first, source)}
-          aria-label={t`View ${first.title}`}
+          type="button" className="discover-chart-poster" onClick={() => onOpen(first, source)} aria-label={t`View ${first.title}`}
           style={cover ? thumbHashStyle(first.thumbHash) : undefined}
         >
-          {cover ? (
-            <img {...fadeInImage} src={cover} alt="" loading="lazy" decoding="async" />
-          ) : (
-            <span className="discover-chart-blank" />
-          )}
+          {cover ? (<img {...fadeInImage} src={cover} alt="" loading="lazy" decoding="async" />) : (<span className="discover-chart-blank" />)}
         </button>
         <div className="discover-chart-first-copy">
-          <button type="button" className="discover-chart-first-title" onClick={() => onOpen(first, source)}>
-            {first.title}
-          </button>
+          <button type="button" className="discover-chart-first-title" onClick={() => onOpen(first, source)}> {first.title} </button>
           <ChartFacts item={first} />
           <Climb value={first.climb} long />
           {synopsis && <p className="discover-chart-synopsis">{synopsis}</p>}
           <div className="discover-chart-actions">
-            {owned ? (
-              <Button size="sm" variant="light" rightSection={<IconArrowRight size={16} />} onClick={() => onOpen(first, source)}>
-                <Trans>View in library</Trans>
-              </Button>
-            ) : (
+            {owned ? (<Button size="sm" variant="light" rightSection={<IconArrowRight size={16} />} onClick={() => onOpen(first, source)}><Trans>View in library</Trans></Button>) : (
               <>
-                <Button size="sm" leftSection={<IconPlus size={16} />} onClick={() => onOpen(first, source)}>
-                  <Trans>Add to library</Trans>
-                </Button>
+                <Button size="sm" leftSection={<IconPlus size={16} />} onClick={() => onOpen(first, source)}><Trans>Add to library</Trans></Button>
                 <ShortlistButton providerId={first.providerId} title={first.title} source={source} compact />
               </>
             )}
@@ -90,25 +56,9 @@ export function DiscoverTrendingChart({
           return (
             <li key={item.providerId}>
               <button type="button" className="discover-chart-row" onClick={() => onOpen(item, source)}>
-                <span className="discover-chart-row-rank tnum" aria-hidden>
-                  {i + 2}
-                </span>
-                {coverProps ? (
-                  <FadeCover
-                    {...coverProps}
-                    thumbHash={item.thumbHash}
-                    className="discover-chart-row-cover"
-                    loading="lazy"
-                    decoding="async"
-                  />
-                ) : (
-                  <span className="discover-chart-blank" />
-                )}
-                <span className="discover-chart-row-copy">
-                  <span className="discover-chart-row-title">{item.title}</span>
-                  <ChartFacts item={item} />
-                  <Climb value={item.climb} />
-                </span>
+                <span className="discover-chart-row-rank tnum" aria-hidden> {i + 2} </span>
+                {coverProps ? (<FadeCover {...coverProps} thumbHash={item.thumbHash} className="discover-chart-row-cover" loading="lazy" decoding="async" />) : (<span className="discover-chart-blank" />)}
+                <span className="discover-chart-row-copy"><span className="discover-chart-row-title">{item.title}</span><ChartFacts item={item} /><Climb value={item.climb} /></span>
               </button>
             </li>
           )
@@ -121,25 +71,17 @@ export function DiscoverTrendingChart({
 function ChartFacts({ item }: { item: RecommendationItem }) {
   return (
     <MetaList
-      inline
-      className="discover-chart-facts"
+      inline className="discover-chart-facts"
       items={[
-        <StatusMark key="status" status={item.status} word={false} />,
-        item.totalChapters != null ? <Trans key="ch">{item.totalChapters} ch.</Trans> : null,
+        <StatusMark key="status" status={item.status} word={false} />, item.totalChapters != null ? <Trans key="ch">{item.totalChapters} ch.</Trans> : null,
         item.rating != null ? <ScoreInline key="score" score={item.rating} /> : null,
       ]}
     />
   )
 }
 
-/** The month's climb. The section header says what the number counts, so a row shows only the figure. */
 function Climb({ value, long }: { value?: number | null; long?: boolean }) {
   if (value == null) return null
   const places = formatNumber(value)
-  return (
-    <span className="discover-chart-climb tnum">
-      <IconArrowUp size={12} />
-      {long ? <Plural value={value} one="# place this month" other="# places this month" /> : places}
-    </span>
-  )
+  return <span className="discover-chart-climb tnum"> <IconArrowUp size={12} /> {long ? <Plural value={value} one="# place this month" other="# places this month" /> : places} </span>
 }

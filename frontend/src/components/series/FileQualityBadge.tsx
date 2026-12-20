@@ -10,37 +10,24 @@ import { StatusDot } from '../ui/StatusDot'
 import { HoverTooltip } from './HoverTooltip'
 import { LightBadge } from './lightMantine'
 
-const FORMAT_LABEL: Partial<Record<string, MessageDescriptor>> = {
-  mixed: msg`Mixed`,
-  unknown: msg`Unknown`,
-}
+const FORMAT_LABEL: Partial<Record<string, MessageDescriptor>> = { mixed: msg`Mixed`, unknown: msg`Unknown`, }
 
 export function FileQualityBadge({ quality }: { quality: ChapterFileQualityDto | null | undefined }) {
   const renderLabel = useLabel()
   const { t } = useLingui()
   if (!quality || (quality.tier === 'unknown' && !quality.measured)) return null
-
   const { tier, group, pageCount, medianWidth, imageFormat, measured, score, cutoffMet, trusted } = quality
   const tierLabel = renderLabel(QUALITY_TIER_LABELS[tier])
   const tierUnknown = tier === 'unknown'
   const cutoffUnmet = cutoffMet === false
   if (tierUnknown && medianWidth == null && !cutoffUnmet && !trusted) return null
-
-  const label = tierUnknown
-    ? (medianWidth != null ? t`${medianWidth}px` : tierLabel)
-    : (medianWidth != null ? t`${tierLabel}, ${medianWidth}px` : tierLabel)
+  const label = tierUnknown ? (medianWidth != null ? t`${medianWidth}px` : tierLabel) : (medianWidth != null ? t`${tierLabel}, ${medianWidth}px` : tierLabel)
   const formatLabel = imageFormat ? renderLabel(FORMAT_LABEL[imageFormat] ?? imageFormat.toUpperCase()) : null
-
   const accessibleParts = [
-    group,
-    pageCount != null ? plural(pageCount, { one: '# page', other: '# pages' }) : null,
-    formatLabel ? t`Format: ${formatLabel}` : null,
-    score != null ? t`Score: ${score}` : null,
-    trusted ? t`Protected from upgrades` : null,
-    cutoffUnmet ? t`Below the series' upgrade cutoff` : null,
-    !measured ? t`Not measured yet` : null,
+    group, pageCount != null ? plural(pageCount, { one: '# page', other: '# pages' }) : null, formatLabel ? t`Format: ${formatLabel}` : null,
+    score != null ? t`Score: ${score}` : null, trusted ? t`Protected from upgrades` : null,
+    cutoffUnmet ? t`Below the series' upgrade cutoff` : null, !measured ? t`Not measured yet` : null,
   ].filter(Boolean)
-
   return (
     <HoverTooltip
       accessibleLabel={accessibleParts.join(', ')}
@@ -56,10 +43,7 @@ export function FileQualityBadge({ quality }: { quality: ChapterFileQualityDto |
         </Stack>
       )}
     >
-      <LightBadge
-        color={QUALITY_TIER_COLOR[tier]}
-        rightSection={trusted ? <IconLock size={12} aria-hidden /> : cutoffUnmet ? <StatusDot tone="warn" aria-hidden /> : undefined}
-      >
+      <LightBadge color={QUALITY_TIER_COLOR[tier]} rightSection={trusted ? <IconLock size={12} aria-hidden /> : cutoffUnmet ? <StatusDot tone="warn" aria-hidden /> : undefined}>
         {label}
       </LightBadge>
     </HoverTooltip>

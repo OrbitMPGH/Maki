@@ -5,13 +5,9 @@ import { clickBtn, noRole, seeRole, seeText, withMaxWidth } from '../../../.stor
 import { ActivityFeed } from './ActivityFeed'
 
 const rich = activityFor('2026-09-20', '2026-10-19', 'rich')
-const meta = {
-  component: ActivityFeed, tags: ['ai-generated'], parameters: { layout: 'padded' },
-  decorators: [withMaxWidth(720)], args: { stats: rich },
-} satisfies Meta<typeof ActivityFeed>
+const meta = { component: ActivityFeed, tags: ['ai-generated'], parameters: { layout: 'padded' }, decorators: [withMaxWidth(720)], args: { stats: rich } } satisfies Meta<typeof ActivityFeed>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = {
   play: async ({ canvas }) => {
     await waitFor(() => expect(canvas.getAllByRole('link', { name: 'Iron Petal Academy' })).toHaveLength(1))
@@ -20,8 +16,7 @@ export const Default: Story = {
   },
 }
 export const LongFeed: Story = {
-  args: { stats: longFeed },
-  play: async ({ canvas, userEvent }) => { await clickBtn(canvas, userEvent, 'Show all 30'); await seeRole(canvas, 'button', 'Show less') },
+  args: { stats: longFeed }, play: async ({ canvas, userEvent }) => { await clickBtn(canvas, userEvent, 'Show all 30'); await seeRole(canvas, 'button', 'Show less') },
 }
 export const OnlyAdditions: Story = { args: { stats: { ...rich, finished: [], removed: [], dropped: [], added: feedAdded.slice(0, 2) } } }
 export const Nothing: Story = {

@@ -15,83 +15,29 @@ import { invalidateAll, useApiMutation, useApiQuery, useOptimisticMutation } fro
 import { whenIdle } from '../lib/routePreload'
 
 export interface ReaderManifest {
-  chapterId: number
-  seriesId: number
-  seriesTitle: string
-  label: string
-  number: number | null
-  pageCount: number
-  seriesChapterCount: number
-  seriesReadCount: number
-  seriesWantedCount: number
-  finishesSeries?: boolean
-  seriesFinished?: boolean
-  readingPace?: ReadingPace | null
-  resumePage: number
-  resumeOffset?: number
-  completed: boolean
-  previousChapterId: number | null
-  nextChapterId: number | null
-  nextChapterLabel: string | null
-  nextChapterNumber: number | null
-  seriesCoverUrl: string | null
-  prefs: ReaderPrefs
-  prefsSource: PrefsSource
-  profileId: number | null
-  pinnedProfileId: number | null
-  autoProfileId: number | null
-  pageWidth?: number | null
-  pageSizes?: ([number, number] | null)[] | null
-  pageVersion: string
-  credits?: Omit<ReaderCredits, 'pageVersion'> | null
-  tier?: QualityTierName
-  enhanceServer?: EnhanceServer
-  noteCount?: number
-  notedPages?: number[]
+  chapterId: number; seriesId: number; seriesTitle: string; label: string; number: number | null; pageCount: number;
+  seriesChapterCount: number; seriesReadCount: number; seriesWantedCount: number; finishesSeries?: boolean; seriesFinished?: boolean;
+  readingPace?: ReadingPace | null; resumePage: number; resumeOffset?: number; completed: boolean; previousChapterId: number | null;
+  nextChapterId: number | null; nextChapterLabel: string | null; nextChapterNumber: number | null; seriesCoverUrl: string | null;
+  prefs: ReaderPrefs; prefsSource: PrefsSource; profileId: number | null; pinnedProfileId: number | null; autoProfileId: number | null;
+  pageWidth?: number | null; pageSizes?: ([number, number] | null)[] | null; pageVersion: string;
+  credits?: Omit<ReaderCredits, 'pageVersion'> | null; tier?: QualityTierName; enhanceServer?: EnhanceServer; noteCount?: number;
+  notedPages?: number[];
 }
-
 export interface ReadingPace { chapterSeconds: number; style: 'scrolling' | 'paged'; totalChapters: number }
-
 export interface ReaderEnding {
-  nextChapterId: number | null
-  nextChapterLabel: string | null
-  nextChapterNumber: number | null
-  seriesChapterCount: number
-  seriesReadCount: number
-  seriesWantedCount: number
-  completed: boolean
-  finished: boolean
-  rating: number | null
-  provisionalRating: number | null
-  rateHintDismissed: boolean
-  leftOutToComplete: number | null
+  nextChapterId: number | null; nextChapterLabel: string | null; nextChapterNumber: number | null; seriesChapterCount: number;
+  seriesReadCount: number; seriesWantedCount: number; completed: boolean; finished: boolean; rating: number | null;
+  provisionalRating: number | null; rateHintDismissed: boolean; leftOutToComplete: number | null;
 }
-
-export interface EnhanceServer {
-  enabled: boolean
-  models: { id: string; ready: boolean }[]
-  default?: string | null
-}
-
+export interface EnhanceServer { enabled: boolean; models: { id: string; ready: boolean }[]; default?: string | null }
 export type PrefsSource = 'Global' | 'Profile' | 'Series'
-
 export interface ResolvedReaderPrefs {
-  prefs: ReaderPrefs
-  source: PrefsSource
-  profileId: number | null
-  pinnedProfileId: number | null
-  autoProfileId: number | null
+  prefs: ReaderPrefs; source: PrefsSource; profileId: number | null; pinnedProfileId: number | null; autoProfileId: number | null;
 }
-
 export interface ChapterProgressDto {
-  chapterId: number
-  pageIndex: number
-  pageCount: number
-  completed: boolean
-  external: boolean
-  watched: boolean
-  unreadAt: string | null
-  updatedAt: string
+  chapterId: number; pageIndex: number; pageCount: number; completed: boolean; external: boolean; watched: boolean; unreadAt: string | null;
+  updatedAt: string;
 }
 
 export function pageUrlNow(chapterId: number, page: number, thumb = false, version?: string): string | null {
@@ -104,7 +50,6 @@ export async function pageUrl(chapterId: number, page: number, thumb = false, ve
   const [init, avif] = await Promise.all([getInitialize(), thumb ? Promise.resolve<AvifSupport>('full') : avifSupport()])
   return buildPageUrl(init.apiRoot, chapterId, page, thumb, version, avif)
 }
-
 void avifSupport()
 
 function buildPageUrl(apiRoot: string, chapterId: number, page: number, thumb: boolean, version: string | undefined, avif: AvifSupport): string {
@@ -114,9 +59,7 @@ function buildPageUrl(apiRoot: string, chapterId: number, page: number, thumb: b
 
 /** Matches `UpscaleCache.Generation` on the server; raise both together. */
 const ENHANCE_GENERATION = 'g8'
-
 void jpegXlSupported()
-
 const enhancedUrl = (apiRoot: string, chapterId: number, page: number, model: string, pageVersion: string, jpegXl: boolean) =>
   `${apiRoot}/reader/chapter/${chapterId}/page/${page}/enhanced?model=${encodeURIComponent(model)}&v=${encodeURIComponent(pageVersion)}&g=${ENHANCE_GENERATION}${jpegXl ? '&jxl=1' : ''}`
 
@@ -130,9 +73,7 @@ export function serverEnhancedUrlNow(chapterId: number, page: number, model: str
   const jpegXl = jpegXlSupportedNow()
   return apiRoot === null || jpegXl === null ? null : enhancedUrl(apiRoot, chapterId, page, model, pageVersion, jpegXl)
 }
-
 export type ServerPageState = 'ready' | 'queued' | 'working' | 'failed' | 'skipped'
-
 const ENHANCE_SESSION = randomUUID()
 let enhanceCancels = 0
 
@@ -147,14 +88,8 @@ export function requestServerEnhance(
 ): Promise<{ pages: { page: number; state: ServerPageState }[] }> {
   const post = (jpegXl: boolean) =>
     apiPost<{ pages: { page: number; state: ServerPageState }[] }>(`/reader/chapter/${chapterId}/enhance`, {
-      model,
-      pages,
-      ...(next && { nextChapterId: next.chapterId, nextPages: next.pages }),
-      ...(wholeChapter && { wholeChapter, window }),
-      ...(notWanted.length > 0 && { notWanted }),
-      session: ENHANCE_SESSION,
-      visible: document.visibilityState === 'visible',
-      jpegXl,
+      model, pages, ...(next && { nextChapterId: next.chapterId, nextPages: next.pages }), ...(wholeChapter && { wholeChapter, window }),
+      ...(notWanted.length > 0 && { notWanted }), session: ENHANCE_SESSION, visible: document.visibilityState === 'visible', jpegXl,
     })
   const known = jpegXlSupportedNow()
   if (known !== null) return post(known)
@@ -162,14 +97,9 @@ export function requestServerEnhance(
   return jpegXlSupported().then((jpegXl) => (cancelsBefore === enhanceCancels ? post(jpegXl) : { pages: [] }))
 }
 
-export function cancelServerEnhance() {
-  enhanceCancels++
-  return apiDelete(`/reader/enhance?session=${encodeURIComponent(ENHANCE_SESSION)}`, undefined, { keepalive: true })
-}
-
+export function cancelServerEnhance() { enhanceCancels++; return apiDelete(`/reader/enhance?session=${encodeURIComponent(ENHANCE_SESSION)}`, undefined, { keepalive: true }) }
 const offlineManifests = new Set<number>()
 export const manifestServedOffline = (chapterId: number): boolean => offlineManifests.has(chapterId)
-
 const recordOffline = (chapterId: number, offline: boolean) => {
   if (offline) offlineManifests.add(chapterId)
   else offlineManifests.delete(chapterId)
@@ -183,11 +113,7 @@ export function useReaderManifest(chapterId: number) {
       if (preloaded && preloaded.id === chapterId) {
         try {
           const res = await preloaded.promise
-          if (res?.ok) {
-            const data = (await res.json()) as ReaderManifest
-            recordOffline(chapterId, res.headers.get(OFFLINE_HEADER) === '1')
-            return data
-          }
+          if (res?.ok) { const data = (await res.json()) as ReaderManifest; recordOffline(chapterId, res.headers.get(OFFLINE_HEADER) === '1'); return data }
         } catch {
           // Fall through to normal fetch on error.
         }
@@ -202,136 +128,67 @@ export function useReaderManifest(chapterId: number) {
     refetchOnMount: 'always',
   })
 }
-
 export const useReaderEnding = (seriesId: number | undefined, chapterId: number, enabled = true) =>
   useApiQuery<ReaderEnding>(['reader-ending', seriesId, chapterId], `/reader/chapter/${chapterId}/ending`, {
-    enabled: enabled && seriesId != null,
-    staleTime: 0,
-    retry: false,
-    meta: { silent: true },
+    enabled: enabled && seriesId != null, staleTime: 0, retry: false, meta: { silent: true },
   })
-
 export interface ReaderRecap { page: number | null; offset: number | null }
 export const readerRecapQuery = (chapterId: number) =>
   queryOptions({
-    queryKey: ['reader-recap', chapterId],
-    queryFn: () => api<ReaderRecap>(`/reader/chapter/${chapterId}/recap`),
-    staleTime: Infinity,
-    retry: false,
-    meta: { silent: true },
+    queryKey: ['reader-recap', chapterId], queryFn: () => api<ReaderRecap>(`/reader/chapter/${chapterId}/recap`), staleTime: Infinity, retry: false, meta: { silent: true },
   })
-
-export interface ReaderCredits {
-  headPages: number
-  headOffset: number
-  tailPages: number
-  tailOffset: number
-  pageVersion: string
-}
-
+export interface ReaderCredits { headPages: number; headOffset: number; tailPages: number; tailOffset: number; pageVersion: string }
 const readerCreditsUrl = (chapterId: number) => `/reader/chapter/${chapterId}/credits`
-
 export const readerCreditsQuery = (chapterId: number, pageVersion: string | undefined) =>
   queryOptions({
-    queryKey: ['reader-credits', chapterId, pageVersion],
-    queryFn: () => api<ReaderCredits>(readerCreditsUrl(chapterId)),
-    staleTime: Infinity,
-    retry: false,
-    meta: { silent: true },
+    queryKey: ['reader-credits', chapterId, pageVersion], queryFn: () => api<ReaderCredits>(readerCreditsUrl(chapterId)), staleTime: Infinity, retry: false, meta: { silent: true },
   })
-
 const warmed = new Set<number>()
 
 export function warmReaderCredits(chapterId: number): void {
   if (warmed.has(chapterId)) return
   warmed.add(chapterId)
-  whenIdle(() => {
-    apiPost(`${readerCreditsUrl(chapterId)}/warm`).catch(() => warmed.delete(chapterId))
-  })
+  whenIdle(() => { apiPost(`${readerCreditsUrl(chapterId)}/warm`).catch(() => warmed.delete(chapterId)) })
 }
 
 export async function prefetchReaderCredits(qc: QueryClient, chapterId: number): Promise<void> {
-  try {
-    const found = await api<ReaderCredits>(readerCreditsUrl(chapterId))
-    qc.setQueryData(readerCreditsQuery(chapterId, found.pageVersion).queryKey, found)
-  } catch {
+  try { const found = await api<ReaderCredits>(readerCreditsUrl(chapterId)); qc.setQueryData(readerCreditsQuery(chapterId, found.pageVersion).queryKey, found) } catch {
     // Chapter search runs when opened.
   }
 }
-
 export const READER_USED_KEY = ['reader-used']
-export const useReaderUsed = () =>
-  useApiQuery<{ used: boolean; kavita?: boolean }>(READER_USED_KEY, '/reader/used', { staleTime: 60_000 })
+export const useReaderUsed = () => useApiQuery<{ used: boolean; kavita?: boolean }>(READER_USED_KEY, '/reader/used', { staleTime: 60_000 })
 
-export function useReadTracking(): boolean {
-  const { data: readerUsed } = useReaderUsed()
-  return Boolean(readerUsed?.kavita) || Boolean(readerUsed?.used)
-}
-
+export function useReadTracking(): boolean { const { data: readerUsed } = useReaderUsed(); return Boolean(readerUsed?.kavita) || Boolean(readerUsed?.used) }
 const validId = (id: number) => Number.isFinite(id) && id > 0
-
 export const useSeriesReadProgress = (seriesId: number, enabled = true) =>
-  useApiQuery<ChapterProgressDto[]>(['reader-progress', seriesId], `/reader/series/${seriesId}/progress`, {
-    enabled: enabled && validId(seriesId),
-  })
-
+  useApiQuery<ChapterProgressDto[]>(['reader-progress', seriesId], `/reader/series/${seriesId}/progress`, { enabled: enabled && validId(seriesId) })
 export const readerContinueKey = (seriesId: number) => ['reader-continue', seriesId]
-
 export interface LastPageDto {
-  chapterId: number
-  chapterLabel: string
-  page: number
-  here: boolean
-  first?: boolean
-  clipTop?: number
-  clipBottom?: number
+  chapterId: number; chapterLabel: string; page: number; here: boolean; first?: boolean; clipTop?: number; clipBottom?: number;
 }
-
 export interface LastPagesDto {
-  chapterId: number
-  chapterLabel: string
-  page: number
-  pageCount: number
-  finished: boolean
-  contentRating: string | null
-  pages: LastPageDto[]
-  offset: number
-  strip: boolean
+  chapterId: number; chapterLabel: string; page: number; pageCount: number; finished: boolean; contentRating: string | null;
+  pages: LastPageDto[]; offset: number; strip: boolean;
 }
-
 export const lastPagesKey = (seriesId: number) => ['reader-progress', seriesId, 'last-pages']
 export const useLastPages = (seriesId: number, enabled = true) =>
   useQuery({
-    queryKey: lastPagesKey(seriesId),
-    queryFn: async () => (await api<LastPagesDto | undefined>(`/reader/series/${seriesId}/last-pages`)) ?? null,
-    enabled: enabled && validId(seriesId),
-    staleTime: 60_000,
-    meta: { silent: true },
+    queryKey: lastPagesKey(seriesId), queryFn: async () => (await api<LastPagesDto | undefined>(`/reader/series/${seriesId}/last-pages`)) ?? null,
+    enabled: enabled && validId(seriesId), staleTime: 60_000, meta: { silent: true },
   })
-
-export interface ReadingMapCellDto {
-  id: number
-  label: string
-  number: number | null
-  volume: number | null
-  read: boolean
-  onDisk: boolean
-}
-
+export interface ReadingMapCellDto { id: number; label: string; number: number | null; volume: number | null; read: boolean; onDisk: boolean }
 export const useReadingMap = (seriesId: number, enabled = true) =>
   useApiQuery<{ chapters: ReadingMapCellDto[] }>(
     ['reader-progress', seriesId, 'reading-map'],
     `/reader/series/${seriesId}/reading-map`,
     { enabled: enabled && validId(seriesId), staleTime: 60_000, meta: { silent: true } },
   )
-
 export const readerPageHref = (chapterId: number, page: number) => `/read/${chapterId}?page=${page + 1}`
 export const useContinueReading = (seriesId: number, enabled = true) =>
   useQuery({
-    queryKey: readerContinueKey(seriesId),
-    queryFn: () => api<{ chapterId: number; page: number } | null>(`/reader/series/${seriesId}/continue`).catch(() => null),
-    enabled: enabled && validId(seriesId),
-    meta: { silent: true },
+    queryKey: readerContinueKey(seriesId), queryFn: () => api<{ chapterId: number; page: number } | null>(`/reader/series/${seriesId}/continue`).catch(() => null),
+    enabled: enabled && validId(seriesId), meta: { silent: true },
   })
 
 function queuedOffline(
@@ -357,9 +214,7 @@ export async function saveProgress(
   pageOffset?: number,
 ): Promise<void> {
   if (await queuedOffline(chapterId, seriesId, pageIndex, completed, seconds, pageCount, pageOffset)) return
-  await apiPut(`/reader/chapter/${chapterId}/progress`, {
-    pageIndex, pageOffset, completed, seconds, opId: randomUUID(), seriesId,
-  })
+  await apiPut(`/reader/chapter/${chapterId}/progress`, { pageIndex, pageOffset, completed, seconds, opId: randomUUID(), seriesId })
 }
 
 export async function flushProgress(
@@ -374,37 +229,19 @@ export async function flushProgress(
   if (await queuedOffline(chapterId, seriesId, pageIndex, completed, seconds, pageCount, pageOffset)) return
   const init = await getInitialize()
   const res = await trackedFetch(`${init.apiRoot}/reader/chapter/${chapterId}/progress`, {
-    method: 'PUT',
-    keepalive: true,
-    credentials: 'same-origin',
-    headers: authHeaders(),
+    method: 'PUT', keepalive: true, credentials: 'same-origin', headers: authHeaders(),
     body: JSON.stringify({ pageIndex, pageOffset, completed, seconds, final: true, opId: randomUUID(), seriesId }),
   })
-  if (!res.ok) {
-    const status = res.status
-    throw new ApiError(status, t`The server returned an error (${status}).`)
-  }
+  if (!res.ok) { const status = res.status; throw new ApiError(status, t`The server returned an error (${status}).`) }
 }
-
 export interface ReaderSettings {
-  defaults: ReaderPrefs
-  pushToKavita: boolean
-  kavitaUserId?: number | null
-  pullFromKavita?: boolean
-  kavitaLive?: KavitaLiveStatus
-  enhanceDefault?: string | null
+  defaults: ReaderPrefs; pushToKavita: boolean; kavitaUserId?: number | null; pullFromKavita?: boolean; kavitaLive?: KavitaLiveStatus;
+  enhanceDefault?: string | null;
 }
-
 export type KavitaLiveStatus = 'Off' | 'Connecting' | 'Connected' | 'NotAdmin' | 'Unreachable'
-export const readerSettingsQuery = queryOptions({
-  queryKey: ['settings', 'reader'],
-  queryFn: () => api<ReaderSettings>('/settings/reader'),
-})
-
+export const readerSettingsQuery = queryOptions({ queryKey: ['settings', 'reader'], queryFn: () => api<ReaderSettings>('/settings/reader') })
 export const useReaderSettings = () => useQuery(readerSettingsQuery)
-
 type SaveReaderSettingsVars = Pick<ReaderSettings, 'defaults' | 'pushToKavita'> & Partial<Pick<ReaderSettings, 'pullFromKavita'>>
-
 export const useSaveReaderSettings = () =>
   useOptimisticMutation<ReaderSettings, SaveReaderSettingsVars, ReaderSettings>(
     (settings) => apiPut<ReaderSettings>('/settings/reader', settings),
@@ -412,58 +249,30 @@ export const useSaveReaderSettings = () =>
     (settings) => settings,
     { invalidate: [['settings', 'reader']] },
   )
-
 export interface KavitaImportStatus {
-  running: boolean
-  finishedAt: string | null
-  result: {
-    seriesMatched: number
-    chaptersMarked: number
-    seriesUnmatched: number
-    seriesFailed: number
-    failedTitles: string[]
-  } | null
-  error: string | null
+  running: boolean; finishedAt: string | null;
+  result:  { seriesMatched: number; chaptersMarked: number; seriesUnmatched: number; seriesFailed: number; failedTitles: string[] } | null;
+  error: string | null;
 }
 
 export function useKavitaReadImport() {
   const [polling, setPolling] = useState(false)
-  const query = useApiQuery<KavitaImportStatus>(['reader-kavita-import'], '/reader/import/kavita', {
-    refetchInterval: polling ? 1500 : false,
-  })
+  const query = useApiQuery<KavitaImportStatus>(['reader-kavita-import'], '/reader/import/kavita', { refetchInterval: polling ? 1500 : false })
   useEffect(() => { setPolling(query.data?.running ?? false) }, [query.data?.running])
-
   const qc = useQueryClient()
-  const start = useApiMutation(() => apiPost('/reader/import/kavita'), {
-    invalidate: [['reader-kavita-import']],
-    onSuccess: () => setPolling(true),
-  })
-
+  const start = useApiMutation(() => apiPost('/reader/import/kavita'), { invalidate: [['reader-kavita-import']], onSuccess: () => setPolling(true) })
   const finishedAt = query.data ? (query.data.finishedAt ?? null) : undefined
   const seenFinishedAt = useRef<string | null | undefined>(undefined)
   useEffect(() => {
     if (finishedAt === undefined) return
     const previous = seenFinishedAt.current
     seenFinishedAt.current = finishedAt
-    if (previous !== undefined && previous !== finishedAt) {
-      invalidateAll(qc, [['series'], ['reader-progress'], ['reader-used']])
-    }
+    if (previous !== undefined && previous !== finishedAt) { invalidateAll(qc, [['series'], ['reader-progress'], ['reader-used']]) }
   }, [finishedAt, qc])
-
   return { status: query.data, start }
 }
-
-export interface BookmarkDto {
-  id: number
-  chapterId: number
-  pageIndex: number
-  createdAt: string
-}
-
-export const useBookmarks = (chapterId: number) =>
-  useApiQuery<BookmarkDto[]>(['reader-bookmarks', chapterId], `/reader/chapter/${chapterId}/bookmarks`, {
-    enabled: validId(chapterId),
-  })
+export interface BookmarkDto { id: number; chapterId: number; pageIndex: number; createdAt: string }
+export const useBookmarks = (chapterId: number) => useApiQuery<BookmarkDto[]>(['reader-bookmarks', chapterId], `/reader/chapter/${chapterId}/bookmarks`, { enabled: validId(chapterId) })
 
 export function useToggleBookmark(chapterId: number) {
   const qc = useQueryClient()
@@ -473,33 +282,20 @@ export function useToggleBookmark(chapterId: number) {
       {
         key: ['reader-bookmarks', chapterId],
         update: (old: BookmarkDto[]) =>
-          old.some((b) => b.pageIndex === page)
-            ? old.filter((b) => b.pageIndex !== page)
-            : [...old, { id: -page - 1, chapterId, pageIndex: page, createdAt: new Date().toISOString() }],
+          old.some((b) => b.pageIndex === page) ? old.filter((b) => b.pageIndex !== page) : [...old, { id: -page - 1, chapterId, pageIndex: page, createdAt: new Date().toISOString() }],
       },
     ]),
   })
 }
-
 export type ChapterReadState = 'read' | 'watched' | 'unread'
-
 const readChangeKeys = (seriesId: number) => [
-  ['reader-progress', seriesId],
-  ['reader-continue', seriesId],
-  ['chapters', seriesId, 'summary'],
-  ['series', seriesId],
-  ['series'],
-  ['home'],
-  ['progress'],
+  ['reader-progress', seriesId], ['reader-continue', seriesId], ['chapters', seriesId, 'summary'], ['series', seriesId], ['series'], ['home'], ['progress'],
 ] as const
-
 export const useSetChaptersState = (seriesId: number) =>
   useApiMutation(
-    ({ chapterIds, state }: { chapterIds: number[]; state: ChapterReadState }) =>
-      apiPost<{ updated: number }>('/reader/chapters/state', { chapterIds, state }),
+    ({ chapterIds, state }: { chapterIds: number[]; state: ChapterReadState }) => apiPost<{ updated: number }>('/reader/chapters/state', { chapterIds, state }),
     { invalidate: [...readChangeKeys(seriesId), ['anime-resume', 'series', seriesId]] },
   )
-
 interface ChapterReadFlight { token: symbol; baseRow: ChapterProgressDto | undefined; chain: Promise<unknown> }
 const chapterReadInFlight = new Map<number, ChapterReadFlight>()
 const seriesReadPendingCount = new Map<number, number>()
@@ -509,9 +305,7 @@ export function useSetChapterRead(seriesId: number) {
   return useMutation({
     mutationFn: ({ chapterId, read }: { chapterId: number; read: boolean }) => {
       const flight = chapterReadInFlight.get(chapterId)
-      const next = (flight?.chain ?? Promise.resolve())
-        .catch(() => {})
-        .then(() => apiPost(`/reader/chapter/${chapterId}/${read ? 'read' : 'unread'}`))
+      const next = (flight?.chain ?? Promise.resolve()) .catch(() => {}) .then(() => apiPost(`/reader/chapter/${chapterId}/${read ? 'read' : 'unread'}`))
       if (flight) flight.chain = next
       return next
     },
@@ -546,21 +340,14 @@ export function useSetChapterRead(seriesId: number) {
       if (!ctx || chapterReadInFlight.get(ctx.chapterId)?.token !== ctx.token) return
       qc.setQueryData<ChapterProgressDto[]>(['reader-progress', seriesId], (old) => {
         if (!old) return old
-        if (ctx.baseRow) {
-          return old.some((p) => p.chapterId === ctx.chapterId)
-            ? old.map((p) => (p.chapterId === ctx.chapterId ? ctx.baseRow! : p))
-            : [...old, ctx.baseRow]
-        }
+        if (ctx.baseRow) { return old.some((p) => p.chapterId === ctx.chapterId) ? old.map((p) => (p.chapterId === ctx.chapterId ? ctx.baseRow! : p)) : [...old, ctx.baseRow] }
         return old.filter((p) => p.chapterId !== ctx.chapterId)
       })
     },
     onSettled: (_data, _err, vars, ctx) => {
       if (ctx && chapterReadInFlight.get(vars.chapterId)?.token === ctx.token) chapterReadInFlight.delete(vars.chapterId)
       const left = Math.max(0, (seriesReadPendingCount.get(seriesId) ?? 1) - 1)
-      if (left > 0) {
-        seriesReadPendingCount.set(seriesId, left)
-        return
-      }
+      if (left > 0) { seriesReadPendingCount.set(seriesId, left); return }
       seriesReadPendingCount.delete(seriesId)
       invalidateAll(qc, readChangeKeys(seriesId))
     },

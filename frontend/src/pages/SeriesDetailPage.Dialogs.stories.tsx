@@ -17,39 +17,23 @@ const openMoreMenu = async (canvas: Scope, user: ClickUser, el: HTMLElement, ...
   return page
 }
 const moreMenuDialog = (items: string[], dialogName: string): Story => ({
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await seeRole(await openMoreMenu(canvas, userEvent, canvasElement, ...items), 'dialog', dialogName)
-  },
+  play: async ({ canvas, canvasElement, userEvent }) => { await seeRole(await openMoreMenu(canvas, userEvent, canvasElement, ...items), 'dialog', dialogName) },
 })
-
-const meta = {
-  title: 'Pages/SeriesDetailPage/Dialogs',
-  component: SeriesDetailPage,
-  tags: ['ai-generated'],
-  parameters: { layout: 'fullscreen', ...at(1), msw: seriesMsw() },
-} satisfies Meta<typeof SeriesDetailPage>
+const meta = { title: 'Pages/SeriesDetailPage/Dialogs', component: SeriesDetailPage, tags: ['ai-generated'], parameters: { layout: 'fullscreen', ...at(1), msw: seriesMsw() } } satisfies Meta<typeof SeriesDetailPage>
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Loading: Story = { parameters: msw(getHang('/series/:id')) }
 export const ServerError: Story = { parameters: msw(getFail('/series/:id')) }
 export const ChaptersFailedToLoad: Story = { parameters: { ...msw(getFail('/chapter')), ...at(1, '?tab=chapters') } }
 export const Phone: Story = { globals: phoneViewport.globals, parameters: { ...phoneViewport.parameters, ...at(1, '?tab=chapters') } }
-
 export const NotFound: Story = {
-  parameters: at(999),
-  play: async ({ canvas }) => { await seeText(canvas, 'Series not found'); await seeRole(canvas, 'link', /back to library/i) },
+  parameters: at(999), play: async ({ canvas }) => { await seeText(canvas, 'Series not found'); await seeRole(canvas, 'link', /back to library/i) },
 }
-
 export const OfflineNotSaved: Story = {
   parameters: msw(getFail('/series/:id', 503, 'Not available offline', 'offline.unavailable')),
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('heading', { level: 1, name: 'Not available offline' })).toBeVisible()
-    await noText(canvas, 'Series not found')
-  },
+  play: async ({ canvas }) => { await expect(await canvas.findByRole('heading', { level: 1, name: 'Not available offline' })).toBeVisible(); await noText(canvas, 'Series not found') },
 }
-
 export const NoChaptersYet: Story = {
   parameters: {
     ...msw(
@@ -60,7 +44,6 @@ export const NoChaptersYet: Story = {
     ...at(9, '?tab=chapters'),
   },
 }
-
 export const Reader: Story = {
   parameters: { auth: 'reader', ...at(1) },
   play: async ({ canvas }) => {
@@ -69,17 +52,14 @@ export const Reader: Story = {
     await noRole(canvas, 'heading', 'Sources')
   },
 }
-
 export const EditMetadataDialog: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const page = await openMoreMenu(canvas, userEvent, canvasElement, 'Edit metadata')
     await waitFor(() => expect(page.getByRole('textbox', { name: /^title/i })).toHaveValue('Lanterns Over Kasumi'))
   },
 }
-
 export const MoveSeriesDialog: Story = moreMenuDialog(['Files', 'Move to another root folder'], 'Move series')
 export const RenameFilesDialog: Story = moreMenuDialog(['Files', 'Rename files'], 'Rename files')
-
 export const UndoConversionDialog: Story = {
   parameters: msw(getJson('/series/:id/pageconversion/history', seriesConversionRestorable)),
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -88,7 +68,6 @@ export const UndoConversionDialog: Story = {
     await seeText(await dialogOf('Undo conversion', canvasElement), /48 files have their original in the trash/)
   },
 }
-
 export const UndoConversionAbsentWithoutRestorableFiles: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await canvas.findByRole('heading', { name: /Lanterns Over Kasumi/ })
@@ -97,20 +76,14 @@ export const UndoConversionAbsentWithoutRestorableFiles: Story = {
     await noRole(menu, 'menuitem', /Undo conversion/)
   },
 }
-
 export const RemoveSeriesDialog: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await seeRole(await openMoreMenu(canvas, userEvent, canvasElement, 'Remove from library'), 'checkbox', /also delete files/i)
   },
 }
-
 export const SearchReleasesDialog: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await clickBtn(canvas, userEvent, 'Search releases')
-    await seeRole(bodyOf(canvasElement), 'dialog', 'Search releases')
-  },
+  play: async ({ canvas, canvasElement, userEvent }) => { await clickBtn(canvas, userEvent, 'Search releases'); await seeRole(bodyOf(canvasElement), 'dialog', 'Search releases') },
 }
-
 export const ReaderRequestsChapters: Story = {
   parameters: { auth: 'reader', ...at(3, '?tab=chapters') },
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -118,21 +91,16 @@ export const ReaderRequestsChapters: Story = {
     await seeRole(bodyOf(canvasElement), 'dialog', /Request chapters of Iron Petal Academy/)
   },
 }
-
 const ME = 1
 const seedOffline = async () => {
   await deleteUserRecords(ME)
   for (const c of chaptersFor(1)) {
-    await putOfflineChapter({
-      userId: ME, chapterId: c.id, seriesId: 1, pageVersion: 'v1', pageCount: 20, bytes: 12 * 1024 * 1024,
-      savedAt: new Date().toISOString(), reason: 'auto', state: 'saved',
-    })
+    await putOfflineChapter({ userId: ME, chapterId: c.id, seriesId: 1, pageVersion: 'v1', pageCount: 20, bytes: 12 * 1024 * 1024, savedAt: new Date().toISOString(), reason: 'auto', state: 'saved' })
   }
   await loadOfflineChapters(null)
   await loadOfflineChapters(ME)
   return async () => { await deleteUserRecords(ME); await loadOfflineChapters(null) }
 }
-
 export const RemoveOfflineCopiesAsksFirst: Story = {
   beforeEach: seedOffline,
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -150,7 +118,6 @@ export const RemoveOfflineCopiesAsksFirst: Story = {
     await waitFor(async () => expect(await listOfflineChapters(ME)).toHaveLength(0))
   },
 }
-
 export const RemoveOfflineChapterUndo: Story = {
   beforeEach: seedOffline,
   parameters: at(1, '?tab=chapters'),

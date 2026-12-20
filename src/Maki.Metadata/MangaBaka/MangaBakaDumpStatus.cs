@@ -1,20 +1,10 @@
 namespace Maki.Metadata.MangaBaka;
 
 public record MangaBakaDumpProgress(
-    bool Running,
-    string Phase,
-    long DownloadedBytes,
-    long? TotalBytes,
-    double? IndexProgress,
-    long? BytesPerSecond,
-    int? EstimatedSecondsRemaining,
-    DateTime? StartedAt,
-    DateTime? FinishedAt,
-    bool LastInstalled,
-    string? LastError);
+    bool Running, string Phase, long DownloadedBytes, long? TotalBytes, double? IndexProgress, long? BytesPerSecond,
+    int? EstimatedSecondsRemaining, DateTime? StartedAt, DateTime? FinishedAt, bool LastInstalled, string? LastError);
 
-public class MangaBakaDumpStatus(Func<DateTime>? clock = null)
-{
+public class MangaBakaDumpStatus(Func<DateTime>? clock = null) {
     private const double RateSmoothing = 0.3;
     private const double MinIndexedForEstimate = 0.03;
     private const double MinIndexSecondsForEstimate = 3;
@@ -34,19 +24,14 @@ public class MangaBakaDumpStatus(Func<DateTime>? clock = null)
     private bool _lastInstalled;
     private string? _lastError;
     private string? _damage;
-
-    public bool Running
-    {
-        get
-        {
+    public bool Running {
+        get {
             lock (_gate) return _running;
         }
     }
 
-    public void Begin()
-    {
-        lock (_gate)
-        {
+    public void Begin() {
+        lock (_gate) {
             _running = true;
             _phase = "checking";
             _downloaded = 0;
@@ -62,15 +47,12 @@ public class MangaBakaDumpStatus(Func<DateTime>? clock = null)
         }
     }
 
-    public void SetPhase(string phase)
-    {
+    public void SetPhase(string phase) {
         lock (_gate) _phase = phase;
     }
 
-    public void BeginDownload(long? totalBytes)
-    {
-        lock (_gate)
-        {
+    public void BeginDownload(long? totalBytes) {
+        lock (_gate) {
             _phase = "downloading";
             _total = totalBytes;
             _downloaded = 0;
@@ -80,57 +62,42 @@ public class MangaBakaDumpStatus(Func<DateTime>? clock = null)
         }
     }
 
-    public void BeginIndexing()
-    {
-        lock (_gate)
-        {
+    public void BeginIndexing() {
+        lock (_gate) {
             _phase = "indexing";
             _indexed = 0;
             _indexStartedAt = _clock();
         }
     }
 
-    public void ReportIndexed(double fraction)
-    {
+    public void ReportIndexed(double fraction) {
         lock (_gate) _indexed = Math.Max(_indexed, Math.Clamp(fraction, 0, 1));
     }
 
-    public void ReportDownloaded(long downloadedBytes)
-    {
-        lock (_gate)
-        {
+    public void ReportDownloaded(long downloadedBytes) {
+        lock (_gate) {
             var now = _clock();
-            if (_lastReportAt is { } previous)
-            {
+            if (_lastReportAt is { } previous) {
                 var elapsed = (now - previous).TotalSeconds;
                 var bytes = downloadedBytes - _lastReportBytes;
-
                 // Throttled so a per-read update doesn't measure a rate over a microsecond.
-                if (elapsed < 0.5)
-                {
+                if (elapsed < 0.5) {
                     _downloaded = downloadedBytes;
                     return;
                 }
-
-                if (bytes > 0)
-                {
+                if (bytes > 0) {
                     var rate = bytes / elapsed;
-                    _bytesPerSecond = _bytesPerSecond > 0
-                        ? (RateSmoothing * rate) + ((1 - RateSmoothing) * _bytesPerSecond)
-                        : rate;
+                    _bytesPerSecond = _bytesPerSecond > 0 ? (RateSmoothing * rate) + ((1 - RateSmoothing) * _bytesPerSecond) : rate;
                 }
             }
-
             _lastReportAt = now;
             _lastReportBytes = downloadedBytes;
             _downloaded = downloadedBytes;
         }
     }
 
-    public void End(bool installed, string? error)
-    {
-        lock (_gate)
-        {
+    public void End(bool installed, string? error) {
+        lock (_gate) {
             _running = false;
             _phase = "idle";
             _finishedAt = _clock();
@@ -139,49 +106,35 @@ public class MangaBakaDumpStatus(Func<DateTime>? clock = null)
         }
     }
 
-    public string? Damage
-    {
-        get
-        {
+    public string? Damage {
+        get {
             lock (_gate) return _damage;
         }
-        set
-        {
+        set {
             lock (_gate) _damage = value;
         }
     }
 
-    public MangaBakaDumpProgress Snapshot()
-    {
+    public MangaBakaDumpProgress Snapshot() {
         lock (_gate)
-        {
             return new MangaBakaDumpProgress(
-                _running, _phase, _downloaded, _total,
-                _phase == "indexing" ? _indexed : null,
-                _bytesPerSecond > 0 ? (long)_bytesPerSecond : null,
-                EstimateSecondsRemaining(),
-                _startedAt, _finishedAt, _lastInstalled, _lastError);
-        }
+                _running, _phase, _downloaded, _total, _phase == "indexing" ? _indexed : null,
+                _bytesPerSecond > 0 ? (long)_bytesPerSecond : null, EstimateSecondsRemaining(), _startedAt, _finishedAt,
+                _lastInstalled, _lastError);
     }
 
-    private int? EstimateSecondsRemaining()
-    {
+    private int? EstimateSecondsRemaining() {
         if (!_running) return null;
         double seconds;
-        if (_phase == "indexing" && _indexStartedAt is { } indexStarted)
-        {
+        if (_phase == "indexing" && _indexStartedAt is { } indexStarted) {
             var elapsed = (_clock() - indexStarted).TotalSeconds;
             if (_indexed < MinIndexedForEstimate || elapsed < MinIndexSecondsForEstimate) return null;
             seconds = elapsed * (1 - _indexed) / _indexed;
-        }
-        else if (_phase == "downloading" && _total is { } total && _bytesPerSecond > 0)
-        {
+        } else if (_phase == "downloading" && _total is { } total && _bytesPerSecond > 0) {
             var remaining = total - _downloaded;
             if (remaining <= 0) return 0;
             seconds = remaining / _bytesPerSecond;
-        }
-        else return null;
-
+        } else return null;
         return (int)Math.Max(0, Math.Min(seconds, TimeSpan.FromDays(1).TotalSeconds));
     }
 }

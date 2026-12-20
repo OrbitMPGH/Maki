@@ -11,18 +11,14 @@ import DiscoverPage from './DiscoverPage'
 
 const at = (url: string) => route('/discover/:tab?', [url])
 const rec = (play?: Story['play'], handlers?: Parameters<typeof discoverPage>, extra?: Partial<Story>): Story => ({
-  ...extra,
-  parameters: { ...at('/discover/recommended'), ...(handlers?.length ? { msw: discoverPage(...handlers) } : {}) },
-  ...(play ? { play } : {}),
+  ...extra, parameters: { ...at('/discover/recommended'), ...(handlers?.length ? { msw: discoverPage(...handlers) } : {}) }, ...(play ? { play } : {}),
 })
-
 const meta = {
   title: 'Pages/DiscoverPage/Recommended', component: DiscoverPage, tags: ['ai-generated'], beforeEach: resetTabState,
   parameters: { layout: 'fullscreen', ...at('/discover'), msw: discoverPage() },
 } satisfies Meta<typeof DiscoverPage>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const RecommendedRelatedTab = rec(async ({ canvas, userEvent }) => {
   ;(await canvas.findByRole('tab', { name: /Because of what you collect/ })).focus()
   await userEvent.keyboard('{ArrowRight}')
@@ -45,11 +41,7 @@ export const RecommendedRelationsOnly = rec(
 )
 let nextPageFailedOnce = false
 export const RecommendedNextPageRetry = rec(
-  async ({ canvas, userEvent }) => {
-    await seeText(canvas, 'Could not load more recommendations.')
-    await clickBtn(canvas, userEvent, 'Try again')
-    await seeText(canvas, 'All 9 picks shown')
-  },
+  async ({ canvas, userEvent }) => { await seeText(canvas, 'Could not load more recommendations.'); await clickBtn(canvas, userEvent, 'Try again'); await seeText(canvas, 'All 9 picks shown') },
   [http.post(api('/recommendations'), async ({ request }) => {
     const page = ((await request.json()) as { page?: number }).page ?? 0
     if (page === 1 && !nextPageFailedOnce) { nextPageFailedOnce = true; return failWith(500, 'Pool slice timed out') }
@@ -75,21 +67,13 @@ export const RecommendedWithSavedDefault = rec(
   [getJson('/recommendations/defaults', savedRecommendationDefaults)],
 )
 export const RecommendedLoading = rec(undefined, [http.post(api('/recommendations'), neverResolve)])
-export const RecommendedEmpty = rec(
-  textPlay('Nothing to recommend yet'),
-  [postJson('/recommendations', { ...recommendationsPage(0), related: [], similar: [], hasMore: false })],
-)
-export const RecommendedError = rec(
-  textPlay('The recommender is not available'),
-  [failApi('post', '/recommendations', 500, 'The recommender is not available')],
-)
+export const RecommendedEmpty = rec(textPlay('Nothing to recommend yet'), [postJson('/recommendations', { ...recommendationsPage(0), related: [], similar: [], hasMore: false })])
+export const RecommendedError = rec(textPlay('The recommender is not available'), [failApi('post', '/recommendations', 500, 'The recommender is not available')])
 export const YourTasteEmpty: Story = {
   parameters: {
     ...at('/discover/taste'),
     msw: discoverPage(...getRoutes({
-      '/recommendations/taste-profile': tasteProfileEmpty,
-      '/recommendations/taste-insights': tasteInsightsUnavailable,
-      '/recommendations/reading-behaviour': readingBehaviourEmpty,
+      '/recommendations/taste-profile': tasteProfileEmpty, '/recommendations/taste-insights': tasteInsightsUnavailable, '/recommendations/reading-behaviour': readingBehaviourEmpty,
     })),
   },
   play: async ({ canvas }) => { await expect(await canvas.findByText('Nothing to profile yet', {}, { timeout: 8000 })).toBeVisible() },

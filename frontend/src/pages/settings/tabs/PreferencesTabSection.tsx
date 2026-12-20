@@ -2,13 +2,7 @@ import { NotificationPrefsSection } from '../../../components/settings/Notificat
 import { PushNotificationsSection } from '../../../components/settings/PushNotificationsSection'
 import { AccessibilitySection } from '../AccessibilitySection'
 import {
-  AppearanceSection,
-  DiscoverSection,
-  HomeSectionsSection,
-  LanguageSection,
-  SeriesCardsSection,
-  SeriesPageSection,
-  TitleLanguageSection,
+  AppearanceSection, DiscoverSection, HomeSectionsSection, LanguageSection, SeriesCardsSection, SeriesPageSection, TitleLanguageSection,
 } from '../PreferenceCards'
 
 export default function PreferencesTabSection({ id }: { id: string }) {

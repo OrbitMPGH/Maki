@@ -1,11 +1,6 @@
-using Maki.Core.Parsing;
-
 namespace Maki.Core.Tests;
-
-public class ChapterAccessReaderTests
-{
-    [Theory]
-    [InlineData("第1話", ChapterAccess.Free)]
+public class ChapterAccessReaderTests {
+    [Theory] [InlineData("第1話", ChapterAccess.Free)]
     [InlineData("\U0001F193 第1話", ChapterAccess.Free)]
     [InlineData("\U0001F512 第14話(1)", ChapterAccess.Locked)]
     [InlineData("\U0001F4B4 第9話", ChapterAccess.Locked)]
@@ -22,6 +17,5 @@ public class ChapterAccessReaderTests
     [InlineData("第3話 閲覧期限なし", ChapterAccess.Free)]
     [InlineData("お試し結婚 第4話", ChapterAccess.Free)]
     [InlineData(null, ChapterAccess.Free)]
-    public void Reads_the_access_a_label_announces(string? label, ChapterAccess expected) =>
-        Assert.Equal(expected, ChapterAccessReader.Of(label));
+    public void Reads_the_access_a_label_announces(string? label, ChapterAccess expected) => Assert.Equal(expected, ChapterAccessReader.Of(label));
 }

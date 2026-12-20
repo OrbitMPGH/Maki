@@ -10,29 +10,12 @@ export function toSubscriptionBody(subscription: PushSubscription): PushSubscrip
   const { endpoint, keys } = subscription.toJSON()
   return endpoint && keys?.p256dh && keys.auth ? { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } } : null
 }
-
-export const pushPublicKeyQuery = {
-  queryKey: ['push', 'public-key'],
-  queryFn: () => api<{ publicKey: string }>('/push/public-key'),
-  staleTime: Infinity,
-} as const
-
+export const pushPublicKeyQuery = { queryKey: ['push', 'public-key'], queryFn: () => api<{ publicKey: string }>('/push/public-key'), staleTime: Infinity } as const
 export const usePushPrefs = (enabled = true) => useApiQuery<PushPrefs>(['push', 'prefs'], '/push/prefs', { enabled })
-
-export const useSavePushPrefs = () =>
-  useApiMutation((types: InboxEventType[]) => apiPut<PushPrefs>('/push/prefs', { types }), {
-    setQuery: ['push', 'prefs'],
-  })
-
-export const useSubscribePush = () =>
-  useApiMutation((body: PushSubscriptionBody) => apiPost<{ subscribed: boolean }>('/push/subscription', body))
-
-export const useUnsubscribePush = () =>
-  useApiMutation((endpoint: string) => apiDelete('/push/subscription', { endpoint }))
-
-export const useSendPushTest = () =>
-  useApiMutation(() => apiPost<{ sent: number; failed: number; error: string | null }>('/push/test'))
-
+export const useSavePushPrefs = () => useApiMutation((types: InboxEventType[]) => apiPut<PushPrefs>('/push/prefs', { types }), { setQuery: ['push', 'prefs'] })
+export const useSubscribePush = () => useApiMutation((body: PushSubscriptionBody) => apiPost<{ subscribed: boolean }>('/push/subscription', body))
+export const useUnsubscribePush = () => useApiMutation((endpoint: string) => apiDelete('/push/subscription', { endpoint }))
+export const useSendPushTest = () => useApiMutation(() => apiPost<{ sent: number; failed: number; error: string | null }>('/push/test'))
 const syncedUsers = new Set<number>()
 
 async function postThisDevice(): Promise<void> {
@@ -44,19 +27,10 @@ async function postThisDevice(): Promise<void> {
 export async function syncPushSubscription(userId: number): Promise<void> {
   if (syncedUsers.has(userId)) return
   syncedUsers.add(userId)
-  try {
-    await postThisDevice()
-  } catch {
-    syncedUsers.delete(userId)
-  }
+  try { await postThisDevice() } catch { syncedUsers.delete(userId) }
 }
 
-export async function repostPushSubscription(): Promise<void> {
-  try {
-    await postThisDevice()
-  } catch {}
-}
-
+export async function repostPushSubscription(): Promise<void> { try { await postThisDevice() } catch {} }
 const DROP_TIMEOUT_MS = 4000
 
 export async function dropPushSubscription(): Promise<void> {
@@ -65,7 +39,5 @@ export async function dropPushSubscription(): Promise<void> {
     const endpoint = await unsubscribePush()
     if (endpoint) await apiDelete('/push/subscription', { endpoint })
   }
-  try {
-    await Promise.race([drop(), new Promise<void>((resolve) => setTimeout(resolve, DROP_TIMEOUT_MS))])
-  } catch {}
+  try { await Promise.race([drop(), new Promise<void>((resolve) => setTimeout(resolve, DROP_TIMEOUT_MS))]) } catch {}
 }

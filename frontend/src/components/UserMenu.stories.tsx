@@ -8,12 +8,10 @@ import { UserMenu } from './UserMenu'
 const meta = { component: UserMenu, tags: ['ai-generated'], parameters: { layout: 'centered' }, decorators: [withBox({ width: 260, paddingTop: 220 })] } satisfies Meta<typeof UserMenu>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = { play: textPlay('Maki', 'Level 12') }
 export const Reader: Story = { parameters: { auth: 'reader' }, play: textPlay('Rin') }
 export const ProgressDisabled: Story = {
-  parameters: { msw: [getJson('/progress/summary', { ...progressSummary, enabled: false })] },
-  play: async ({ canvas }) => { await seeText(canvas, 'Maki'); await noText(canvas, /^Level/) },
+  parameters: { msw: [getJson('/progress/summary', { ...progressSummary, enabled: false })] }, play: async ({ canvas }) => { await seeText(canvas, 'Maki'); await noText(canvas, /^Level/) },
 }
 export const MenuOpen: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {

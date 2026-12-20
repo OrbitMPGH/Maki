@@ -11,8 +11,7 @@ import type { LogFileInfo, LogPage, LogSettings } from '../../src/api/logs'
 const success = { success: true }
 const logSettings = { level: 'Information', httpRequests: 'Minimal', slowRequestMs: 1000, fileSizeMb: 20, retainedFiles: 7, accessLog: false, accessLogRunning: false, logDir: '/config/logs' } satisfies LogSettings
 const logFiles = [
-  { name: 'maki-20261130.log', size: 482_113, modified: '2026-11-30T09:12:00Z', main: true },
-  { name: 'maki-20261129.log', size: 1_904_220, modified: '2026-11-29T23:59:00Z', main: true },
+  { name: 'maki-20261130.log', size: 482_113, modified: '2026-11-30T09:12:00Z', main: true }, { name: 'maki-20261129.log', size: 1_904_220, modified: '2026-11-29T23:59:00Z', main: true },
 ] satisfies LogFileInfo[]
 const logPage = {
   latestId: 4, total: 4, components: ['ChapterDownloadProcessor', 'Http', 'Startup'],
@@ -23,68 +22,46 @@ const logPage = {
     { id: 4, time: '2026-11-30T09:12:00Z', level: 'ERR', component: 'ChapterDownloadProcessor', message: 'Chapter 112 failed after 3 attempts', exception: 'System.IO.IOException: There is not enough space on the disk.\n   at Maki.Core.Cbz.CbzWriter.AddPageAsync()' },
   ],
 } satisfies LogPage
-
-const postMerge = (path: string, base: Record<string, unknown>) =>
-  http.post(api(path), async ({ request }) => HttpResponse.json({ ...base, ...((await request.json()) as object) }))
+const postMerge = (path: string, base: Record<string, unknown>) => http.post(api(path), async ({ request }) => HttpResponse.json({ ...base, ...((await request.json()) as object) }))
 const putMerge = (path: string, base: Record<string, unknown> = {}) =>
   http.put(api(path), async ({ request, params }) => HttpResponse.json({ ...base, id: Number(params.id), ...((await request.json()) as object) }))
-
 let creditScanSettings = { enabled: false }
-export function resetSettingsMockState() {
-  creditScanSettings = { enabled: false }
-}
-
+export function resetSettingsMockState() { creditScanSettings = { enabled: false } }
 export const settingsHandlers: HttpHandler[] = [
   ...getPutRoutes({
-    '/health/options': healthOptions, '/settings/security': d.securitySettings, '/settings/signin': { coverMosaic: false },
-    '/settings/loginnames': { visible: false }, '/settings/oidc': d.oidcSettings, '/settings/discover': d.discoverSettings,
-    '/inbox/prefs': d.inboxPrefs, '/push/prefs': d.pushPrefs, '/settings/reader': d.readerSettings,
-    '/settings/rating-prompts': { enabled: true, volumes: false }, '/settings/reading-status': { autoHoldDays: null, autoDropDays: null },
-    '/progress/settings': d.progressSettings, '/settings/library': d.libraryDefaults,
-    '/settings/watermarks': { enabled: false, files: 0, series: 0 }, '/settings/monitoring': d.monitoring,
-    '/settings/download': d.downloadSettings, '/settings/readcleanup': d.readFileCleanup,
-    '/settings/sources/priority': d.sourcePriority, '/settings/sources/languages': d.sourceLanguages,
-    '/scanlationgroups': d.scanlationGroups, '/settings/flaresolverr': d.flaresolverr, '/settings/source-proxy': d.sourceProxy,
-    '/settings/downloadclient': d.downloadClient, '/settings/downloadclient/lifecycle': d.torrentLifecycle,
-    '/settings/indexer/options': d.indexerOptions, '/settings/upgrades': d.upgradeSettings,
-    '/settings/kavita': d.kavitaConnection, '/settings/scrobble': d.scrobbleSettings,
-    '/settings/importlists': d.importListsSettings, '/logs/settings': logSettings,
-    '/settings/updates': d.updateSettings, '/settings/backup': d.backupSettings,
+    '/health/options': healthOptions, '/settings/security': d.securitySettings, '/settings/signin': { coverMosaic: false }, '/settings/loginnames': { visible: false },
+    '/settings/oidc': d.oidcSettings, '/settings/discover': d.discoverSettings, '/inbox/prefs': d.inboxPrefs, '/push/prefs': d.pushPrefs, '/settings/reader': d.readerSettings,
+    '/settings/rating-prompts': { enabled: true, volumes: false }, '/settings/reading-status': { autoHoldDays: null, autoDropDays: null }, '/progress/settings': d.progressSettings,
+    '/settings/library': d.libraryDefaults, '/settings/watermarks': { enabled: false, files: 0, series: 0 }, '/settings/monitoring': d.monitoring, '/settings/download': d.downloadSettings,
+    '/settings/readcleanup': d.readFileCleanup, '/settings/sources/priority': d.sourcePriority, '/settings/sources/languages': d.sourceLanguages, '/scanlationgroups': d.scanlationGroups,
+    '/settings/flaresolverr': d.flaresolverr, '/settings/source-proxy': d.sourceProxy, '/settings/downloadclient': d.downloadClient, '/settings/downloadclient/lifecycle': d.torrentLifecycle,
+    '/settings/indexer/options': d.indexerOptions, '/settings/upgrades': d.upgradeSettings, '/settings/kavita': d.kavitaConnection, '/settings/scrobble': d.scrobbleSettings,
+    '/settings/importlists': d.importListsSettings, '/logs/settings': logSettings, '/settings/updates': d.updateSettings, '/settings/backup': d.backupSettings,
   }),
   ...getRoutes({
-    '/account/2fa': d.twoFactorOff, '/account/mint-proof': d.mintByPassword, '/account/apikeys': d.apiKeys,
-    '/users': d.users, '/users/auditlog': d.authEvents, '/settings/usermode': { singleUser: false, available: false },
-    '/push/public-key': { publicKey: 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U' },
-    '/reader/used': { used: true, kavita: true }, '/readingprofiles': d.readingProfiles, '/progress/summary': d.progressSummary,
-    '/settings/opds': d.opdsOn,
+    '/account/2fa': d.twoFactorOff, '/account/mint-proof': d.mintByPassword, '/account/apikeys': d.apiKeys, '/users': d.users, '/users/auditlog': d.authEvents,
+    '/settings/usermode': { singleUser: false, available: false }, '/push/public-key': { publicKey: 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U' },
+    '/reader/used': { used: true, kavita: true }, '/readingprofiles': d.readingProfiles, '/progress/summary': d.progressSummary, '/settings/opds': d.opdsOn,
     '/reader/import/kavita': { running: false, finishedAt: '2026-10-18T20:00:00Z', result: { seriesMatched: 38, chaptersMarked: 912, seriesUnmatched: 3, seriesFailed: 0, failedTitles: [] }, error: null },
-    '/rootfolder': d.rootFolders, '/settings/creditscan': () => creditScanSettings, '/settings/nameparsing': d.nameParsing,
-    '/settings/naming/tokens': d.namingTokens, '/settings/recommendations': d.recommendationIndex,
-    '/settings/metadata/dump-progress': d.dumpProgressIdle, '/pageconversion': d.pageConversionIdle, '/upscaling': d.upscalingOn,
-    '/recyclebin': d.recycleBin, '/recyclebin/retention': { days: 14 }, '/search/sources': d.sources,
-    '/custom-sources': [], '/custom-sources/repositories': d.customRepositories,
-    '/custom-sources/:id/update': d.customSourceUpdatePreview, '/custom-sources/:id': d.customSourcesList[0].definition,
-    '/settings/connection-tests': d.connectionTests, '/settings/downloadclient/kinds': d.downloadClientKinds,
-    '/settings/indexer/indexers': d.indexerList, '/upgrade-profiles': d.upgradeProfiles, '/quality-formats': d.qualityFormats,
-    '/settings/kavita/libraries': d.kavitaLibraries, '/settings/suwayomi': d.suwayomiConnection,
-    '/scrobble/status': d.scrobbleStatus, '/importlists': d.importListsStatus,
-    '/notifications': d.notificationConnections, '/notifications/providers': d.providers,
-    '/tags': d.tags, '/tags/rules': d.autoTagRules, '/tags/rules/:id/preview': { count: 12 },
+    '/rootfolder': d.rootFolders, '/settings/creditscan': () => creditScanSettings, '/settings/nameparsing': d.nameParsing, '/settings/naming/tokens': d.namingTokens,
+    '/settings/recommendations': d.recommendationIndex, '/settings/metadata/dump-progress': d.dumpProgressIdle, '/pageconversion': d.pageConversionIdle, '/upscaling': d.upscalingOn,
+    '/recyclebin': d.recycleBin, '/recyclebin/retention': { days: 14 }, '/search/sources': d.sources, '/custom-sources': [], '/custom-sources/repositories': d.customRepositories,
+    '/custom-sources/:id/update': d.customSourceUpdatePreview, '/custom-sources/:id': d.customSourcesList[0].definition, '/settings/connection-tests': d.connectionTests,
+    '/settings/downloadclient/kinds': d.downloadClientKinds, '/settings/indexer/indexers': d.indexerList, '/upgrade-profiles': d.upgradeProfiles, '/quality-formats': d.qualityFormats,
+    '/settings/kavita/libraries': d.kavitaLibraries, '/settings/suwayomi': d.suwayomiConnection, '/scrobble/status': d.scrobbleStatus, '/importlists': d.importListsStatus,
+    '/notifications': d.notificationConnections, '/notifications/providers': d.providers, '/tags': d.tags, '/tags/rules': d.autoTagRules, '/tags/rules/:id/preview': { count: 12 },
     '/rootfolder/rules': d.rootFolderRules, '/rootfolder/rules/test': { rootFolderId: 2, ruleId: 1 },
     '/dropfolder/settings': { enabled: false, path: null, intervalMinutes: 5, placement: 'copy' } satisfies DropFolderSettings,
-    '/dropfolder': { enabled: false, path: null, lastRunAt: null, lastError: null, pending: [] } satisfies DropFolderStatus,
-    '/system/status': { version: '0.32.0' }, '/system/update': d.updateStatusCurrent, '/system/host': d.hostDocker,
-    '/logs/files': logFiles, '/logs/files/:name': logPage, '/system/backups': d.backups, '/system/image-cache': d.imageCache,
+    '/dropfolder': { enabled: false, path: null, lastRunAt: null, lastError: null, pending: [] } satisfies DropFolderStatus, '/system/status': { version: '0.32.0' },
+    '/system/update': d.updateStatusCurrent, '/system/host': d.hostDocker, '/logs/files': logFiles, '/logs/files/:name': logPage, '/system/backups': d.backups,
+    '/system/image-cache': d.imageCache,
   }),
   ...okRoutes('delete', [
-    '/account/apikeys/:id', '/account/oidc', '/users/:id', '/users/:id/oidc', '/readingprofiles/:id',
-    '/progress/goals/:id', '/rootfolder/:id', '/recyclebin/:id', '/custom-sources/:id', '/upgrade-profiles/:id',
-    '/quality-formats/:id', '/importlists/skipped/:id', '/notifications/:id', '/tags/rules/:id',
-    '/rootfolder/rules/:id', '/system/backups/:name', '/push/subscription',
+    '/account/apikeys/:id', '/account/oidc', '/users/:id', '/users/:id/oidc', '/readingprofiles/:id', '/progress/goals/:id', '/rootfolder/:id', '/recyclebin/:id', '/custom-sources/:id',
+    '/upgrade-profiles/:id', '/quality-formats/:id', '/importlists/skipped/:id', '/notifications/:id', '/tags/rules/:id', '/rootfolder/rules/:id', '/system/backups/:name', '/push/subscription',
   ]),
   ...okRoutes('post', [
-    '/account/password', '/account/2fa/disable', '/account/sessions/revoke-all', '/auth/oidc/link',
-    '/users/:id/2fa/reset', '/upgrades/proposals/:id/unblock', '/importlists/skipped/:id/ignore',
+    '/account/password', '/account/2fa/disable', '/account/sessions/revoke-all', '/auth/oidc/link', '/users/:id/2fa/reset', '/upgrades/proposals/:id/unblock', '/importlists/skipped/:id/ignore',
   ]),
   ...okRoutes('put', ['/recyclebin/retention', '/settings/suwayomi/sources/:id', '/importlists/prefs']),
   ...okRoutes('post', ['/system/restart', '/system/update/apply'], 202),
@@ -151,7 +128,7 @@ export const settingsHandlers: HttpHandler[] = [
   postJson('/system/backups/:name/restore', { message: 'Restoring, Maki will restart.' }),
   postJson('/system/image-cache/rebuild', { started: true }),
   postMerge('/users', { ...d.users[1], id: 9 }),
-  putMerge('/users/:id', d.users[1]),
+  putMerge('/users/:id', { ...d.users[1] }),
   postMerge('/readingprofiles', { id: 10 }),
   putMerge('/readingprofiles/:id'),
   postMerge('/upgrade-profiles', { id: 9, version: 1, seriesCount: 0 }),
@@ -174,10 +151,7 @@ export const settingsHandlers: HttpHandler[] = [
       secret: 'mk_9z8y_example-secret-shown-once',
     })
   }),
-  http.put(api('/settings/usermode'), async ({ request }) => {
-    const { singleUser } = (await request.json()) as { singleUser: boolean }
-    return HttpResponse.json({ singleUser, available: true })
-  }),
+  http.put(api('/settings/usermode'), async ({ request }) => { const { singleUser } = (await request.json()) as { singleUser: boolean }; return HttpResponse.json({ singleUser, available: true }) }),
   http.put(api('/settings/opds'), async ({ request }) => {
     const body = (await request.json()) as { enabled: boolean; trackProgress: boolean }
     return HttpResponse.json({ ...d.opdsOn, ...body, feedUrl: body.enabled ? '/api/v1/opds/a91f3c8e5d2b47f0b6c1' : null })
@@ -186,14 +160,8 @@ export const settingsHandlers: HttpHandler[] = [
     const { path } = (await request.json()) as { path: string }
     return HttpResponse.json({ id: 9, path, freeSpace: 500 * 1024 ** 3, accessible: true })
   }),
-  http.put(api('/settings/creditscan'), async ({ request }) => {
-    creditScanSettings = (await request.json()) as { enabled: boolean }
-    return HttpResponse.json(creditScanSettings)
-  }),
-  http.put(api('/settings/nameparsing'), async ({ request }) => {
-    const { languages } = (await request.json()) as { languages: string[] }
-    return HttpResponse.json({ ...d.nameParsing, languages })
-  }),
+  http.put(api('/settings/creditscan'), async ({ request }) => { creditScanSettings = (await request.json()) as { enabled: boolean }; return HttpResponse.json(creditScanSettings) }),
+  http.put(api('/settings/nameparsing'), async ({ request }) => { const { languages } = (await request.json()) as { languages: string[] }; return HttpResponse.json({ ...d.nameParsing, languages }) }),
   http.post(api('/settings/naming/preview'), async ({ request }) => {
     const body = (await request.json()) as { seriesFolderFormat: string; chapterFormat: string; chapterTitleFormat?: string }
     const bad = (s: string) => (s.includes('{') && !s.includes('}') ? ['The token is not closed.'] : [])
@@ -205,9 +173,8 @@ export const settingsHandlers: HttpHandler[] = [
     return HttpResponse.json({
       seriesFolder: body.seriesFolderFormat.replace('{Series TitleYear}', 'Lanterns Over Kasumi (2021)').replace('{Series Title}', 'Lanterns Over Kasumi'),
       chapterFile: body.chapterFormat.replace('{Series Title}', 'Lanterns Over Kasumi').replace('{Chapter:000}', '012'),
-      seriesFolderErrors: bad(body.seriesFolderFormat), chapterErrors: bad(body.chapterFormat),
-      chapterTitleTitled: renderTitle(true), chapterTitleUntitled: renderTitle(false),
-      chapterTitleOneShot: 'The One-Shot', chapterTitleErrors: titleFormat ? bad(titleFormat) : [],
+      seriesFolderErrors: bad(body.seriesFolderFormat), chapterErrors: bad(body.chapterFormat), chapterTitleTitled: renderTitle(true),
+      chapterTitleUntitled: renderTitle(false), chapterTitleOneShot: 'The One-Shot', chapterTitleErrors: titleFormat ? bad(titleFormat) : [],
     })
   }),
   http.put(api('/pageconversion/settings'), async ({ request }) => HttpResponse.json({ ...d.pageConversionIdle, settings: await request.json() })),
@@ -216,19 +183,13 @@ export const settingsHandlers: HttpHandler[] = [
     return HttpResponse.json({ ...d.pageConversionIdle, parallel: { ...d.pageConversionIdle.parallel, limit } })
   }),
   http.put(api('/upscaling/settings'), async ({ request }) => HttpResponse.json({ ...d.upscalingOn, settings: await request.json() })),
-  http.get(api('/upgrades/proposals'), ({ request }) =>
-    HttpResponse.json(new URL(request.url).searchParams.get('status') === 'dismissed' ? d.declinedReleases : []),
-  ),
-  http.get(api('/settings/indexer'), ({ request }) =>
-    HttpResponse.json(new URL(request.url).searchParams.get('backend') === 'jackett' ? d.indexerJackett : d.indexerProwlarr),
-  ),
+  http.get(api('/upgrades/proposals'), ({ request }) => HttpResponse.json(new URL(request.url).searchParams.get('status') === 'dismissed' ? d.declinedReleases : [])),
+  http.get(api('/settings/indexer'), ({ request }) => HttpResponse.json(new URL(request.url).searchParams.get('backend') === 'jackett' ? d.indexerJackett : d.indexerProwlarr)),
   http.put(api('/settings/suwayomi'), async ({ request }) => {
     const body = (await request.json()) as { url: string | null; authMode: string; username: string | null; password: string | null }
     return HttpResponse.json({ url: body.url, authMode: body.authMode, username: body.username, passwordSet: body.password !== null })
   }),
-  http.put(api('/scrobble/preferences/:service'), async ({ request, params }) =>
-    HttpResponse.json({ service: params.service, ...((await request.json()) as object) }),
-  ),
+  http.put(api('/scrobble/preferences/:service'), async ({ request, params }) => HttpResponse.json({ service: params.service, ...((await request.json()) as object) })),
   http.put(api('/system/host/network'), async ({ request }) => {
     const { allowNetwork } = (await request.json()) as { allowNetwork: boolean }
     return HttpResponse.json({ ...d.hostDesktop, configuredBindAddress: allowNetwork ? '*' : 'localhost', configuredNetworkAccess: allowNetwork })
@@ -239,5 +200,4 @@ export const settingsHandlers: HttpHandler[] = [
     return HttpResponse.json({ ...logPage, entries, total: entries.length, runId: 'story' })
   }),
 ]
-
 export const settingsMsw = (...overrides: HttpHandler[]): HttpHandler[] => [...overrides, ...settingsHandlers]

@@ -10,12 +10,10 @@ import { FollowingRail, creatorHref } from './FollowingRail'
 const owned = new Map(catalogue.map((c) => [String(c.mangaBakaId), c.id]))
 const meta = {
   component: FollowingRail, tags: ['ai-generated'], beforeEach: resetTabState,
-  args: { enabled: true, limit: 40, seriesIdFor: (item) => owned.get(item.providerId) ?? null, onOpen: fn(), onShowMore: fn() },
-  parameters: { layout: 'padded', msw: discoverPage() },
+  args: { enabled: true, limit: 40, seriesIdFor: (item) => owned.get(item.providerId) ?? null, onOpen: fn(), onShowMore: fn() }, parameters: { layout: 'padded', msw: discoverPage() },
 } satisfies Meta<typeof FollowingRail>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await seeRole(canvas, 'heading', 'New from creators you follow')
@@ -32,10 +30,7 @@ export const Unfollow: Story = {
 }
 export const UnfollowLastKeepsManagerOpen: Story = {
   parameters: {
-    msw: discoverPage(
-      getJson('/recommendations/discover/following', { creators: [{ name: 'Mio Tachibana', role: 'author' }] }),
-      http.put(api('/recommendations/discover/following'), neverResolve),
-    ),
+    msw: discoverPage(getJson('/recommendations/discover/following', { creators: [{ name: 'Mio Tachibana', role: 'author' }] }), http.put(api('/recommendations/discover/following'), neverResolve)),
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
     const d = await openDialog(canvas, userEvent, 'Manage', undefined, canvasElement)
@@ -55,6 +50,4 @@ export const LoadFailed: Story = {
   },
 }
 export const Disabled: Story = { args: { enabled: false } }
-export const CreatorLinks: StoryObj = {
-  render: () => <ul><li>{creatorHref({ name: 'Aoi Mizuhara' })}</li><li>{creatorHref({ name: 'Studio Lark', role: 'studio' })}</li></ul>,
-}
+export const CreatorLinks: StoryObj = { render: () => <ul><li>{creatorHref({ name: 'Aoi Mizuhara' })}</li><li>{creatorHref({ name: 'Studio Lark', role: 'studio' })}</li></ul> }

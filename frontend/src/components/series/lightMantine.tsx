@@ -5,7 +5,6 @@ import {
 } from '@mantine/core'
 import { Link } from 'react-router-dom'
 
-/* Hook-free Mantine stand-ins for fast 500+ chapter row rendering (exact classes/CSS vars). */
 const resolved = new WeakMap<MantineTheme, Map<string, VariantColorResolverResult>>()
 
 function variantColors(theme: MantineTheme, color: string, variant: string) {
@@ -16,37 +15,24 @@ function variantColors(theme: MantineTheme, color: string, variant: string) {
   if (!colors) byKey.set(key, (colors = theme.variantColorResolver({ color, theme, variant })))
   return colors
 }
-
 const focusClass = (theme: MantineTheme) => theme.focusClassName || FOCUS_CLASS_NAMES[theme.focusRing]
 const cx = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(' ')
 type Vars = CSSProperties & Record<`--${string}`, string | number | undefined>
-
-type LightBadgeProps = Omit<HTMLAttributes<HTMLDivElement>, 'color'> & {
-  color: string
-  variant?: 'light' | 'filled' | 'outline'
-  c?: string
-  leftSection?: ReactNode
-  rightSection?: ReactNode
-  ref?: Ref<HTMLDivElement>
+type LightBadgeProps = Omit<HTMLAttributes<HTMLDivElement>, 'color'> &  {
+  color: string; variant?: 'light' | 'filled' | 'outline'; c?: string; leftSection?: ReactNode; rightSection?: ReactNode;
+  ref?: Ref<HTMLDivElement>;
 }
 
 export function LightBadge({ color, variant = 'light', c, leftSection, rightSection, className, style: callerStyle, children, ...rest }: LightBadgeProps) {
   const colors = variantColors(useMantineTheme(), color, variant)
   const style: Vars = {
-    '--badge-height': 'var(--badge-height-sm)', '--badge-padding-x': 'var(--badge-padding-x-sm)',
-    '--badge-fz': 'var(--badge-fz-sm)', '--badge-radius': 'var(--mantine-radius-sm)',
-    '--badge-bg': colors.background, '--badge-color': colors.color, '--badge-bd': colors.border,
-    fontWeight: 600, color: c, ...callerStyle,
+    '--badge-height': 'var(--badge-height-sm)', '--badge-padding-x': 'var(--badge-padding-x-sm)', '--badge-fz': 'var(--badge-fz-sm)', '--badge-radius': 'var(--mantine-radius-sm)',
+    '--badge-bg': colors.background, '--badge-color': colors.color, '--badge-bd': colors.border, fontWeight: 600, color: c, ...callerStyle,
   }
   return (
     <div
-      {...rest}
-      className={cx(className, Badge.classes.root, 'mantine-Badge-root')}
-      data-variant={variant}
-      data-size="sm"
-      data-with-left-section={leftSection ? 'true' : undefined}
-      data-with-right-section={rightSection ? 'true' : undefined}
-      style={style}
+      {...rest} className={cx(className, Badge.classes.root, 'mantine-Badge-root')} data-variant={variant} data-size="sm"
+      data-with-left-section={leftSection ? 'true' : undefined} data-with-right-section={rightSection ? 'true' : undefined} style={style}
     >
       {leftSection && <span className={cx(Badge.classes.section, 'mantine-Badge-section')} data-position="left">{leftSection}</span>}
       <span className={cx(Badge.classes.label, 'mantine-Badge-label')}>{children}</span>
@@ -64,10 +50,8 @@ export function LightText({ className, fw, c, lineClamp, children }: {
   }
   return (
     <p
-      className={cx(focusClass(useMantineTheme()), className, Text.classes.root, 'mantine-Text-root')}
-      data-size="sm"
-      data-line-clamp={lineClamp === undefined ? undefined : 'true'}
-      style={style}
+      className={cx(focusClass(useMantineTheme()), className, Text.classes.root, 'mantine-Text-root')} data-size="sm"
+      data-line-clamp={lineClamp === undefined ? undefined : 'true'} style={style}
     >
       {children}
     </p>
@@ -85,7 +69,6 @@ export function LightStack({ gap, children }: { gap: number; children?: ReactNod
   const style: Vars = { '--stack-gap': rem(gap), '--stack-align': 'flex-start', '--stack-justify': 'flex-start' }
   return <div className={cx(Stack.classes.root, 'mantine-Stack-root')} style={style}>{children}</div>
 }
-
 type LightActionIconProps = Omit<HTMLAttributes<HTMLElement>, 'color' | 'onClick'> & {
   color: string; variant: 'subtle' | 'light'; 'aria-label': string; disabled?: boolean; children: ReactNode
 } & ({ to: string; onClick?: never; loading?: never } | { to?: never; onClick?: () => void; loading?: boolean })
@@ -97,24 +80,18 @@ export function LightActionIcon({ color, variant, to, onClick, loading, disabled
   const props = {
     ...rest,
     className: cx(className, focusClass(theme), !inactive && theme.activeClassName, ActionIcon.classes.root, 'mantine-ActionIcon-root', UnstyledButton.classes.root, 'mantine-UnstyledButton-root'),
-    'data-variant': variant,
-    'data-disabled': disabled || undefined,
+    'data-variant': variant, 'data-disabled': disabled || undefined,
     style: { '--ai-bg': colors.background, '--ai-hover': colors.hover, '--ai-hover-color': colors.hoverColor, '--ai-color': colors.color, '--ai-bd': colors.border } as Vars,
   }
   const icon = <span className={cx(ActionIcon.classes.icon, 'mantine-ActionIcon-icon')} data-loading={loading || undefined}>{children}</span>
   if (to !== undefined) return <Link {...props} to={to}>{icon}</Link>
   return (
     <button {...props} type="button" onClick={onClick} disabled={inactive} aria-busy={loading || undefined} data-loading={loading || undefined}>
-      {loading && (
-        <span className={cx(ActionIcon.classes.loader, 'mantine-ActionIcon-loader')} aria-hidden>
-          <Loader color="var(--ai-color)" size="calc(var(--ai-size) * 0.55)" />
-        </span>
-      )}
+      {loading && (<span className={cx(ActionIcon.classes.loader, 'mantine-ActionIcon-loader')} aria-hidden><Loader color="var(--ai-color)" size="calc(var(--ai-size) * 0.55)" /></span>)}
       {icon}
     </button>
   )
 }
-
 const SWITCH_SM: Vars = {
   '--switch-height': 'calc(1.25rem * var(--mantine-scale))', '--switch-width': 'calc(2.375rem * var(--mantine-scale))',
   '--switch-thumb-size': 'calc(0.875rem * var(--mantine-scale))', '--switch-label-font-size': 'calc(0.375rem * var(--mantine-scale))',
@@ -123,9 +100,7 @@ const SWITCH_SM: Vars = {
   '--label-fz': 'var(--mantine-font-size-sm)', '--label-lh': 'var(--label-lh-sm)', position: 'relative',
 }
 
-export function LightSwitch({
-  checked, disabled, onChange, trackClassName, thumbIcon, 'aria-label': ariaLabel, ...rest
-}: Omit<HTMLAttributes<HTMLDivElement>, 'onChange'> & {
+export function LightSwitch({ checked, disabled, onChange, trackClassName, thumbIcon, 'aria-label': ariaLabel, ...rest }: Omit<HTMLAttributes<HTMLDivElement>, 'onChange'> & {
   checked: boolean; disabled: boolean; onChange: (event: ChangeEvent<HTMLInputElement>) => void
   trackClassName?: string; thumbIcon?: ReactNode; 'aria-label': string
 }) {
@@ -148,6 +123,4 @@ export function LightTr({ className, hover = true, ...rest }: HTMLAttributes<HTM
   return <tr {...rest} className={cx(className, Table.classes.tr, 'mantine-Table-tr')} data-with-row-border="true" data-hover={hover ? 'true' : undefined} />
 }
 
-export function LightTd({ className, ...rest }: TdHTMLAttributes<HTMLTableCellElement>) {
-  return <td {...rest} className={cx(className, Table.classes.td, 'mantine-Table-td')} />
-}
+export function LightTd({ className, ...rest }: TdHTMLAttributes<HTMLTableCellElement>) { return <td {...rest} className={cx(className, Table.classes.td, 'mantine-Table-td')} /> }

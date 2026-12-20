@@ -6,22 +6,16 @@ import { notifications } from './toast'
 import { setA11yPref, toastDuration } from './a11yPrefs'
 
 const DEMOS = [
-  ['Success', 'Saved', 'var(--ok)'],
-  ['Error', 'Could not reach the server.', 'var(--danger)'],
-  ['Warning', 'MangaDex is rate limiting requests.', 'var(--warn)'],
-  ['Info', 'Library scan started.'],
+  ['Success', 'Saved', 'var(--ok)'], ['Error', 'Could not reach the server.', 'var(--danger)'],
+  ['Warning', 'MangaDex is rate limiting requests.', 'var(--warn)'], ['Info', 'Library scan started.'],
 ] as const
-
 const meta: Meta = {
-  title: 'Lib/Toasts',
-  tags: ['ai-generated'],
-  parameters: { layout: 'padded' },
+  title: 'Lib/Toasts', tags: ['ai-generated'], parameters: { layout: 'padded' },
   render: () => <Group gap="xs">{DEMOS.map(([label, message, color]) => <Button key={label} variant="default" onClick={() => notifications.show({ message, color })}>{label}</Button>)}</Group>,
 }
 
 export default meta
 type Story = StoryObj
-
 export const Tones: Story = {
   play: async ({ canvas }) => {
     for (const [name] of DEMOS) await clickBtn(canvas, userEvent, name)
@@ -30,14 +24,12 @@ export const Tones: Story = {
     await waitFor(() => expect(bodyOf().getAllByRole('alert')).toHaveLength(1))
   },
 }
-
 export const WithTitle: Story = {
   play: async () => {
     notifications.show({ title: 'First chapter ready', message: 'Chapter 1 of Kitchen Witch Diaries is ready to read.', color: 'var(--ok)', autoClose: false })
     await bodyOf().findByText('First chapter ready')
   },
 }
-
 export const UndoAction: Story = {
   play: async () => {
     const id = notifications.show({
@@ -49,7 +41,6 @@ export const UndoAction: Story = {
     notifications.hide(id)
   },
 }
-
 export const LoadingThenDone: Story = {
   play: async () => {
     notifications.show({ id: 'job', loading: true, autoClose: false, message: 'Rebuilding missing images…' })
@@ -59,17 +50,15 @@ export const LoadingThenDone: Story = {
     await waitFor(() => noText(bodyOf(), 'Rebuilding missing images…'))
   },
 }
-
 export const ClosedByButton: Story = {
   play: async () => {
     let closed = false
     notifications.show({ message: 'Close me', autoClose: false, onClose: () => { closed = true } })
-    await userEvent.click(within((await bodyOf().findByText('Close me')).closest<HTMLElement>('.maki-toast')!).getByRole('button'))
+    await userEvent.click(within((await bodyOf().findByText('Close me')).closest('.maki-toast') as HTMLElement).getByRole('button'))
     await waitFor(() => noText(bodyOf(), 'Close me'))
     await waitFor(() => expect(closed).toBe(true))
   },
 }
-
 export const UntilDismissed: Story = {
   beforeEach: () => setA11yPref('toastTiming', 'persist'),
   play: async () => {
@@ -79,7 +68,6 @@ export const UntilDismissed: Story = {
     await expect(bodyOf().getByText('Copied link.')).toBeInTheDocument()
   },
 }
-
 export const LongerTiming: Story = {
   beforeEach: () => setA11yPref('toastTiming', 'longer'),
   play: async () => {
@@ -89,14 +77,11 @@ export const LongerTiming: Story = {
     await expect(toastDuration(6000, 30_000)).toBe(30_000)
   },
 }
-
 export const Stacked: Story = {
   play: async () => {
     for (const opts of [
-      { message: 'Added Kitchen Witch Diaries.', color: 'var(--ok)' },
-      { message: 'Searching 4 sources…', loading: true },
-      { message: 'Could not reach WeebCentral.', color: 'var(--danger)' },
-      { message: 'Queued 12 chapters.', color: 'var(--ok)' },
+      { message: 'Added Kitchen Witch Diaries.', color: 'var(--ok)' }, { message: 'Searching 4 sources…', loading: true },
+      { message: 'Could not reach WeebCentral.', color: 'var(--danger)' }, { message: 'Queued 12 chapters.', color: 'var(--ok)' },
     ]) notifications.show({ ...opts, autoClose: false })
     await bodyOf().findByText('Queued 12 chapters.')
   },

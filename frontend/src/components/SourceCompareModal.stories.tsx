@@ -6,15 +6,12 @@ import { bodyOf, clickBtn, clickRole, dialogOf, phoneViewport, seeText } from '.
 import type { CompareSnapshot } from '../api/types'
 import { SourceCompareModal } from './SourceCompareModal'
 
-const snap = (snapshot: CompareSnapshot) => ({
-  parameters: { msw: seriesMsw(getJson('/sourcemapping/compare', snapshot), postJson('/sourcemapping/compare', snapshot)) },
-})
+const snap = (snapshot: CompareSnapshot) => ({ parameters: { msw: seriesMsw(getJson('/sourcemapping/compare', snapshot), postJson('/sourcemapping/compare', snapshot)) } })
 const modal = (el: HTMLElement, name: string | RegExp = 'Compare sources') => bodyOf(el).findByRole('dialog', { name })
 const pickArgs = { mode: 'pick' as const, chapter: { id: 1120, number: 12, label: 'Ch.12', currentSourceName: 'mangadex' } }
 const meta = { component: SourceCompareModal, tags: ['ai-generated'], args: { seriesId: 1, opened: true, onClose: fn() }, parameters: { msw: seriesMsw() } } satisfies Meta<typeof SourceCompareModal>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const ThreeSources: Story = {
   play: async ({ canvasElement }) => {
     const d = await dialogOf('Compare sources', canvasElement)
@@ -76,8 +73,7 @@ export const RevealSourceNames: Story = {
   },
 }
 export const StillFetching: Story = snap(compareSnapshot(1, {
-  running: true,
-  panels: compareSnapshot(1).panels.map((p, i) => ({ ...p, status: i === 0 ? 'ready' : i === 1 ? 'fetching' : 'listing', pages: i === 0 ? p.pages : [], quality: null })),
+  running: true, panels: compareSnapshot(1).panels.map((p, i) => ({ ...p, status: i === 0 ? 'ready' : i === 1 ? 'fetching' : 'listing', pages: i === 0 ? p.pages : [], quality: null })),
 }))
 export const SourcesShareNoChapter: Story = snap(compareSnapshot(1, { mixedChapters: true, commonChapters: [], pagesAligned: false }))
 export const UnalignedEdition: Story = snap(compareSnapshot(1, { panels: compareSnapshot(1).panels.map((p, i) => (i === 1 ? { ...p, aligned: false } : p)) }))
@@ -99,6 +95,4 @@ export const UpscaledCopy: Story = {
   play: async ({ canvasElement }) => { await seeText(await dialogOf(/find a better copy of ch\.12/i, canvasElement), 'Upscaled') },
 }
 export const ReaderCompares: Story = { parameters: { auth: 'reader', msw: seriesMsw() }, play: async ({ canvasElement }) => { await modal(canvasElement) } }
-export const CompareFails: Story = {
-  parameters: { msw: seriesMsw(getFail('/sourcemapping/compare', 500), failApi('post', '/sourcemapping/compare', 500, 'The comparison could not start')) },
-}
+export const CompareFails: Story = { parameters: { msw: seriesMsw(getFail('/sourcemapping/compare', 500), failApi('post', '/sourcemapping/compare', 500, 'The comparison could not start')) } }

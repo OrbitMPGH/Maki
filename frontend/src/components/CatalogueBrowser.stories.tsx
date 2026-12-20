@@ -10,12 +10,10 @@ import { PosterSkeletons } from './PosterSkeletons'
 import { POSTER_COLS_BY_DENSITY, type ViewPrefs } from './ui/viewPrefs'
 
 const meta = {
-  component: CatalogueBrowser, tags: ['ai-generated'], beforeEach: resetTabState,
-  args: { scope: 'discover-catalogue' }, parameters: { layout: 'padded', ...route('/add'), msw: discoverPage() },
+  component: CatalogueBrowser, tags: ['ai-generated'], beforeEach: resetTabState, args: { scope: 'discover-catalogue' }, parameters: { layout: 'padded', ...route('/add'), msw: discoverPage() },
 } satisfies Meta<typeof CatalogueBrowser>
 export default meta
 type Story = StoryObj<typeof meta>
-
 const searchStory = (query: string, check: (c: Scope) => Promise<unknown>, body?: object, auth?: 'reader'): Story => ({
   ...(body || auth ? { parameters: { ...(auth ? { auth } : {}), ...(body ? { msw: discoverPage(postJson('/recommendations/discover/search', body)) } : {}) } } : {}),
   play: async ({ canvas, userEvent }) => { await userEvent.type(await canvas.findByRole('textbox'), query); await check(canvas) },
@@ -23,7 +21,6 @@ const searchStory = (query: string, check: (c: Scope) => Promise<unknown>, body?
 const find4s = async (c: Scope, text: string | RegExp) => expect(await c.findByText(text, {}, { timeout: 4000 })).toBeVisible()
 const fbStory = (fallback: string, text: RegExp, extra?: { auth?: 'reader'; button?: string }) =>
   searchStory('salt', async (c) => { await find4s(c, text); if (extra?.button) await seeRole(c, 'button', extra.button) }, { mode: 'title', items: [catalogueItem(0)], fallback }, extra?.auth)
-
 export const Browsing: Story = {
   play: async ({ canvas }) => { await waitFor(() => expect(canvas.getAllByRole('button', { name: /^View and add / }).length).toBeGreaterThan(5)) },
 }
@@ -60,22 +57,13 @@ export const SavedDefaultApplied: Story = {
 }
 export const Loading: Story = { parameters: { msw: discoverPage(http.post(api('/recommendations/discover/feed'), neverResolve)) } }
 export const BrowseFailed: Story = {
-  parameters: { msw: discoverPage(failApi('post', '/recommendations/discover/feed', 500, 'The catalogue is unavailable')) },
-  play: textPlay('The catalogue is unavailable'),
+  parameters: { msw: discoverPage(failApi('post', '/recommendations/discover/feed', 500, 'The catalogue is unavailable')) }, play: textPlay('The catalogue is unavailable'),
 }
-export const NoLocalCatalogue: Story = {
-  parameters: { msw: discoverPage(postJson('/recommendations/discover/feed', [])) },
-  play: textPlay('Nothing here'),
-}
+export const NoLocalCatalogue: Story = { parameters: { msw: discoverPage(postJson('/recommendations/discover/feed', [])) }, play: textPlay('Nothing here') }
 export const WithIdleContent: Story = {
-  args: { idle: <Text>Curated rails would sit here until somebody starts typing.</Text> },
-  play: textPlay(/Curated rails would sit here/),
+  args: { idle: <Text>Curated rails would sit here until somebody starts typing.</Text> }, play: textPlay(/Curated rails would sit here/),
 }
-export const SearchHidden: Story = {
-  args: { hideSearch: true, idle: <Text>Only the idle content, no search box.</Text> },
-  play: async ({ canvas }) => { await noRole(canvas, 'textbox') },
-}
-
+export const SearchHidden: Story = { args: { hideSearch: true, idle: <Text>Only the idle content, no search box.</Text> }, play: async ({ canvas }) => { await noRole(canvas, 'textbox') } }
 const gridPrefs: ViewPrefs = { viewMode: 'grid', setViewMode: () => {}, density: 'default', setDensity: () => {}, cols: POSTER_COLS_BY_DENSITY.default }
 export const ResultsGrid: StoryObj = { render: () => <Results items={Array.from({ length: 12 }, (_, i) => catalogueItem(i))} prefs={gridPrefs} seriesIdFor={() => null} onOpen={() => {}} /> }
 export const ResultsList: StoryObj = { render: () => <Results items={Array.from({ length: 6 }, (_, i) => catalogueItem(i))} prefs={{ ...gridPrefs, viewMode: 'list' }} seriesIdFor={(item) => (item.providerId === '30001' ? 4 : null)} onOpen={() => {}} /> }

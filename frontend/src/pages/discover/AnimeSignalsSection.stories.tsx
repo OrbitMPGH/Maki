@@ -6,14 +6,9 @@ import { noText, seeText } from '../../../.storybook/storyHelpers'
 import { AnimeSignalRow, AnimeSignalsSection, AnimeSignalsStatusLine } from './AnimeSignalsSection'
 
 const serve = (data: object): Story => ({ parameters: { msw: discoverPage(getJson('/recommendations/anime-signals', data)) } })
-
-const meta = {
-  component: AnimeSignalsSection, tags: ['ai-generated'], beforeEach: resetTabState,
-  args: { onOpenList: fn() }, parameters: { layout: 'padded', msw: discoverPage() },
-} satisfies Meta<typeof AnimeSignalsSection>
+const meta = { component: AnimeSignalsSection, tags: ['ai-generated'], beforeEach: resetTabState, args: { onOpenList: fn() }, parameters: { layout: 'padded', msw: discoverPage() } } satisfies Meta<typeof AnimeSignalsSection>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Enabled: Story = {
   play: async ({ canvas }) => {
     await seeText(canvas, 'Clockwork Tea House: The Animation')
@@ -23,8 +18,7 @@ export const Enabled: Story = {
 export const SwitchedOff = serve(animeSignalsOff)
 export const Syncing = serve(animeSignalsSyncing)
 export const NoTrackerConnected = serve({
-  ...animeSignals, services: [], entries: [], lastSyncAtUtc: null,
-  counts: { total: 0, matched: 0, positive: 0, avoided: 0, neutral: 0, superseded: 0, unmatched: 0 },
+  ...animeSignals, services: [], entries: [], lastSyncAtUtc: null, counts: { total: 0, matched: 0, positive: 0, avoided: 0, neutral: 0, superseded: 0, unmatched: 0 },
 })
 export const InstanceDisabled = serve({ ...animeSignals, instanceEnabled: false, enabled: false })
 export const Loading: Story = {

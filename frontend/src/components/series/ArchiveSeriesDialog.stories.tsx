@@ -12,15 +12,11 @@ const meta = {
   args: { opened: true, onClose: fn(), onConfirm: fn(), onRemoveFilesChange: fn(), removeFiles: false, title: 'Lanterns Over Kasumi', seriesId: 1 },
 } satisfies Meta<typeof ArchiveSeriesDialog>
 export default meta
-
 type Story = StoryObj<typeof meta>
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
-const inDialog = (run: (d: Scope, ctx: PlayCtx) => Promise<void>, extra?: Partial<Story>): Story => ({
-  ...extra, play: async (ctx) => run(await dialogOf(undefined, ctx.canvasElement), ctx),
-})
+const inDialog = (run: (d: Scope, ctx: PlayCtx) => Promise<void>, extra?: Partial<Story>): Story => ({ ...extra, play: async (ctx) => run(await dialogOf(undefined, ctx.canvasElement), ctx) })
 const seesPlainRemove: Story['play'] = async ({ canvasElement }) => { await seeRole(bodyOf(canvasElement), 'checkbox', 'Also remove the files') }
 const seesRetention: Story['play'] = async ({ canvasElement }) => { await seeText(bodyOf(canvasElement), /recycle bin for 14 days/) }
-
 export const FilesKept = inDialog(async (d, { args, userEvent }) => {
   await expect(await d.findByRole('checkbox', { name: /also remove the files to free/i })).not.toBeChecked()
   await noText(d, /recycle bin/)
@@ -37,10 +33,7 @@ export const TogglesFiles = inDialog(async (d, { userEvent }) => {
   await clickRole(d, userEvent, 'checkbox', /also remove the files/i)
   await seeText(d, /recycle bin/)
 }, {
-  render: function Render(args) {
-    const [removeFiles, setRemoveFiles] = useState(false)
-    return <ArchiveSeriesDialog {...args} removeFiles={removeFiles} onRemoveFilesChange={setRemoveFiles} />
-  },
+  render: function Render(args) { const [removeFiles, setRemoveFiles] = useState(false); return <ArchiveSeriesDialog {...args} removeFiles={removeFiles} onRemoveFilesChange={setRemoveFiles} /> },
 })
 export const OtherReadersWarning: Story = {
   parameters: { msw: [retention, archivePreview({ otherActiveReaders: 2 })] },

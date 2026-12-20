@@ -9,8 +9,7 @@ import { MeasureProgress, MeasureResult, ScoutCell } from './SourceMeasurePanel'
 const base = sourceOrderFor(1)
 const [first, second] = base.order
 type Src = ScoutSnapshot['sources'][number]
-const src = (mappingId: number, state: Src['state'], done = 3, measured = done, problem: Src['problem'] = null, planned = 3): Src =>
-  ({ mappingId, state, planned, done, measured, problem })
+const src = (mappingId: number, state: Src['state'], done = 3, measured = done, problem: Src['problem'] = null, planned = 3): Src => ({ mappingId, state, planned, done, measured, problem })
 const scout = (overrides: Partial<ScoutSnapshot> = {}): ScoutSnapshot => ({
   running: false, probes: 9, done: 9, measured: 6, startedAtUtc: hoursAgo(1), finishedAtUtc: hoursAgo(1),
   chapters: ['Ch. 12', 'Ch. 60', 'Ch. 131'], sources: [src(first, 'done'), src(second, 'done'), src(13, 'skipped', 0, 0, null, 0)], ...overrides,
@@ -26,7 +25,6 @@ const meta = {
 } satisfies Meta<typeof MeasureResult>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const ResultSuggestsReorder: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await seeText(canvas, /By measured quality, downloads would try MangaDex first/)
@@ -42,10 +40,7 @@ export const ResultAlreadyBest: Story = {
 }
 export const ResultInQualityMode: Story = { args: { order: orderWith({ mode: 'quality', qualityOrder: [first, second], scout: scout() }) } }
 export const ResultNothingMeasured: Story = {
-  args: {
-    order: orderWith({ scout: scout({ measured: 0, sources: [src(first, 'failed', 3, 0, 'failed'), src(second, 'failed', 3, 0, 'cooldown')] }) }),
-    needsFlareSolverr: (id) => id === second,
-  },
+  args: { order: orderWith({ scout: scout({ measured: 0, sources: [src(first, 'failed', 3, 0, 'failed'), src(second, 'failed', 3, 0, 'cooldown')] }) }), needsFlareSolverr: (id) => id === second },
 }
 export const ResultAdoptRunning: Story = { args: { busy: 'quality' } }
 export const Measuring: StoryObj<typeof MeasureProgress> = {
@@ -56,8 +51,7 @@ export const Measuring: StoryObj<typeof MeasureProgress> = {
   ),
 }
 const cellRows: [Src, boolean][] = [
-  [src(1, 'waiting', 0), false], [src(1, 'measuring', 2), false],
-  [src(1, 'failed', 3, 0, 'cooldown'), false], [src(1, 'failed', 3, 0, 'failed'), true], [src(1, 'skipped', 0, 0, null, 0), false],
+  [src(1, 'waiting', 0), false], [src(1, 'measuring', 2), false], [src(1, 'failed', 3, 0, 'cooldown'), false], [src(1, 'failed', 3, 0, 'failed'), true], [src(1, 'skipped', 0, 0, null, 0), false],
 ]
 export const ScoutCells: StoryObj<typeof ScoutCell> = {
   render: () => <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>{cellRows.map(([p, f], i) => <ScoutCell key={i} progress={p} needsFlareSolverr={f} />)}</div>,

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Box, Button, Collapse, Group, Popover, ScrollArea, Skeleton, Stack, Table, Text, TextInput, VisuallyHidden } from '@mantine/core'
 import { IconAlertTriangle, IconHistory, IconListDetails, IconRefresh, IconSettings, IconUserQuestion } from '../lib/icons'
-import { notifications } from '../lib/toast'
+import { notifications, okToast } from '../lib/toast'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -21,16 +21,8 @@ import { useLabel } from '../i18n-context'
 import { TagChip } from '../components/ui/TagChip'
 import { relativeTime } from '../components/ui/time'
 import {
-  useScrobbleAuthStart,
-  useScrobbleDisconnect,
-  useScrobbleIgnore,
-  useScrobbleMatch,
-  useScrobbleStatus,
-  useScrobbleSyncNow,
-  type ScrobbleConnection,
-  type ScrobbleSyncRow,
-  type ScrobbleStatus,
-  type ScrobbleUnmatchedItem,
+  useScrobbleAuthStart, useScrobbleDisconnect, useScrobbleIgnore, useScrobbleMatch, useScrobbleStatus, useScrobbleSyncNow,
+  type ScrobbleConnection, type ScrobbleSyncRow, type ScrobbleStatus, type ScrobbleUnmatchedItem,
 } from '../api/hooks'
 import { formatDateTime } from '../format'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
@@ -47,25 +39,15 @@ function NextSync({ at }: { at: string }) {
   const { t } = useLingui()
   const left = new Date(at).getTime() - Date.now()
   const when = left < 60_000 ? t`in under a minute` : relativeTime(at, 'narrow')
-  return (
-    <span data-tip={formatDateTime(at)} data-tip-delay={300}>
-      {left <= 0 ? <Trans>Due now</Trans> : <Trans>Next {when}</Trans>}
-    </span>
-  )
+  return <span data-tip={formatDateTime(at)} data-tip-delay={300}> {left <= 0 ? <Trans>Due now</Trans> : <Trans>Next {when}</Trans>} </span>
 }
 
 function dedupeKeys(keys: string[]): string[] {
   const seen = new Map<string, number>()
-  return keys.map((key) => {
-    const count = (seen.get(key) ?? 0) + 1
-    seen.set(key, count)
-    return count === 1 ? key : `${key}#${count}`
-  })
+  return keys.map((key) => { const count = (seen.get(key) ?? 0) + 1; seen.set(key, count); return count === 1 ? key : `${key}#${count}` })
 }
-
 type SyncOutcome = { chapter: number; volume: number; status: string | null; services: string[] }
 
-/** One entry per series, newest first: consensus outcome as the main line, diverging/failed trackers below. */
 function groupBySeries(rows: ScrobbleSyncRow[], connections: ScrobbleConnection[]) {
   const order = (service: string) => connections.findIndex((c) => c.service === service)
   const byOrder = (a: string, b: string) => order(a) - order(b)
@@ -76,16 +58,10 @@ function groupBySeries(rows: ScrobbleSyncRow[], connections: ScrobbleConnection[
   for (const r of rows) {
     const groupKey = r.seriesId === null ? `title:${r.title}` : `series:${r.seriesId}`
     let group = groups.get(groupKey)
-    if (!group) {
-      group = { title: r.title, at: r.at, seriesId: r.seriesId, coverUrl: r.coverUrl, seen: new Set(), outcomes: new Map(), failures: [] }
-      groups.set(groupKey, group)
-    }
+    if (!group) { group = { title: r.title, at: r.at, seriesId: r.seriesId, coverUrl: r.coverUrl, seen: new Set(), outcomes: new Map(), failures: [] }; groups.set(groupKey, group) }
     if (group.seen.has(r.service)) continue
     group.seen.add(r.service)
-    if (r.error) {
-      group.failures.push(r)
-      continue
-    }
+    if (r.error) { group.failures.push(r); continue }
     const key = `${r.chapter}|${r.volume}|${r.status ?? ''}`
     const outcome = group.outcomes.get(key)
     if (outcome) outcome.services.push(r.service)
@@ -100,26 +76,16 @@ function groupBySeries(rows: ScrobbleSyncRow[], connections: ScrobbleConnection[
     return { key, title, at, seriesId, coverUrl, main, others: lines.filter((line) => line !== main), failures }
   })
 }
-
 const TRACKER_ICONS: Record<string, { site: string; monogram: string; color: string }> = {
-  anilist: { site: 'anilist', monogram: 'AL', color: 'var(--mantine-color-blue-5)' },
-  mal: { site: 'myanimelist', monogram: 'MAL', color: 'var(--mantine-color-indigo-4)' },
-  kitsu: { site: 'kitsu', monogram: 'KI', color: 'var(--mantine-color-orange-5)' },
-  mangabaka: { site: 'mangabaka', monogram: 'MB', color: 'var(--mantine-color-orange-5)' },
-  mangaupdates: { site: 'mangaupdates', monogram: 'MU', color: 'var(--mantine-color-grape-5)' },
-  kavita: { site: 'kavita', monogram: 'K', color: 'var(--mantine-color-teal-5)' },
+  anilist: { site: 'anilist', monogram: 'AL', color: 'var(--mantine-color-blue-5)' }, mal: { site: 'myanimelist', monogram: 'MAL', color: 'var(--mantine-color-indigo-4)' },
+  kitsu: { site: 'kitsu', monogram: 'KI', color: 'var(--mantine-color-orange-5)' }, mangabaka: { site: 'mangabaka', monogram: 'MB', color: 'var(--mantine-color-orange-5)' },
+  mangaupdates: { site: 'mangaupdates', monogram: 'MU', color: 'var(--mantine-color-grape-5)' }, kavita: { site: 'kavita', monogram: 'K', color: 'var(--mantine-color-teal-5)' },
 }
-
-const serviceLabel = (connections: ScrobbleConnection[] | undefined, service: string) =>
-  connections?.find((c) => c.service === service)?.label ?? service
+const serviceLabel = (connections: ScrobbleConnection[] | undefined, service: string) => connections?.find((c) => c.service === service)?.label ?? service
 
 function TrackerIcon({ service, size = 14 }: { service: string; size?: number }) {
   const icon = TRACKER_ICONS[service] ?? { site: service, monogram: service.slice(0, 2).toUpperCase(), color: 'var(--ink-3)' }
-  return (
-    <span className="scrobble-tracker-icon" style={{ color: icon.color }} aria-hidden>
-      <MetadataSiteIcon site={icon.site} monogram={icon.monogram} size={size} />
-    </span>
-  )
+  return <span className="scrobble-tracker-icon" style={{ color: icon.color }} aria-hidden> <MetadataSiteIcon site={icon.site} monogram={icon.monogram} size={size} /> </span>
 }
 
 function TrackerMarks({ services, connections }: { services: string[]; connections: ScrobbleConnection[] }) {
@@ -129,9 +95,7 @@ function TrackerMarks({ services, connections }: { services: string[]; connectio
         const label = serviceLabel(connections, service)
         return (
           <Tooltip key={service} label={label} openDelay={150}>
-            <span className="scrobble-mark" role="img" aria-label={label}>
-              <TrackerIcon service={service} size={13} />
-            </span>
+            <span className="scrobble-mark" role="img" aria-label={label}> <TrackerIcon service={service} size={13} /> </span>
           </Tooltip>
         )
       })}
@@ -143,13 +107,7 @@ function Progress({ outcome, muted }: { outcome: SyncOutcome; muted?: boolean })
   const notStarted = outcome.chapter === 0 && !outcome.volume
   return (
     <Text span size="sm" fw={muted ? undefined : 600} c={muted ? 'var(--ink-2)' : notStarted ? 'var(--ink-3)' : undefined}>
-      {notStarted ? (
-        <Trans>Not started</Trans>
-      ) : outcome.volume ? (
-        <Trans>ch. {outcome.chapter}, vol. {outcome.volume}</Trans>
-      ) : (
-        <Trans>ch. {outcome.chapter}</Trans>
-      )}
+      {notStarted ? (<Trans>Not started</Trans>) : outcome.volume ? (<Trans>ch. {outcome.chapter}, vol. {outcome.volume}</Trans>) : (<Trans>ch. {outcome.chapter}</Trans>)}
     </Text>
   )
 }
@@ -174,25 +132,15 @@ function RecentSyncResult({ group, connections }: { group: ReturnType<typeof gro
   const names = (services: string[]) => services.map((s) => serviceLabel(connections, s)).join(', ')
   const count = main?.services.length ?? 0
   const everyone = others.length === 0 && failures.length === 0
-
   return (
     <div className="scrobble-result">
       {main && (
         <div className="scrobble-result-line">
-          <span className="scrobble-result-what">
-            <Progress outcome={main} />
-            {main.status && <TrackerStatus status={main.status} />}
-          </span>
+          <span className="scrobble-result-what"> <Progress outcome={main} /> {main.status && <TrackerStatus status={main.status} />} </span>
           <span className="scrobble-result-who">
             <TrackerMarks services={main.services} connections={connections} />
             <Text span size="sm" c="var(--ink-3)">
-              {count === 1 ? (
-                names(main.services)
-              ) : everyone ? (
-                <Plural value={count} _2="Both trackers" other="All # trackers" />
-              ) : (
-                <Plural value={count} one="# tracker" other="# trackers" />
-              )}
+              {count === 1 ? (names(main.services)) : everyone ? (<Plural value={count} _2="Both trackers" other="All # trackers" />) : (<Plural value={count} one="# tracker" other="# trackers" />)}
             </Text>
           </span>
         </div>
@@ -205,11 +153,7 @@ function RecentSyncResult({ group, connections }: { group: ReturnType<typeof gro
               <li key={o.services.join()} className="scrobble-result-line" data-exception>
                 <span className="scrobble-result-what">
                   <Progress outcome={o} muted />
-                  {diff !== 0 && (
-                    <Text span size="xs" c="var(--ink-3)">
-                      {diff > 0 ? <Plural value={diff} other="# behind" /> : <Plural value={-diff} other="# ahead" />}
-                    </Text>
-                  )}
+                  {diff !== 0 && (<Text span size="xs" c="var(--ink-3)">{diff > 0 ? <Plural value={diff} other="# behind" /> : <Plural value={-diff} other="# ahead" />}</Text>)}
                   {o.status && o.status !== main?.status && <TrackerStatus status={o.status} />}
                 </span>
                 <span className="scrobble-result-who">
@@ -219,9 +163,7 @@ function RecentSyncResult({ group, connections }: { group: ReturnType<typeof gro
               </li>
             )
           })}
-          {failures.map((r) => (
-            <FailureLine key={r.service} service={r.service} error={r.error ?? ''} connections={connections} />
-          ))}
+          {failures.map((r) => (<FailureLine key={r.service} service={r.service} error={r.error ?? ''} connections={connections} />))}
         </ul>
       )}
     </div>
@@ -234,18 +176,13 @@ function FailureLine({ service, error, connections }: { service: string; error: 
   return (
     <li className="scrobble-result-line" data-exception>
       <span className="scrobble-result-what">
-        <Text span size="sm" fw={600} c="var(--danger-fg)" className="scrobble-not-updated">
-          <IconAlertTriangle size={16} aria-hidden />
-          <Trans>Not updated</Trans>
-        </Text>
+        <Text span size="sm" fw={600} c="var(--danger-fg)" className="scrobble-not-updated"><IconAlertTriangle size={16} aria-hidden /><Trans>Not updated</Trans></Text>
       </span>
       <span className="scrobble-result-who">
         <TrackerMarks services={[service]} connections={connections} />
         <Text span size="sm" c="var(--ink-3)">{serviceLabel(connections, service)}</Text>
         {error && (
-          <Button size="compact-xs" variant="default" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-            {open ? <Trans>Hide details</Trans> : <Trans>Details</Trans>}
-          </Button>
+          <Button size="compact-xs" variant="default" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? <Trans>Hide details</Trans> : <Trans>Details</Trans>}</Button>
         )}
       </span>
       {error && (
@@ -269,34 +206,15 @@ function ConnectionChip({ connection }: { connection: ScrobbleConnection }) {
   const dot = trackerConnectionVisual(connection.connected, connection.configured)
   const dotColor = `var(--${statusToken(dot.color)})`
   const backOff = connection.connected ? null : backOffText(connection.backOffUntil)
-
-  const state = connection.connected ? (
-    (connection.username ?? <Trans>Connected</Trans>)
-  ) : backOff ? (
-    backOff
-  ) : connection.configured && connection.oAuth ? (
-    <Trans>Not connected yet.</Trans>
-  ) : connection.configured ? (
-    isKavita ? (
-      <Trans>Can't reach Kavita with the saved address and API key.</Trans>
-    ) : noDetails ? (
-      <Trans>Add your details in Settings.</Trans>
-    ) : (
-      <Trans>Can't sign in with the saved details.</Trans>
-    )
-  ) : isAdmin ? (
-    <Trans>Not set up yet.</Trans>
-  ) : (
-    <Trans>Not set up yet. An admin can add it in Settings.</Trans>
-  )
-
+  const state = connection.connected ? ((connection.username ?? <Trans>Connected</Trans>)) : backOff ? (backOff) : connection.configured && connection.oAuth ? (<Trans>Not connected yet.</Trans>) : connection.configured ? (
+    isKavita ? (<Trans>Can't reach Kavita with the saved address and API key.</Trans>) : noDetails ? (<Trans>Add your details in Settings.</Trans>) : (<Trans>Can't sign in with the saved details.</Trans>)
+  ) : isAdmin ? (<Trans>Not set up yet.</Trans>) : (<Trans>Not set up yet. An admin can add it in Settings.</Trans>)
   const settingsLink =
     (isAdmin || ownDetails) && !connection.connected && !backOff && !(connection.configured && connection.oAuth) ? (
       <Button component={Link} to={isKavita ? KAVITA_SETTINGS : TRACKER_SETTINGS} size="compact-sm" variant="default">
         {connection.configured && !noDetails ? <Trans>Check in Settings</Trans> : <Trans>Set up in Settings</Trans>}
       </Button>
     ) : null
-
   return (
     <Popover position="bottom-start" shadow="md" withArrow width={280} trapFocus returnFocus>
       <Popover.Target>
@@ -304,14 +222,7 @@ function ConnectionChip({ connection }: { connection: ScrobbleConnection }) {
           <TrackerIcon service={connection.service} size={14} />
           <span>{connection.label}</span>
           <span className="scrobble-connection-dot" style={{ background: dotColor }} aria-hidden />
-          {connection.connected ? (
-            <VisuallyHidden>: {renderLabel(dot.label)}</VisuallyHidden>
-          ) : (
-            <span className="scrobble-connection-state">
-              <dot.Icon size={13} color={dotColor} aria-hidden />
-              {renderLabel(dot.label)}
-            </span>
-          )}
+          {connection.connected ? (<VisuallyHidden>: {renderLabel(dot.label)}</VisuallyHidden>) : (<span className="scrobble-connection-state"> <dot.Icon size={13} color={dotColor} aria-hidden /> {renderLabel(dot.label)} </span>)}
         </button>
       </Popover.Target>
       <Popover.Dropdown>
@@ -320,21 +231,13 @@ function ConnectionChip({ connection }: { connection: ScrobbleConnection }) {
           <Group mt="auto" pt="sm">
             {connection.connected ? (
               <Button
-                size="compact-sm"
-                variant="subtle"
-                color="var(--neutral)"
-                className="scrobble-disconnect"
-                loading={disconnect.isPending}
+                size="compact-sm" variant="subtle" color="var(--neutral)" className="scrobble-disconnect" loading={disconnect.isPending}
                 onClick={() => disconnect.mutate(connection.service)}
               >
                 <Trans>Disconnect</Trans>
               </Button>
             ) : (
-              <Button
-                size="compact-sm"
-                loading={authStart.isPending}
-                onClick={() => authStart.mutate(connection.service, { onSuccess: (data) => { window.location.href = data.url } })}
-              >
+              <Button size="compact-sm" loading={authStart.isPending} onClick={() => authStart.mutate(connection.service, { onSuccess: (data) => { window.location.href = data.url } })}>
                 <Trans>Connect</Trans>
               </Button>
             )}
@@ -363,32 +266,22 @@ function ActivityLog({ data }: { data: ScrobbleStatus | undefined }) {
     if (v.firstElementChild) ro.observe(v.firstElementChild)
     return () => ro.disconnect()
   }, [measure])
-
   return (
     <ScrollArea.Autosize mah={360} viewportRef={viewport} onScrollPositionChange={measure} className="scrobble-log-scroll" data-fade-end={more || undefined}>
-      {!data ? (
-        <Box p="sm"><Skeleton h={48} aria-hidden /></Box>
-      ) : data.log.length > 0 ? (
+      {!data ? (<Box p="sm"><Skeleton h={48} aria-hidden /></Box>) : data.log.length > 0 ? (
         <ul className="scrobble-log">
           {dedupeKeys(data.log.map((l) => `${l.timestamp}-${l.service}-${l.message}`)).map((key, i) => {
             const l = data.log[i]
             return (
               <li key={key} className="scrobble-log-line" data-level={l.level}>
                 <TimeAgo value={l.timestamp} className="scrobble-log-time tnum" />
-                <span className="scrobble-log-service">
-                  {l.service && <TrackerMarks services={[l.service]} connections={data.connections} />}
-                </span>
-                <span className="scrobble-log-text">
-                  {l.title && <span className="scrobble-log-title">{l.title}</span>}
-                  {l.message}
-                </span>
+                <span className="scrobble-log-service">{l.service && <TrackerMarks services={[l.service]} connections={data.connections} />}</span>
+                <span className="scrobble-log-text"> {l.title && <span className="scrobble-log-title">{l.title}</span>} {l.message} </span>
               </li>
             )
           })}
         </ul>
-      ) : (
-        <EmptyState compact mood="asleep" title={t`No activity yet.`} />
-      )}
+      ) : (<EmptyState compact mood="asleep" title={t`No activity yet.`} />)}
     </ScrollArea.Autosize>
   )
 }
@@ -399,37 +292,24 @@ function UnmatchedCard({ item }: { item: ScrobbleUnmatchedItem }) {
   const ignore = useScrobbleIgnore()
   const { data } = useScrobbleStatus()
   const [input, setInput] = useState('')
-
   const assign = (remoteId: string) => {
     if (!remoteId.trim()) return
     match.mutate(
       { kavitaSeriesId: item.kavitaSeriesId, service: item.service, remoteId: remoteId.trim() },
       {
-        onSuccess: (res) => {
-          notifications.show({ message: res.message, color: 'var(--ok)' })
-          setInput('')
-        },
+        onSuccess: (res) => { okToast(res.message); setInput('') },
       },
     )
   }
-
   const href = item.seriesId != null ? `/series/${item.seriesId}` : null
   return (
     <Panel p="md">
       <div className="cover-panel scrobble-review">
-        {href && (
-          <Link to={href} className="series-cell-link" tabIndex={-1} aria-hidden>
-            <Thumb src={item.coverUrl} size="lg" />
-          </Link>
-        )}
+        {href && (<Link to={href} className="series-cell-link" tabIndex={-1} aria-hidden> <Thumb src={item.coverUrl} size="lg" /> </Link>)}
         <div className="cover-panel-body">
           <Group gap="xs">
             <StatusDot tone="warn" aria-hidden />
-            {href ? (
-              <Text component={Link} to={href} className="series-title">{item.title}</Text>
-            ) : (
-              <Text className="series-title">{item.title}</Text>
-            )}
+            {href ? (<Text component={Link} to={href} className="series-title">{item.title}</Text>) : (<Text className="series-title">{item.title}</Text>)}
             <TagChip size="sm">{serviceLabel(data?.connections, item.service)}</TagChip>
           </Group>
           <Text size="sm" c="var(--ink-3)">{item.reason}</Text>
@@ -445,23 +325,11 @@ function UnmatchedCard({ item }: { item: ScrobbleUnmatchedItem }) {
           )}
           <Group mt="sm" gap="xs">
             <TextInput
-              aria-label={t`Paste series URL or id…`}
-              size="xs"
-              style={{ flex: '1 1 12rem' }}
-              placeholder={t`Paste series URL or id…`}
-              value={input}
-              onChange={(e) => setInput(e.currentTarget.value)}
-              onKeyDown={(e) => e.key === 'Enter' && assign(input)}
+              aria-label={t`Paste series URL or id…`} size="xs" style={{ flex: '1 1 12rem' }} placeholder={t`Paste series URL or id…`}
+              value={input} onChange={(e) => setInput(e.currentTarget.value)} onKeyDown={(e) => e.key === 'Enter' && assign(input)}
             />
-            <Button size="compact-sm" onClick={() => assign(input)} loading={match.isPending} disabled={!input.trim()}>
-              <Trans>Assign</Trans>
-            </Button>
-            <Button
-              size="compact-sm"
-              variant="default"
-              loading={ignore.isPending}
-              onClick={() => ignore.mutate({ kavitaSeriesId: item.kavitaSeriesId, service: item.service })}
-            >
+            <Button size="compact-sm" onClick={() => assign(input)} loading={match.isPending} disabled={!input.trim()}><Trans>Assign</Trans></Button>
+            <Button size="compact-sm" variant="default" loading={ignore.isPending} onClick={() => ignore.mutate({ kavitaSeriesId: item.kavitaSeriesId, service: item.service })}>
               <Trans>Ignore</Trans>
             </Button>
           </Group>
@@ -478,54 +346,36 @@ export default function ScrobblePage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const { can } = useAuth()
   const isAdmin = can('Admin')
-
-  // Surface the OAuth redirect result once, then clean the URL.
   useEffect(() => {
     const service = searchParams.get('connected')
     const oauthError = searchParams.get('error')
     const connected = service === null ? undefined : scrobbleOAuthTrackerName(service)
-    if (connected) notifications.show({ message: now`${connected} connected`, color: 'var(--ok)' })
+    if (connected) okToast(now`${connected} connected`)
     if (oauthError !== null) notifications.show({ message: i18n._(scrobbleOAuthErrorLabel(oauthError)), color: 'var(--danger)', autoClose: 10000 })
     if (service !== null || oauthError !== null) setSearchParams({}, { replace: true })
   }, [searchParams, setSearchParams, i18n])
-
   const anyTrackerConnected = data?.connections.some((c) => c.service !== 'kavita' && c.connected)
   const noTrackerHintId = useId()
   const showNoTrackerHint = !!data && !anyTrackerConnected
   const intervalMinutes = data?.intervalMinutes ?? 30
-
   const header = (
     <PageHeader
-      compact
-      title={t`Scrobble`}
+      compact title={t`Scrobble`}
       description={
         <>
           <Trans>
             Syncs every <Plural value={intervalMinutes} one="# minute" other="# minutes" />. Progress on a tracker is never lowered.
           </Trans>
-          {showNoTrackerHint && (
-            <>
-              {' '}
-              <span id={noTrackerHintId}><Trans>Connect a tracker to use Sync now.</Trans></span>
-            </>
-          )}
+          {showNoTrackerHint && (<>{' '}<span id={noTrackerHintId}><Trans>Connect a tracker to use Sync now.</Trans></span></>)}
         </>
       }
       actions={
         <>
-          {isAdmin && (
-            <Button component={Link} to={TRACKER_SETTINGS} variant="default" leftSection={<IconSettings size={16} />}>
-              <Trans>Set up trackers</Trans>
-            </Button>
-          )}
-          {/* data-disabled rather than disabled so hover/focus still shows the tooltip. */}
+          {isAdmin && (<Button component={Link} to={TRACKER_SETTINGS} variant="default" leftSection={<IconSettings size={16} />}><Trans>Set up trackers</Trans></Button>)}
           <Tooltip label={t`Connect a tracker first`} disabled={anyTrackerConnected} events={{ hover: true, focus: true, touch: true }}>
             <Button
-              leftSection={<IconRefresh size={16} />}
-              loading={syncNow.isPending || data?.running}
-              data-disabled={!anyTrackerConnected || undefined}
-              aria-disabled={!anyTrackerConnected}
-              aria-describedby={showNoTrackerHint ? noTrackerHintId : undefined}
+              leftSection={<IconRefresh size={16} />} loading={syncNow.isPending || data?.running} data-disabled={!anyTrackerConnected || undefined}
+              aria-disabled={!anyTrackerConnected} aria-describedby={showNoTrackerHint ? noTrackerHintId : undefined}
               onClick={() => anyTrackerConnected && syncNow.mutate(undefined, { onSuccess: (r) => notifications.show({ message: r.message }) })}
             >
               <Trans>Sync now</Trans>
@@ -535,103 +385,67 @@ export default function ScrobblePage() {
       }
     />
   )
-
   if (error && !data) {
     return (
       <SurfaceFrame pageStyle="operational">
         {header}
-        <EmptyState
-          title={t`Couldn't load scrobbling`}
-          description={errorText(error)}
-          actionLabel={isRefetching ? t`Retrying…` : t`Retry`}
-          onAction={() => void refetch()}
-        />
+        <EmptyState title={t`Couldn't load scrobbling`} description={errorText(error)} actionLabel={isRefetching ? t`Retrying…` : t`Retry`} onAction={() => void refetch()} />
       </SurfaceFrame>
     )
   }
-
   const syncTimes = (
     <Text component="div" size="xs" c="var(--ink-3)" className="section-header-status">
       <MetaList
         items={[
-          data?.running && t`Syncing now`,
-          data?.lastSyncAt ? <span key="last"><Trans>Last <TimeAgo value={data.lastSyncAt} /></Trans></span> : t`Not synced yet`,
+          data?.running && t`Syncing now`, data?.lastSyncAt ? <span key="last"><Trans>Last <TimeAgo value={data.lastSyncAt} /></Trans></span> : t`Not synced yet`,
           !data?.running && data?.nextSyncAt && <NextSync key="next" at={data.nextSyncAt} />,
         ]}
       />
     </Text>
   )
-
   return (
     <SurfaceFrame pageStyle="operational">
       {header}
       {error && <Callout tone="danger" role="alert" mb="md">{errorText(error)}</Callout>}
-
       <div className="scrobble-connections" role="group" aria-label={t`Connections`}>
-        {data
-          ? data.connections.map((c) => <ConnectionChip key={c.service} connection={c} />)
-          : Array.from({ length: 6 }, (_, i) => <Skeleton key={i} h={58} radius="md" aria-hidden />)}
+        {data ? data.connections.map((c) => <ConnectionChip key={c.service} connection={c} />) : Array.from({ length: 6 }, (_, i) => <Skeleton key={i} h={58} radius="md" aria-hidden />)}
       </div>
-
       <Stack gap="xl" mt="xl">
         <Stack gap="sm">
           <SectionHeader icon={IconUserQuestion} title={t`Needs review`} count={data && data.unmatched.length > 0 ? data.unmatched.length : undefined} />
-          {!data ? (
-            <Skeleton h={90} aria-hidden />
-          ) : data.unmatched.length > 0 ? (
-            <Stack gap="sm">
-              {data.unmatched.map((u) => <UnmatchedCard key={`${u.kavitaSeriesId}-${u.service}`} item={u} />)}
-            </Stack>
-          ) : (
-            <EmptyState compact framed mood="pleased" title={t`Nothing needs review.`} />
-          )}
+          {!data ? (<Skeleton h={90} aria-hidden />) : data.unmatched.length > 0 ? (
+            <Stack gap="sm"> {data.unmatched.map((u) => <UnmatchedCard key={`${u.kavitaSeriesId}-${u.service}`} item={u} />)} </Stack>
+          ) : (<EmptyState compact framed mood="pleased" title={t`Nothing needs review.`} />)}
         </Stack>
-
         <Stack gap="sm">
           <SectionHeader icon={IconHistory} title={t`Recent syncs`} action={data ? syncTimes : undefined} />
-          {!data ? (
-            <TableSkeleton columns={3} rows={8} rowHeight={55} />
-          ) : data.recent.length > 0 ? (
+          {!data ? (<TableSkeleton columns={3} rows={8} rowHeight={55} />) : data.recent.length > 0 ? (
             <Panel p={0} className="table-panel scrobble-recent-panel">
               <Table.ScrollContainer minWidth={600}>
                 <Table className="panel-table scrobble-recent-table" highlightOnHover>
                   <Table.Thead>
-                    <Table.Tr>
-                      <Table.Th><Trans>Series</Trans></Table.Th>
-                      <Table.Th><Trans>Result</Trans></Table.Th>
-                      <Table.Th data-priority="low"><Trans>When</Trans></Table.Th>
-                    </Table.Tr>
+                    <Table.Tr><Table.Th><Trans>Series</Trans></Table.Th><Table.Th><Trans>Result</Trans></Table.Th><Table.Th data-priority="low"><Trans>When</Trans></Table.Th></Table.Tr>
                   </Table.Thead>
                   <Table.Tbody>
                     {groupBySeries(data.recent, data.connections).map((group) => (
                       <Table.Tr key={group.key}>
-                        <Table.Td>
-                          <SeriesCell seriesId={group.seriesId} title={group.title || '#'} coverUrl={group.coverUrl} small />
-                        </Table.Td>
+                        <Table.Td><SeriesCell seriesId={group.seriesId} title={group.title || '#'} coverUrl={group.coverUrl} small /></Table.Td>
                         <Table.Td>
                           <div className="scrobble-result-cell">
                             <RecentSyncResult group={group} connections={data.connections} />
                             <Text size="xs" c="var(--ink-3)" className="scrobble-recent-when"><TimeAgo value={group.at} /></Text>
                           </div>
                         </Table.Td>
-                        <Table.Td data-priority="low">
-                          <Text size="sm" c="var(--ink-3)"><TimeAgo value={group.at} /></Text>
-                        </Table.Td>
+                        <Table.Td data-priority="low"> <Text size="sm" c="var(--ink-3)"><TimeAgo value={group.at} /></Text> </Table.Td>
                       </Table.Tr>
                     ))}
                   </Table.Tbody>
                 </Table>
               </Table.ScrollContainer>
             </Panel>
-          ) : (
-            <EmptyState compact framed mood="asleep" title={t`No syncs yet.`} />
-          )}
+          ) : (<EmptyState compact framed mood="asleep" title={t`No syncs yet.`} />)}
         </Stack>
-
-        <Stack gap="sm">
-          <SectionHeader icon={IconListDetails} title={t`Activity log`} />
-          <Panel p={0}><ActivityLog data={data} /></Panel>
-        </Stack>
+        <Stack gap="sm"><SectionHeader icon={IconListDetails} title={t`Activity log`} /><Panel p={0}><ActivityLog data={data} /></Panel></Stack>
       </Stack>
     </SurfaceFrame>
   )

@@ -6,17 +6,13 @@ import { relinkPlan, seriesMsw } from '../../.storybook/mocks/series'
 import { bodyOf, clickBtn, clickRole, dialogOf, isChecked, seeText, type ClickUser, type Scope } from '../../.storybook/storyHelpers'
 import { RelinkFilesModal } from './RelinkFilesModal'
 
-const meta = {
-  component: RelinkFilesModal, tags: ['ai-generated'], args: { seriesId: 1, opened: true, onClose: fn() }, parameters: { msw: seriesMsw() },
-} satisfies Meta<typeof RelinkFilesModal>
+const meta = { component: RelinkFilesModal, tags: ['ai-generated'], args: { seriesId: 1, opened: true, onClose: fn() }, parameters: { msw: seriesMsw() } } satisfies Meta<typeof RelinkFilesModal>
 export default meta
 type Story = StoryObj<typeof meta>
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
-
 const applied = fn()
 const relink = (run: (d: Scope, u: PlayCtx['userEvent'], el: HTMLElement, args: PlayCtx['args']) => Promise<unknown>, extra?: Partial<Story>): Story => ({
-  ...extra,
-  play: async ({ args, canvasElement, userEvent }) => { await run(await dialogOf('Relink files', canvasElement), userEvent, canvasElement, args) },
+  ...extra, play: async ({ args, canvasElement, userEvent }) => { await run(await dialogOf('Relink files', canvasElement), userEvent, canvasElement, args) },
 })
 const openConfirm = async (d: Scope, u: ClickUser, el: HTMLElement, pickRadio = true) => {
   if (pickRadio) await clickRole(d, u, 'radio', /^Move them to the recycle bin/)
@@ -26,7 +22,6 @@ const openConfirm = async (d: Scope, u: ClickUser, el: HTMLElement, pickRadio = 
 const disabledPlan = (handler: Parameters<typeof seriesMsw>[0], text: string | RegExp) => relink(async (d) => {
   await seeText(d, text); await expect(d.getByRole('button', { name: 'Relink' })).toBeDisabled()
 }, { parameters: { msw: seriesMsw(handler) } })
-
 export const Plan = relink((d) => isChecked(d, 'checkbox', /Trust .*v01/))
 export const ExcludeAFile = relink(async (d, u) => {
   await clickRole(d, u, 'checkbox', /Trust .*v01/); await isChecked(d, 'checkbox', /Trust .*v01/, false)

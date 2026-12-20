@@ -1,48 +1,31 @@
-using System.Runtime.Versioning;
-
 namespace Maki.Core.Storage;
 
 public enum FilePlacement { Hardlinked, Copied }
-
-public static class FileLinker
-{
-    public static FilePlacement Place(string source, string target, bool preferHardlink)
-    {
-        if (preferHardlink && TryHardlink(source, target))
-            return FilePlacement.Hardlinked;
-
+public static class FileLinker {
+    public static FilePlacement Place(string source, string target, bool preferHardlink) {
+        if (preferHardlink && TryHardlink(source, target)) return FilePlacement.Hardlinked;
         CopyThroughPartial(source, target);
         return FilePlacement.Copied;
     }
 
-    private static void CopyThroughPartial(string source, string target)
-    {
-        if (File.Exists(target))
-            throw new IOException($"The file '{target}' already exists.");
-
+    private static void CopyThroughPartial(string source, string target) {
+        if (File.Exists(target)) throw new IOException($"The file '{target}' already exists.");
         var partial = target + ".partial";
-        try
-        {
+        try {
             File.Copy(source, partial, overwrite: true);
             File.Move(partial, target);
-        }
-        catch
-        {
-            try { File.Delete(partial); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        } catch {
+            try { File.Delete(partial); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             throw;
         }
     }
 
-    public static bool TryHardlink(string source, string target)
-    {
-        try
-        {
+    public static bool TryHardlink(string source, string target) {
+        try {
             return OperatingSystem.IsWindows()
                 ? CreateHardLink(SameVolumeMove.Extended(target), SameVolumeMove.Extended(source), IntPtr.Zero)
                 : link(source, target) == 0;
-        }
-        catch (Exception) { return false; }
+        } catch (Exception) { return false; }
     }
 
     [SupportedOSPlatform("windows")]

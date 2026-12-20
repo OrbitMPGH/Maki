@@ -13,10 +13,7 @@ const strip: LastPagesDto = {
 const meta = { component: LastPageTiles, tags: ['ai-generated'], args: { data: strip, rating: null, scroll: true, seriesId: 1 }, parameters: { layout: 'padded' } } satisfies Meta<typeof LastPageTiles>
 export default meta
 type Story = StoryObj<typeof meta>
-
-export const Tiles: Story = {
-  play: async ({ canvas }) => { await expect(await canvas.findByRole('link', { name: 'Open Ch. 132 at page 5' })).toHaveAttribute('href', '/read/1132?page=5') },
-}
+export const Tiles: Story = { play: async ({ canvas }) => { await expect(await canvas.findByRole('link', { name: 'Open Ch. 132 at page 5' })).toHaveAttribute('href', '/read/1132?page=5') } }
 function OpenState({ seriesId }: { seriesId: number }) {
   const [rating, setRating] = useState<string | null>(null)
   useEffect(() => { const t = window.setTimeout(() => setRating('erotica'), 50); return () => window.clearTimeout(t) }, [])
@@ -24,8 +21,7 @@ function OpenState({ seriesId }: { seriesId: number }) {
   return <output data-testid="state">{rating ?? 'unrated'} {open ? 'open' : 'closed'}</output>
 }
 export const MatureStartsClosed: Story = {
-  render: () => <OpenState seriesId={9301} />,
-  beforeEach: () => { localStorage.setItem('hero-last-pages-9301', '1'); return () => localStorage.removeItem('hero-last-pages-9301') },
+  render: () => <OpenState seriesId={9301} />, beforeEach: () => { localStorage.setItem('hero-last-pages-9301', '1'); return () => localStorage.removeItem('hero-last-pages-9301') },
   play: async ({ canvas }) => { await waitFor(() => expect(canvas.getByTestId('state')).toHaveTextContent('erotica closed')) },
 }
 export const RevealLastsOneVisit: Story = {

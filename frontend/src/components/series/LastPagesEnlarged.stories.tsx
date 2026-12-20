@@ -6,11 +6,9 @@ import { bodyOf, clickBtn, noRole, seeRole } from '../../../.storybook/storyHelp
 import type { LastPageDto, LastPagesDto } from '../../api/reader'
 import { LastPagesPanel, type SeriesLastPagesState } from './SeriesLastPages'
 
-const slices = (chapterId: number, chapterLabel: string, pages: number[], here?: number): LastPageDto[] =>
-  pages.map((page) => ({ chapterId, chapterLabel, page, here: page === here }))
+const slices = (chapterId: number, chapterLabel: string, pages: number[], here?: number): LastPageDto[] => pages.map((page) => ({ chapterId, chapterLabel, page, here: page === here }))
 const mangaPages: LastPagesDto = {
-  chapterId: 1132, chapterLabel: 'Ch.132', page: 7, pageCount: 24, finished: false, contentRating: 'safe',
-  pages: slices(1132, 'Ch.132', [7, 6, 5, 4, 3, 2, 1, 0], 7), offset: 0, strip: false,
+  chapterId: 1132, chapterLabel: 'Ch.132', page: 7, pageCount: 24, finished: false, contentRating: 'safe', pages: slices(1132, 'Ch.132', [7, 6, 5, 4, 3, 2, 1, 0], 7), offset: 0, strip: false,
 }
 const webtoonPages: LastPagesDto = {
   chapterId: 7702, chapterLabel: 'Ch.11', page: 1, pageCount: 40, finished: false, contentRating: 'safe',
@@ -29,11 +27,9 @@ function PanelHost({ data, rating = null, seriesId = 1, next = null }: { data: L
     </div>
   )
 }
-
 const meta = { component: PanelHost, tags: ['ai-generated'], args: { data: mangaPages, rating: null, seriesId: 1, next: null }, parameters: { layout: 'padded' } } satisfies Meta<typeof PanelHost>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const PagedEnlarge: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const body = bodyOf(canvasElement)
@@ -56,8 +52,8 @@ export const WebtoonEnlarge: Story = {
     const body = bodyOf(canvasElement)
     await clickBtn(canvas, userEvent, 'Enlarge last pages')
     const dialog = await body.findByRole('dialog', { name: 'Last pages' })
-    const win = dialog.querySelector<HTMLElement>('.lpe-win')!
-    const here = dialog.querySelector<HTMLElement>('.lp-here')!
+    const win = dialog.querySelector('.lpe-win') as HTMLElement
+    const here = dialog.querySelector('.lp-here') as HTMLElement
     await waitFor(() => {
       expect(win.scrollTop).toBeGreaterThan(0)
       const [wr, hr] = [win.getBoundingClientRect(), here.getBoundingClientRect()]

@@ -13,26 +13,18 @@ import { OfflineReadingSection } from './OfflineReadingSection'
 
 const ME = 1, MB = 1024 * 1024
 const chapter = (id: number, seriesId: number, number: number): ChapterDto => ({
-  id, seriesId, number, numberRaw: String(number), volume: null, title: null, isOneShot: false, language: 'en',
-  releaseDate: daysAgo(number), wanted: true, hasFile: true, fileRemovedAt: null, fileAutoRemoved: false,
-  fileMissing: false, fileDeleteDueAt: null, delistedAt: null, editedAt: null, filePath: null,
-  fileSourceName: 'mangadex', fileReleaseName: null, fileVolume: null, fileQuality: null,
+  id, seriesId, number, numberRaw: String(number), volume: null, title: null, isOneShot: false, language: 'en', releaseDate: daysAgo(number),
+  wanted: true, hasFile: true, fileRemovedAt: null, fileAutoRemoved: false, fileMissing: false, fileDeleteDueAt: null, delistedAt: null,
+  editedAt: null, filePath: null, fileSourceName: 'mangadex', fileReleaseName: null, fileVolume: null, fileQuality: null,
 })
-const chaptersBySeries: Record<number, ChapterDto[]> = {
-  1: [chapter(1301, 1, 130), chapter(1311, 1, 131), chapter(1321, 1, 132)],
-  3: [chapter(3041, 3, 41), chapter(3042, 3, 42)],
-}
+const chaptersBySeries: Record<number, ChapterDto[]> = { 1: [chapter(1301, 1, 130), chapter(1311, 1, 131), chapter(1321, 1, 132)], 3: [chapter(3041, 3, 41), chapter(3042, 3, 42)] }
 const saved = (chapterId: number, seriesId: number, patch: Partial<OfflineChapter> = {}): OfflineChapter => ({
-  userId: ME, chapterId, seriesId, pageVersion: 'v1', pageCount: 24, bytes: 18 * MB,
-  savedAt: daysAgo(1), reason: 'manual', state: 'saved', ...patch,
+  userId: ME, chapterId, seriesId, pageVersion: 'v1', pageCount: 24, bytes: 18 * MB, savedAt: daysAgo(1), reason: 'manual', state: 'saved', ...patch,
 })
 const records: OfflineChapter[] = [
-  saved(1301, 1), saved(1311, 1, { reason: 'auto' }), saved(1321, 1, { state: 'stale' }),
-  saved(3041, 3, { bytes: 22 * MB }), saved(3042, 3, { state: 'error', bytes: 0 }),
+  saved(1301, 1), saved(1311, 1, { reason: 'auto' }), saved(1321, 1, { state: 'stale' }), saved(3041, 3, { bytes: 22 * MB }), saved(3042, 3, { state: 'error', bytes: 0 }),
 ]
-const chapterHandler = http.get(api('/chapter'), ({ request }) =>
-  HttpResponse.json(chaptersBySeries[Number(new URL(request.url).searchParams.get('seriesId'))] ?? []),
-)
+const chapterHandler = http.get(api('/chapter'), ({ request }) => HttpResponse.json(chaptersBySeries[Number(new URL(request.url).searchParams.get('seriesId'))] ?? []))
 const seed = (rows: OfflineChapter[]) => async () => {
   await deleteUserRecords(ME)
   for (const row of rows) await putOfflineChapter(row)
@@ -40,21 +32,13 @@ const seed = (rows: OfflineChapter[]) => async () => {
   await loadOfflineChapters(ME)
   return async () => { await deleteUserRecords(ME); await loadOfflineChapters(null) }
 }
-
-const meta = {
-  component: OfflineReadingSection,
-  tags: ['ai-generated'],
-  parameters: { layout: 'padded', msw: settingsMsw(chapterHandler) },
-  decorators: [withMaxWidth(820)],
-} satisfies Meta<typeof OfflineReadingSection>
+const meta = { component: OfflineReadingSection, tags: ['ai-generated'], parameters: { layout: 'padded', msw: settingsMsw(chapterHandler) }, decorators: [withMaxWidth(820)] } satisfies Meta<typeof OfflineReadingSection>
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 const removeCh131 = /^Remove Ch\.? ?131 from this device$/
 const toastRe = /^Removed Ch\.? ?131 of Lanterns Over Kasumi from this device\.$/
 const seeded = (rows: OfflineChapter[], play: Story['play']): Story => ({ beforeEach: seed(rows), play })
-
 export const NothingSaved = seeded([], textPlay(/Nothing is saved on this device yet/, 'Storage on this device'))
 export const WithSavedChapters = seeded(records, async ({ canvas }) => {
   await waitFor(() => expect(canvas.getByRole('link', { name: 'Lanterns Over Kasumi' })).toHaveAttribute('href', '/series/1'))

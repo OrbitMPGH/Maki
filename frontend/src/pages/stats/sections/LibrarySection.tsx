@@ -19,54 +19,32 @@ import { ChartSkeleton } from '../ChartSkeleton'
 import { seriesStatusVisual, statusColor } from '../../../components/ui/status'
 import { SplitBar } from '../charts/SplitBar'
 import type { SplitBarItem } from '../charts/SplitBar'
-import {
-  IconChartPie,
-  IconCloudDownload,
-  IconDatabase,
-  IconTags,
-  IconTrendingUp,
-} from '../../../lib/icons'
+import { IconChartPie, IconCloudDownload, IconDatabase, IconTags, IconTrendingUp } from '../../../lib/icons'
 import { CONTENT_RATING_LABELS, PROTOCOL_LABELS, STATUS_LABELS, TYPE_LABELS, useNameLabel } from '../labels'
 import { SeriesLink, SeriesThumb } from '../SeriesLink'
 import { SourceReliability } from '../SourceReliability'
 import { StatsInsight } from '../StatsSection'
 import type { StatsSectionProps } from './types'
 
-const CONTENT_RATING_COLOR: Record<string, string> = {
-  safe: 'var(--cr-safe)',
-  suggestive: 'var(--cr-suggestive)',
-  erotica: 'var(--cr-erotica)',
-  pornographic: 'var(--cr-explicit)',
-}
+const CONTENT_RATING_COLOR: Record<string, string> = { safe: 'var(--cr-safe)', suggestive: 'var(--cr-suggestive)', erotica: 'var(--cr-erotica)', pornographic: 'var(--cr-explicit)' }
 
-function fileCount(n: number): string {
-  return plural(n, { one: '# file', other: '# files' })
-}
+function fileCount(n: number): string { return plural(n, { one: '# file', other: '# files' }) }
 
 function TotalsTiles({ totals }: { totals?: LibraryCompositionTotals }) {
   const { t } = useLingui()
   const bytes = totals?.totalBytes ?? 0
   return (
     <FigureStrip
-      loading={!totals}
-      className="stats-figures"
+      loading={!totals} className="stats-figures"
       figures={[
-        { label: t`Series`, value: totals?.seriesCount ?? 0 },
-        { label: t`Chapters`, value: totals?.chapterCount ?? 0 },
-        { label: t`Downloaded`, value: totals?.downloadedChapterCount ?? 0 },
-        { label: t`Disk used`, value: formatBytes(bytes), zero: bytes === 0 },
-        { label: t`Monitored`, value: totals?.monitoredCount ?? 0 },
-        { label: t`Completed`, value: totals?.completedCount ?? 0 },
+        { label: t`Series`, value: totals?.seriesCount ?? 0 }, { label: t`Chapters`, value: totals?.chapterCount ?? 0 },
+        { label: t`Downloaded`, value: totals?.downloadedChapterCount ?? 0 }, { label: t`Disk used`, value: formatBytes(bytes), zero: bytes === 0 },
+        { label: t`Monitored`, value: totals?.monitoredCount ?? 0 }, { label: t`Completed`, value: totals?.completedCount ?? 0 },
       ]}
     />
   )
 }
 
-/**
- * What the collection is made of, as opposed to what anyone read. Not per-user, so this section
- * ignores the reader picker, since root-folder visibility is applied server-side. Only Growth follows
- * the window; the rest describes the library as it is now.
- */
 export default function LibrarySection({ range }: StatsSectionProps) {
   const { t, i18n } = useLingui()
   const nameLabel = useNameLabel()
@@ -75,116 +53,56 @@ export default function LibrarySection({ range }: StatsSectionProps) {
   const growthQuery = useLibraryGrowth(range.from, range.to)
   const { data: growth, isPlaceholderData: growthStale } = growthQuery
   const [growthMetric, setGrowthMetric] = useState<'series' | 'size'>('series')
-
   const growthData = useMemo(
     () =>
       (growth ?? []).map((g) => ({
-        bucket: formatStatsBucket(g.bucket),
-        Added: growthMetric === 'size' ? g.bytesAdded : g.seriesAdded,
-        Total: growthMetric === 'size' ? g.cumulativeBytes : g.cumulative,
+        bucket: formatStatsBucket(g.bucket), Added: growthMetric === 'size' ? g.bytesAdded : g.seriesAdded, Total: growthMetric === 'size' ? g.cumulativeBytes : g.cumulative,
       })),
-    // The bucket labels are locale-bound: without i18n.locale here, a language switch would leave
-    // the previous language's month names cached until the data changed too.
     [growth, growthMetric, i18n.locale],
   )
-  // Both charts on one band axis with the same ticks, so a step in Total sits over the bar that
-  // made it and the gridlines line up. syncWithTicks drops the extra lines at the plot edges.
   const growthXAxis = statsXAxisProps(growthData.length)
-  // A series count has no fractions, so the axis must not tick at 0.5.
-  const growthYAxis =
-    growthMetric === 'series' ? { ...statsChartProps.yAxisProps, allowDecimals: false } : statsChartProps.yAxisProps
-
+  const growthYAxis = growthMetric === 'series' ? { ...statsChartProps.yAxisProps, allowDecimals: false } : statsChartProps.yAxisProps
   const topSource = useMemo(() => {
     if (!stats?.sourceReliability.length) return null
-    return stats.sourceReliability.reduce((best, s) =>
-      s.completed + s.failed > best.completed + best.failed ? s : best,
-    )
+    return stats.sourceReliability.reduce((best, s) => s.completed + s.failed > best.completed + best.failed ? s : best)
   }, [stats])
-
   const seriesCount = stats?.totals.seriesCount ?? 0
   const diskSize = formatBytes(stats?.totals.totalBytes ?? 0)
   const topSourceName = topSource ? nameLabel(PROTOCOL_LABELS, topSource.name) : ''
   const topSourceAttempts = topSource ? topSource.completed + topSource.failed : 0
   const topSourceRate = topSource && topSourceAttempts > 0 ? formatPercent(topSource.completed / topSourceAttempts) : ''
-
   const biggestBytes = stats?.largest[0]?.bytes ?? 0
   const requestsLabel = stats?.requests.allUsers ? t`All requests` : t`Your requests`
   const requestsOpen = stats?.requests.open ?? 0
   const requestsMedianHours = stats?.requests.medianResolveHours ?? null
   const resolved = stats?.requests.resolved90d ?? 0
   const resolvedHours = requestsMedianHours !== null ? Math.round(requestsMedianHours) : null
-
   const phase = listState(statsQuery)
-  if (phase === 'error' || phase === 'offline') {
-    return <StatsFailed title={t`Couldn't load library stats`} query={statsQuery} />
-  }
-
+  if (phase === 'error' || phase === 'offline') { return <StatsFailed title={t`Couldn't load library stats`} query={statsQuery} /> }
   if (!stats) {
     return (
       <>
-        <StatsInsight>
-          <Skeleton h={16} w={320} />
-        </StatsInsight>
+        <StatsInsight> <Skeleton h={16} w={320} /> </StatsInsight>
         <Stack gap="lg" aria-hidden>
           <TotalsTiles />
-          <div className="stats-grid-main">
-            <Panel p="md">
-              <ChartSkeleton h={220} />
-            </Panel>
-            <Panel p="md">
-              <ChartSkeleton h={220} />
-            </Panel>
-          </div>
-          <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
-            <Panel p="md">
-              <ChartSkeleton h={180} />
-            </Panel>
-            <Panel p="md">
-              <ChartSkeleton h={180} />
-            </Panel>
-          </SimpleGrid>
+          <div className="stats-grid-main"><Panel p="md"> <ChartSkeleton h={220} /> </Panel><Panel p="md"> <ChartSkeleton h={220} /> </Panel></div>
+          <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg"><Panel p="md"> <ChartSkeleton h={180} /> </Panel><Panel p="md"> <ChartSkeleton h={180} /> </Panel></SimpleGrid>
         </Stack>
       </>
     )
   }
-
-
   const statusItems: SplitBarItem[] = stats.byStatus.map((s) => ({
-    key: s.name,
-    label: nameLabel(STATUS_LABELS, s.name),
-    value: s.count,
-    color: statusColor(seriesStatusVisual(s.name).color),
+    key: s.name, label: nameLabel(STATUS_LABELS, s.name), value: s.count, color: statusColor(seriesStatusVisual(s.name).color),
   }))
-  const typeItems: SplitBarItem[] = stats.byType.map((s) => ({
-    key: s.name,
-    label: nameLabel(TYPE_LABELS, s.name),
-    value: s.count,
-  }))
+  const typeItems: SplitBarItem[] = stats.byType.map((s) => ({ key: s.name, label: nameLabel(TYPE_LABELS, s.name), value: s.count }))
   const ratingItems: SplitBarItem[] = stats.byContentRating.map((s) => ({
-    key: s.name,
-    label: nameLabel(CONTENT_RATING_LABELS, s.name),
-    value: s.count,
-    color: CONTENT_RATING_COLOR[s.name.toLowerCase()],
+    key: s.name, label: nameLabel(CONTENT_RATING_LABELS, s.name), value: s.count, color: CONTENT_RATING_COLOR[s.name.toLowerCase()],
   }))
-
-  // SplitBar draws nothing for an empty list, so a part with nothing to split leaves no bare heading.
   const composition = [
-    { key: 'status', label: t`By status`, items: statusItems },
-    { key: 'type', label: t`By type`, items: typeItems },
+    { key: 'status', label: t`By status`, items: statusItems }, { key: 'type', label: t`By type`, items: typeItems },
     { key: 'rating', label: t`Content rating`, items: ratingItems },
   ].filter((part) => part.items.some((item) => item.value > 0))
-
-  if (seriesCount === 0) {
-    return (
-      <>
-        <StatsInsight>
-          <Trans>Nothing in the library yet.</Trans>
-        </StatsInsight>
-        <TotalsTiles totals={stats.totals} />
-      </>
-    )
-  }
-
+  if (seriesCount === 0) { return <> <StatsInsight><Trans>Nothing in the library yet.</Trans> </StatsInsight> <TotalsTiles totals={stats.totals} /> </> }
   return (
     <>
       <StatsInsight>
@@ -203,103 +121,47 @@ export default function LibrarySection({ range }: StatsSectionProps) {
           </span>
         )}
       </StatsInsight>
-
       <Stack gap="lg">
         <TotalsTiles totals={stats.totals} />
-
         <div className="stats-grid-main">
-          <Panel
-            p="md"
-            className="stats-windowed-panel"
-            data-stale={growthStale || undefined}
-            aria-busy={growthStale || undefined}
-          >
+          <Panel p="md" className="stats-windowed-panel" data-stale={growthStale || undefined} aria-busy={growthStale || undefined}>
             <Group justify="space-between" align="flex-start" mb="xs">
               <PanelTitle icon={IconTrendingUp}>{t`Growth`}</PanelTitle>
               <SegmentedControl
-                aria-label={t`Growth`}
-                size="xs"
-                value={growthMetric}
-                onChange={(v) => setGrowthMetric(v as 'series' | 'size')}
-                data={[
-                  { value: 'series', label: t`Series` },
-                  { value: 'size', label: t`Disk size` },
-                ]}
+                aria-label={t`Growth`} size="xs" value={growthMetric} onChange={(v) => setGrowthMetric(v as 'series' | 'size')}
+                data={[{ value: 'series', label: t`Series` }, { value: 'size', label: t`Disk size` },]}
               />
             </Group>
-            {growthQuery.isError && !growth ? (
-              <StatsFailed inCard title={t`Couldn't load library growth`} query={growthQuery} />
-            ) : !growth ? (
-              <ChartSkeleton h={240} />
-            ) : growthData.length > 0 ? (
+            {growthQuery.isError && !growth ? (<StatsFailed inCard title={t`Couldn't load library growth`} query={growthQuery} />) : !growth ? (<ChartSkeleton h={240} />) : growthData.length > 0 ? (
               <>
-                <Text size="xs" fw={600} c="var(--ink-3)" mb={4}>
-                  {t`Total`}
-                </Text>
+                <Text size="xs" fw={600} c="var(--ink-3)" mb={4}>{t`Total`}</Text>
                 <AreaChart
-                  h={170}
-                  data={growthData}
-                  dataKey="bucket"
-                  curveType="monotone"
-                  withGradient
-                  withXAxis={false}
-                  {...statsChartProps}
-                  gridProps={statsGridProps}
-                  xAxisProps={growthXAxis}
-                  yAxisProps={growthYAxis}
-                  valueFormatter={growthMetric === 'size' ? formatBytes : undefined}
+                  h={170} data={growthData} dataKey="bucket" curveType="monotone" withGradient withXAxis={false} {...statsChartProps} gridProps={statsGridProps}
+                  xAxisProps={growthXAxis} yAxisProps={growthYAxis} valueFormatter={growthMetric === 'size' ? formatBytes : undefined}
                   series={[{ name: 'Total', label: t`Total`, color: statsSeriesColor.you }]}
                 />
-                <Text size="xs" fw={600} c="var(--ink-3)" mt="xs" mb={4}>
-                  {t`Added`}
-                </Text>
+                <Text size="xs" fw={600} c="var(--ink-3)" mt="xs" mb={4}>{t`Added`}</Text>
                 <BarChart
-                  h={110}
-                  data={growthData}
-                  dataKey="bucket"
-                  {...statsChartProps}
-                  gridProps={statsGridProps}
-                  xAxisProps={growthXAxis}
-                  yAxisProps={growthYAxis}
-                  valueFormatter={growthMetric === 'size' ? formatBytes : undefined}
-                  series={[{ name: 'Added', label: t`Added`, color: statsSeriesColor.you }]}
+                  h={110} data={growthData} dataKey="bucket" {...statsChartProps} gridProps={statsGridProps} xAxisProps={growthXAxis} yAxisProps={growthYAxis}
+                  valueFormatter={growthMetric === 'size' ? formatBytes : undefined} series={[{ name: 'Added', label: t`Added`, color: statsSeriesColor.you }]}
                 />
               </>
-            ) : (
-              <EmptyState compact mood="asleep" title={t`Nothing to show yet.`} />
-            )}
+            ) : (<EmptyState compact mood="asleep" title={t`Nothing to show yet.`} />)}
           </Panel>
-
           <Panel p="md" className={composition.length === 0 ? 'stats-panel-start' : undefined}>
             <PanelTitle icon={IconChartPie}>{t`Composition`}</PanelTitle>
-            {composition.length === 0 ? (
-              <EmptyState compact mood="asleep" title={t`No status, type or rating data yet.`} />
-            ) : (
+            {composition.length === 0 ? (<EmptyState compact mood="asleep" title={t`No status, type or rating data yet.`} />) : (
               <Stack gap="md" mt="xs">
-                {composition.map((part) => (
-                  <div key={part.key}>
-                    <Text size="xs" fw={600} c="var(--ink-3)" mb={6}>
-                      {part.label}
-                    </Text>
-                    <SplitBar items={part.items} />
-                  </div>
-                ))}
+                {composition.map((part) => (<div key={part.key}><Text size="xs" fw={600} c="var(--ink-3)" mb={6}> {part.label} </Text><SplitBar items={part.items} /></div>))}
               </Stack>
             )}
           </Panel>
         </div>
-
         <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg" className="stats-grid-start">
-          <Panel p="md">
-            <PanelTitle icon={IconCloudDownload}>{t`Sources`}</PanelTitle>
-            <SourceReliability sources={stats.bySource} reliability={stats.sourceReliability} />
-          </Panel>
-
+          <Panel p="md"><PanelTitle icon={IconCloudDownload}>{t`Sources`}</PanelTitle><SourceReliability sources={stats.bySource} reliability={stats.sourceReliability} /></Panel>
           <Panel p="md">
             <PanelTitle icon={IconDatabase}>{t`Biggest on disk`}</PanelTitle>
-            {stats.largest.length === 0 ? (
-              <EmptyState compact mood="asleep" title={t`Nothing downloaded yet.`} />
-            ) : (
+            {stats.largest.length === 0 ? (<EmptyState compact mood="asleep" title={t`Nothing downloaded yet.`} />) : (
               <ul className="stats-rows">
                 {stats.largest.map((s) => {
                   const share = biggestBytes > 0 ? s.bytes / biggestBytes : 0
@@ -307,13 +169,9 @@ export default function LibrarySection({ range }: StatsSectionProps) {
                     <li className="stats-row" key={s.seriesId}>
                       <SeriesThumb url={s.coverUrl} alt={s.title} seriesId={s.seriesId} />
                       <div style={{ minWidth: 0 }}>
-                        <div className="stats-row-title">
-                          <SeriesLink id={s.seriesId} title={s.title} />
-                        </div>
+                        <div className="stats-row-title"> <SeriesLink id={s.seriesId} title={s.title} /> </div>
                         <div className="stats-row-sub">{fileCount(s.files)}</div>
-                        <div className="stats-row-meter">
-                          <span style={{ width: `${share * 100}%` }} />
-                        </div>
+                        <div className="stats-row-meter"> <span style={{ width: `${share * 100}%` }} /> </div>
                       </div>
                       <div className="stats-row-value">{formatBytes(s.bytes)}</div>
                     </li>
@@ -321,7 +179,6 @@ export default function LibrarySection({ range }: StatsSectionProps) {
                 })}
               </ul>
             )}
-
             <div className="stats-panel-part">
               <PanelTitle order={4}>{t`Requests and monitoring`}</PanelTitle>
               <FigureStrip
@@ -333,35 +190,22 @@ export default function LibrarySection({ range }: StatsSectionProps) {
                     zero: resolved === 0,
                     tip: t`Requests resolved in the last 90 days.`,
                     hint:
-                      resolvedHours === null ? (
-                        <Trans>{requestsOpen} open</Trans>
-                      ) : (
+                      resolvedHours === null ? (<Trans>{requestsOpen} open</Trans>) : (
                         <Trans>
                           {requestsOpen} open, median {resolvedHours}h
                         </Trans>
                       ),
                   },
-                  {
-                    label: t`Monitor catches`,
-                    value: stats.monitorCatches,
-                    hint: t`New chapters fetched automatically, last 30 days.`,
-                  },
+                  { label: t`Monitor catches`, value: stats.monitorCatches, hint: t`New chapters fetched automatically, last 30 days.`, },
                 ]}
               />
             </div>
           </Panel>
         </SimpleGrid>
-
         {stats.topGenres.length > 0 && (
           <Panel p="md">
             <PanelTitle icon={IconTags}>{t`Genres in the library`}</PanelTitle>
-            <TagChips>
-              {stats.topGenres.map((g) => (
-                <TagChip key={g.name}>
-                  {g.name} {formatNumber(g.count)}
-                </TagChip>
-              ))}
-            </TagChips>
+            <TagChips> {stats.topGenres.map((g) => (<TagChip key={g.name}> {g.name} {formatNumber(g.count)} </TagChip>))} </TagChips>
           </Panel>
         )}
       </Stack>

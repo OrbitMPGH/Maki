@@ -8,20 +8,11 @@ import SeriesDetailPage from './SeriesDetailPage'
 
 const at = (id: number, query = '') => route('/series/:id', [`/series/${id}${query}`])
 const msw = (...h: Parameters<typeof seriesMsw>) => ({ msw: seriesMsw(...h) })
-const removedArchived = [
-  getJson('/series/:id', { ...archivedSeriesDto(1), chapterFileCount: 0, removedChapterCount: 142 }),
-  archivePreview({ redownloadableChapters: 142 }),
-]
-
-const meta = {
-  component: SeriesDetailPage,
-  tags: ['ai-generated'],
-  parameters: { layout: 'fullscreen', ...at(1), msw: seriesMsw() },
-} satisfies Meta<typeof SeriesDetailPage>
+const removedArchived = [getJson('/series/:id', { ...archivedSeriesDto(1), chapterFileCount: 0, removedChapterCount: 142 }), archivePreview({ redownloadableChapters: 142 })]
+const meta = { component: SeriesDetailPage, tags: ['ai-generated'], parameters: { layout: 'fullscreen', ...at(1), msw: seriesMsw() } } satisfies Meta<typeof SeriesDetailPage>
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Ongoing: Story = {
   play: async ({ canvas }) => {
     await seeRoles(canvas, 'heading', /Lanterns Over Kasumi/, 'Sources')
@@ -29,21 +20,15 @@ export const Ongoing: Story = {
     await waitFor(() => expect(canvas.getByRole('tab', { name: /details/i })).toHaveAttribute('aria-selected', 'true'))
   },
 }
-
 export const YourReading: Story = {
   play: async ({ canvas }) => { await seeRole(canvas, 'heading', 'Your reading'); await expect(canvas.getByText('11h 44m')).toBeVisible() },
 }
-
 export const NoReadingTimeRecorded: Story = {
-  parameters: at(2),
-  play: async ({ canvas }) => { await seeRole(canvas, 'heading', 'Metadata'); await noRole(canvas, 'heading', 'Your reading') },
+  parameters: at(2), play: async ({ canvas }) => { await seeRole(canvas, 'heading', 'Metadata'); await noRole(canvas, 'heading', 'Your reading') },
 }
-
 export const Completed: Story = {
-  parameters: at(2),
-  play: async ({ canvas }) => { await seeRole(canvas, 'heading', /The Ninth Kitchen/); await noText(canvas, /You've finished this/) },
+  parameters: at(2), play: async ({ canvas }) => { await seeRole(canvas, 'heading', /The Ninth Kitchen/); await noText(canvas, /You've finished this/) },
 }
-
 export const FinishedArchiveHint: Story = {
   parameters: { ...at(2), ...msw(getJson('/series/:id', hintedSeriesDto(2))) },
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -51,7 +36,6 @@ export const FinishedArchiveHint: Story = {
     await expect((await openDialog(canvas, userEvent, 'Archive', undefined, canvasElement)).getByRole('button', { name: 'Archive' })).toBeVisible()
   },
 }
-
 const ratingHintStory = (extra: (r: number | null) => object, playFn: (getRated: () => number | null) => Story['play']): Story => {
   let value: number | null = null
   return {
@@ -60,16 +44,12 @@ const ratingHintStory = (extra: (r: number | null) => object, playFn: (getRated:
       ...at(2),
       ...msw(
         getJson('/series/:id', () => ({ ...hintedSeriesDto(2), rating: value, rateHintEligible: value == null, ...extra(value) })),
-        http.put(api('/series/:id/rating'), async ({ request }) => {
-          value = ((await request.json()) as { rating: number | null }).rating
-          return HttpResponse.json({ rating: value })
-        }),
+        http.put(api('/series/:id/rating'), async ({ request }) => { value = ((await request.json()) as { rating: number | null }).rating; return HttpResponse.json({ rating: value }) }),
       ),
     },
     play: playFn(() => value),
   }
 }
-
 export const FinishedRateHint: Story = ratingHintStory(() => ({}), (getRated) => async ({ canvas, canvasElement, userEvent }) => {
   await seeText(canvas, "You've finished this. How was it?")
   await noText(canvas, "You've finished this. Archive it?")
@@ -79,7 +59,6 @@ export const FinishedRateHint: Story = ratingHintStory(() => ({}), (getRated) =>
   await clickBtn(bodyOf(canvasElement), userEvent, 'Undo')
   await waitFor(() => expect(getRated()).toBeNull())
 })
-
 export const FinishedSoFarRatedWithoutUndo: Story = ratingHintStory(
   (v) => ({ provisionalRating: v == null ? 6.5 : null }),
   (getRated) => async ({ canvas, canvasElement, userEvent }) => {
@@ -90,7 +69,6 @@ export const FinishedSoFarRatedWithoutUndo: Story = ratingHintStory(
     await noRole(body, 'button', 'Undo')
   },
 )
-
 let hintDismissed = false
 export const FinishedArchiveHintDismissed: Story = {
   beforeEach: () => { hintDismissed = false },
@@ -107,7 +85,6 @@ export const FinishedArchiveHintDismissed: Story = {
     await expect(hintDismissed).toBe(true)
   },
 }
-
 export const Archived: Story = {
   parameters: msw(getJson('/series/:id', archivedSeriesDto(1))),
   play: async ({ canvas, userEvent }) => {
@@ -122,14 +99,12 @@ export const Archived: Story = {
     }
   },
 }
-
 export const ArchivedRestoreAsksAboutFiles: Story = {
   parameters: msw(...removedArchived),
   play: async ({ canvas, canvasElement, userEvent }) => {
     await seeText(await openDialog(canvas, userEvent, 'Restore to library', undefined, canvasElement), 'Download the 142 removed chapters again?')
   },
 }
-
 export const ArchivedRestoreQueueError: Story = {
   parameters: msw(...removedArchived, postJson('/series/:id/restore', { queued: 0, queueError: 'Downloads are paused' })),
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -138,10 +113,8 @@ export const ArchivedRestoreQueueError: Story = {
     await seeText(bodyOf(canvasElement), /the removed chapters were not queued: Downloads are paused/)
   },
 }
-
 export const Hiatus: Story = { parameters: at(4) }
 export const Cancelled: Story = { parameters: at(12) }
-
 export const ManyUnreadChapters: Story = {
   parameters: at(3, '?tab=chapters'),
   play: async ({ canvas }) => {

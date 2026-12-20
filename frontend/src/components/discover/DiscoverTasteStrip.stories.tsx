@@ -4,12 +4,9 @@ import { getHang, getJson } from '../../../.storybook/mocks/api'
 import { discoverPage, tasteProfileEmpty } from '../../../.storybook/mocks/discover'
 import { DiscoverTasteStrip } from './DiscoverTasteStrip'
 
-const meta = {
-  component: DiscoverTasteStrip, tags: ['ai-generated'], parameters: { layout: 'padded', msw: discoverPage() },
-} satisfies Meta<typeof DiscoverTasteStrip>
+const meta = { component: DiscoverTasteStrip, tags: ['ai-generated'], parameters: { layout: 'padded', msw: discoverPage() } } satisfies Meta<typeof DiscoverTasteStrip>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = {
   play: async ({ canvas, canvasElement }) => {
     await waitFor(() => expect(canvas.getAllByText(/%$/).length).toBeGreaterThan(0))

@@ -7,12 +7,10 @@ import { RatingDumbbell } from './RatingDumbbell'
 
 const series = standingFor('rich').ratings!.series
 const meta = {
-  component: RatingDumbbell, tags: ['ai-generated'], parameters: { layout: 'padded' },
-  decorators: [(Story) => <Panel p="md" style={{ maxWidth: 560 }}><Story /></Panel>], args: { series },
+  component: RatingDumbbell, tags: ['ai-generated'], parameters: { layout: 'padded' }, decorators: [(Story) => <Panel p="md" style={{ maxWidth: 560 }}><Story /></Panel>], args: { series },
 } satisfies Meta<typeof RatingDumbbell>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = {
   play: async ({ canvas, userEvent }) => {
     await seeText(canvas, 'Snowfield Letters')

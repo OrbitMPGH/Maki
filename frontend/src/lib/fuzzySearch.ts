@@ -10,43 +10,20 @@
  * Only Latin, Greek and Cyrillic words of four letters or more get any budget: a short word or a
  * CJK title within one edit is a different word, and so is anything with a digit in it.
  */
-
-export interface PreparedTitle {
-  raw: string
-  spaced: string
-  compact: string
-  words: string[]
-  fuzzy: boolean
-}
-
-export interface PreparedQuery {
-  raw: string
-  spaced: string
-  compact: string
-  words: string[]
-}
-
+export interface PreparedTitle { raw: string; spaced: string; compact: string; words: string[]; fuzzy: boolean }
+export interface PreparedQuery { raw: string; spaced: string; compact: string; words: string[] }
 const NON_WORD = /[^\p{L}\p{N}]+/gu
 const MARKS = /\p{M}+/gu
 const FUZZY_SCRIPT = /^[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}]/u
 const FUZZY_WORD = /^[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}]+$/u
-// Below this, matching across word boundaries finds a near-miss in almost every long title.
 const MIN_COMPACT_FUZZY = 6
 
-function normalize(text: string): string {
-  return text.normalize('NFKD').replace(MARKS, '').toLocaleLowerCase().replace(NON_WORD, ' ').trim()
-}
+function normalize(text: string): string { return text.normalize('NFKD').replace(MARKS, '').toLocaleLowerCase().replace(NON_WORD, ' ').trim() }
 
 export function prepareTitle(title: string): PreparedTitle {
   const spaced = normalize(title)
   const words = spaced ? spaced.split(' ') : []
-  return {
-    raw: title.toLocaleLowerCase(),
-    spaced,
-    compact: words.join(''),
-    words,
-    fuzzy: words.some((w) => FUZZY_SCRIPT.test(w)),
-  }
+  return { raw: title.toLocaleLowerCase(), spaced, compact: words.join(''), words, fuzzy: words.some((w) => FUZZY_SCRIPT.test(w)) }
 }
 
 export function prepareQuery(query: string): PreparedQuery {
@@ -61,14 +38,8 @@ function budgetFor(word: string): number {
   return word.length < 8 ? 1 : 2
 }
 
-/**
- * Edit distance from `needle` to the closest substring of `hay` (or prefix, with `anchored`),
- * counting an adjacent swap as one edit. Gives up and returns `budget + 1` once every cell in a
- * column is past the budget.
- */
 function closestDistance(needle: string, hay: string, budget: number, anchored: boolean): number {
   const m = needle.length
-  // Three rows reused in turn rather than one allocated per column: this runs per title per keystroke.
   let prev2 = new Int32Array(m + 1)
   let prev = new Int32Array(m + 1)
   let cur = new Int32Array(m + 1)
@@ -80,9 +51,7 @@ function closestDistance(needle: string, hay: string, budget: number, anchored: 
     for (let i = 1; i <= m; i++) {
       const cost = needle[i - 1] === hay[j - 1] ? 0 : 1
       let value = Math.min(prev[i] + 1, cur[i - 1] + 1, prev[i - 1] + cost)
-      if (i > 1 && j > 1 && needle[i - 1] === hay[j - 2] && needle[i - 2] === hay[j - 1]) {
-        value = Math.min(value, prev2[i - 2] + 1)
-      }
+      if (i > 1 && j > 1 && needle[i - 1] === hay[j - 2] && needle[i - 2] === hay[j - 1]) { value = Math.min(value, prev2[i - 2] + 1) }
       cur[i] = value
       if (value < columnMin) columnMin = value
     }
@@ -108,36 +77,27 @@ function wordScore(word: string, title: PreparedTitle): number | null {
   return best
 }
 
-/** Whether `scoreTitle` would give 0, without any edit distance. */
 function plainMatch(query: PreparedQuery, title: PreparedTitle): boolean {
   if (title.raw.includes(query.raw)) return true
   if (query.spaced && title.spaced.includes(query.spaced)) return true
   if (query.compact && title.compact.includes(query.compact)) return true
   if (query.words.length === 0) return false
-  return query.words.every((word) =>
-    title.words.some((candidate) => candidate.startsWith(word) || (word.length >= 3 && candidate.includes(word))),
-  )
+  return query.words.every((word) => title.words.some((candidate) => candidate.startsWith(word) || (word.length >= 3 && candidate.includes(word))))
 }
 
-/** 0 for a plain match, a small positive number for a typo-tolerant one, null for no match. */
 export function scoreTitle(query: PreparedQuery, title: PreparedTitle): number | null {
   if (!query.raw) return 0
   if (title.raw.includes(query.raw)) return 0
   if (query.spaced && title.spaced.includes(query.spaced)) return 0
   if (query.compact && title.compact.includes(query.compact)) return 0
   if (query.words.length === 0) return null
-
   let total: number | null = 0
   for (const word of query.words) {
     const score = wordScore(word, title)
-    if (score === null) {
-      total = null
-      break
-    }
+    if (score === null) { total = null; break }
     total += score
   }
   if (total === 0) return 0
-
   if (title.fuzzy && query.compact.length >= MIN_COMPACT_FUZZY) {
     const budget = budgetFor(query.compact)
     if (budget > 0) {
@@ -148,7 +108,6 @@ export function scoreTitle(query: PreparedQuery, title: PreparedTitle): number |
   return total
 }
 
-/** Best score over several titles of one item (canonical, display, original, alt titles). */
 export function scoreTitles(query: PreparedQuery, titles: readonly PreparedTitle[]): number | null {
   let best: number | null = null
   for (const title of titles) {
@@ -165,15 +124,10 @@ export function scoreTitles(query: PreparedQuery, titles: readonly PreparedTitle
  * matches plainly, because a four-letter word is one edit away from half of any library.
  * Build `titlesOf` with `titleIndex` so titles are not re-normalised on every keystroke.
  */
-export function fuzzyFilter<T>(
-  items: readonly T[],
-  query: string,
-  titlesOf: (item: T) => readonly PreparedTitle[],
-): T[] {
+export function fuzzyFilter<T>(items: readonly T[], query: string, titlesOf: (item: T) => readonly PreparedTitle[]): T[] {
   const prepared = prepareQuery(query)
   if (!prepared.raw) return [...items]
   // Plain matches first, without any edit distance: most keystrokes have some, and then typo matches
-  // are not shown anyway.
   const exact = items.filter((item) => titlesOf(item).some((title) => plainMatch(prepared, title)))
   if (exact.length > 0) return exact
   const close: { item: T; score: number }[] = []
@@ -185,7 +139,6 @@ export function fuzzyFilter<T>(
   return close.filter((c) => c.score === best).map((c) => c.item)
 }
 
-/** Prepares each item's titles once, keyed by the item object, for repeated `fuzzyFilter` calls. */
 export function titleIndex<T extends object>(
   items: readonly T[],
   titles: (item: T) => readonly (string | null | undefined)[],

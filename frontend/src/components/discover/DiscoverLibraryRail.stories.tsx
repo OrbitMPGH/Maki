@@ -7,29 +7,22 @@ import { bodyOf, clickBtn, clickRole, isEnabled, noRole, rolePlay, seeRole, seeR
 import { DiscoverLibraryRail } from './DiscoverLibraryRail'
 
 const item = catalogueItem(0)
-const archivedSeries = () =>
-  getJson('/series', librarySeries.map((s) => (s.id === 1 ? { ...s, archivedAt: '2026-10-07T09:00:00Z', archivedByUserId: 1 } : s)))
+const archivedSeries = () => getJson('/series', librarySeries.map((s) => (s.id === 1 ? { ...s, archivedAt: '2026-10-07T09:00:00Z', archivedByUserId: 1 } : s)))
 const makeRequest = (overrides: Record<string, unknown>) => ({
-  id: 700, kind: 'NewSeries', status: 'Pending', userId: 2, requestedBy: 'reader', metadataProviderId: item.providerId,
-  seriesId: null, title: item.title, coverUrl: null, year: 2023, chapterStart: null, chapterEnd: null, note: null,
-  created: '2026-10-18T09:00:00Z', resolvedAt: null, resolvedBy: null, resolutionNote: null, queuedCount: null,
-  editedAt: null, editedBy: null, originalChapterStart: null, originalChapterEnd: null, ...overrides,
+  id: 700, kind: 'NewSeries', status: 'Pending', userId: 2, requestedBy: 'reader', metadataProviderId: item.providerId, seriesId: null, title: item.title,
+  coverUrl: null, year: 2023, chapterStart: null, chapterEnd: null, note: null, created: '2026-10-18T09:00:00Z', resolvedAt: null, resolvedBy: null,
+  resolutionNote: null, queuedCount: null, editedAt: null, editedBy: null, originalChapterStart: null, originalChapterEnd: null, ...overrides,
 })
-
 const meta = {
   component: DiscoverLibraryRail, tags: ['ai-generated'], beforeEach: resetTabState,
   args: {
     item, detail: detailFor(item.providerId), inLibrarySeriesId: null, onClose: fn(), addedFrom: 'recommendation',
-    rootFolders: [
-      { id: 1, path: '/library/manga', freeSpace: 412_000_000_000, accessible: true },
-      { id: 2, path: '/library/manhwa', freeSpace: 96_000_000_000, accessible: true },
-    ],
+    rootFolders: [{ id: 1, path: '/library/manga', freeSpace: 412_000_000_000, accessible: true }, { id: 2, path: '/library/manhwa', freeSpace: 96_000_000_000, accessible: true }],
   },
   decorators: [withMaxWidth(340)], parameters: { layout: 'padded', msw: discoverPage() },
 } satisfies Meta<typeof DiscoverLibraryRail>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const AdminAdd: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await clickBtn(canvas, userEvent, 'Add to library')
@@ -60,19 +53,10 @@ export const AddFails: Story = {
 export const InLibrary: Story = { args: { inLibrarySeriesId: 1 }, play: rolePlay('button', 'View in library') }
 export const InLibraryArchived: Story = {
   args: { inLibrarySeriesId: 1 }, parameters: { msw: discoverPage(archivedSeries()) },
-  play: async ({ canvas }) => {
-    await seeText(canvas, 'Archived')
-    await seeRoles(canvas, 'button', 'Restore', 'View series')
-    await noRole(canvas, 'button', 'View in library')
-  },
+  play: async ({ canvas }) => { await seeText(canvas, 'Archived'); await seeRoles(canvas, 'button', 'Restore', 'View series'); await noRole(canvas, 'button', 'View in library') },
 }
 export const AddRunsIntoArchivedCopy: Story = {
-  parameters: {
-    msw: discoverPage(
-      postJson('/series', { code: 'error.series.archivedExists', error: 'This series is archived. Restore it instead.', seriesId: 1 }, 409),
-      archivedSeries(),
-    ),
-  },
+  parameters: { msw: discoverPage(postJson('/series', { code: 'error.series.archivedExists', error: 'This series is archived. Restore it instead.', seriesId: 1 }, 409), archivedSeries()) },
   play: async ({ canvas, userEvent }) => {
     await clickBtn(canvas, userEvent, 'Add to library')
     await seeText(canvas, 'Archived')
@@ -91,16 +75,12 @@ export const ReaderRequest: Story = {
     await seeText(bodyOf(canvasElement), /Requested The Salt Cartographer/)
   },
 }
-export const AlreadyRequested: Story = {
-  parameters: { auth: 'reader', msw: discoverPage(getJson('/requests', [makeRequest({})])) },
-  play: textPlay('Requested'),
-}
+export const AlreadyRequested: Story = { parameters: { auth: 'reader', msw: discoverPage(getJson('/requests', [makeRequest({})])) }, play: textPlay('Requested') }
 export const RequestRejected: Story = {
   parameters: {
     auth: 'reader',
     msw: discoverPage(getJson('/requests', [makeRequest({
-      id: 690, status: 'Rejected', created: '2026-10-10T09:00:00Z',
-      resolvedAt: '2026-10-11T09:00:00Z', resolvedBy: 'maki', resolutionNote: 'Already covered by another source',
+      id: 690, status: 'Rejected', created: '2026-10-10T09:00:00Z', resolvedAt: '2026-10-11T09:00:00Z', resolvedBy: 'maki', resolutionNote: 'Already covered by another source',
     })])),
   },
   play: textPlay(/Your last request was rejected/),

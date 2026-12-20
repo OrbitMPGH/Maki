@@ -1,63 +1,34 @@
-<#
-.SYNOPSIS
-  Builds the .release-test/template/config template for docs/release-checklist.md.
-.PARAMETER CatalogueFrom
-  Optional path to an existing mangabaka.db to copy instead of downloading.
-#>
 [CmdletBinding()]
 param(
-  [string]$Image = "ghcr.io/orbitmpgh/maki:latest",
-  [int]$Port = 8995,
-  [string]$Username = "admin",
-  [string]$Password = "maki-release-test",
-  [string]$CatalogueFrom,
-  [int]$TimeoutMinutes = 90
+  [string]$Image = "ghcr.io/orbitmpgh/maki:latest", [int]$Port = 8995, [string]$Username = "admin",
+  [string]$Password = "maki-release-test", [string]$CatalogueFrom, [int]$TimeoutMinutes = 90
 )
-
 $ErrorActionPreference = "Stop"
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
-$work = Join-Path $repoRoot ".release-test"
-$template = Join-Path $work "template"
-$staging = Join-Path $work "seeding"
-$container = "maki-seed"
-$base = "http://localhost:$Port"
+$work = Join-Path $repoRoot ".release-test"; $template = Join-Path $work "template"; $staging = Join-Path $work "seeding"
+$container = "maki-seed"; $base = "http://localhost:$Port"
 
-function Invoke-Docker {
-  & docker @args
-  if ($LASTEXITCODE -ne 0) { throw "docker $($args -join ' ') failed with exit code $LASTEXITCODE" }
-}
-
+function Invoke-Docker { & docker @args; if ($LASTEXITCODE -ne 0) { throw "docker $($args -join ' ') failed with exit code $LASTEXITCODE" } }
 function Invoke-Maki([string]$Method, [string]$Path, $Body) {
   $headers = @{}
   $xsrf = $session.Cookies.GetCookies($base) | Where-Object Name -eq "XSRF-TOKEN" | Select-Object -First 1
   if ($xsrf) { $headers["X-XSRF-TOKEN"] = [Uri]::UnescapeDataString($xsrf.Value) }
   $params = @{ Method = $Method; Uri = "$base/api/v1/$Path"; WebSession = $session; Headers = $headers; UseBasicParsing = $true }
   if ($null -ne $Body) { $params.ContentType = "application/json"; $params.Body = ($Body | ConvertTo-Json -Compress) }
-  $response = Invoke-WebRequest @params
-  if ($response.Content) { return $response.Content | ConvertFrom-Json }
+  $r = Invoke-WebRequest @params; if ($r.Content) { return $r.Content | ConvertFrom-Json }
 }
 
-& docker info *> $null
-if ($LASTEXITCODE -ne 0) { throw "Docker is not running. Start Docker Desktop and try again." }
+& docker info *> $null; if ($LASTEXITCODE -ne 0) { throw "Docker is not running. Start Docker Desktop and try again." }
 if (& docker ps -aq --filter "name=^/$container$") { & docker rm -f $container | Out-Null }
 if (Test-Path $staging) { Remove-Item -Recurse -Force $staging }
 foreach ($dir in "config", "library", "import") { New-Item -ItemType Directory -Force (Join-Path $staging $dir) | Out-Null }
-
-if ($CatalogueFrom) {
-  Write-Host "Copying catalogue from $CatalogueFrom"
-  Copy-Item (Resolve-Path $CatalogueFrom) (Join-Path $staging "config\mangabaka.db")
-}
-
-Write-Host "Pulling $Image"
-& docker pull $Image | Out-Null
+if ($CatalogueFrom) { Write-Host "Copying catalogue from $CatalogueFrom"; Copy-Item (Resolve-Path $CatalogueFrom) (Join-Path $staging "config\mangabaka.db") }
+Write-Host "Pulling $Image"; & docker pull $Image | Out-Null
 $version = ((& docker image inspect $Image --format '{{json .Config.Labels}}') | ConvertFrom-Json).'org.opencontainers.image.version'
-
 Write-Host "Starting $container on $base"
-Invoke-Docker run -d --name $container -p "${Port}:8990" `
-  -v "$(Join-Path $staging 'config'):/config" -v "$(Join-Path $staging 'library'):/library" -v "$(Join-Path $staging 'import'):/import" $Image | Out-Null
+Invoke-Docker run -d --name $container -p "${Port}:8990" -v "$(Join-Path $staging 'config'):/config" -v "$(Join-Path $staging 'library'):/library" -v "$(Join-Path $staging 'import'):/import" $Image | Out-Null
 
-$session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
-$deadline = (Get-Date).AddMinutes(5)
+$session = New-Object Microsoft.PowerShell.Commands.WebRequestSession; $deadline = (Get-Date).AddMinutes(5)
 while ($true) {
   try { Invoke-WebRequest "$base/api/v1/auth/me" -WebSession $session -UseBasicParsing | Out-Null; break } catch {
     if ($_.Exception.Response) { break }
@@ -65,7 +36,6 @@ while ($true) {
     Start-Sleep -Seconds 2
   }
 }
-
 Write-Host "Creating admin account '$Username'"
 Invoke-Maki POST "auth/setup" @{ username = $Username; password = $Password; displayName = "Release Test" } | Out-Null
 Invoke-Maki GET "auth/me" | Out-Null
@@ -73,49 +43,29 @@ foreach ($path in "/library", "/import") { Invoke-Maki POST "rootfolder" @{ path
 Invoke-Maki PUT "settings/setup" @{ completed = $true } | Out-Null
 
 Write-Host "Waiting for the catalogue, model and recommendation index (up to $TimeoutMinutes minutes)"
-$deadline = (Get-Date).AddMinutes($TimeoutMinutes)
-$ready = $false; $last = ""
+$deadline = (Get-Date).AddMinutes($TimeoutMinutes); $ready = $false; $last = ""
 while ((Get-Date) -lt $deadline) {
   $index = Invoke-Maki GET "settings/recommendations"
   $ready = $index.dumpPresent -and $index.modelPresent -and $index.vectorCount -gt 0 -and -not $index.running -and -not $index.modelSwitching
   if ($ready) { break }
-  if ($index.dumpPresent -and $index.vectorCount -gt 0 -and -not $index.modelPresent -and -not $index.modelSwitching) {
-    Invoke-Maki POST "recommendations/discover/search" @{ query = "a wandering swordsman"; limit = 1 } | Out-Null
-    continue
-  }
+  if ($index.dumpPresent -and $index.vectorCount -gt 0 -and -not $index.modelPresent -and -not $index.modelSwitching) { Invoke-Maki POST "recommendations/discover/search" @{ query = "a wandering swordsman"; limit = 1 } | Out-Null; continue }
   $missing = @()
   if (-not $index.dumpPresent) { $missing += "catalogue" }
   if (-not $index.modelPresent -or $index.modelSwitching) { $missing += "model" }
   if ($index.vectorCount -eq 0 -or $index.running) { $missing += "index ($($index.phase))" }
   if ($index.modelSwitchError) { $missing += "model error: $($index.modelSwitchError)" }
-  $line = $missing -join ", "
-  if ($line -ne $last) { Write-Host ("  {0:HH:mm:ss} waiting on: {1}" -f (Get-Date), $line); $last = $line }
+  $line = $missing -join ", "; if ($line -ne $last) { Write-Host ("  {0:HH:mm:ss} waiting on: {1}" -f (Get-Date), $line); $last = $line }
   Start-Sleep -Seconds 15
 }
 if (-not $ready) { Write-Warning "Timed out; the template is saved anyway and the missing parts will download on first start." }
-
 foreach ($artifact in "co-graph", "co-read", "reader-cohorts", "taste-vectors") {
-  try {
-    $result = Invoke-Maki POST "settings/recommendations/$artifact/download"
-    if ($result.installed) { Write-Host "  $artifact installed" } else { Write-Warning "$artifact not installed: $($result.reason)" }
-  } catch { Write-Warning "$artifact download failed: $($_.Exception.Message)" }
+  try { $r = Invoke-Maki POST "settings/recommendations/$artifact/download"; if ($r.installed) { Write-Host "  $artifact installed" } else { Write-Warning "$artifact not installed: $($r.reason)" } }
+  catch { Write-Warning "$artifact download failed: $($_.Exception.Message)" }
 }
-
-Write-Host "Stopping $container"
-Invoke-Docker stop -t 120 $container | Out-Null
-Invoke-Docker rm $container | Out-Null
-
-foreach ($dir in "logs", "backups") {
-  $path = Join-Path $staging "config\$dir"
-  if (Test-Path $path) { Remove-Item -Recurse -Force $path }
-}
-
-$target = Join-Path $template "config"
-if (Test-Path $target) { Remove-Item -Recurse -Force $target }
-New-Item -ItemType Directory -Force $template | Out-Null
-Move-Item (Join-Path $staging "config") $target
-Remove-Item -Recurse -Force $staging
-
+Write-Host "Stopping $container"; Invoke-Docker stop -t 120 $container | Out-Null; Invoke-Docker rm $container | Out-Null
+foreach ($dir in "logs", "backups") { $p = Join-Path $staging "config\$dir"; if (Test-Path $p) { Remove-Item -Recurse -Force $p } }
+$target = Join-Path $template "config"; if (Test-Path $target) { Remove-Item -Recurse -Force $target }
+New-Item -ItemType Directory -Force $template | Out-Null; Move-Item (Join-Path $staging "config") $target; Remove-Item -Recurse -Force $staging
 @"
 Config template for docs/release-checklist.md, made by scripts/release-test/seed-config.ps1.
 

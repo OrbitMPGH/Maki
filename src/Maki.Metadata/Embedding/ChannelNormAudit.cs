@@ -1,13 +1,10 @@
 namespace Maki.Metadata.Embedding;
 
-public sealed class ChannelNormAudit
-{
+public sealed class ChannelNormAudit {
     public ChannelStats Graph { get; } = new("graph");
     public ChannelStats CoRead { get; } = new("coread");
     public ChannelStats Ease { get; } = new("ease");
-
-    public sealed class ChannelStats(string name)
-    {
+    public sealed class ChannelStats(string name) {
         public string Name { get; } = name;
         public int ActiveRequests { get; set; }
         public int EligiblePositiveRequests { get; set; }

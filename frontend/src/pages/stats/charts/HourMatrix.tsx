@@ -6,17 +6,11 @@ import { formatHour, weekdayName } from '../../../format'
 const HOURS = Array.from({ length: 24 }, (_, h) => h)
 const WEEKDAYS = Array.from({ length: 7 }, (_, d) => d)
 
-/**
- * Weekday-by-hour heat grid. `secondsByWeekdayHour` is 168 buckets, Monday first, index
- * `weekday * 24 + hour`. Intensity is a `color-mix` of `--brand` into `--surface-2` rather than a
- * fixed palette, so it tracks the theme's own brand colour instead of a hardcoded scale.
- */
 export function HourMatrix({ secondsByWeekdayHour }: { secondsByWeekdayHour: number[] }) {
   const { t } = useLingui()
   const max = Math.max(1, ...secondsByWeekdayHour)
   const gridRef = useRef<HTMLDivElement>(null)
   const [focusedIndex, setFocusedIndex] = useState(0)
-
   const onCellKeyDown = (day: number, hour: number, e: KeyboardEvent<HTMLSpanElement>) => {
     let nextDay = day
     let nextHour = hour
@@ -32,24 +26,16 @@ export function HourMatrix({ secondsByWeekdayHour }: { secondsByWeekdayHour: num
     setFocusedIndex(nextIdx)
     gridRef.current?.querySelector<HTMLElement>(`[data-cell-index="${nextIdx}"]`)?.focus()
   }
-
   return (
     <div className="stats-matrix-scroll">
       <div ref={gridRef} className="stats-matrix" role="grid" aria-label={t`Reading time by weekday and hour`}>
         <div role="row" className="stats-matrix-row">
-          {/* The corner over the weekday names: an empty header, so each hour lines up with its column. */}
           <span role="columnheader" className="stats-matrix-label" />
-          {HOURS.map((hour) => (
-            <span key={hour} role="columnheader" aria-label={formatHour(hour)} className="stats-matrix-hour">
-              {hour % 6 === 0 ? formatHour(hour) : ''}
-            </span>
-          ))}
+          {HOURS.map((hour) => (<span key={hour} role="columnheader" aria-label={formatHour(hour)} className="stats-matrix-hour">{hour % 6 === 0 ? formatHour(hour) : ''}</span>))}
         </div>
         {WEEKDAYS.map((day) => (
           <div key={day} role="row" className="stats-matrix-row">
-            <span role="rowheader" className="stats-matrix-label">
-              {weekdayName(day, 'short')}
-            </span>
+            <span role="rowheader" className="stats-matrix-label"> {weekdayName(day, 'short')} </span>
             {HOURS.map((hour) => {
               const cellIndex = day * 24 + hour
               const seconds = secondsByWeekdayHour[cellIndex] ?? 0
@@ -60,20 +46,9 @@ export function HourMatrix({ secondsByWeekdayHour }: { secondsByWeekdayHour: num
               const tip = t`${weekday} ${hourLabel}: ${minutes} min`
               return (
                 <span
-                  key={hour}
-                  role="gridcell"
-                  className="stats-matrix-cell"
-                  data-cell-index={cellIndex}
-                  tabIndex={cellIndex === focusedIndex ? 0 : -1}
-                  aria-label={tip}
-                  data-tip={tip}
-                  onFocus={() => setFocusedIndex(cellIndex)}
-                  onKeyDown={(e) => onCellKeyDown(day, hour, e)}
-                  style={
-                    seconds > 0
-                      ? { background: `color-mix(in srgb, var(--brand) ${share}%, var(--surface-2))` }
-                      : undefined
-                  }
+                  key={hour} role="gridcell" className="stats-matrix-cell" data-cell-index={cellIndex} tabIndex={cellIndex === focusedIndex ? 0 : -1}
+                  aria-label={tip} data-tip={tip} onFocus={() => setFocusedIndex(cellIndex)} onKeyDown={(e) => onCellKeyDown(day, hour, e)}
+                  style={ seconds > 0 ? { background: `color-mix(in srgb, var(--brand) ${share}%, var(--surface-2))` } : undefined }
                 />
               )
             })}

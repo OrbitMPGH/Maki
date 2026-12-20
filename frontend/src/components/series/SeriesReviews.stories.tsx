@@ -8,21 +8,13 @@ import { SeriesReviews } from './SeriesReviews'
 
 const PATH = '/recommendations/reviews'
 const data: SeriesReviewsData = { reviews, quickTakes, unavailable: [] }
-const meta = {
-  component: SeriesReviews, tags: ['ai-generated'],
-  args: { ids: { malId: 10201, aniListId: 20201, kitsuId: 30201 } },
-  parameters: { msw: [getJson(PATH, data)] },
-} satisfies Meta<typeof SeriesReviews>
+const meta = { component: SeriesReviews, tags: ['ai-generated'], args: { ids: { malId: 10201, aniListId: 20201, kitsuId: 30201 } }, parameters: { msw: [getJson(PATH, data)] } } satisfies Meta<typeof SeriesReviews>
 export default meta
-
 type Story = StoryObj<typeof meta>
 type PlayCtx = Parameters<NonNullable<Story['play']>>[0]
 const open = (ctx: PlayCtx) => openDialog(ctx.canvas, ctx.userEvent, 'Reviews', undefined, ctx.canvasElement)
 const seeVisible = async (d: Scope, text: TextMatch) => { const el = await d.findByText(text); await waitFor(() => expect(el).toBeVisible()) }
-const shows = (text: TextMatch, msw: ReturnType<typeof getJson>): Story => ({
-  parameters: { msw: [msw] }, play: async (ctx) => { await seeVisible(await open(ctx), text) },
-})
-
+const shows = (text: TextMatch, msw: ReturnType<typeof getJson>): Story => ({ parameters: { msw: [msw] }, play: async (ctx) => { await seeVisible(await open(ctx), text) } })
 export const OpensDialogWithReviews: Story = {
   play: async (ctx) => {
     const d = await open(ctx)

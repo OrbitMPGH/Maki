@@ -6,16 +6,10 @@ import { settingsMsw } from '../../../.storybook/mocks/settings'
 import { clickBtn, openDialog, seeRole, seeText, withMaxWidth } from '../../../.storybook/storyHelpers'
 import { LogsSection } from './LogsSection'
 
-const meta = {
-  component: LogsSection,
-  tags: ['ai-generated'],
-  parameters: { layout: 'padded', msw: settingsMsw() },
-  decorators: [withMaxWidth(860)],
-} satisfies Meta<typeof LogsSection>
+const meta = { component: LogsSection, tags: ['ai-generated'], parameters: { layout: 'padded', msw: settingsMsw() }, decorators: [withMaxWidth(860)] } satisfies Meta<typeof LogsSection>
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Card: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const keep = await canvas.findByRole('textbox', { name: 'Files to keep' })

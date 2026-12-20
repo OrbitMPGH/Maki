@@ -7,8 +7,7 @@ import { invalidateInitialize } from '../api/client'
 import { LoginPage } from './LoginPage'
 
 const initPayload = (signInCovers: boolean, localLoginRestricted: boolean) => ({
-  apiRoot: '/api/v1', setupNeeded: false, signInCovers,
-  oidc: { enabled: true, displayName: 'Authentik', localLoginRestricted },
+  apiRoot: '/api/v1', setupNeeded: false, signInCovers, oidc: { enabled: true, displayName: 'Authentik', localLoginRestricted },
 })
 const resetInit = () => { invalidateInitialize(); return () => invalidateInitialize() }
 async function submitLogin(canvas: Scope, user: ClickUser & { type: (el: Element, text: string) => Promise<void> }, password: string) {
@@ -16,15 +15,12 @@ async function submitLogin(canvas: Scope, user: ClickUser & { type: (el: Element
   await user.type(await canvas.findByLabelText(/password/i, { selector: 'input' }), password)
   await clickBtn(canvas, user, /^sign in$/i)
 }
-
 const meta = {
-  component: LoginPage, tags: ['ai-generated'],
-  parameters: { layout: 'fullscreen', auth: 'signedOut', ...route('/') },
+  component: LoginPage, tags: ['ai-generated'], parameters: { layout: 'fullscreen', auth: 'signedOut', ...route('/') },
   beforeEach: () => { try { localStorage.removeItem('auth-art') } catch { /* storage unavailable */ } },
 } satisfies Meta<typeof LoginPage>
 export default meta
 type Story = StoryObj<typeof meta>
-
 export const Default: Story = {
   play: async ({ canvas, canvasElement }) => {
     await seeRole(canvas, 'link', /continue with authentik/i)
@@ -53,8 +49,7 @@ export const TwoFactor: Story = {
 }
 export const SsoFailed: Story = { parameters: route('/?ssoError=access_denied'), play: rolePlay('alert') }
 export const WithLibraryCovers: Story = {
-  parameters: { msw: [http.get('/initialize.json', () => HttpResponse.json(initPayload(true, false)))] },
-  beforeEach: resetInit,
+  parameters: { msw: [http.get('/initialize.json', () => HttpResponse.json(initPayload(true, false)))] }, beforeEach: resetInit,
   play: async ({ canvasElement }) => { await waitFor(() => expect(canvasElement.querySelector('.auth-frame')).toHaveAttribute('data-art', 'covers')) },
 }
 export const PasswordRestricted: Story = {

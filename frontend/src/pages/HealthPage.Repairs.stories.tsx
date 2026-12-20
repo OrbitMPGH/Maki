@@ -7,17 +7,10 @@ import { damagedIndexedDetail, groupOperations, groupRows, manyFailedDeletions, 
 import { bodyOf, clickBtn, clickRole, dialogOf, isDisabled, isEnabled, noRole, noText, openDialog, phoneViewport, route, seeRole, seeText, textPlay, withAfterSignIn, type ClickUser, type Scope } from '../../.storybook/storyHelpers'
 import HealthPage from './HealthPage'
 
-const meta = {
-  title: 'Pages/HealthPage/Repairs',
-  component: HealthPage,
-  tags: ['ai-generated'],
-  decorators: [withAfterSignIn],
-  parameters: { layout: 'fullscreen', ...route('/health', ['/health']) },
-} satisfies Meta<typeof HealthPage>
+const meta = { title: 'Pages/HealthPage/Repairs', component: HealthPage, tags: ['ai-generated'], decorators: [withAfterSignIn], parameters: { layout: 'fullscreen', ...route('/health', ['/health']) } } satisfies Meta<typeof HealthPage>
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 const tab = (name: string) => route('/health', [`/health?tab=${name}`])
 const fileReview = (detail: FileDetail) => ({ ...tab('files'), msw: [getJson('/health/files/:id', detail)] })
 const emptyList = { items: [], total: 0 }
@@ -33,7 +26,6 @@ const reviewTextStory = (idx: number, parameters: Story['parameters'], text: str
     await waitFor(async () => expect(await bodyOf(canvasElement).findByText(text)).toBeVisible())
   },
 })
-
 export const ReviewMissingArchive: Story = {
   parameters: tab('files'),
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -45,7 +37,6 @@ export const ReviewMissingArchive: Story = {
     await waitFor(async () => expect(await dialog.findByRole('button', { name: 'Review record removal' })).toBeVisible())
   },
 }
-
 export const ReviewMissingClearRecord: Story = {
   parameters: tab('files'),
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -61,7 +52,6 @@ export const ReviewMissingClearRecord: Story = {
     await waitFor(() => expect(body.queryByRole('dialog', { name: 'Review archive' })).toBeNull())
   },
 }
-
 export const ReviewMissingClearRecordFails: Story = {
   parameters: { ...tab('files'), msw: [failApi('post', '/health/deletions', 409, 'The file changed since it was read')] },
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -72,7 +62,6 @@ export const ReviewMissingClearRecordFails: Story = {
     await seeText(dialog, 'The file changed since it was read')
   },
 }
-
 export const ReviewEscapeClosesOnlyTheConfirm: Story = {
   parameters: tab('files'),
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -86,7 +75,6 @@ export const ReviewEscapeClosesOnlyTheConfirm: Story = {
     await waitFor(() => expect(body.queryByRole('dialog', { name: 'Review archive' })).toBeNull())
   },
 }
-
 export const ReviewMissingFoundElsewhere: Story = {
   parameters: fileReview(missingMovedDetail),
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -96,7 +84,6 @@ export const ReviewMissingFoundElsewhere: Story = {
     await waitFor(() => expect(bodyOf(canvasElement).queryByRole('dialog', { name: 'Review archive' })).toBeNull())
   },
 }
-
 export const ReviewMissingNameOnly: Story = {
   parameters: fileReview(missingWeakDetail),
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -110,7 +97,6 @@ export const ReviewMissingNameOnly: Story = {
     await expect(confirm.getByRole('button', { name: /^Relink / })).toBeVisible()
   },
 }
-
 export const ReviewDamagedIndexedOnly: Story = {
   parameters: fileReview(damagedIndexedDetail),
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -120,7 +106,6 @@ export const ReviewDamagedIndexedOnly: Story = {
     await seeRole(bodyOf(canvasElement), 'dialog', 'Review operation')
   },
 }
-
 export const ReviewSizeMismatch: Story = {
   parameters: fileReview(sizeMismatchDetail),
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -131,7 +116,6 @@ export const ReviewSizeMismatch: Story = {
     await waitFor(() => expect(update).toBeEnabled())
   },
 }
-
 export const ReviewUnreadable: Story = {
   parameters: fileReview(unreadableDetail),
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -140,7 +124,6 @@ export const ReviewUnreadable: Story = {
     await waitFor(async () => expect((await dialog.findAllByRole('button', { name: 'Rescan' }))[0]).toBeVisible())
   },
 }
-
 export const ReviewUnlinkedWithoutSeries: Story = reviewTextStory(1, fileReview(unlinkedNoSeries), /not inside any series folder in its root/)
 export const ReviewUnrecognizedName: Story = reviewTextStory(1, fileReview(unlinkedUnrecognized), /carries no chapter or volume number/)
 export const ReviewLoadFailed: Story = reviewTextStory(0, { ...tab('files'), msw: [getFail('/health/files/:id', 404, 'That archive is no longer in the inventory')] }, 'That archive is no longer in the inventory')
@@ -148,7 +131,6 @@ export const RepairsTab: Story = { parameters: tab('repairs'), play: textPlay('L
 export const RepairsEmpty: Story = { parameters: { ...tab('repairs'), msw: [getJson('/health/operations', emptyList)] }, play: textPlay('No repairs or deletions requested') }
 export const HistoryTab: Story = { parameters: tab('history'), play: textPlay('Index scan 6 finished: 6200 files, 3 new findings', 'Status change') }
 export const HistoryEmpty: Story = { parameters: { ...tab('history'), msw: [getJson('/health/history', emptyList)] }, play: textPlay('Nothing in the history yet') }
-
 export const RepairsManyFailures: Story = {
   parameters: {
     ...tab('repairs'),
@@ -169,14 +151,11 @@ export const RepairsManyFailures: Story = {
     await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Details' })).toHaveLength(100))
   },
 }
-
 export const RepairsLastPageEmptied: Story = {
   parameters: {
     ...tab('repairs'),
     msw: [http.get(api('/health/operations'), ({ request }) =>
-      new URL(request.url).searchParams.get('page') === '2'
-        ? HttpResponse.json({ items: [], total: PAGE_ONE })
-        : HttpResponse.json({ ...groupOperations(manyFailedDeletions), total: PAGE_ONE + 1 }),
+      new URL(request.url).searchParams.get('page') === '2' ? HttpResponse.json({ items: [], total: PAGE_ONE }) : HttpResponse.json({ ...groupOperations(manyFailedDeletions), total: PAGE_ONE + 1 }),
     )],
   },
   play: async ({ canvas, userEvent }) => {
@@ -186,7 +165,6 @@ export const RepairsLastPageEmptied: Story = {
     await noText(canvas, 'No repairs or deletions requested')
   },
 }
-
 export const ReviewReplacement: Story = {
   parameters: tab('repairs'),
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -198,7 +176,6 @@ export const ReviewReplacement: Story = {
     await isEnabled(dialog, 'button', 'Apply replacement')
   },
 }
-
 export const ReviewDeletion: Story = {
   parameters: tab('repairs'),
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -207,7 +184,6 @@ export const ReviewDeletion: Story = {
     await waitFor(() => expect(dialog.getByRole('button', { name: 'Cancel operation' })).toBeVisible())
   },
 }
-
 export const ReviewDeletionWithRelink: Story = {
   parameters: { ...tab('repairs'), msw: [getJson('/health/operations/:id', relinkDeleteDetail)] },
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -216,7 +192,6 @@ export const ReviewDeletionWithRelink: Story = {
     await expect(dialog.queryByText(/Wanted chapters may be downloaded again/)).not.toBeInTheDocument()
   },
 }
-
 export const HistoryOnPhone: Story = {
   parameters: {
     ...tab('history'),

@@ -8,7 +8,7 @@ import { ImportPlanModal } from './ImportPlanModal'
 
 type PlanItem = { folderName: string; metadataProviderId: string }
 const planMsw = (build: (items: PlanItem[]) => unknown) => [
-  http.post(api('/libraryimport/plan'), async ({ request }) => HttpResponse.json(build(((await request.json()) as { items: PlanItem[] }).items))),
+  http.post(api('/libraryimport/plan'), async ({ request }) => HttpResponse.json(build(((await request.json()) as { items: PlanItem[] }).items) as never)),
 ]
 const bodyText = (...t: TextMatch[]) => async ({ canvasElement }: { canvasElement: HTMLElement }) => { await seeText(bodyOf(canvasElement), ...t) }
 const meta = {
@@ -18,7 +18,6 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 const dlg = (el: HTMLElement) => dialogOf('Import preview', el)
-
 export const MixedPlan: Story = {
   play: async ({ canvasElement }) => { await seeText(await dlg(canvasElement), '3 CBZs built', 'The folder holds no readable comic files.', /read off the file names until sources are found/, '2 files are left out') },
 }
@@ -35,13 +34,9 @@ export const ArchivedSeriesRestore: Story = {
     await waitFor(() => expect(body.queryByText('In library')).not.toBeInTheDocument())
   },
 }
-export const PlanFailed: Story = {
-  parameters: { msw: [failApi('post', '/libraryimport/plan', 500, 'The root folder is not readable')] },
-  play: bodyText('The root folder is not readable'),
-}
+export const PlanFailed: Story = { parameters: { msw: [failApi('post', '/libraryimport/plan', 500, 'The root folder is not readable')] }, play: bodyText('The root folder is not readable') }
 export const Loading: Story = {
-  parameters: { msw: [http.post(api('/libraryimport/plan'), neverResolve)] },
-  play: async ({ canvasElement }) => { await seeRole(bodyOf(canvasElement), 'dialog', 'Import preview') },
+  parameters: { msw: [http.post(api('/libraryimport/plan'), neverResolve)] }, play: async ({ canvasElement }) => { await seeRole(bodyOf(canvasElement), 'dialog', 'Import preview') },
 }
 export const LargeImport: Story = {
   args: { items: Array.from({ length: 30 }, (_, n) => ({ folderName: n === 1 ? 'Moth Orchard' : `Starlit Ferry ${String(n + 1).padStart(2, '0')}`, metadataProviderId: `mb-${30100 + n}` })) },

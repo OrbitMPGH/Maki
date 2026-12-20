@@ -18,19 +18,11 @@ function RailOverStrip({ urls, active, strip }: { urls: string[]; active: boolea
     </div>
   )
 }
-
-const meta = {
-  component: RailOverStrip,
-  tags: ['ai-generated'],
-  parameters: { layout: 'fullscreen' },
-  args: { urls: pageUrlsFor(3040, 40), active: true },
-} satisfies Meta<typeof RailOverStrip>
+const meta = { component: RailOverStrip, tags: ['ai-generated'], parameters: { layout: 'fullscreen' }, args: { urls: pageUrlsFor(3040, 40), active: true } } satisfies Meta<typeof RailOverStrip>
 
 export default meta
 type Story = StoryObj<typeof meta>
-
 const scroller = (el: HTMLElement) => el.querySelector<HTMLElement>('.reader-surface')!
-
 export const Active: Story = {
   play: async ({ canvas, canvasElement }) => {
     const rail = await canvas.findByRole('slider', { name: 'Chapter progress' })
@@ -38,16 +30,12 @@ export const Active: Story = {
     await waitFor(() => expect(canvasElement.querySelector('.reader-continuous')).toHaveAttribute('data-shaped'))
     rail.focus()
     await userEvent.keyboard('{End}')
-    await waitFor(() => {
-      const v = scroller(canvasElement)
-      expect(v.scrollHeight - v.scrollTop - v.clientHeight).toBeLessThan(2)
-    })
+    await waitFor(() => { const v = scroller(canvasElement); expect(v.scrollHeight - v.scrollTop - v.clientHeight).toBeLessThan(2) })
     await waitFor(() => expect(rail.style.getPropertyValue('--rail-progress')).toBe('100%'))
     await userEvent.keyboard('{Home}')
     await waitFor(() => expect(scroller(canvasElement).scrollTop).toBe(0))
   },
 }
-
 export const Reading: Story = {
   args: { active: false },
   play: async ({ canvas, canvasElement }) => {
@@ -60,7 +48,6 @@ export const Reading: Story = {
     await waitFor(() => expect(Number(rail.getAttribute('aria-valuenow'))).toBeGreaterThan(10))
   },
 }
-
 export const TallSlices: Story = {
   args: { urls: Array.from({ length: 5 }, (_, i) => `/mock/strip/tall/${i + 1}.svg`) },
   play: async ({ canvas, canvasElement }) => {
@@ -68,13 +55,8 @@ export const TallSlices: Story = {
     const view = scroller(canvasElement)
     await waitFor(() => expect(view.querySelector('img[data-loaded]')).not.toBeNull())
     view.scrollTop = view.querySelector<HTMLImageElement>('img.reader-page')!.offsetHeight * 0.25
-    await waitFor(() => {
-      const share = parseFloat(rail.style.getPropertyValue('--rail-progress'))
-      expect(share).toBeGreaterThan(5)
-      expect(share).toBeLessThan(20)
-    })
+    await waitFor(() => { const share = parseFloat(rail.style.getPropertyValue('--rail-progress')); expect(share).toBeGreaterThan(5); expect(share).toBeLessThan(20) })
     await expect(rail).toHaveAttribute('aria-valuenow', '1')
   },
 }
-
 export const AboveTheThumbnailStrip: Story = { args: { strip: true } }

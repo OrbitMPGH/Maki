@@ -1,34 +1,22 @@
-using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
-using SQLitePCL;
-
 namespace Maki.Metadata.MangaBaka;
 
 public sealed record ScoreStanding(string Group, int GroupSize, double Percentile, IReadOnlyList<int> Histogram);
 public sealed record ScoreShares(int GroupSize, IReadOnlyList<double> AtOrAbove);
 
-public class ScoreStandings(
-    MangaBakaDumpOptions options, int minGroupSize = ScoreStandings.MinGroupSize)
-{
+public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = ScoreStandings.MinGroupSize) {
     public const double PopularShare = 0.2;
     public const int MinGroupSize = 1000;
     public const string AllGroup = "all";
     public const int Bins = 10;
-
     private sealed record Snapshot(
-        IReadOnlyDictionary<string, double[]> Groups,
-        IReadOnlyDictionary<string, int[]> Histograms,
-        long StampTicks,
+        IReadOnlyDictionary<string, double[]> Groups, IReadOnlyDictionary<string, int[]> Histograms, long StampTicks,
         long StampLength);
-
     private readonly SemaphoreSlim _lock = new(1, 1);
     private volatile Snapshot? _snapshot;
     internal Action<string> DropCache { get; init; } = PageCache.DropAfterScan;
     internal int BusyTimeoutMs { get; init; } = RawSql.StandingsBusyTimeoutMs;
     internal Action? OnBuildLockAcquiredForTest { get; set; }
-
-    public virtual async Task<ScoreStanding?> GetAsync(string? type, double? rating, CancellationToken ct = default)
-    {
+    public virtual async Task<ScoreStanding?> GetAsync(string? type, double? rating, CancellationToken ct = default) {
         if (rating is not double score) return null;
         var snapshot = await LoadAsync(ct);
         if (snapshot is null) return null;
@@ -39,52 +27,38 @@ public class ScoreStandings(
     }
 
     public Task WarmAsync(CancellationToken ct = default) => LoadAsync(ct, dropAfterBuild: true);
-
-    public virtual async Task<ScoreShares?> GetSharesAsync(CancellationToken ct = default)
-    {
+    public virtual async Task<ScoreShares?> GetSharesAsync(CancellationToken ct = default) {
         var snapshot = await LoadAsync(ct);
         if (snapshot is null || !snapshot.Groups.TryGetValue(AllGroup, out var sorted) || sorted.Length == 0) return null;
         var shares = new double[101];
         for (var point = 0; point <= 100; point++)
             shares[point] = 100.0 * (sorted.Length - LowerBound(sorted, point)) / sorted.Length;
-
         return new ScoreShares(sorted.Length, shares);
     }
 
-    private async Task<Snapshot?> LoadAsync(CancellationToken ct, bool dropAfterBuild = false)
-    {
+    private async Task<Snapshot?> LoadAsync(CancellationToken ct, bool dropAfterBuild = false) {
         var info = new FileInfo(options.DatabasePath);
         if (!info.Exists) return null;
         if (_snapshot is { } cached && Matches(cached, info)) return cached;
         await _lock.WaitAsync(ct);
-        try
-        {
+        try {
             info.Refresh();
             if (!info.Exists) return null;
             if (_snapshot is { } raced && Matches(raced, info)) return raced;
-            try
-            {
+            try {
                 OnBuildLockAcquiredForTest?.Invoke();
                 var built = await Task.Run(() => Build(info, ct), ct);
                 _snapshot = built;
                 return built;
-            }
-            finally
-            {
-                if (dropAfterBuild) DropCache(options.DatabasePath);
-            }
-        }
-        finally { _lock.Release(); }
+            } finally { if (dropAfterBuild) DropCache(options.DatabasePath); }
+        } finally { _lock.Release(); }
     }
 
     private static bool Matches(Snapshot snapshot, FileInfo info) =>
         info.LastWriteTimeUtc.Ticks == snapshot.StampTicks && info.Length == snapshot.StampLength;
-
-    private Snapshot Build(FileInfo info, CancellationToken ct)
-    {
+    private Snapshot Build(FileInfo info, CancellationToken ct) {
         var byType = new Dictionary<string, List<(long Rank, int Order, double Rating)>>(StringComparer.Ordinal);
-        using (var conn = new SqliteConnection($"Data Source={options.DatabasePath};Mode=ReadOnly;Pooling=False"))
-        {
+        using (var conn = new SqliteConnection($"Data Source={options.DatabasePath};Mode=ReadOnly;Pooling=False")) {
             conn.Open();
             var source = MangaBakaDumpService.BrowseSource(conn);
             // Without NOT INDEXED the planner walks the partial title index and reads each row by id,
@@ -97,70 +71,51 @@ public class ScoreStandings(
             var handle = conn.Handle ?? throw new InvalidOperationException("SQLite connection is not open.");
             raw.sqlite3_busy_timeout(handle, BusyTimeoutMs);
             if (ct.CanBeCanceled)
-            {
                 raw.sqlite3_progress_handler(handle, 1000, static state => ((CancellationToken)state!).IsCancellationRequested ? 1 : 0, ct);
-            }
-
-            try
-            {
+            try {
                 using var query = RawSql.Prepare(handle, sql, ct);
                 var stmt = query.Handle;
-                while (query.Step())
-                {
+                while (query.Step()) {
                     ct.ThrowIfCancellationRequested();
                     var text = raw.sqlite3_column_text(stmt, 0);
                     var len = raw.sqlite3_column_bytes(stmt, 0);
                     var type = InternTypeUtf8(text, len);
                     if (!byType.TryGetValue(type, out var rows)) byType[type] = rows = [];
-
                     rows.Add((raw.sqlite3_column_int64(stmt, 2), rows.Count, raw.sqlite3_column_double(stmt, 1)));
                 }
-            }
-            finally
-            {
-                if (ct.CanBeCanceled) raw.sqlite3_progress_handler(handle, 0, null, null);
-            }
+            } finally { if (ct.CanBeCanceled) raw.sqlite3_progress_handler(handle, 0, null, null); }
         }
-
         var groups = new Dictionary<string, double[]>(StringComparer.Ordinal);
         var all = new List<double>();
-        foreach (var (type, rows) in byType)
-        {
+        foreach (var (type, rows) in byType) {
             var keep = (int)Math.Ceiling(rows.Count * PopularShare);
             var span = CollectionsMarshal.AsSpan(rows);
             span.Sort(default(RankOrder));
             var popular = new double[keep];
             for (var i = 0; i < keep; i++) popular[i] = span[i].Rating;
-
             all.AddRange(popular);
-            if (popular.Length >= minGroupSize)
-            {
+            if (popular.Length >= minGroupSize) {
                 Array.Sort(popular);
                 groups[type] = popular;
             }
         }
-
         var allSorted = all.ToArray();
         Array.Sort(allSorted);
         groups[AllGroup] = allSorted;
-
         var histograms = groups.ToDictionary(g => g.Key, g => Histogram(g.Value), StringComparer.Ordinal);
         return new Snapshot(groups, histograms, info.LastWriteTimeUtc.Ticks, info.Length);
     }
 
-    private readonly struct RankOrder : IComparer<(long Rank, int Order, double Rating)>
-    {
+    private readonly struct RankOrder : IComparer<(long Rank, int Order, double Rating)> {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int Compare((long Rank, int Order, double Rating) a, (long Rank, int Order, double Rating) b)
-        {
+        public int Compare((long Rank, int Order, double Rating) a, (long Rank, int Order, double Rating) b) {
             var byRank = a.Rank.CompareTo(b.Rank);
             return byRank != 0 ? byRank : a.Order.CompareTo(b.Order);
         }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static string InternTypeUtf8(utf8z text, int len)
-    {
+    private static string InternTypeUtf8(utf8z text, int len) {
         if (len <= 0) return string.Empty;
         ref readonly var first = ref text.GetPinnableReference();
         var utf8 = MemoryMarshal.CreateReadOnlySpan(ref Unsafe.AsRef(in first), len);
@@ -173,28 +128,22 @@ public class ScoreStandings(
         return Encoding.UTF8.GetString(utf8);
     }
 
-    private static int[] Histogram(double[] ratings)
-    {
+    private static int[] Histogram(double[] ratings) {
         var bins = new int[Bins];
-        foreach (var rating in ratings)
-        {
+        foreach (var rating in ratings) {
             if (rating < 50) continue;
             bins[Math.Min(Bins - 1, (int)((rating - 50) / 5))]++;
         }
-
         return bins;
     }
 
-    private static int LowerBound(double[] sorted, double value)
-    {
+    private static int LowerBound(double[] sorted, double value) {
         int lo = 0, hi = sorted.Length;
-        while (lo < hi)
-        {
+        while (lo < hi) {
             var mid = (lo + hi) >>> 1;
             if (sorted[mid] < value) lo = mid + 1;
             else hi = mid;
         }
-
         return lo;
     }
 }

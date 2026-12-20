@@ -19,9 +19,7 @@ export function createSeriesListRefresher(qc: QueryClient) {
       if (ids.length === 0) return
       for (const id of ids) void qc.invalidateQueries({ queryKey: ['series', id] })
       const lookup = qc.getQueryData<SeriesLookupRow[]>(SERIES_LOOKUP_KEY)
-      if (lookup && ids.some((id) => !lookup.some((row) => row.id === id))) {
-        void qc.invalidateQueries({ queryKey: SERIES_LOOKUP_KEY })
-      }
+      if (lookup && ids.some((id) => !lookup.some((row) => row.id === id))) { void qc.invalidateQueries({ queryKey: SERIES_LOOKUP_KEY }) }
       void patchList(qc, ids, ++seq, written)
     },
   }
@@ -31,32 +29,16 @@ async function patchList(qc: QueryClient, ids: number[], mine: number, written: 
   const query = qc.getQueryCache().find<SeriesDto[]>({ queryKey: LIST_KEY, exact: true })
   const refetchAll = () => void qc.invalidateQueries({ queryKey: LIST_KEY, exact: true })
   if (
-    !query?.state.data ||
-    query.getObserversCount() === 0 ||
-    query.state.fetchStatus === 'fetching' ||
-    ids.length > MAX_PATCH ||
-    Date.now() - query.state.dataUpdatedAt >= FULL_EVERY_MS
-  ) {
-    return refetchAll()
-  }
-
+    !query?.state.data || query.getObserversCount() === 0 || query.state.fetchStatus === 'fetching' || ids.length > MAX_PATCH || Date.now() - query.state.dataUpdatedAt >= FULL_EVERY_MS
+  ) { return refetchAll() }
   const startedFrom = query.state.dataUpdatedAt
   let rows: SeriesDto[]
-  try {
-    rows = await api<SeriesDto[]>(`/series/summary?${ids.map((id) => `ids=${id}`).join('&')}`)
-  } catch {
-    return refetchAll()
-  }
+  try { rows = await api<SeriesDto[]>(`/series/summary?${ids.map((id) => `ids=${id}`).join('&')}`) } catch { return refetchAll() }
   const now = qc.getQueryState(LIST_KEY)
   if (now?.dataUpdatedAt !== startedFrom || now.fetchStatus === 'fetching') return refetchAll()
   const ours = ids.filter((id) => (written.get(id) ?? 0) < mine)
   for (const id of ours) written.set(id, mine)
-  // Keep updatedAt of the last full fetch so FULL_EVERY_MS and staleTime measure from it.
-  qc.setQueryData<SeriesDto[]>(
-    LIST_KEY,
-    (list) => list && mergeRows(list, ours, rows.filter((row) => ours.includes(row.id))),
-    { updatedAt: startedFrom },
-  )
+  qc.setQueryData<SeriesDto[]>(LIST_KEY, (list) => list && mergeRows(list, ours, rows.filter((row) => ours.includes(row.id))), { updatedAt: startedFrom })
 }
 
 export function mergeRows(list: SeriesDto[], ids: number[], rows: SeriesDto[]): SeriesDto[] {
@@ -71,9 +53,6 @@ export function mergeRows(list: SeriesDto[], ids: number[], rows: SeriesDto[]): 
       fresh.delete(s.id)
     }
   }
-  for (const row of fresh.values()) {
-    const at = next.findIndex((s) => s.sortTitle > row.sortTitle)
-    next.splice(at === -1 ? next.length : at, 0, row)
-  }
+  for (const row of fresh.values()) { const at = next.findIndex((s) => s.sortTitle > row.sortTitle); next.splice(at === -1 ? next.length : at, 0, row) }
   return next
 }
