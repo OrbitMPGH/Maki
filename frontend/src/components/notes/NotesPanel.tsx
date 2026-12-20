@@ -117,7 +117,7 @@ export function NotesPanelBody({
             <IconCloudOff size={18} color="var(--warn)" aria-hidden />
             <Text c="var(--ink-2)" fw={600}><Trans>Notes need a connection</Trans></Text>
           </Group>
-        ) : notes.isLoading ? (<Stack gap="sm"> <Skeleton height={56} /> <Skeleton height={56} /> </Stack>) : notes.isError && notes.data === undefined ? (
+        ) : notes.isLoading ? (<Stack gap="sm"><Skeleton height={56} /><Skeleton height={56} /></Stack>) : notes.isError && notes.data === undefined ? (
           <ListError title={t`Couldn't load the notes`} error={notes.error} onRetry={notes.refetch} />
         ) : shown.length === 0 ? (
           scope === 'page' && !lockPage && roots.length > 0 ? (

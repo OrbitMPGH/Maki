@@ -11,7 +11,7 @@ export function BacklogBars({ items }: { items: BacklogSeriesDto[] }) {
         const unread = s.unread
         return (
           <Fragment key={s.seriesId}>
-            <div className="stats-stack-label" title={s.title}> <SeriesLink id={s.seriesId} title={s.title} /> </div>
+            <div className="stats-stack-label" title={s.title}><SeriesLink id={s.seriesId} title={s.title} /></div>
             <div className="stats-stack-bar">
               <span className="stats-stack-seg is-read" style={{ width: `${(s.read / widest) * 100}%` }} />
               <span className="stats-stack-seg is-unread" style={{ width: `${(unread / widest) * 100}%` }} />

@@ -23,13 +23,13 @@ export function FigureStrip({ figures, flush, loading, deltaLabel, className }: 
         return (
           <div className="figure-strip-item" key={f.label} data-zero={(!loading && zero) || undefined} data-mark={f.mark ? true : undefined}>
             {f.mark && <span className="figure-strip-mark">{f.mark}</span>}
-            {loading ? (<div className="figure-strip-n"> <Skeleton h="0.8em" w="2.4em" my="0.125em" /> </div>) : f.delta !== undefined && Math.round(f.delta * 100) !== 0 && !zero ? (
+            {loading ? (<div className="figure-strip-n"><Skeleton h="0.8em" w="2.4em" my="0.125em" /></div>) : f.delta !== undefined && Math.round(f.delta * 100) !== 0 && !zero ? (
               <div className="figure-strip-value">
                 {n}
                 <span className="figure-strip-delta tnum" data-tone={f.delta > 0 ? 'up' : 'down'} title={deltaLabel}>{formatSignedPercent(f.delta)}</span>
               </div>
             ) : (n)}
-            {f.tip ? (<HintLabel tip={f.tip} className="figure-strip-l"> {f.label} </HintLabel>) : (<span className="figure-strip-l">{f.label}</span>)}
+            {f.tip ? (<HintLabel tip={f.tip} className="figure-strip-l">{f.label}</HintLabel>) : (<span className="figure-strip-l">{f.label}</span>)}
             {f.hint && <span className="figure-strip-hint">{loading ? '\u00a0' : f.hint}</span>}
           </div>
         )

@@ -8,10 +8,10 @@ export function SeriesCell({ seriesId, title, coverUrl, detail, small }:  { seri
   const cover = <Thumb src={coverUrl} size={small ? 'sm' : 'md'} aria-hidden />
   return (
     <div className="series-cell" data-small={small || undefined}>
-      {href ? (<Link to={href} className="series-cell-link" tabIndex={-1} aria-hidden> {cover} </Link>) : (cover)}
+      {href ? (<Link to={href} className="series-cell-link" tabIndex={-1} aria-hidden>{cover}</Link>) : (cover)}
       <div className="series-cell-text">
-        {href ? (<Text component={Link} to={href} className="series-title" lineClamp={2}> {title} </Text>) : (<Text className="series-title" lineClamp={2}> {title} </Text>)}
-        {detail != null && (<Text component="div" size="xs" c="var(--ink-3)" className="tnum" lineClamp={2}> {detail} </Text>)}
+        {href ? (<Text component={Link} to={href} className="series-title" lineClamp={2}>{title}</Text>) : (<Text className="series-title" lineClamp={2}>{title}</Text>)}
+        {detail != null && (<Text component="div" size="xs" c="var(--ink-3)" className="tnum" lineClamp={2}>{detail}</Text>)}
       </div>
     </div>
   )

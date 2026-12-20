@@ -86,7 +86,7 @@ export const ArchivedSeriesCard = memo(function ArchivedSeriesCard({
     <div className="archived-card">
       <CoverCard series={series} selectMode={selectMode} selected={selected} readTracking={readTracking} onToggle={onToggle} offline={offline} />
       <Group mt={8} gap={4} wrap="nowrap" align="flex-start" justify="space-between">
-        <Group className="archived-card-facts" gap={6} wrap="wrap" mih={26} style={{ minWidth: 0, rowGap: 2 }}> {rating} {facts} </Group>
+        <Group className="archived-card-facts" gap={6} wrap="wrap" mih={26} style={{ minWidth: 0, rowGap: 2 }}>{rating} {facts}</Group>
         {menu}
       </Group>
     </div>

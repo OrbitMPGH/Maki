@@ -24,5 +24,5 @@ export function AllNone({ onAll, onNone }: { onAll: () => void; onNone: () => vo
 }
 
 export function MapLegend({ className, label }: { className: string; label: string }) {
-  return <Group gap={6} wrap="nowrap"> <span className={`relink-swatch ${className}`} aria-hidden /> <Hint> {label} </Hint> </Group>
+  return <Group gap={6} wrap="nowrap"><span className={`relink-swatch ${className}`} aria-hidden /><Hint>{label}</Hint></Group>
 }

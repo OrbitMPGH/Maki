@@ -8,7 +8,7 @@ import { IconChevronDown } from '@/lib/icons'
 export function ErrorMessage({ error }: { error: unknown }) {
   const [open, setOpen] = useState(false)
   const id = useId()
-  if (error instanceof ApiError && error.message) return (<span className="error-message" role="alert"> {error.message} </span>)
+  if (error instanceof ApiError && error.message) return (<span className="error-message" role="alert">{error.message}</span>)
   return (
     <span className="error-message" role="alert">
       <span><Trans>Try again in a moment. If it keeps failing, the details help with a bug report.</Trans></span>
@@ -16,7 +16,7 @@ export function ErrorMessage({ error }: { error: unknown }) {
         <Trans>Details</Trans>
         <IconChevronDown data-open={open || undefined} />
       </UnstyledButton>
-      <code className="error-message-detail" id={id} hidden={!open}> {errorText(error)} </code>
+      <code className="error-message-detail" id={id} hidden={!open}>{errorText(error)}</code>
     </span>
   )
 }

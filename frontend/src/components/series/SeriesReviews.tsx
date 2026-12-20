@@ -40,5 +40,5 @@ export function SeriesReviews({ ids }: { ids: ReviewIds }) {
 }
 
 function MoreLink({ href, children }: { href: string; children: ReactNode }) {
-  return <Anchor href={href} target="_blank" rel="noopener noreferrer" size="sm"> <Group gap={4}> {children} <IconExternalLink /> </Group> </Anchor>
+  return <Anchor href={href} target="_blank" rel="noopener noreferrer" size="sm"><Group gap={4}>{children}<IconExternalLink /></Group></Anchor>
 }

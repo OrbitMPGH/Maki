@@ -22,7 +22,7 @@ export function AppearancePicker({ backgroundHints }:  { backgroundHints?: Recor
         <span className="appearance-picker-label"><Trans>Background</Trans></span>
         <div className="ground-tiles" role="radiogroup" aria-label={t`Background`} onKeyDown={onRovingKeyDown}>
           {groups.map((group) => [
-            <span key={group.key} className="ground-tiles-group"> {group.label} </span>,
+            <span key={group.key} className="ground-tiles-group">{group.label}</span>,
             ...group.items.map((b) => {
               const active = b.id === background
               const hint = backgroundHints?.[b.id]
@@ -40,8 +40,8 @@ export function AppearancePicker({ backgroundHints }:  { backgroundHints?: Recor
                       {p.ink && <i style={{ background: p.ink, width: '60%', opacity: 0.3 }} />}
                     </span>
                   </span>
-                  <span className="ground-tile-name"><span className="ground-tile-check" aria-hidden> <IconCheck size={10} /> </span>{renderLabel(b.label)}</span>
-                  {hint && (<span className="setup-swatch-hint" data-muted={hint.muted || undefined}> {hint.label} </span>)}
+                  <span className="ground-tile-name"><span className="ground-tile-check" aria-hidden><IconCheck size={10} /></span>{renderLabel(b.label)}</span>
+                  {hint && (<span className="setup-swatch-hint" data-muted={hint.muted || undefined}>{hint.label}</span>)}
                 </UnstyledButton>
               )
             }),

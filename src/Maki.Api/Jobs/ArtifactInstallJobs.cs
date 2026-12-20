@@ -11,7 +11,10 @@ public abstract class ArtifactInstallJobBase(ArtifactBuildGate gate, IMessageCat
             if (installed) {
                 build.MarkBuilt();
                 logger.LogInformation("{Label}: {Outcome}", label, Outcome(reason, args));
-            } else logger.LogDebug("{Label} not installed: {Outcome}", label, Outcome(reason, args));
+            } else {
+                // Prebuilt artifacts cannot be built locally, so routine "skipped/not installed" outcomes stay at Debug.
+                logger.LogDebug("{Label} not installed: {Outcome}", label, Outcome(reason, args));
+            }
         } catch (OperationCanceledException) when (context.CancellationToken.IsCancellationRequested) { } catch (Exception ex) {
             logger.LogWarning(ex, "{FailLabel} check failed", failLabel);
             context.ReportFailure(ex);

@@ -222,7 +222,7 @@ export function RecycleBinModal({ opened, onClose }: { opened: boolean; onClose:
       >
         <Stack gap="xs">
           {deleting?.entries.length === 1 ? (
-            <><Text size="sm" ff="monospace" style={{ wordBreak: 'break-all' }}> {deleting.entries[0].relativePath} </Text><Text size="sm"><Trans>This can't be undone.</Trans></Text></>
+            <><Text size="sm" ff="monospace" style={{ wordBreak: 'break-all' }}>{deleting.entries[0].relativePath}</Text><Text size="sm"><Trans>This can't be undone.</Trans></Text></>
           ) : (<Text size="sm"><Trans>Every file from {deletingTitle} in the bin goes from disk. This can't be undone.</Trans></Text>)}
         </Stack>
       </ConfirmDialog>
@@ -270,7 +270,7 @@ function BinGroupSection({ group, coverUrl, opened, onToggle, restoring, onResto
         <UnstyledButton className="recycle-bin-group-toggle" aria-expanded={opened} aria-controls={bodyId} onClick={onToggle}>
           <Thumb src={coverUrl} size="sm" aria-hidden />
           <span className="recycle-bin-group-text">
-            <Text component="span" className="recycle-bin-group-title" fw={600} size="sm"> {group.seriesTitle} </Text>
+            <Text component="span" className="recycle-bin-group-title" fw={600} size="sm">{group.seriesTitle}</Text>
             <Text component="span" size="xs" c="var(--ink-3)">
               <MetaList
                 inline
@@ -294,7 +294,7 @@ function BinGroupSection({ group, coverUrl, opened, onToggle, restoring, onResto
             </Tooltip>
           </Group>
         )}
-        <span className="recycle-bin-chevron" aria-hidden onClick={onToggle}> <IconChevronDown /> </span>
+        <span className="recycle-bin-chevron" aria-hidden onClick={onToggle}><IconChevronDown /></span>
       </div>
       <Collapse expanded={opened} id={bodyId}>
         <div className="recycle-bin-rows">{group.entries.map((entry) => (<BinRow key={entry.id} entry={entry} onDelete={() => onDelete(entry)} />))}</div>
@@ -323,7 +323,7 @@ function BinRow({ entry, onDelete }: { entry: RecycleBinEntry; onDelete: () => v
   return (
     <div className="recycle-bin-row" data-missing={entry.missing || undefined}>
       <div className="recycle-bin-row-main">
-        <Text size="sm" className="recycle-bin-file"> {entry.fileName} </Text>
+        <Text size="sm" className="recycle-bin-file">{entry.fileName}</Text>
         <Text component="div" size="xs" c="var(--ink-3)">
           <MetaList
             inline
@@ -332,7 +332,7 @@ function BinRow({ entry, onDelete }: { entry: RecycleBinEntry; onDelete: () => v
         </Text>
         {entry.missing && (<Text size="xs" c="var(--danger)"><Trans>The file is missing from the bin folder.</Trans></Text>)}
       </div>
-      <Text size="sm" className="recycle-bin-row-size tnum"> {formatBytes(entry.size)} </Text>
+      <Text size="sm" className="recycle-bin-row-size tnum">{formatBytes(entry.size)}</Text>
       <Text size="sm" className="recycle-bin-row-left tnum" data-soon={left <= SOON_DAYS || undefined}><Plural value={left} one="# day left" other="# days left" /></Text>
       <Group gap={4} wrap="nowrap" justify="flex-end" className="recycle-bin-row-actions">
         <XsBtn leftSection={<IconRestore />} disabled={entry.missing} loading={restore.isPending}

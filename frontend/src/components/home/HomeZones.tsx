@@ -11,7 +11,7 @@ export function DiscoverZone({ variant, discoverLink, children }:  { variant: 'b
   return (
     <section className="home-zone" data-variant={variant} aria-labelledby={titleId}>
       <div className="home-zone-head">
-        <span className="home-zone-icon" aria-hidden> <IconCompass size={22} /> </span>
+        <span className="home-zone-icon" aria-hidden><IconCompass size={22} /></span>
         <div className="home-zone-text"><Title order={2} id={titleId} className="home-zone-title"><Trans>Not in your library yet</Trans></Title></div>
         {discoverLink && (
           <Button component={Link} to="/discover" variant="light" size="compact-sm" rightSection={<IconArrowRight />} className="home-zone-action">

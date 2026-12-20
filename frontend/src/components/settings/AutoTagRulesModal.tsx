@@ -75,7 +75,7 @@ function RuleList({ onAdd, onEdit }: { onAdd: () => void; onEdit: (rule: AutoTag
                   {tag && (<i className="tag-dot" style={{ '--bucket': `var(--mantine-color-${tag.color}-6)` } as CSSProperties} />)}
                   <Text size="sm" fw={600} truncate>{tag?.label ?? t`Deleted tag`}</Text>
                 </Group>
-                <Hint> {summary(groupsOf(rule))} </Hint>
+                <Hint>{summary(groupsOf(rule))}</Hint>
               </Stack>
               <Group gap={4} wrap="nowrap">
                 <Tooltip label={t`Apply to existing series`}>
@@ -163,7 +163,7 @@ function RuleEditor({ id, initial, onDone }: { id: number | null; initial: SaveA
           {pages.page.includes(':') && (<ConditionFieldPage page={pages.page} groups={draft.groups} fields={AUTO_TAG_FIELDS} pages={pages} onChange={setGroups} />)}
         </DrillPanes>
       </div>
-      <ModalFooter status={ !ready && (<Hint> {draft.tagId > 0 ? <Trans>Pick at least one condition.</Trans> : <Trans>Pick a tag to add.</Trans>} </Hint>) }>
+      <ModalFooter status={ !ready && (<Hint>{draft.tagId > 0 ? <Trans>Pick at least one condition.</Trans> : <Trans>Pick a tag to add.</Trans>}</Hint>) }>
         <DefBtn onClick={onDone}><Trans>Cancel</Trans></DefBtn>
         <Button onClick={submit} disabled={!ready} loading={save.isPending}><Trans>Save rule</Trans></Button>
       </ModalFooter>

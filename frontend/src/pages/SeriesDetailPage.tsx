@@ -1302,7 +1302,7 @@ function SeriesDetailBody() {
     }
     return { wanted, missing, fileMissing, downloaded, unread, specials, main, read, cutoffUnmet, skipped, delisted, delistedWithFileIds }
   }, [chapters, filters, chapterSummary?.fileMissingCount, chapterSummary?.delistedWithFileIds])
-  if (isLoading) { return <SurfaceFrame width="full" pageStyle="editorial" className="series-page"> <SeriesHeroSkeleton /> {luckyPill} </SurfaceFrame> }
+  if (isLoading) { return <SurfaceFrame width="full" pageStyle="editorial" className="series-page"><SeriesHeroSkeleton /> {luckyPill}</SurfaceFrame> }
   if (!series && isOfflineUnavailable(seriesError)) {
     return (
         <SurfaceFrame width="full" pageStyle="editorial">
@@ -1333,7 +1333,7 @@ function SeriesDetailBody() {
   const synopsisSource = synopsis.source
   const synopsisExtras = (synopsis.notes.length > 0 || synopsisSource) && (
       <div className="series-synopsis-extras">
-        {synopsis.notes.length > 0 && (<ul className="series-synopsis-notes"> {synopsis.notes.map((note, i) => <li key={i}>{note}</li>)} </ul>)}
+        {synopsis.notes.length > 0 && (<ul className="series-synopsis-notes">{synopsis.notes.map((note, i) => <li key={i}>{note}</li>)}</ul>)}
         {synopsisSource && (<Text size="xs" c="var(--ink-4)"><Trans>Source: {synopsisSource}</Trans></Text>)}
       </div>
   )
@@ -1726,7 +1726,7 @@ function SeriesDetailBody() {
                       {readFolded ? nextChapter : readName}
                     </Button>
                   )
-                  return lastPages.available ? (<Button.Group className="hero-read-split"> {read} <LastPagesSegment state={lastPages} /> </Button.Group>) : (read)
+                  return lastPages.available ? (<Button.Group className="hero-read-split">{read}<LastPagesSegment state={lastPages} /></Button.Group>) : (read)
                 })()}
                 {bundleReady && <SeriesPausedButton seriesId={seriesId} />}
                 {canDownload ? (
@@ -2125,7 +2125,7 @@ function SeriesDetailBody() {
                     {altTitles.length > 0 && (<RecordRow label={t`Alt titles`}>{altTitles.map(altTitleLabel).join(', ')}</RecordRow>)}
                     {series.authorStory && sameCreators(series.authorStory, series.authorArt) ? (
                         <RecordRow label={t`Story and art`}><CreatorNames role="author" names={series.authorStory} /></RecordRow>
-                    ) : series.authorStory && (<RecordRow label={t`Story`}> <CreatorNames role="author" names={series.authorStory} /> </RecordRow>)}
+                    ) : series.authorStory && (<RecordRow label={t`Story`}><CreatorNames role="author" names={series.authorStory} /></RecordRow>)}
                     {series.authorArt && !sameCreators(series.authorStory, series.authorArt) && (
                         <RecordRow label={t`Art`}><CreatorNames role="artist" names={series.authorArt} /></RecordRow>
                     )}
@@ -2190,7 +2190,7 @@ function SeriesDetailBody() {
         {releaseModalOpen && (
           <Suspense fallback={null}><LazyReleaseSearchModal seriesId={seriesId} titles={releaseSearchTitles} opened onClose={() => setReleaseModalOpen(false)} /></Suspense>
         )}
-        {renameModalOpen && (<Suspense fallback={null}> <LazyRenameSeriesModal seriesId={seriesId} opened onClose={() => setRenameModalOpen(false)} /> </Suspense>)}
+        {renameModalOpen && (<Suspense fallback={null}><LazyRenameSeriesModal seriesId={seriesId} opened onClose={() => setRenameModalOpen(false)} /></Suspense>)}
         <LazyOverlay open={comicInfoModalOpen}>{(committed, onExited) => (
           <FormModal opened={committed && comicInfoModalOpen} onExitTransitionEnd={onExited} onClose={() => { if (!updateComicInfo.isPending) setComicInfoModalOpen(false) }} closeOnClickOutside={!updateComicInfo.isPending} closeOnEscape={!updateComicInfo.isPending} withCloseButton={!updateComicInfo.isPending} title={t`Update ComicInfo`} description={t`Rewrites ComicInfo.xml inside each CBZ of this series. Hardlinked archives are skipped.`} gap={false} actions={<><DefBtn disabled={updateComicInfo.isPending} onClick={() => setComicInfoModalOpen(false)}>
                 <Trans>Cancel</Trans>
@@ -2227,7 +2227,7 @@ function SeriesDetailBody() {
           </FormModal>
         )}</LazyOverlay>
         {metadataHistoryOpen && (<Suspense fallback={null}><LazyMetadataHistoryModal seriesId={seriesId} opened onClose={() => setMetadataHistoryOpen(false)} /></Suspense>)}
-        {canEditMetadata && editMetadataOpen && (<Suspense fallback={null}> <LazyEditMetadataModal series={series} opened onClose={() => setEditMetadataOpen(false)} /> </Suspense>)}
+        {canEditMetadata && editMetadataOpen && (<Suspense fallback={null}><LazyEditMetadataModal series={series} opened onClose={() => setEditMetadataOpen(false)} /></Suspense>)}
         {canEditMetadata && linkMetadataOpen && (
           <Suspense fallback={null}>
             <LazyImportMatchFinder
@@ -2429,7 +2429,7 @@ function SeriesDetailBody() {
                                   {chapterMoreGroups.map((group, i) => (
                                       <Fragment key={group[0].key}>
                                         {(i > 0 || chapterPrimaryActions.length > 0) && (<Menu.Divider hiddenFrom={i === 0 ? 'sm' : undefined} />)}
-                                        {group.map((a) => (<Menu.Item key={a.key} leftSection={a.icon} onClick={a.run}> {a.label} </Menu.Item>))}
+                                        {group.map((a) => (<Menu.Item key={a.key} leftSection={a.icon} onClick={a.run}>{a.label}</Menu.Item>))}
                                       </Fragment>
                                   ))}
                                 </Menu.Dropdown>
@@ -2558,7 +2558,7 @@ function SeriesDetailBody() {
               loading={deleteChapterFiles.isPending} confirmDisabled={!deleteFilesPlan || deleteFilesPlan.files === 0 || binRefused === 'files'}
             >
               <Stack gap="md">
-                {!deleteFilesPlan ? (<Stack gap={6} aria-hidden> <Skeleton h={12} w="90%" radius="sm" /> <Skeleton h={12} w="60%" radius="sm" /> </Stack>) : deleteFilesPlan.files === 0 ? (<Muted><Trans>None of these chapters has a file on disk.</Trans></Muted>) : (
+                {!deleteFilesPlan ? (<Stack gap={6} aria-hidden><Skeleton h={12} w="90%" radius="sm" /><Skeleton h={12} w="60%" radius="sm" /></Stack>) : deleteFilesPlan.files === 0 ? (<Muted><Trans>None of these chapters has a file on disk.</Trans></Muted>) : (
                     <Muted>
                       <Plural
                           value={deleteFilesPlan.files}
@@ -2586,7 +2586,7 @@ function SeriesDetailBody() {
                 {binRefused === 'files' && (<PermanentDeleteFallback loading={deleteChapterFiles.isPending} onConfirm={() => deleteFilesOf(true)} />)}
               </Stack>
             </ConfirmDialog>
-            {relinkOpen && (<Suspense fallback={null}> <LazyRelinkFilesModal seriesId={seriesId} opened onClose={() => setRelinkOpen(false)} /> </Suspense>)}
+            {relinkOpen && (<Suspense fallback={null}><LazyRelinkFilesModal seriesId={seriesId} opened onClose={() => setRelinkOpen(false)} /></Suspense>)}
             <EditChaptersModal
               chapters={editChapters} seriesChapters={chapters ?? []} opened={editChapterIds !== null}
               onClose={() => {
@@ -2695,7 +2695,7 @@ function SeriesDetailBody() {
           </Stack>
         </Tabs.Panel>
         <Tabs.Panel value="files">
-          <div className="series-detail-files">{tab === 'files' && (<Suspense fallback={null}> <LazySeriesFilesSection seriesId={seriesId} /> </Suspense>)}</div>
+          <div className="series-detail-files">{tab === 'files' && (<Suspense fallback={null}><LazySeriesFilesSection seriesId={seriesId} /></Suspense>)}</div>
         </Tabs.Panel>
         </div>
         {archiveModalOpen && (
@@ -2822,7 +2822,7 @@ function CreatorNames({ role, names }:  { role: 'author' | 'artist' | 'studio'; 
         {values.map((value, i) => (
             <span key={`${i}:${value}`}>
           {i > 0 && ', '}
-              <Anchor component={Link} to={`/creator/${encodeURIComponent(value)}?role=${role}`} inherit underline="hover"> {value} </Anchor>
+              <Anchor component={Link} to={`/creator/${encodeURIComponent(value)}?role=${role}`} inherit underline="hover">{value}</Anchor>
         </span>
         ))}
       </Text>
@@ -2843,8 +2843,8 @@ function ListedChapters({ known, specials }: { known: number; specials: number }
 function RecordRow({ label, wide, children }: { label: string; wide?: boolean; children: ReactNode }) {
   return (
       <div className="series-record" data-wide={wide || undefined}>
-        <Hint> {label} </Hint>
-        <Text size="sm" c="var(--ink-2)" component="div"> {children} </Text>
+        <Hint>{label}</Hint>
+        <Text size="sm" c="var(--ink-2)" component="div">{children}</Text>
       </div>
   )
 }

@@ -42,12 +42,12 @@ const RecentCard = memo(function RecentCard({ item }: { item: HomeRecentSeriesIt
         <div className="cover-corners">
           {item.newestChapterLabel && (
             <div className="cover-corner cover-corner-left">
-              <span className="cover-chapter" title={item.newestChapterLabel}> <span>{coverChapterLabel(item.newestChapterLabel)}</span> </span>
+              <span className="cover-chapter" title={item.newestChapterLabel}><span>{coverChapterLabel(item.newestChapterLabel)}</span></span>
             </div>
           )}
         </div>
         <div className="cover-meta">
-          <span className="cover-title" title={item.seriesTitle}> {item.seriesTitle} </span>
+          <span className="cover-title" title={item.seriesTitle}>{item.seriesTitle}</span>
           <div className="cover-row">
             <span>{relativeTime(item.addedAt, 'narrow')}</span>
             <span

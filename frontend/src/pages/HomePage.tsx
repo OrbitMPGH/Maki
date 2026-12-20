@@ -49,7 +49,7 @@ import { useOfflineChapters } from '@/pwa/offlineChapters'
 const RAIL_SIZE = 20
 
 function ShowMoreLink({ to, state }: { to: string; state?: { catalogueSeed: CatalogueSeed } }) {
-  return <Button component={Link} to={to} state={state} variant="subtle" size="compact-sm"><Trans>Show more</Trans> </Button>
+  return <Button component={Link} to={to} state={state} variant="subtle" size="compact-sm"><Trans>Show more</Trans></Button>
 }
 const LIBRARY_SECTIONS: HomeSectionKey[] = ['continue', 'recent']
 
@@ -122,7 +122,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
       glanceOn && readTracking && progress?.enabled && heatmap && rollingWeeks(heatmap).daysRead > 0 ? (<ReadingWeeks days={heatmap} summary={progress} hosted={glanceHosted} />) : glanceLoading ? (<ReadingWeeksPlaceholder hosted={glanceHosted} />) : null,
     [glanceOn, readTracking, progress, heatmap, glanceHosted, glanceLoading],
   )
-  const homeTitle = (<VisuallyHidden> <Title order={1}>{t`Home`}</Title> </VisuallyHidden>)
+  const homeTitle = (<VisuallyHidden><Title order={1}>{t`Home`}</Title></VisuallyHidden>)
   const libraryMissing = !seriesLoading && seriesFailed && libraryKnown === undefined
   if (!editing && libraryMissing && (isOfflineUnavailable(seriesError) || connectivity === 'offline')) {
     return (
@@ -147,7 +147,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
       </SurfaceFrame>
     )
   }
-  if (uiLoading) { return <SurfaceFrame width="full" pageStyle="editorial"> {homeTitle} <ContinueHeroSkeleton /> <RailSkeleton title /> </SurfaceFrame> }
+  if (uiLoading) { return <SurfaceFrame width="full" pageStyle="editorial">{homeTitle} <ContinueHeroSkeleton /> <RailSkeleton title /></SurfaceFrame> }
   const visible = saved.filter(sectionVisible)
   const sections: Record<HomeSectionKey, React.ReactNode> = {
     continue: readingLoading ? (heroOn('continue') ? <ContinueHeroSkeleton queue={queueOf('continue')} /> : <RailSkeleton title titleWidth={165} />) : readingFailed && reading === undefined ? (<ReadingErrorPrompt onRetry={() => void refetchReading()} />) : continueReading.length > 0 ? (
@@ -158,7 +158,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
       </>
     ) : (<>{glanceNode}<StartReadingPrompt tracking={readTracking} /></>),
     recent: recentLoading ? (<RailSkeleton title titleWidth={155} />) : (
-      recent && recent.length > 0 && (<> <SectionHeader icon={IconBookmarks} title={t`Recently added`} count={recent.length} /> <RecentlyAddedRail items={recent} /> </>)
+      recent && recent.length > 0 && (<><SectionHeader icon={IconBookmarks} title={t`Recently added`} count={recent.length} /><RecentlyAddedRail items={recent} /></>)
     ),
     fromanime: fromAnimeLoading ? (<RailSkeleton title titleWidth={210} />) : (
       fromAnime && fromAnime.items.length > 0 && (
@@ -234,7 +234,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
     const labelOf = (key: HomeLayoutKey) =>
       isRailKey(key) ? homeRails?.find((r) => r.id === railIdOf(key))?.name : HOME_SECTION_DEFS[key] ? renderLabel(HOME_SECTION_DEFS[key].label) : undefined
     const rendered = visible.map((s) => ({ key: s.key, label: labelOf(s.key), node: renderSection(s.key), library: inLibraryZone(s.key) }))
-    const plain = (r: (typeof rendered)[number]) => (<SectionErrorBoundary key={r.key} label={r.label}> {r.node} </SectionErrorBoundary>)
+    const plain = (r: (typeof rendered)[number]) => (<SectionErrorBoundary key={r.key} label={r.label}>{r.node}</SectionErrorBoundary>)
     const catalogue = rendered.filter((r) => !r.library)
     return separation === 'tagged' ? (
       rendered.map((r) =>
@@ -245,7 +245,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
     ) : (
       <>
         {rendered.filter((r) => r.library).map(plain)}
-        {catalogue.some((r) => r.node) && (<DiscoverZone variant={separation} discoverLink={discoverAvailable}> {catalogue.map(plain)} </DiscoverZone>)}
+        {catalogue.some((r) => r.node) && (<DiscoverZone variant={separation} discoverLink={discoverAvailable}>{catalogue.map(plain)}</DiscoverZone>)}
       </>
     )
   })()
@@ -274,7 +274,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
 
 function ReadingErrorPrompt({ onRetry }: { onRetry: () => void }) {
   const { t } = useLingui()
-  return <Box mt="xl"> <EmptyState title={t`Couldn't load your reading progress`} actionLabel={t`Retry`} onAction={onRetry} /> </Box>
+  return <Box mt="xl"><EmptyState title={t`Couldn't load your reading progress`} actionLabel={t`Retry`} onAction={onRetry} /></Box>
 }
 
 function StartReadingPrompt({ tracking }: { tracking: boolean }) {

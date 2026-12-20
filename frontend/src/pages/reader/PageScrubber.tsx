@@ -144,7 +144,7 @@ export default function PageScrubber({ count, first = 0, page: pageIndex, shownT
         <div ref={setPreviewPos} className="reader-scrub-preview-pos" aria-hidden>
           <div className="reader-scrub-preview" data-leaving={shown === null || undefined}>
             {thumbs[first + previewPage] && <ScrubThumb src={thumbs[first + previewPage]} />}
-            <span> {previewPage + 1} / {count} </span>
+            <span>{previewPage + 1} / {count}</span>
           </div>
         </div>
       )}

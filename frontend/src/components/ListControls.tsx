@@ -17,14 +17,14 @@ export function SortControl<T extends string>({ value, options, onChange, direct
       <Menu.Target>
         <UnstyledButton className={className ? `filter-bar-button ${className}` : 'filter-bar-button'}>
           <DirIcon size={16} aria-hidden className="filter-bar-button-icon" />
-          <span className="filter-bar-button-value"><VisuallyHidden>{t`Sort by`}: </VisuallyHidden>{current?.label ?? value}</span>
+          <span className="filter-bar-button-value"><VisuallyHidden>{t`Sort by`}:</VisuallyHidden>{current?.label ?? value}</span>
           <IconChevronDown aria-hidden className="filter-bar-button-chevron" />
         </UnstyledButton>
       </Menu.Target>
       <Menu.Dropdown>
         <Menu.Label><Trans>Sort by</Trans></Menu.Label>
         <Menu.RadioGroup value={value} onChange={(v) => onChange(v as T)}>
-          {options.map((o) => (<Menu.RadioItem key={o.value} value={o.value} closeMenuOnClick> {o.label} </Menu.RadioItem>))}
+          {options.map((o) => (<Menu.RadioItem key={o.value} value={o.value} closeMenuOnClick>{o.label}</Menu.RadioItem>))}
         </Menu.RadioGroup>
         {onReverse && (
           <>
@@ -41,7 +41,7 @@ export function SortControl<T extends string>({ value, options, onChange, direct
 export interface ChoiceOption { value: string; label: string; count?: number }
 
 function ChoiceLabel({ option }: { option: ChoiceOption }) {
-  return <> {option.label} {option.count != null && <span className="tag-chip-count tnum">{formatNumber(option.count)}</span>} </>
+  return <>{option.label} {option.count != null && <span className="tag-chip-count tnum">{formatNumber(option.count)}</span>}</>
 }
 interface FilterMenuBase {
   icon: Icon; label: string; options: ChoiceOption[]; onOpenChange?: (opened: boolean) => void; disabled?: boolean; className?: string;
@@ -69,7 +69,7 @@ const FilterMenuFace = forwardRef<
       disabled={disabled} data-disabled={disabled || undefined}
     >
       <FaceIcon size={16} aria-hidden className="filter-bar-button-icon" />
-      {set ? (<span className="filter-bar-button-value"> <VisuallyHidden>{label}: </VisuallyHidden> {value} </span>) : (<span>{label}</span>)}
+      {set ? (<span className="filter-bar-button-value"><VisuallyHidden>{label}:</VisuallyHidden> {value}</span>) : (<span>{label}</span>)}
       <IconChevronDown aria-hidden className="filter-bar-button-chevron" />
     </UnstyledButton>
   )
@@ -85,8 +85,8 @@ export function FilterMenuButton({ icon, label, options, value, onChange, anyLab
       </Menu.Target>
       <Menu.Dropdown className="list-control-menu">
         <Menu.RadioGroup value={value ?? ''} onChange={(v) => onChange(v === '' ? null : v)}>
-          {anyLabel != null && (<Menu.RadioItem value="" closeMenuOnClick> {anyLabel} </Menu.RadioItem>)}
-          {options.map((o) => (<Menu.RadioItem key={o.value} value={o.value} closeMenuOnClick> <ChoiceLabel option={o} /> </Menu.RadioItem>))}
+          {anyLabel != null && (<Menu.RadioItem value="" closeMenuOnClick>{anyLabel}</Menu.RadioItem>)}
+          {options.map((o) => (<Menu.RadioItem key={o.value} value={o.value} closeMenuOnClick><ChoiceLabel option={o} /></Menu.RadioItem>))}
         </Menu.RadioGroup>
       </Menu.Dropdown>
     </Menu>

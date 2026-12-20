@@ -118,8 +118,8 @@ export function NamingTokenModal({ opened, onClose, format, onChange, mode = 'fi
       {categories.map(([category, list]) => (
         <div key={category} style={{ overflowX: 'auto', marginTop: 12 }}>
           <table className="token-table">
-          <colgroup> <col className="token-col-token" /> <col /> <col className="token-col-example" /> </colgroup>
-          <thead><tr><th scope="col"> {category} </th><th scope="col"><Trans>Inserts</Trans></th><th scope="col"><Trans>Example</Trans></th></tr></thead>
+          <colgroup><col className="token-col-token" /><col /><col className="token-col-example" /></colgroup>
+          <thead><tr><th scope="col">{category}</th><th scope="col"><Trans>Inserts</Trans></th><th scope="col"><Trans>Example</Trans></th></tr></thead>
           <tbody>
             {list.map((token) => {
               const spelling = respell(token.token, separator, textCase)
@@ -132,7 +132,7 @@ export function NamingTokenModal({ opened, onClose, format, onChange, mode = 'fi
                       <IconPlus size={12} aria-hidden />
                     </button>
                   </td>
-                  <td> <Text component="span" size="sm" c="var(--ink-3)"> {token.description} </Text> </td>
+                  <td><Text component="span" size="sm" c="var(--ink-3)">{token.description}</Text></td>
                   <td><span className="token-example" data-blank={exampleText ? undefined : 'true'}>{exampleText || <Trans>(blank when unset)</Trans>}</span></td>
                 </tr>
               )

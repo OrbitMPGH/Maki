@@ -40,7 +40,7 @@ export function SeriesTagsEditor({ seriesId, tagIds }: { seriesId: number; tagId
           ))}
           <button type="button" className="tag-more" onClick={() => setEditing(true)}>{assigned.length > 0 ? <Trans>Edit</Trans> : <Trans>+ Add tags</Trans>}</button>
         </div>
-        {failure && (<Note tone="danger" role="alert" mt> {failure} </Note>)}
+        {failure && (<Note tone="danger" role="alert" mt>{failure}</Note>)}
       </div>
     )
   }

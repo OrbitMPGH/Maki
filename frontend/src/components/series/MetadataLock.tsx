@@ -4,7 +4,7 @@ import { Tooltip } from '../ui/Tooltip'
 
 export function MetadataLock({ size, label = false }: { size?: number; label?: boolean }) {
   const { t } = useLingui()
-  if (label) { return <span className="metadata-lock-label"> <IconLock size={size ?? 12} aria-hidden /><Trans>Set by hand</Trans> </span> }
+  if (label) { return <span className="metadata-lock-label"><IconLock size={size ?? 12} aria-hidden /><Trans>Set by hand</Trans></span> }
   const tip = t`Set by hand. Metadata refreshes leave it alone.`
   return (
     <Tooltip label={tip} events={{ hover: true, focus: true, touch: true }}>

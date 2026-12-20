@@ -6,7 +6,7 @@ import { EmptyState } from './ui/EmptyState'
 
 export function RouteErrorBoundary({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
-  return <Catcher pathname={pathname} fallback={<RouteErrorFallback />}> {children} </Catcher>
+  return <Catcher pathname={pathname} fallback={<RouteErrorFallback />}>{children}</Catcher>
 }
 
 function RouteErrorFallback() {

@@ -125,7 +125,7 @@ function ProfileRow({ profile, all }: { profile: ReadingProfile; all: ReadingPro
   const { data: readerSettings } = useReaderSettings()
   return (
     <SettingsRow
-      title={profile.name} chips={profile.seriesTypes.map((type) => (<TagChip key={type} size="sm"> {renderLabel(SERIES_TYPE_LABELS[type] ?? type)} </TagChip>))}
+      title={profile.name} chips={profile.seriesTypes.map((type) => (<TagChip key={type} size="sm">{renderLabel(SERIES_TYPE_LABELS[type] ?? type)}</TagChip>))}
       summary={summarize(profile.prefs, renderLabel, readerSettings?.enhanceDefault)} opened={open} onToggle={() => setOpen((value) => !value)} lazy
     >
       <ProfileEditor

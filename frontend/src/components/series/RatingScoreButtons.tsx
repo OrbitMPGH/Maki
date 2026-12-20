@@ -26,7 +26,7 @@ export function RatingScoreButtons({ label, value = null, soFar = null, disabled
           )
         })}
       </div>
-      <span className="rating-scores-caption tnum" aria-hidden> {caption != null ? ratingText(caption) : ' '} </span>
+      <span className="rating-scores-caption tnum" aria-hidden>{caption != null ? ratingText(caption) : ' '}</span>
     </div>
   )
 }

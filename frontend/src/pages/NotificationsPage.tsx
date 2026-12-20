@@ -174,7 +174,7 @@ export default function NotificationsPage() {
           className="notifications-filter-controls" value={category ?? 'all'} onChange={(v) => setCategory(!v || v === 'all' ? null : v)}
           variant="unstyled" classNames={{ list: 'series-tabs', tab: 'series-tab' }}
         >
-          <Tabs.List><Tabs.Tab value="all"><Trans>All</Trans></Tabs.Tab>{categories.map((c) => (<Tabs.Tab key={c.id} value={c.id}> {renderLabel(c.label)} </Tabs.Tab>))}</Tabs.List>
+          <Tabs.List><Tabs.Tab value="all"><Trans>All</Trans></Tabs.Tab>{categories.map((c) => (<Tabs.Tab key={c.id} value={c.id}>{renderLabel(c.label)}</Tabs.Tab>))}</Tabs.List>
         </Tabs>
         {!phone && unreadSwitch}
       </div>
@@ -192,7 +192,7 @@ export default function NotificationsPage() {
             <Stack ref={feedRef} gap={0}>
               {groups.map((group) => (
                 <section className="notification-date-group" key={group.key} aria-labelledby={`notification-date-${group.key}`}>
-                  <Text className="notification-date-label" component="h2" id={`notification-date-${group.key}`}> {group.label} </Text>
+                  <Text className="notification-date-label" component="h2" id={`notification-date-${group.key}`}>{group.label}</Text>
                   {group.items.map((item) => {
                     const isLeaving = leavingIds.has(item.id)
                     const liveIndex = liveItems.findIndex((i) => i.id === item.id)
@@ -225,7 +225,7 @@ export default function NotificationsPage() {
 function FeedSkeleton() {
   return (
     <Panel className="notifications-feed" p={0} aria-hidden>
-      <Box px="md" pt="md" pb={10}> <Skeleton h={10} w={72} /> </Box>
+      <Box px="md" pt="md" pb={10}><Skeleton h={10} w={72} /></Box>
       {[64, 48, 72, 56, 44, 60].map((width, i) => (
         <Group key={i} className="inbox-record" gap="sm" wrap="nowrap" align="flex-start" px="md" py="sm" mih={87}>
           <Skeleton w={36} h={54} radius="xs" mt={2} style={{ flexShrink: 0 }} />
@@ -251,10 +251,10 @@ function Row({ item, leaving, onLeaveEnd, onOpen, onDismiss }:  {
           <Box mt={2} w={36} style={{ flexShrink: 0, display: 'flex', justifyContent: 'center' }}><NotificationVisual item={item} size={34} /></Box>
           <Stack gap={2} style={{ minWidth: 0 }}>
             <Group gap={6} wrap="nowrap" align="baseline">
-              <Text size="sm" fw={item.read ? 500 : 650} style={{ minWidth: 0 }}> <UnreadMark read={item.read} /> {item.title} </Text>
+              <Text size="sm" fw={item.read ? 500 : 650} style={{ minWidth: 0 }}><UnreadMark read={item.read} /> {item.title}</Text>
               <RepeatPill count={item.repeatCount} />
             </Group>
-            <Hint> {item.body} </Hint>
+            <Hint>{item.body}</Hint>
             <Text fz="var(--type-micro)" lh={1.5} c="var(--ink-4)">
               {new Date(item.createdAt).toDateString() === new Date().toDateString() ? relativeTime(item.createdAt, 'narrow') : formatTime(item.createdAt)}
             </Text>

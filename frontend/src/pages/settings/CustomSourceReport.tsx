@@ -41,7 +41,7 @@ function StepRow({ step }: { step: CustomSourceTestStep }) {
     <li className="report-row">
       <StepIcon status={step.status} />
       <div style={{ minWidth: 0 }}>
-        <div> <span className="report-row-name">{label}</span> {summary && <span className="report-row-summary">{summary}</span>} </div>
+        <div><span className="report-row-name">{label}</span>{summary && <span className="report-row-summary">{summary}</span>}</div>
         {step.name === 'chapters' && step.detail && <ChapterExtras detail={step.detail} />}
         {step.error && <div className="report-row-error">{step.error}</div>}
       </div>

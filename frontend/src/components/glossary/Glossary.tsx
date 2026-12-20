@@ -63,7 +63,7 @@ export function GlossaryTip({ entries, note, children }: { entries: readonly Glo
           <span id={descriptionId} hidden>{description}</span>
         </span>
       </Popover.Target>
-      <Popover.Dropdown {...hover} maw={340}> <GlossaryCard entries={entries} note={note} /> </Popover.Dropdown>
+      <Popover.Dropdown {...hover} maw={340}><GlossaryCard entries={entries} note={note} /></Popover.Dropdown>
     </Popover>
   )
 }

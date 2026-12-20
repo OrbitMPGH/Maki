@@ -44,10 +44,10 @@ export function MetadataHistoryModal({ seriesId, opened, onClose }:  { seriesId:
     <FormModal opened={opened} onClose={onClose} size={MODAL_SIZE.default} title={t`Metadata history`} gap={false} status={data && data.length > 0 ? <Plural value={data.length} one="# change" other="# changes" /> : null} actions={<DefBtn onClick={onClose}><Trans>Close</Trans></DefBtn>}>
       <ListState
         query={history}
-        skeleton={ <Stack gap="md" aria-hidden>{[0, 1, 2].map((i) => (<Stack key={i} gap={6}> <Skeleton h={12} w="40%" /> <Skeleton h={10} w="75%" /> </Stack>))}</Stack>}
+        skeleton={ <Stack gap="md" aria-hidden>{[0, 1, 2].map((i) => (<Stack key={i} gap={6}><Skeleton h={12} w="40%" /><Skeleton h={10} w="75%" /></Stack>))}</Stack>}
         errorTitle={t`Couldn't load the metadata history`} empty={<EmptyState compact mood="asleep" title={t`No changes recorded yet.`} />}
       >
-        <ol className="metadata-timeline"> {groups.map((group) => (<ChangeEvent key={group.key} changes={group.changes} />))} </ol>
+        <ol className="metadata-timeline">{groups.map((group) => (<ChangeEvent key={group.key} changes={group.changes} />))}</ol>
       </ListState>
     </FormModal>
   )

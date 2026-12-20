@@ -62,11 +62,11 @@ export default function PageConversionWizardPage() {
         <Stack gap="md" aria-hidden>
           <Panel p="md" mih={78}>
             <Group justify="space-between" wrap="nowrap" align="flex-start">
-              <Stack gap={10}> <Skeleton h={14} w={120} /> <Skeleton h={12} w={420} maw="100%" /> </Stack>
+              <Stack gap={10}><Skeleton h={14} w={120} /><Skeleton h={12} w={420} maw="100%" /></Stack>
               <Skeleton h={24} w={46} radius="xl" />
             </Group>
           </Panel>
-          <Panel p="md" mih={62}><Group justify="space-between" wrap="nowrap"> <Skeleton h={12} w={320} maw="100%" /> <Skeleton h={30} w={74} radius="sm" /> </Group></Panel>
+          <Panel p="md" mih={62}><Group justify="space-between" wrap="nowrap"><Skeleton h={12} w={320} maw="100%" /><Skeleton h={30} w={74} radius="sm" /></Group></Panel>
         </Stack>
       ) : (
         <Plan
@@ -209,7 +209,7 @@ function Plan({ value, onChange, rules, savedRules, onRulesChange, rulesFailed, 
           )}
         </Stack>
       </Panel>
-      {format && (<Panel p="md"> <PlanOptions value={value} onChange={onChange} /> </Panel>)}
+      {format && (<Panel p="md"><PlanOptions value={value} onChange={onChange} /></Panel>)}
       <div className="pc-plan-footer">
         <FooterSummary on={!!format} estimate={estimate} />
         <Group gap="sm" justify="flex-end" ml="auto">
@@ -226,10 +226,10 @@ function Plan({ value, onChange, rules, savedRules, onRulesChange, rulesFailed, 
 
 function FooterSummary({ on, estimate }: { on: boolean; estimate: PlanEstimate }) {
   const range = useRangeText()
-  if (!on) { return <Muted><Trans>Conversion is off. Files converted earlier stay as they are.</Trans> </Muted> }
+  if (!on) { return <Muted><Trans>Conversion is off. Files converted earlier stay as they are.</Trans></Muted> }
   const totals = estimate.result?.total ?? null
   if (!totals) {
-    if (estimate.running) { return <div className="pc-plan-footer-sampling"> <Sampling estimate={estimate.estimate} starting={estimate.starting} /> </div> }
+    if (estimate.running) { return <div className="pc-plan-footer-sampling"><Sampling estimate={estimate.estimate} starting={estimate.starting} /></div> }
     return (
       <Muted>
         {estimate.broken || estimate.startFailed ? (<Trans>The estimate did not finish. Open the details to try again.</Trans>) : (<Trans>Sizes appear here once Maki has sampled your files.</Trans>)}

@@ -103,7 +103,7 @@ export function BackupSection() {
                 <Muted><Trans>Latest</Trans></Muted>
                 <Text size="sm" fw={500} className="tnum" style={{ whiteSpace: 'nowrap' }}><TimeAgo value={latest.manifest.createdUtc} /></Text>
                 <TagChip size="sm">{kindLabel(latest.manifest.kind)}</TagChip>
-                <Text size="sm" c="var(--ink-2)" className="tnum"> {formatBytes(latest.sizeBytes)} </Text>
+                <Text size="sm" c="var(--ink-2)" className="tnum">{formatBytes(latest.sizeBytes)}</Text>
               </Group>
               <Group gap={4} wrap="nowrap">
                 <Button size="xs" variant="subtle" color="var(--ink-hi)" onClick={() => setTarget({ kind: 'existing', name: latest.name })}><Trans>Restore</Trans></Button>
@@ -147,8 +147,8 @@ export function BackupSection() {
                 {(backups ?? []).map((b) => (
                   <Table.Tr key={b.name}>
                     <Table.Td className="tnum" style={{ whiteSpace: 'nowrap' }}><TimeAgo value={b.manifest.createdUtc} /></Table.Td>
-                    <Table.Td> <TagChip size="sm">{kindLabel(b.manifest.kind)}</TagChip> </Table.Td>
-                    <Table.Td className="tnum"> <Hint> {b.manifest.appVersion} </Hint> </Table.Td>
+                    <Table.Td><TagChip size="sm">{kindLabel(b.manifest.kind)}</TagChip></Table.Td>
+                    <Table.Td className="tnum"><Hint>{b.manifest.appVersion}</Hint></Table.Td>
                     <Table.Td className="tnum">{formatBytes(b.sizeBytes)}</Table.Td>
                     <Table.Td>
                       <Group gap={4} justify="flex-end" wrap="nowrap">
@@ -408,7 +408,7 @@ export function HealthSettingsSection() {
         )
       }
     >
-      {save.error && (<Callout tone="danger" role="alert" mb="md"> {save.error.message} </Callout>)}
+      {save.error && (<Callout tone="danger" role="alert" mb="md">{save.error.message}</Callout>)}
       {value && (
         <Stack gap="sm">
           <Switch label={t`Analyze new files and run daily reconciliation`} checked={value.automaticScanning} onChange={(e) => update({ automaticScanning: e.currentTarget.checked })} />

@@ -39,7 +39,7 @@ export function ConnectionSettingsCard({ name, title, description, fields, extra
 
 export function ConnectionForm({ name, title, fields }:  { name: ConnectionName; title: string; fields: ConnectionFields }) {
   const form = useConnectionForm(name, title, fields)
-  return <ConnectionFieldRow form={form}> <SaveButton dirty={form.dirty} loading={form.saving} onClick={form.save} onDiscard={form.reset} /> </ConnectionFieldRow>
+  return <ConnectionFieldRow form={form}><SaveButton dirty={form.dirty} loading={form.saving} onClick={form.save} onDiscard={form.reset} /></ConnectionFieldRow>
 }
 
 function useConnectionForm(name: ConnectionName, title: string, allFields: ConnectionFields) {

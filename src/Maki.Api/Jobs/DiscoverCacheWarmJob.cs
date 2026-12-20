@@ -49,7 +49,7 @@ public class DiscoverCacheWarmJob(
     string SourceStamp() =>
         string.Join(
         '|',
-        new[] { dumpOptions.DatabasePath, embeddingOptions.VectorDbPath, tasteOptions.DatabasePath, feelOptions?.DatabasePath }.Where(path => !Blank(path)).Select(path => new FileInfo(path!)).Select(info => info.Exists ? $"{info.LastWriteTimeUtc.Ticks}:{info.Length}" : "-"));
+        new[] { dumpOptions.DatabasePath, embeddingOptions.DurableBasePath, embeddingOptions.VectorDbPath, tasteOptions.ActivePath, feelOptions?.ActivePath }.Where(path => !Blank(path)).Select(path => new FileInfo(path!)).Select(info => info.Exists ? $"{info.LastWriteTimeUtc.Ticks}:{info.Length}" : "-"));
     async Task<IReadOnlyList<string>> CeilingsInUseAsync(CancellationToken ct) {
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();

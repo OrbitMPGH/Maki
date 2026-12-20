@@ -167,7 +167,7 @@ export default function CreatorPage() {
                 )
               })}
             </span>
-          ) : (<span className="creator-header-meta" aria-hidden style={{ visibility: 'hidden' }}> <TagChip size="sm">{'\u00a0'}</TagChip> </span>)
+          ) : (<span className="creator-header-meta" aria-hidden style={{ visibility: 'hidden' }}><TagChip size="sm">{'\u00a0'}</TagChip></span>)
         }
         actions={
           <Button

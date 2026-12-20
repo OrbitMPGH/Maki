@@ -192,7 +192,7 @@ export function SeriesChapterMap({ seriesId, open, continueAt, sourceGap, figure
   let rangeControl: ReactNode = null
   if (rangeCount > 0) {
     const pills: ReactNode[] = allowAll
-      ? [<button key="all" type="button" className="range-pill" aria-pressed={picked === null} onClick={() => choose(null)}> <Trans>All</Trans> </button>,]
+      ? [<button key="all" type="button" className="range-pill" aria-pressed={picked === null} onClick={() => choose(null)}><Trans>All</Trans></button>,]
       : []
     if (rangeCount <= 8) {
       for (let i = 0; i < rangeCount; i++) {

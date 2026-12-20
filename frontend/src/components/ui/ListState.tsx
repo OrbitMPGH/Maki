@@ -34,16 +34,16 @@ export function ListError({ title, error, onRetry, retrying }:  { title: string;
 }
 
 export function SkeletonRows({ rows = 3, height = 40, gap = 8 }: { rows?: number; height?: number; gap?: number }) {
-  return <Stack gap={gap} aria-hidden> {Array.from({ length: rows }, (_, i) => (<Skeleton key={i} h={height} radius="sm" />))} </Stack>
+  return <Stack gap={gap} aria-hidden>{Array.from({ length: rows }, (_, i) => (<Skeleton key={i} h={height} radius="sm" />))}</Stack>
 }
 
 export function ListState({ query, count, skeleton, errorTitle, empty, offline, children }:  { query: ListQuery; count?: number; skeleton: ReactNode; errorTitle: string; empty: ReactNode; offline?: ReactNode; children: ReactNode }) {
   const { t } = useLingui()
   const phase = listState(query, count)
-  if (phase === 'pending') { return <div className="delayed-fallback" aria-busy> {skeleton} </div> }
+  if (phase === 'pending') { return <div className="delayed-fallback" aria-busy>{skeleton}</div> }
   if (phase === 'offline') return offline ?? <EmptyState compact framed title={t`Not available offline`} />
   if (phase === 'error') { return <ListError title={errorTitle} error={query.error} onRetry={query.refetch} retrying={query.isFetching} /> }
-  return <> <StaleNote query={query} /> {phase === 'empty' ? empty : children} </>
+  return <><StaleNote query={query} />{phase === 'empty' ? empty : children}</>
 }
 
 export function StaleNote({ query }: { query: ListQuery }) {

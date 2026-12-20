@@ -319,7 +319,7 @@ export function LibraryFilterPanel({ opened, onClose, values: v, set, options, h
       classNames={{ content: 'library-filter-drawer', body: 'library-filter-drawer-body' }}
     >
       <div className="library-filter-frame">
-        <div ref={scrollRef} className="library-filter-scroll"><DrillPanes page={page} depth={pages.depth} bleed={4} easeHeight={false}> {content} </DrillPanes></div>
+        <div ref={scrollRef} className="library-filter-scroll"><DrillPanes page={page} depth={pages.depth} bleed={4} easeHeight={false}>{content}</DrillPanes></div>
         <DrillFooter onReset={onReset} resetDisabled={activeCount === 0} status={<Plural value={shownCount} one="# series" other="# series" />} onDone={onClose} />
       </div>
     </Drawer>

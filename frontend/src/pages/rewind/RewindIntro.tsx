@@ -101,7 +101,7 @@ export function RewindIntro({ stats, label, onClose }:  { stats: ActivityStats; 
           </div>
         ))}
       </div>
-      <VisuallyHidden aria-live="polite" aria-atomic> {spoken} </VisuallyHidden>
+      <VisuallyHidden aria-live="polite" aria-atomic>{spoken}</VisuallyHidden>
       <ActionIcon
         ref={prevRef} className="rewind-nav" data-side="prev" variant="subtle" color="var(--on-art-ink)" size="xl" aria-label={t`Previous slide`}
         aria-disabled={isFirst || undefined} data-disabled={isFirst || undefined} onClick={(e) => { e.stopPropagation(); prev() }}
@@ -127,7 +127,7 @@ export function RewindIntro({ stats, label, onClose }:  { stats: ActivityStats; 
           <IconX size={22} />
         </ActionIcon>
       </div>
-      <RewindSlideFrame key={slide.key} reduced={reduced} isWall={Boolean(slide.mosaic)}> {slide.node} </RewindSlideFrame>
+      <RewindSlideFrame key={slide.key} reduced={reduced} isWall={Boolean(slide.mosaic)}>{slide.node}</RewindSlideFrame>
     </div>,
     document.body,
   )
@@ -180,5 +180,5 @@ function RewindSlideFrame({ reduced, isWall, children }:  { reduced: boolean; is
     const anim = el.animate([{ opacity: 0, transform: 'translateY(40px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: pacedMs(CINEMATIC.enter), easing: EASE_CSS })
     return () => anim.cancel()
   }, [reduced])
-  return <div ref={ref} className="rewind-slide" data-wall={isWall || undefined}> {children} </div>
+  return <div ref={ref} className="rewind-slide" data-wall={isWall || undefined}>{children}</div>
 }

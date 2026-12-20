@@ -31,8 +31,8 @@ export function RatingHistoryButton({ seriesId }: { seriesId: number }) {
           <Hint fw={600}><Trans>Your rating over time</Trans></Hint>
           {history.map((entry, i) => (
             <Group key={i} gap="md" justify="space-between" wrap="nowrap">
-              <Text size="sm" className="tnum"> <EntryLabel entry={entry} /> </Text>
-              <Text size="xs" c="var(--ink-4)" className="tnum"> {formatDate(entry.createdAt)} </Text>
+              <Text size="sm" className="tnum"><EntryLabel entry={entry} /></Text>
+              <Text size="xs" c="var(--ink-4)" className="tnum">{formatDate(entry.createdAt)}</Text>
             </Group>
           ))}
         </Stack>

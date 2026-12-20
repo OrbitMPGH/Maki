@@ -138,7 +138,7 @@ export function SeriesActionsMenu({
     const toolsOff = sourceToolsDisabledReason !== null
     const offProps = { 'data-disabled': toolsOff || undefined, 'aria-disabled': toolsOff || undefined, closeMenuOnClick: !toolsOff }
     const whenOn = (action: () => void) => () => { if (!toolsOff) action() }
-    const reason = toolsOff && (<div className="series-actions-reason"> <IconInfoCircle aria-hidden /> <span>{sourceToolsDisabledReason}</span> </div>)
+    const reason = toolsOff && (<div className="series-actions-reason"><IconInfoCircle aria-hidden /><span>{sourceToolsDisabledReason}</span></div>)
     const parentOf = (p: Page): Page => PARENT[p]
     const depthOf = (p: Page): number => (p === 'root' ? 0 : 1 + depthOf(parentOf(p)))
     const go = (to: Page) => { cameFrom.current = page; setPage(to) }
@@ -151,7 +151,7 @@ export function SeriesActionsMenu({
         const target = root.querySelector<HTMLElement>(`${pane} [data-page="${cameFrom.current}"]`) ?? root.querySelector<HTMLElement>(`${pane} [data-menu-item]:not([data-disabled])`)
         target?.focus({ preventScroll: true })
     }, [page])
-    const value = (text: ReactNode) => (<Hint style={{ whiteSpace: 'nowrap' }}> {text} </Hint>)
+    const value = (text: ReactNode) => (<Hint style={{ whiteSpace: 'nowrap' }}>{text}</Hint>)
     const workingDot = <StatusDot tone="info" live aria-hidden />
     const drill = (to: Page, icon: ReactNode, title: ReactNode, current?: ReactNode, busy = false) => (
         <Menu.Item
@@ -163,7 +163,7 @@ export function SeriesActionsMenu({
     )
     const back = (title: ReactNode) => (
         <Menu.Item
-          className="drill-back" leftSection={ <span className="drill-back-icon" aria-hidden> <IconArrowLeft /> </span> }
+          className="drill-back" leftSection={ <span className="drill-back-icon" aria-hidden><IconArrowLeft /></span> }
           closeMenuOnClick={false} onClick={() => go(parentOf(page))}
         >
             <VisuallyHidden>{t`Back`}</VisuallyHidden>
@@ -180,7 +180,7 @@ export function SeriesActionsMenu({
                 {options.map((o) => (
                     <Menu.RadioItem key={o.value} value={o.value} closeMenuOnClick={false} aria-describedby={o.hint ? `${hintId}-${o.value}` : undefined}>
                         {o.label}
-                        {o.hint && (<span id={`${hintId}-${o.value}`} className="series-actions-option-hint" aria-hidden> {o.hint} </span>)}
+                        {o.hint && (<span id={`${hintId}-${o.value}`} className="series-actions-option-hint" aria-hidden>{o.hint}</span>)}
                     </Menu.RadioItem>
                 ))}
             </Menu.RadioGroup>
@@ -192,7 +192,7 @@ export function SeriesActionsMenu({
                      onPick: (value: string) => void; help?: ReactNode; disabled?: boolean;
                    }) => (
         <div className="series-actions-field" data-disabled={disabled || undefined}>
-            <div className="series-actions-field-title" aria-hidden> {icon} <span>{title}</span> </div>
+            <div className="series-actions-field-title" aria-hidden>{icon}<span>{title}</span></div>
             <div role="group" aria-label={title} className="series-actions-segments">
                 {options.map((o) => (
                     <UnstyledButton
@@ -470,7 +470,7 @@ export function SeriesActionsMenu({
                     if (e.key === 'ArrowLeft' && page !== 'root') { e.preventDefault(); go(parentOf(page)) }
                 }}
             >
-                <div onKeyDownCapture={stepThroughFields}><DrillPanes page={page} depth={depthOf(page)} bleed={6}> {content()} </DrillPanes></div>
+                <div onKeyDownCapture={stepThroughFields}><DrillPanes page={page} depth={depthOf(page)} bleed={6}>{content()}</DrillPanes></div>
             </Menu.Dropdown>
         </Menu>
     )

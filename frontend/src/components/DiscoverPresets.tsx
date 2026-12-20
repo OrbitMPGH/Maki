@@ -70,7 +70,7 @@ export function PresetMenu({ current, onLoad, railDraft, compact = false }:   {
             const presetName = preset.name
             return (
             <Group key={preset.id} gap={2} wrap="nowrap" pr={4}>
-              <Menu.Item style={{ flex: 1, minWidth: 0 }} onClick={() => onLoad(filtersFromSpec(preset.spec))}><Text size="sm" truncate> {preset.name} </Text></Menu.Item>
+              <Menu.Item style={{ flex: 1, minWidth: 0 }} onClick={() => onLoad(filtersFromSpec(preset.spec))}><Text size="sm" truncate>{preset.name}</Text></Menu.Item>
               <ActionIcon variant="subtle" color="var(--danger)" aria-label={t`Delete saved filter ${presetName}`} onClick={() => removePreset(preset)}>
                 <IconTrash />
               </ActionIcon>
@@ -122,7 +122,7 @@ function SavePresetModal({ opened, onClose, current }:  { opened: boolean; onClo
 export function HiddenContentMenuItem({ onOpen }: { onOpen: () => void }) {
   const { data } = useHiddenContent()
   const count = data?.terms?.length ?? 0
-  return <Menu.Item leftSection={<IconEyeOff />} onClick={onOpen}> {count > 0 ? <Trans>Hidden everywhere ({count})</Trans> : <Trans>Hidden everywhere</Trans>} </Menu.Item>
+  return <Menu.Item leftSection={<IconEyeOff />} onClick={onOpen}>{count > 0 ? <Trans>Hidden everywhere ({count})</Trans> : <Trans>Hidden everywhere</Trans>}</Menu.Item>
 }
 
 export function HiddenContentModal({ opened, onExited, onClose }:  { opened: boolean; onExited: () => void; onClose: () => void }) {

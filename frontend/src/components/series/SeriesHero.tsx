@@ -184,7 +184,7 @@ export function SeriesHero({
                                 {series.displayTitle}
                                 {series.lockedFields.includes('title') && <>{' '}<MetadataLock size={18} /></>}
                             </Title>
-                            {author && (<Text component="div" className="hero-meta"> {author} </Text>)}
+                            {author && (<Text component="div" className="hero-meta">{author}</Text>)}
                             <HeroChips
                               status={series.status} contentRating={series.contentRating} typeLabel={typeLabel}
                               year={series.year != null && series.year > 0 ? series.year : null} hasAnime={series.hasAnime} animeName={series.animeName}
@@ -353,7 +353,7 @@ export function SeriesHero({
                                         <Tooltip label={gapExplanation} maw={280} events={{ hover: true, focus: true, touch: true }}>
                                             <span className="series-source-gap-why" tabIndex={0}>
                                                 {series.lockedFields.includes('totalChapters') ? (<Trans>Sources go up to ch. {highest}, your total is {listed}.</Trans>) : (<Trans>Sources go up to ch. {highest}, MangaBaka lists {listed}.</Trans>)}
-                                                <VisuallyHidden> {gapExplanation}</VisuallyHidden>
+                                                <VisuallyHidden>{gapExplanation}</VisuallyHidden>
                                             </span>
                                         </Tooltip>
                                     )}
@@ -417,7 +417,7 @@ export function SeriesHeroSkeleton() {
                         <Skeleton h={16} w={110} />
                         {[0, 1].map((i) => (
                             <div key={i}>
-                                <Group justify="space-between" mt="lg"> <Skeleton h={12} w={64} /> <Skeleton h={12} w={96} /> </Group>
+                                <Group justify="space-between" mt="lg"><Skeleton h={12} w={64} /><Skeleton h={12} w={96} /></Group>
                                 <Skeleton h={5} mt={10} radius="xl" />
                             </div>
                         ))}

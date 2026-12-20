@@ -40,7 +40,7 @@ export function MinRatingSlider({ value, onChange, heading = true }:  { value: n
         thumbProps={{ 'aria-valuetext': share ? `${ratingLabel}, ${share}` : ratingLabel }}
         marks={[{ value: 0, label: t`any` }, { value: markAt(7), label: '7' }, { value: markAt(8), label: '8' }, { value: markAt(9), label: '9' },]}
       />
-      <Text size="xs" c="var(--ink-3)" mt="xl" mb="sm" aria-hidden> {share ?? ' '} </Text>
+      <Text size="xs" c="var(--ink-3)" mt="xl" mb="sm" aria-hidden>{share ?? ' '}</Text>
     </div>
   )
 }

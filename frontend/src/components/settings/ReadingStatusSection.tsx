@@ -51,7 +51,7 @@ export function ReadingStatusSection() {
     const phase = listState(query)
     return (
       <SettingsSection id="reading-status" title={<Trans>Reading status</Trans>}>
-        {phase === 'error' ? (<ListError title={t`Couldn't load your reading status rules`} error={query.error} onRetry={query.refetch} retrying={query.isFetching} />) : phase === 'offline' ? (<EmptyState compact title={t`Not available offline`} />) : (<div className="delayed-fallback" aria-busy> <SkeletonRows rows={2} height={64} gap={16} /> </div>)}
+        {phase === 'error' ? (<ListError title={t`Couldn't load your reading status rules`} error={query.error} onRetry={query.refetch} retrying={query.isFetching} />) : phase === 'offline' ? (<EmptyState compact title={t`Not available offline`} />) : (<div className="delayed-fallback" aria-busy><SkeletonRows rows={2} height={64} gap={16} /></div>)}
       </SettingsSection>
     )
   }

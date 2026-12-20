@@ -13,7 +13,7 @@ export default function ChapterBanner({ seriesTitle, label, pageCount, coverUrl 
       {coverUrl && !coverFailed && (<img className="reader-card-cover" src={coverUrl} alt="" onError={() => setCoverFailed(true)} />)}
       <div className="reader-card-text">
         <span className="reader-card-eyebrow">{seriesTitle}</span>
-        <span className="reader-card-title" data-wrap> {label} </span>
+        <span className="reader-card-title" data-wrap>{label}</span>
         <span className="reader-card-meta"><Plural value={pageCount} one="# page" other="# pages" /></span>
       </div>
     </div>

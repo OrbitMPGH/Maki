@@ -19,7 +19,7 @@ export function LibraryGroupHeader({ group, collapsed, onToggle, asRow }:  { gro
       <span className="library-group-count tnum"><span aria-hidden>{shown}</span><VisuallyHidden>{plural(count, { one: '# series', other: '# series' })}</VisuallyHidden></span>
     </button>
   )
-  return asRow ? (<div role="row" className="library-group library-group-row"> <div role="cell">{button}</div> </div>) : (<div className="library-group">{button}</div>)
+  return asRow ? (<div role="row" className="library-group library-group-row"><div role="cell">{button}</div></div>) : (<div className="library-group">{button}</div>)
 }
 const INITIAL_UNWINDOWED_ITEMS = 28
 

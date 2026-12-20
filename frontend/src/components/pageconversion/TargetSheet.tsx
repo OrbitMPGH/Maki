@@ -134,7 +134,7 @@ function SheetBody({ kind, target, fallback, recommended, pngLossless, samplesRe
               onChange={(next) => onChange(next === 'same' ? null : { format: next as PageConversionFormat, stop: lossless ? 'high' : shown.stop }) }
             />
             <Hint>
-              {same ? (<Trans>Colour pages are stored like black-and-white pages in this row: {fallbackLabel}.</Trans>) : lossless ? (<Trans>Lossless is always stored as lossless WebP.</Trans>) : onRecommendedFormat ? (<><span className="pc-rec-line">{t(recommended.line)}</span> {t(FORMAT_HINTS[shown.format])}</>) : (t(FORMAT_HINTS[shown.format]))}
+              {same ? (<Trans>Colour pages are stored like black-and-white pages in this row: {fallbackLabel}.</Trans>) : lossless ? (<Trans>Lossless is always stored as lossless WebP.</Trans>) : onRecommendedFormat ? (<><span className="pc-rec-line">{t(recommended.line)}</span>{t(FORMAT_HINTS[shown.format])}</>) : (t(FORMAT_HINTS[shown.format]))}
             </Hint>
           </Stack>
           <Stack gap={6}>
@@ -189,7 +189,7 @@ function Sizes({ fileId, page, format, stop, pngLossless, encodedBytes, original
       {originalBytes !== undefined && (
         <Group justify="space-between" gap={4}>
           <Muted><Trans>Original</Trans></Muted>
-          <Muted> {formatBytes(originalBytes)} </Muted>
+          <Muted>{formatBytes(originalBytes)}</Muted>
         </Group>
       )}
       {others.map((other) => (<OtherFormatSize key={other} request={{ fileId, page, format: other, stop, pngLossless }} label={t(FORMAT_LABELS[other])} />))}

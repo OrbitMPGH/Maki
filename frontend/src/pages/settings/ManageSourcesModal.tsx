@@ -81,7 +81,7 @@ function QualityTag({ quality }: { quality: SourceQualitySummary }) {
       : t`Measured on a sample library, not yet on yours: ${bpp} bits per pixel, JPG equivalent. Sharper, less compressed pages score higher.`
   return (
     <Tooltip label={basis} events={{ hover: true, focus: true, touch: true }} maw={280}>
-      <span className="source-tag" data-tone={`quality-${quality.rating}`} tabIndex={0}> {label} </span>
+      <span className="source-tag" data-tone={`quality-${quality.rating}`} tabIndex={0}>{label}</span>
     </Tooltip>
   )
 }
@@ -188,7 +188,7 @@ function PriorityRail({ items, onChange, labelOf }:  { items: string[]; onChange
     const total = next.length
     announce(t`${label} moved to position ${position} of ${total}`)
   }
-  if (items.length === 0) { return <div className="source-manager-empty"> <EmptyState compact mood="asleep" title={t`Nothing enabled`} /> </div> }
+  if (items.length === 0) { return <div className="source-manager-empty"><EmptyState compact mood="asleep" title={t`Nothing enabled`} /></div> }
   return (
     <div ref={listRef} onDragOver={handleDragOver} onDrop={(e) => e.preventDefault()}>
       {items.map((name, i) => {
@@ -344,7 +344,7 @@ function SuwayomiBadge() {
   )
 }
 
-function CustomBadge() { return <span className="source-provider" data-provider="custom"> <IconTool size={12} /><Trans>Custom</Trans> </span> }
+function CustomBadge() { return <span className="source-provider" data-provider="custom"><IconTool size={12} /><Trans>Custom</Trans></span> }
 const REFRESH_WAIT_MS = 4000
 export type WizardRequest = { setupUrl: string } | { editId: string }
 
@@ -665,7 +665,7 @@ export function ManageSourcesModal({ opened, onClose, initialProvider = null, wi
         <div className="source-manager-filters">
           <TagChips>
             {([['all', t`All`, total], ['on', t`Enabled`, onCount], ['off', t`Disabled`, total - onCount],] as const).map(([value, chipLabel, count]) => (
-              <TagChip key={value} active={stateFilter === value} count={count} onClick={() => setStateFilter(value)}> {chipLabel} </TagChip>
+              <TagChip key={value} active={stateFilter === value} count={count} onClick={() => setStateFilter(value)}>{chipLabel}</TagChip>
             ))}
           </TagChips>
           <FilterMultiMenuButton

@@ -20,7 +20,7 @@ function KeptSlot({ name, visible, at, routes }: { name: Key; visible: boolean; 
   }, [portalNode])
   useLayoutEffect(() => { portalNode.style.display = visible ? '' : 'none' }, [portalNode, visible])
   const portalTheme = useMemo<MantineThemeOverride>(() => ({ components: { Portal: { defaultProps: (): Partial<PortalProps> => ({ target: portalNode }) } } }), [portalNode])
-  return <MantineThemeProvider theme={portalTheme}> <Activity mode={visible ? 'visible' : 'hidden'}> <KeptPage at={at} routes={routes} /> </Activity> </MantineThemeProvider>
+  return <MantineThemeProvider theme={portalTheme}><Activity mode={visible ? 'visible' : 'hidden'}><KeptPage at={at} routes={routes} /></Activity></MantineThemeProvider>
 }
 
 export function KeptPages({ homeEnabled, Home = EmptyRoute, Library = EmptyRoute, Discover }:  { homeEnabled: boolean; Home?: ComponentType; Library?: ComponentType<{ scope?: 'archived' }>; Discover: ComponentType }) {
@@ -32,7 +32,7 @@ export function KeptPages({ homeEnabled, Home = EmptyRoute, Library = EmptyRoute
       home: { paths: ['/home'], routes: <Route path="/home" element={<Home />} /> },
       library: {
         paths: ['/library', '/library/archived'],
-        routes: (<> <Route path="/library" element={<Library />} /> <Route path="/library/archived" element={<Library scope="archived" />} /> </>),
+        routes: (<><Route path="/library" element={<Library />} /><Route path="/library/archived" element={<Library scope="archived" />} /></>),
       },
       discover: { paths: ['/discover/:tab?'], routes: <Route path="/discover/:tab?" element={<Discover />} /> },
     }),

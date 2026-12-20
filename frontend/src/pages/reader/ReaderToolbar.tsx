@@ -167,9 +167,9 @@ function ReaderToolbar({
         <Group gap="var(--reader-top-gap)" wrap="nowrap" px={{ base: 'xs', xs: 'md' }} h="100%">
           <ActionIcon component={Link} to={back.to} onClick={back.onClick} variant="subtle" color="gray" aria-label={back.label}><IconArrowLeft size={20} /></ActionIcon>
           <div style={{ minWidth: 0, flex: 1 }}>
-            <Text fz="var(--type-body)" fw={600} truncate> {manifest.seriesTitle} </Text>
+            <Text fz="var(--type-body)" fw={600} truncate>{manifest.seriesTitle}</Text>
             <Group gap={8} wrap="nowrap" align="center" className="reader-bar-subtitle" style={{ minWidth: 0 }}>
-              <Text fz="xs" c="var(--ink-3)" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}> {serverChapterLabel(manifest.label)} </Text>
+              <Text fz="xs" c="var(--ink-3)" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{serverChapterLabel(manifest.label)}</Text>
               {manifest.seriesChapterCount > 0 && (
                 <Tooltip label={seriesProgressTooltip}>
                   <Group gap={6} wrap="nowrap" align="center" className="reader-series-readout" style={{ minWidth: 0 }}>
@@ -204,7 +204,7 @@ function ReaderToolbar({
           </div>
           {enhanceOn && (serverEnhancing || (engineStatus !== 'unsupported' && engineStatus !== 'broken')) && (
             <Group gap={6} wrap="nowrap" className="reader-compare" data-phase={enhancePhase ?? undefined}>
-              {phaseShort && (<Text visibleFrom="sm" fz="xs" c="var(--ink-3)" className="reader-compare-phase" aria-hidden> {phaseShort} </Text>)}
+              {phaseShort && (<Text visibleFrom="sm" fz="xs" c="var(--ink-3)" className="reader-compare-phase" aria-hidden>{phaseShort}</Text>)}
               <Tooltip
                 label={
                   enhancePhase ? (<><div>{phaseLabel(enhancePhase)}</div><div>{withKey(t`Hold to compare with the original`, 'reader.compare')}</div></>) : (withKey(t`Hold to compare with the original`, 'reader.compare'))
@@ -233,7 +233,7 @@ function ReaderToolbar({
               aria-label={noteCount > 0 ? t`Notes (${noteCount})` : t`Notes`} aria-expanded={notesOpen}
             >
               <IconNote size={18} />
-              {noteCount > 0 && (<span className="tnum" style={{ marginInlineStart: 4, fontSize: 12 }}> {noteCount} </span>)}
+              {noteCount > 0 && (<span className="tnum" style={{ marginInlineStart: 4, fontSize: 12 }}>{noteCount}</span>)}
             </ActionIcon>
           </Tooltip>
           <Tooltip label={ bookmarkDisabled ? t`Bookmarks need a connection` : bookmarked ? t`Remove bookmark` : t`Bookmark this page` }>

@@ -25,7 +25,7 @@ export function IgnoredFoldersModal({ rootFolderId, onClose }: { rootFolderId: n
         } actions={<DefBtn onClick={onClose}><Trans>Close</Trans></DefBtn>}>
       <ListState
         query={ignoredQuery}
-        skeleton={ <div className="modal-rows" aria-hidden>{[62, 44].map((w) => (<div key={w} className="modal-row"> <Skeleton h={10} w={`${w}%`} /> </div>))}</div>}
+        skeleton={ <div className="modal-rows" aria-hidden>{[62, 44].map((w) => (<div key={w} className="modal-row"><Skeleton h={10} w={`${w}%`} /></div>))}</div>}
         errorTitle={t`Couldn't load the ignored folders`}
         empty={
           <EmptyState
@@ -41,7 +41,7 @@ export function IgnoredFoldersModal({ rootFolderId, onClose }: { rootFolderId: n
             return (
               <div key={f.id} className="modal-row">
                 <div className="modal-row-grow">
-                  <Text size="sm" fw={600} c="var(--ink-hi)" style={{ overflowWrap: 'anywhere' }}> {folderName} </Text>
+                  <Text size="sm" fw={600} c="var(--ink-hi)" style={{ overflowWrap: 'anywhere' }}>{folderName}</Text>
                   <Text size="xs" c="var(--ink-4)" className="tnum"><Trans>Ignored on {since}</Trans></Text>
                 </div>
                 <DefBtn

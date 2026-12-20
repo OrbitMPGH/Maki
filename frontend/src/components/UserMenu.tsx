@@ -26,13 +26,13 @@ export function UserMenu({ onNavigate }: { onNavigate?: () => void }) {
     <Menu position="top-start" width={220} offset={6} withinPortal>
       <Menu.Target>
         <UnstyledButton className="nav-user">
-          <Avatar radius="xl" size={30} color="brand" variant="filled" className="nav-user-avatar"> {initials(name)} </Avatar>
+          <Avatar radius="xl" size={30} color="brand" variant="filled" className="nav-user-avatar">{initials(name)}</Avatar>
           <span className="nav-user-body">
             <span className="nav-user-name">{name}</span>
             {level && (
               <span className="nav-user-level tnum">
                 <Trans>Level {levelNumber}</Trans>
-                <span className="nav-user-xp" aria-hidden> <span style={{ width: `${Math.round(level.progress * 100)}%` }} /> </span>
+                <span className="nav-user-xp" aria-hidden><span style={{ width: `${Math.round(level.progress * 100)}%` }} /></span>
               </span>
             )}
           </span>
@@ -41,7 +41,7 @@ export function UserMenu({ onNavigate }: { onNavigate?: () => void }) {
       </Menu.Target>
       <Menu.Dropdown>
         <Menu.Label>
-          <Text fz="sm" fw={600} truncate> {name} </Text>
+          <Text fz="sm" fw={600} truncate>{name}</Text>
           {me.isAdmin && (<Badge size="xs" variant="light" mt={4} leftSection={<IconShieldLock size={10} />}><Trans>Administrator</Trans></Badge>)}
         </Menu.Label>
         <Menu.Divider />

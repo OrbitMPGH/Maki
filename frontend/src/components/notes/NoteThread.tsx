@@ -94,7 +94,7 @@ export default function NoteThread({
     return (
       <div key={n.id} className="note-item" data-reply={!isRoot || undefined}>
         <Group gap={6} wrap="wrap" className="note-head">
-          <Text size="sm" fw={600} className="note-author"> {author} </Text>
+          <Text size="sm" fw={600} className="note-author">{author}</Text>
           {isRoot && n.isMine && !singleUser && n.deleted === null && (
             <LightBadge color="var(--neutral)" leftSection={n.visibility === 'shared' ? <IconUsers size={12} /> : <IconLock size={12} />}>
               {n.visibility === 'shared' ? <Trans>Shared</Trans> : <Trans>Private</Trans>}
@@ -106,7 +106,7 @@ export default function NoteThread({
                 <LightBadge color="var(--neutral)"><Trans>Page {pageNumber}</Trans></LightBadge>
               </UnstyledButton>
             ) : (<LightBadge color="var(--neutral)"><Trans>Page {pageNumber}</Trans></LightBadge>))}
-          <Text size="xs" c="var(--ink-3)" component="time" dateTime={n.createdAt}> {when} </Text>
+          <Text size="xs" c="var(--ink-3)" component="time" dateTime={n.createdAt}>{when}</Text>
           {n.editedAt !== null && n.deleted === null && (<Hint><Trans>edited</Trans></Hint>)}
         </Group>
         {n.deleted !== null ? (<Muted fs="italic">{n.deleted === 'moderator' ? <Trans>Removed by an admin</Trans> : <Trans>Note deleted</Trans>}</Muted>) : editing === n.id ? (
@@ -141,7 +141,7 @@ export default function NoteThread({
       <Stack gap="xs">
         {item(note)}
         {replies.length > 0 && <div className="note-replies">{replies.map(item)}</div>}
-        {error !== null && editing === null && (<Text size="xs" c="var(--danger-fg)" role="alert"> {error} </Text>)}
+        {error !== null && editing === null && (<Text size="xs" c="var(--danger-fg)" role="alert">{error}</Text>)}
         {canReply &&
           (replying ? (
             <NoteComposer

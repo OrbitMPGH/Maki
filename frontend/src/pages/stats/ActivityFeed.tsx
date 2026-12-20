@@ -95,9 +95,9 @@ export function ActivityFeed({ stats }: { stats: ActivityStats }) {
                 <Text size="sm" truncate>
                   <SeriesLink id={e.seriesId} title={e.title} onOpen={ e.kind === 'removed' && e.providerId !== null ? () => setSelectedRemoved(detailItem(e)) : undefined } />
                 </Text>
-                <Text component="div" size="xs" c="var(--ink-3)"> <MetaList items={[renderLabel(kind.label), e.note]} /> </Text>
+                <Text component="div" size="xs" c="var(--ink-3)"><MetaList items={[renderLabel(kind.label), e.note]} /></Text>
               </div>
-              <Hint style={{ flexShrink: 0 }}> {formatDate(e.at)} </Hint>
+              <Hint style={{ flexShrink: 0 }}>{formatDate(e.at)}</Hint>
             </Group>
           )
         })}

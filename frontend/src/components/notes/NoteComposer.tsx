@@ -67,7 +67,7 @@ export default function NoteComposer({
         }}
         autosize minRows={variant === 'reply' ? 1 : 2} maxRows={8} maxLength={MAX_NOTE_LENGTH} disabled={disabled} error={error}
       />
-      {body.length > MAX_NOTE_LENGTH * 0.9 && (<Hint className="tnum" ta="end"> {body.length} / {MAX_NOTE_LENGTH} </Hint>)}
+      {body.length > MAX_NOTE_LENGTH * 0.9 && (<Hint className="tnum" ta="end">{body.length} / {MAX_NOTE_LENGTH}</Hint>)}
       {showPin && (<Checkbox size="xs" checked={pin} disabled={disabled} onChange={(event) => setPin(event.currentTarget.checked)} label={<Trans>Pin to page {pageNumber}</Trans>} />)}
       {showAudience && (
         <div>

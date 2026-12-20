@@ -102,7 +102,7 @@ export function UpscalingSection() {
         <Stack className="delayed-fallback" aria-busy>
           <Group gap="sm" wrap="nowrap" align="flex-start">
             <Skeleton h={20} w={36} radius="xl" />
-            <Stack gap={6} style={{ flex: 1 }}> <Skeleton h={12} w={180} radius="sm" /> <Skeleton h={10} w="70%" radius="sm" /> </Stack>
+            <Stack gap={6} style={{ flex: 1 }}><Skeleton h={12} w={180} radius="sm" /><Skeleton h={10} w="70%" radius="sm" /></Stack>
           </Group>
           <SkeletonRows rows={3} height={44} />
         </Stack>
@@ -374,16 +374,16 @@ function CpuEngine({ engine, value, saved, onChange, nameOf }:  {
 }
 
 function StatusBadge({ status, bundled }: { status: UpscaleCatalogEntry['status']; bundled?: boolean }) {
-  if (bundled && status === 'ready') { return <Badge size="sm" variant="light" color="var(--ok)"><Trans>Included</Trans> </Badge> }
+  if (bundled && status === 'ready') { return <Badge size="sm" variant="light" color="var(--ok)"><Trans>Included</Trans></Badge> }
   switch (status) {
     case 'ready':
-      return <Badge size="sm" variant="light" color="var(--ok)"><Trans>Ready</Trans> </Badge>
+      return <Badge size="sm" variant="light" color="var(--ok)"><Trans>Ready</Trans></Badge>
     case 'downloading':
-      return <Badge size="sm" variant="light" color="var(--info)"><Trans>Downloading</Trans> </Badge>
+      return <Badge size="sm" variant="light" color="var(--info)"><Trans>Downloading</Trans></Badge>
     case 'failed':
-      return <Badge size="sm" variant="light" color="var(--danger)"><Trans>Failed</Trans> </Badge>
+      return <Badge size="sm" variant="light" color="var(--danger)"><Trans>Failed</Trans></Badge>
     default:
-      return <Badge size="sm" variant="light" color="var(--neutral)"><Trans>Missing</Trans> </Badge>
+      return <Badge size="sm" variant="light" color="var(--neutral)"><Trans>Missing</Trans></Badge>
   }
 }
 
@@ -408,10 +408,10 @@ function ModelRow({ model, checked, onToggle }:  { model: UpscaleCatalogEntry; c
   return (
     <div className="upscale-model">
       <Group gap="xs" wrap="nowrap" className="upscale-model-name">
-        <Checkbox label={ <> {name} {newId && <NewSettingPill id={newId} />} </> } checked={checked} onChange={onChk(onToggle)} />
+        <Checkbox label={ <>{name} {newId && <NewSettingPill id={newId} />}</> } checked={checked} onChange={onChk(onToggle)} />
         {info?.recommended && (<Badge size="sm" variant="light" color="var(--brand)"><Trans>Recommended</Trans></Badge>)}
       </Group>
-      {info?.speed && info.quality ? (<Ratings speed={info.speed} quality={info.quality} />) : (<> <span /> <span /> </>)}
+      {info?.speed && info.quality ? (<Ratings speed={info.speed} quality={info.quality} />) : (<><span /><span /></>)}
       <span>
         <Tooltip label={testedLabel} disabled={!seconds}>
           <Button
@@ -422,7 +422,7 @@ function ModelRow({ model, checked, onToggle }:  { model: UpscaleCatalogEntry; c
           </Button>
         </Tooltip>
       </span>
-      <span> <StatusBadge status={model.status} bundled={model.bundled} /> </span>
+      <span><StatusBadge status={model.status} bundled={model.bundled} /></span>
       <span className="upscale-model-action">
         {model.bundled ? null : ready ? (
           <Tooltip label={deleteLabel}>
@@ -440,9 +440,9 @@ function ModelRow({ model, checked, onToggle }:  { model: UpscaleCatalogEntry; c
       </span>
       <div className="upscale-model-meta">
         <Text component="div" size="xs" c="var(--ink-3)">
-          <MetaList items={[hint, size, model.license, <Anchor key="author" href={model.source} target="_blank" rel="noreferrer" size="xs"> {model.author} </Anchor>]} />
+          <MetaList items={[hint, size, model.license, <Anchor key="author" href={model.source} target="_blank" rel="noreferrer" size="xs">{model.author}</Anchor>]} />
         </Text>
-        {model.status === 'failed' && model.error && (<Text size="xs" c="var(--danger-fg)"> {model.error} </Text>)}
+        {model.status === 'failed' && model.error && (<Text size="xs" c="var(--danger-fg)">{model.error}</Text>)}
       </div>
     </div>
   )
@@ -458,11 +458,11 @@ function Ratings({ speed, quality }: { speed: ModelRating; quality: ModelRating 
 function Rating({ label, value, word }: { label: string; value: ModelRating; word: string }) {
   return (
     <Group gap={6} wrap="nowrap" aria-label={`${label}: ${word}`} role="img">
-      <Text size="xs" c="var(--ink-3)" aria-hidden className="upscale-model-rating-label"> {label} </Text>
+      <Text size="xs" c="var(--ink-3)" aria-hidden className="upscale-model-rating-label">{label}</Text>
       <Group gap={3} wrap="nowrap" aria-hidden>
         {[1, 2, 3, 4, 5].map((step) => (<span key={step} style={{ width: 7, height: 7, borderRadius: '50%', background: step <= value ? 'var(--brand)' : 'var(--border-strong)' }} />))}
       </Group>
-      <Text size="xs" c="var(--ink-2)" aria-hidden> {word} </Text>
+      <Text size="xs" c="var(--ink-2)" aria-hidden>{word}</Text>
     </Group>
   )
 }
@@ -524,7 +524,7 @@ function CacheUsage({ bytes, files, limitMb }: { bytes: number; files: number; l
   const clear = useClearUpscaleCache()
   return (
     <Group justify="space-between" wrap="wrap" gap="sm">
-      <Text size="sm"> <CacheSummary bytes={bytes} files={files} limitMb={limitMb} /> </Text>
+      <Text size="sm"><CacheSummary bytes={bytes} files={files} limitMb={limitMb} /></Text>
       <Button
         variant="light" color="var(--danger)" size="xs" leftSection={<IconTrash />} disabled={files === 0}
         loading={clear.isPending} onClick={() => clear.mutate(undefined)}

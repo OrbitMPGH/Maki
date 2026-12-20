@@ -39,10 +39,10 @@ export const ReadingCard = memo(function ReadingCard({ item, note }: { item: Hom
           </div>
         </div>
         <div className="cover-meta">
-          <span className="cover-title" title={item.seriesTitle}> {item.seriesTitle} </span>
+          <span className="cover-title" title={item.seriesTitle}>{item.seriesTitle}</span>
           <div className="cover-row">
             <span className="cover-row-verb">{item.page > 0 ? t`Resume` : t`Start`}</span>
-            {note ? (<span className="cover-new">{note}</span>) : (unreadChapters > 0 && (<span className="cover-new"> {plural(unreadChapters, { one: '# unread', other: '# unread' })} </span>))}
+            {note ? (<span className="cover-new">{note}</span>) : (unreadChapters > 0 && (<span className="cover-new">{plural(unreadChapters, { one: '# unread', other: '# unread' })}</span>))}
           </div>
           {resumePct !== null ? (
             <div className="home-resume-bar" data-tip={t`Page ${pageNumber} of ${pageCount}`}><div className="home-resume-fill" style={{ width: `${resumePct}%` }} /></div>

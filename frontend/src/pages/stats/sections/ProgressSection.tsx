@@ -26,9 +26,9 @@ function GoalRow({ goal }: { goal: ReadingGoal }) {
       <RingProgress size={30} thickness={4} roundCaps sections={[{ value: done * 100, color: done >= 1 ? 'var(--ok)' : 'var(--brand)' }]} />
       <div style={{ minWidth: 0 }}>
         <div className="stats-row-title">{renderLabel(GOAL_LABELS[goal.period])}</div>
-        <div className="stats-row-meter"> <span style={{ width: `${done * 100}%`, background: done >= 1 ? 'var(--ok)' : undefined }} /> </div>
+        <div className="stats-row-meter"><span style={{ width: `${done * 100}%`, background: done >= 1 ? 'var(--ok)' : undefined }} /></div>
       </div>
-      <div className="stats-row-value tnum"> {formatNumber(goal.progress)} <small>/ {metricProgress(goal.metric, goal.target)}</small> </div>
+      <div className="stats-row-value tnum">{formatNumber(goal.progress)}<small>/ {metricProgress(goal.metric, goal.target)}</small></div>
     </li>
   )
 }
@@ -80,11 +80,11 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
   if (isLoading && !summary) {
     return (
       <>
-        <StatsInsight> <Skeleton h={16} w={320} maw="100%" /> </StatsInsight>
+        <StatsInsight><Skeleton h={16} w={320} maw="100%" /></StatsInsight>
         <SimpleGrid cols={topCols} spacing="md" aria-hidden>
-          <Panel p="md"><Group gap="md" wrap="nowrap"><Skeleton h={84} w={84} circle /><Stack gap={8}> <Skeleton h={16} w={90} /> <Skeleton h={10} w={140} /> </Stack></Group></Panel>
-          <Panel p="md"> <Skeleton h={12} w={64} mb="sm" /> <Skeleton h={80} /> </Panel>
-          {showLeaderboard && (<Panel p="md"> <Skeleton h={12} w={90} mb="sm" /> <Skeleton h={80} /> </Panel>)}
+          <Panel p="md"><Group gap="md" wrap="nowrap"><Skeleton h={84} w={84} circle /><Stack gap={8}><Skeleton h={16} w={90} /><Skeleton h={10} w={140} /></Stack></Group></Panel>
+          <Panel p="md"><Skeleton h={12} w={64} mb="sm" /> <Skeleton h={80} /></Panel>
+          {showLeaderboard && (<Panel p="md"><Skeleton h={12} w={90} mb="sm" /> <Skeleton h={80} /></Panel>)}
         </SimpleGrid>
         <Panel p="md" aria-hidden>
           <Skeleton h={12} w={72} mb="md" />
@@ -122,7 +122,7 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
           <Group gap="md" wrap="nowrap">
             <RingProgress
               size={84} thickness={8} roundCaps sections={[{ value: level.progress * 100, color: 'var(--brand)' }]}
-              label={ <Text ta="center" fw={700} size="lg" className="figure"> {level.level} </Text> }
+              label={ <Text ta="center" fw={700} size="lg" className="figure">{level.level}</Text> }
             />
             <Stack gap={2}>
               <PanelTitle icon={IconCircleArrowUp}><Trans>Level {currentLevel}</Trans></PanelTitle>
@@ -151,7 +151,7 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
         </Panel>
         <Panel p="md">
           <PanelTitle icon={IconTarget}><Trans>Goals</Trans></PanelTitle>
-          {summary.goals.length > 0 ? (<ul className="stats-rows"> {summary.goals.map((goal) => (<GoalRow key={goal.id} goal={goal} />))} </ul>) : (
+          {summary.goals.length > 0 ? (<ul className="stats-rows">{summary.goals.map((goal) => (<GoalRow key={goal.id} goal={goal} />))}</ul>) : (
             <EmptyState
               compact mood="asleep" title={t`No goals set yet.`} actionLabel={userId ? undefined : t`Set a goal`} actionTo={userId ? undefined : '/settings?tab=reading&s=progress'}
             />
@@ -175,9 +175,9 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
                   {leaderboard.map((row) => (
                     <Table.Tr key={row.userId}>
                       <Table.Td>{row.name ?? t`Another user`}</Table.Td>
-                      <Table.Td ta="right" className="tnum"> {row.level} </Table.Td>
-                      <Table.Td ta="right" className="tnum"> {formatNumber(row.chaptersRead)} </Table.Td>
-                      {summary.showStreaks && (<Table.Td ta="right" className="tnum"> {row.currentStreak} </Table.Td>)}
+                      <Table.Td ta="right" className="tnum">{row.level}</Table.Td>
+                      <Table.Td ta="right" className="tnum">{formatNumber(row.chaptersRead)}</Table.Td>
+                      {summary.showStreaks && (<Table.Td ta="right" className="tnum">{row.currentStreak}</Table.Td>)}
                     </Table.Tr>
                   ))}
                 </Table.Tbody>

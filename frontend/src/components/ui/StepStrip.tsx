@@ -14,10 +14,10 @@ export function StepStrip({ steps, label, layout = 'strip', onSelect }: StepStri
       {steps.map((step, i) => {
         const body = (
           <>
-            <span className="step-strip-index"> {step.state === 'done' ? <IconCheck size={13} /> : i + 1} </span>
+            <span className="step-strip-index">{step.state === 'done' ? <IconCheck size={13} /> : i + 1}</span>
             <span className="step-strip-text">
               <span className="step-strip-label">{step.label}</span>
-              {step.hint && (<span className="step-strip-hint" data-tone={step.tone}> {step.hint} </span>)}
+              {step.hint && (<span className="step-strip-hint" data-tone={step.tone}>{step.hint}</span>)}
             </span>
             {!rail && i < steps.length - 1 && <span className="step-strip-thread" aria-hidden />}
           </>
@@ -27,7 +27,7 @@ export function StepStrip({ steps, label, layout = 'strip', onSelect }: StepStri
           <li key={step.label}>
             {onSelect ? (
               <UnstyledButton className="step-strip-item" data-state={step.state} aria-current={current} disabled={step.disabled} onClick={() => onSelect(i)}>{body}</UnstyledButton>
-            ) : (<div className="step-strip-item" data-state={step.state} aria-current={current}> {body} </div>)}
+            ) : (<div className="step-strip-item" data-state={step.state} aria-current={current}>{body}</div>)}
           </li>
         )
       })}

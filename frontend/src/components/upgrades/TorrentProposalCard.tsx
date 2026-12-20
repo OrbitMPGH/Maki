@@ -32,7 +32,7 @@ export function TorrentProposalCard({ proposal, banner = false }: { proposal: To
   const body = (
     <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
       <Stack gap={6} style={{ flex: 1, minWidth: 240 }}>
-        {!banner && (<Text component={Link} to={`/series/${seriesId}?tab=chapters`} className="series-title" lineClamp={1}> {seriesTitle} </Text>)}
+        {!banner && (<Text component={Link} to={`/series/${seriesId}?tab=chapters`} className="series-title" lineClamp={1}>{seriesTitle}</Text>)}
         <Text size="sm" fw={banner ? 600 : 400} lineClamp={2} style={{ wordBreak: 'break-word' }}>{title}</Text>
         <Group gap={6} wrap="wrap">
           <LightBadge color={QUALITY_TIER_COLOR[tier]}>{renderLabel(QUALITY_TIER_LABELS[tier])}</LightBadge>

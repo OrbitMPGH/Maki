@@ -24,7 +24,7 @@ export function HeroChips({ status, contentRating, typeLabel, year, animeName, h
           {typeLabel ? <IconBooks size={13} /> : <IconCalendar size={13} />}
           {typeLabel}
           {year != null && <span className="hero-type-year" data-alone={typeLabel ? undefined : true}>{year}</span>}
-          {hasAnime && (<Tooltip label={animeLabel}><span className="hero-anime-mark" role="img" aria-label={animeLabel} tabIndex={0}> <IconDeviceTv size={13} /> </span></Tooltip>)}
+          {hasAnime && (<Tooltip label={animeLabel}><span className="hero-anime-mark" role="img" aria-label={animeLabel} tabIndex={0}><IconDeviceTv size={13} /></span></Tooltip>)}
         </span>
       )}
       {children}

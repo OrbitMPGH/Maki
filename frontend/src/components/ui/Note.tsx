@@ -11,12 +11,12 @@ export function Note({ tone = 'warn', icon, action, closeLabel, onClose, role, m
 }) {
   const NoteIcon = icon ?? NOTE_ICONS[tone]
   const style: CSSProperties | undefined = mt || mb ? { marginTop: mt ? 'var(--mantine-spacing-md)' : undefined, marginBottom: mb ? 'var(--mantine-spacing-lg)' : undefined } : undefined
-  const close = closeLabel && onClose && (<ActionIcon variant="subtle" color="var(--ink-3)" size="sm" aria-label={closeLabel} onClick={onClose}> <IconX /> </ActionIcon>)
+  const close = closeLabel && onClose && (<ActionIcon variant="subtle" color="var(--ink-3)" size="sm" aria-label={closeLabel} onClick={onClose}><IconX /></ActionIcon>)
   return (
     <div className="note" data-tone={tone} role={role ?? (tone === 'danger' || tone === 'warn' ? 'status' : undefined)} style={style}>
       <NoteIcon size={16} className="note-icon" aria-hidden />
       <div className="note-body">{children}</div>
-      {(action || close) && (<div className="note-action"> {action} {close} </div>)}
+      {(action || close) && (<div className="note-action">{action} {close}</div>)}
     </div>
   )
 }

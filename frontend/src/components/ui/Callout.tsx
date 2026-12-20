@@ -18,9 +18,9 @@ export function Callout({ tone = 'warn', icon, title, actions, role, className, 
       style={{ ...(mt && { marginTop: `var(--mantine-spacing-${mt})` }), ...(mb && { marginBottom: `var(--mantine-spacing-${mb})` }), ...style }}
     >
       <CalloutIcon size={16} className="callout-icon" aria-hidden />
-      <div className="callout-body"> {title && <div className="callout-title">{title}</div>} {children} </div>
+      <div className="callout-body">{title && <div className="callout-title">{title}</div>} {children}</div>
       {actions && <div className="callout-actions">{actions}</div>}
-      {closeLabel && onClose && (<ActionIcon variant="subtle" color="var(--ink-3)" size="sm" aria-label={closeLabel} onClick={onClose}> <IconX /> </ActionIcon>)}
+      {closeLabel && onClose && (<ActionIcon variant="subtle" color="var(--ink-3)" size="sm" aria-label={closeLabel} onClick={onClose}><IconX /></ActionIcon>)}
     </div>
   )
 }

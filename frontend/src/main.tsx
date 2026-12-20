@@ -99,7 +99,7 @@ createRoot(document.getElementById('root')!).render(
     <AppI18nProvider>
       <AppThemeProvider>
         <AppToaster />
-        <QueryClientProvider client={queryClient}><HistoryRouter history={appHistory}> <PageTransitionCommit /> <App /> </HistoryRouter></QueryClientProvider>
+        <QueryClientProvider client={queryClient}><HistoryRouter history={appHistory}><PageTransitionCommit /> <App /></HistoryRouter></QueryClientProvider>
       </AppThemeProvider>
     </AppI18nProvider>
   </StrictMode>,

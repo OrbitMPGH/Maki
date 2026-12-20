@@ -115,5 +115,5 @@ export function DensityMenu({ value, onChange, size = 'sm' }:  { value: Density;
 }
 
 export function ViewPrefsControls({ prefs, size = 'sm' }:  { prefs: ViewPrefs; size?: string }) {
-  return <> <ViewModeToggle size={size} value={prefs.viewMode} onChange={prefs.setViewMode} /> <DensityMenu value={prefs.density} onChange={prefs.setDensity} size={size} /> </>
+  return <><ViewModeToggle size={size} value={prefs.viewMode} onChange={prefs.setViewMode} /><DensityMenu value={prefs.density} onChange={prefs.setDensity} size={size} /></>
 }

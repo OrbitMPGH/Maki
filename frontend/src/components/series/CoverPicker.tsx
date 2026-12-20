@@ -37,7 +37,7 @@ export function CoverPicker({ seriesId }: { seriesId: number }) {
   )
 }
 
-function ModeLabel({ icon, text }: { icon: ReactNode; text: string }) { return <Group gap={6} wrap="nowrap" justify="center"> {icon} <span>{text}</span> </Group> }
+function ModeLabel({ icon, text }: { icon: ReactNode; text: string }) { return <Group gap={6} wrap="nowrap" justify="center">{icon}<span>{text}</span></Group> }
 
 function PickerState({ phase, errorTitle, error, onRetry }:  {
   phase: Exclude<ListPhase, 'empty' | 'ready'>; errorTitle: string; error: unknown; onRetry: () => unknown;
@@ -47,7 +47,7 @@ function PickerState({ phase, errorTitle, error, onRetry }:  {
   if (phase === 'error') return <ListError title={errorTitle} error={error} onRetry={onRetry} />
   return (
     <Group align="flex-end" gap="sm" wrap="nowrap" className="delayed-fallback" aria-busy>
-      <Stack gap={4} style={{ flex: 1 }}> <Skeleton h={12} w={64} radius="sm" /> <Skeleton h={30} radius="sm" /> </Stack>
+      <Stack gap={4} style={{ flex: 1 }}><Skeleton h={12} w={64} radius="sm" /><Skeleton h={30} radius="sm" /></Stack>
       <Skeleton h={30} w={110} radius="sm" />
     </Group>
   )

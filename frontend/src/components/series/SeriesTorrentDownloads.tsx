@@ -36,9 +36,9 @@ export function SeriesTorrentDownloads({ items, canReview }:  { items: QueueItem
             }
           >
                 <Stack gap={4} style={{ minWidth: 0 }}>
-                  <Text size="sm" fw={600} lineClamp={2} style={{ wordBreak: 'break-word' }}> {q.releaseTitle} </Text>
+                  <Text size="sm" fw={600} lineClamp={2} style={{ wordBreak: 'break-word' }}>{q.releaseTitle}</Text>
                   <Group gap="xs" wrap="wrap">
-                    <StatusDot tone={toneStem} live={isQueueActive(q.status)}> {renderLabel(visual.label)} </StatusDot>
+                    <StatusDot tone={toneStem} live={isQueueActive(q.status)}>{renderLabel(visual.label)}</StatusDot>
                     {showProgress && (
                       <Group gap="xs" wrap="nowrap" style={{ flex: 1, minWidth: 140, maxWidth: 290 }}>
                         <Progress value={percent} animated style={{ flex: 1 }} aria-label={t`Download progress`} />
@@ -48,7 +48,7 @@ export function SeriesTorrentDownloads({ items, canReview }:  { items: QueueItem
                       </Group>
                     )}
                   </Group>
-                  {failure && (<Hint lineClamp={2}> {failure} </Hint>)}
+                  {failure && (<Hint lineClamp={2}>{failure}</Hint>)}
                 </Stack>
           </Callout>
         )

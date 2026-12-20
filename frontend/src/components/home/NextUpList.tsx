@@ -53,17 +53,17 @@ const NextUpRow = memo(function NextUpRow({ item }: { item: HomeReadingItem }) {
   return (
     <div className="next-up-item">
       <Link to={`/read/${item.chapterId}`} className="next-up-row" onPointerEnter={() => warmReaderCredits(item.chapterId)} onFocus={() => warmReaderCredits(item.chapterId)}>
-        <VisuallyHidden>{started ? <Trans>Resume</Trans> : <Trans>Start</Trans>} </VisuallyHidden>
+        <VisuallyHidden>{started ? <Trans>Resume</Trans> : <Trans>Start</Trans>}</VisuallyHidden>
         <Thumb src={item.coverUrl} size="sm" data-series-cover={item.seriesId} />
         <span className="next-up-copy">
           <span className="next-up-name series-title" data-lines="1">{seriesTitle}</span>
-          <span className="next-up-meta"> <span>{chapterLabel}</span> {lastRead && <span>{lastRead}</span>} </span>
+          <span className="next-up-meta"><span>{chapterLabel}</span> {lastRead && <span>{lastRead}</span>}</span>
           <span className="next-up-progress">
-            {hasProgress && (<span className="next-up-bar" aria-hidden> <span style={{ width: `${resumePct}%` }} /> </span>)}
+            {hasProgress && (<span className="next-up-bar" aria-hidden><span style={{ width: `${resumePct}%` }} /></span>)}
             {unreadChapters > 0 && (<span className="next-up-unread">{plural(unreadChapters, { one: '# unread', other: '# unread' })}</span>)}
           </span>
         </span>
-        <span className="next-up-play" aria-hidden> <IconBookFilled size={12} /> </span>
+        <span className="next-up-play" aria-hidden><IconBookFilled size={12} /></span>
       </Link>
       <ReadingCardMenu item={item} className="next-up-menu" variant="default" size={26} />
     </div>
@@ -73,7 +73,7 @@ const NextUpRow = memo(function NextUpRow({ item }: { item: HomeReadingItem }) {
 export function NextUpListSkeleton({ rows = 5 }: { rows?: number }) {
   return (
     <div className="next-up" aria-hidden>
-      <div className="next-up-head"> <Skeleton h={14} w={68} /> <Skeleton h={12} w={20} /> </div>
+      <div className="next-up-head"><Skeleton h={14} w={68} /><Skeleton h={12} w={20} /></div>
       <div className="next-up-list">
         {Array.from({ length: rows }, (_, i) => (
           <div key={i} className="next-up-item">

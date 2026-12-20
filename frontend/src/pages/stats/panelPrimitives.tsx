@@ -17,7 +17,7 @@ export function StatsLegend({ items }: { items: LegendItem[] }) {
       {items.map((item, i) => (
         <li key={item.key ?? i}>
           <span className="stats-legend-swatch" style={{ background: item.color }} aria-hidden />
-          {item.value && <><b className="tnum">{item.value}</b> </>}
+          {item.value && <><b className="tnum">{item.value}</b></>}
           {item.label}
         </li>
       ))}
@@ -47,7 +47,7 @@ export function StatsPanel({
 }) {
   return (
     <Panel p="md" {...panelProps}>
-      {headerEnd ? (<Group justify="space-between" align="flex-start" mb={headerMb}> <PanelTitle icon={icon}>{title}</PanelTitle> {headerEnd} </Group>) : (<PanelTitle icon={icon}>{title}</PanelTitle>)}
+      {headerEnd ? (<Group justify="space-between" align="flex-start" mb={headerMb}><PanelTitle icon={icon}>{title}</PanelTitle>{headerEnd}</Group>) : (<PanelTitle icon={icon}>{title}</PanelTitle>)}
       {subtitle && <p className="stats-panel-sub">{subtitle}</p>}
       {failed && failedTitle ? (<StatsFailed inCard title={failedTitle} query={failed} />) : loading ? (<ChartSkeleton h={skeletonH} />) : empty && emptyText ? (<EmptyState compact mood={emptyMood} title={emptyText} />) : (children)}
     </Panel>

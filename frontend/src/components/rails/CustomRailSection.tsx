@@ -104,7 +104,7 @@ export function CustomRailSection({ rail, limit, onOpen, onShowMoreCatalogue }: 
           <Trans>The saved Library filter this rail showed was deleted. Edit the rail to pick another.</Trans>
         </Note>
       ) : data?.unavailable ? (<Note tone="warn"><Trans>This rail needs the local MangaBaka database, which is switched off or still downloading.</Trans></Note>) : phase === 'pending' ? (<RailSkeleton flush engine={source === 'recommendations'} />) : phase === 'offline' ? (<EmptyState compact framed title={t`Not available offline`} />) : phase === 'error' ? (<ListError title={t`Couldn't load this rail`} error={error} onRetry={refetch} />) : phase === 'empty' || !data ? (<EmptyState compact framed mood="asleep" title={t`Nothing matches this rail right now`} />) : source === 'library' ? (<LibraryRailRow ids={data.seriesIds} />) : source === 'recommendations' ? (<EngineRailRow items={data.items} seriesIdFor={seriesIdFor} onOpen={onOpen} savedFrom={savedFrom} />) : (<DiscoverRailRow items={data.items} seriesIdFor={seriesIdFor} onOpen={onOpen} savedFrom={savedFrom} />)}
-      {editing && (<Suspense fallback={null}> <LazyCustomRailEditor {...editing} onClose={() => setEditing(null)} /> </Suspense>)}
+      {editing && (<Suspense fallback={null}><LazyCustomRailEditor {...editing} onClose={() => setEditing(null)} /></Suspense>)}
       <LazyOverlay open={libraryOpen}>
         {(committed, onExited) => (<LibraryRailModal rail={rail} opened={committed && libraryOpen} onExited={onExited} onClose={() => setLibraryOpen(false)} />)}
       </LazyOverlay>
@@ -160,7 +160,7 @@ function LibraryRailModal({ rail, opened, onExited, onClose }:  { rail: CustomRa
         </SimpleGrid>
       ) : phase === 'empty' ? (<EmptyState compact mood="asleep" title={t`Nothing matches this rail right now`} />) : (
         <>
-          <Group justify="flex-end" mb="sm"> <DensityMenu value={density} onChange={setDensity} /> </Group>
+          <Group justify="flex-end" mb="sm"><DensityMenu value={density} onChange={setDensity} /></Group>
           <SimpleGrid cols={cols} spacing="md">
             {series.map((s) => (<CoverCard key={s.id} series={s} selectMode={false} selected={false} readTracking={readTracking} onToggle={noop} />))}
           </SimpleGrid>
@@ -176,7 +176,7 @@ export function AddRailButton({ placement, label, onCreated }:  { placement: Cus
   return (
     <>
       <Button variant="subtle" color="var(--neutral)" leftSection={<IconPlus />} onClick={() => setOpen(true)}>{label ?? <Trans>Add a rail</Trans>}</Button>
-      {open && (<Suspense fallback={null}> <LazyCustomRailEditor draft={draft} onSaved={onCreated} onClose={() => setOpen(false)} /> </Suspense>)}
+      {open && (<Suspense fallback={null}><LazyCustomRailEditor draft={draft} onSaved={onCreated} onClose={() => setOpen(false)} /></Suspense>)}
     </>
   )
 }

@@ -14,7 +14,7 @@ export function IconBrandMark({ mood = 'awake', size = 30 }: { mood?: BrandMood;
       <circle cx="65" cy="52" r="2.8" fill="#f7a8bf" />
       {(mood === 'awake' || mood === 'asking') && (
         <>
-          <g fill={INK}> <circle cx="38" cy="46" r="4" /> <circle cx="58" cy="46" r="4" /> </g>
+          <g fill={INK}><circle cx="38" cy="46" r="4" /> <circle cx="58" cy="46" r="4" /></g>
           <circle cx="39.3" cy="44.6" r="1.3" fill="#fff" />
           <circle cx="59.3" cy="44.6" r="1.3" fill="#fff" />
         </>

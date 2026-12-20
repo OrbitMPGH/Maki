@@ -130,7 +130,7 @@ export function TagBrowserModal({ opened, onClose, kinds, tone, value, onChange 
   )
   let page: ReactNode
   if (isLoading) {
-    page = [58, 40, 66, 48, 52].map((w) => (<div key={w} className="tag-browser-row" aria-hidden> <Skeleton h={16} w={16} /> <Skeleton h={10} w={`${w}%`} my={12} /> </div>))
+    page = [58, 40, 66, 48, 52].map((w) => (<div key={w} className="tag-browser-row" aria-hidden><Skeleton h={16} w={16} /><Skeleton h={10} w={`${w}%`} my={12} /></div>))
   } else if (searching) {
     page =
       results.length === 0 ? (<div className="tag-browser-empty">{t`No matches`}</div>) : (
@@ -203,7 +203,7 @@ export function TagBrowserModal({ opened, onClose, kinds, tone, value, onChange 
               crumbs.map((c, i) => (
                 <Fragment key={c.depth}>
                   {i > 0 && <span className="tag-browser-crumb-sep" aria-hidden>/</span>}
-                  {c.depth === trail.length ? (<span className="tag-browser-crumb" aria-current="page"> {c.label} </span>) : (
+                  {c.depth === trail.length ? (<span className="tag-browser-crumb" aria-current="page">{c.label}</span>) : (
                     <UnstyledButton className="tag-browser-crumb" data-link onClick={() => go(trail.slice(0, c.depth), trail[c.depth] ?? null)}>{c.label}</UnstyledButton>
                   )}
                 </Fragment>
@@ -280,7 +280,7 @@ function BrowseRow({ row, tone, self, showPath, revealed, picked, inside, onTogg
       ) : (<IconFolder className="tag-browser-folder tag-browser-spacer" aria-hidden />)}
       <UnstyledButton className="tag-browser-name" onClick={row.addable ? onToggle : onOpen}>
         <span className="tag-browser-label">
-          <span className="tag-browser-label-name" data-group={!row.addable || undefined}> {label} </span>
+          <span className="tag-browser-label-name" data-group={!row.addable || undefined}>{label}</span>
           {showPath && row.path && <span className="tag-browser-label-path">{row.path}</span>}
         </span>
         {self && <span className="tag-browser-self">{t`This tag`}</span>}

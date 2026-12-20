@@ -185,7 +185,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
           <Panel p={0} className="table-panel" mt="sm">
             <VisuallyHidden role="status"><Trans>Scanning folder…</Trans></VisuallyHidden>
             <Table.ScrollContainer minWidth={FILE_TABLE_MIN_WIDTH}>
-              <Table className="panel-table ops-table" layout="fixed" aria-busy>{tableHead}<Table.Tbody> <FileRowSkeletons /> </Table.Tbody></Table>
+              <Table className="panel-table ops-table" layout="fixed" aria-busy>{tableHead}<Table.Tbody><FileRowSkeletons /></Table.Tbody></Table>
             </Table.ScrollContainer>
           </Panel>
         ) : !files && isOfflineUnavailable(filesError) ? (<EmptyState compact framed title={t`Not available offline`} />) : !files && filesError ? (<ListError title={t`Couldn't load the series folder`} error={filesError} onRetry={refetch} />) : !files || files.length === 0 ? (<EmptyState compact framed mood="asleep" title={t`No files in the series folder.`} />) : (
@@ -280,7 +280,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                           )}
                         </Table.Td>
                         <Table.Td className="files-cell-status">
-                          <Badge size="sm" variant="light" color={v.color} leftSection={<v.Icon size={12} />}> {renderLabel(v.label)} </Badge>
+                          <Badge size="sm" variant="light" color={v.color} leftSection={<v.Icon size={12} />}>{renderLabel(v.label)}</Badge>
                         </Table.Td>
                         <Table.Td className="files-cell-mapped">
                           {f.isVolume && f.mappedChapters.length > 0 ? (
@@ -297,20 +297,20 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                               }
                               maw={360} events={MAPPED_TOOLTIP_EVENTS}
                             >
-                              <Text size="sm" className="tnum mapped-to-label" truncate="end" tabIndex={0}> {mappedLabel(f)} </Text>
+                              <Text size="sm" className="tnum mapped-to-label" truncate="end" tabIndex={0}>{mappedLabel(f)}</Text>
                             </Tooltip>
                           ) : !hasLinks(f) && f.onDisk && canLink && !selectMode ? (
                             <Button size="compact-xs" variant="light" leftSection={<IconLink size={13} />} onClick={() => setLinkFile(f)}><Trans>Link chapters</Trans></Button>
                           ) : hasLinks(f) ? (
                             <Tooltip label={mappedLabel(f)} maw={360} events={MAPPED_TOOLTIP_EVENTS}>
-                              <Text size="sm" className="tnum mapped-to-label" truncate="end" tabIndex={0}> {mappedLabel(f)} </Text>
+                              <Text size="sm" className="tnum mapped-to-label" truncate="end" tabIndex={0}>{mappedLabel(f)}</Text>
                             </Tooltip>
-                          ) : (<Muted className="tnum" truncate="end"> {mappedLabel(f)} </Muted>)}
+                          ) : (<Muted className="tnum" truncate="end">{mappedLabel(f)}</Muted>)}
                         </Table.Td>
                         <Table.Td className="files-cell-size">
-                          <Muted className="tnum" style={{ whiteSpace: 'nowrap' }}> {formatBytes(f.size)} </Muted>
+                          <Muted className="tnum" style={{ whiteSpace: 'nowrap' }}>{formatBytes(f.size)}</Muted>
                         </Table.Td>
-                        <Table.Td className="files-cell-quality"> <FileQualityBadge quality={f.quality} /> </Table.Td>
+                        <Table.Td className="files-cell-quality"><FileQualityBadge quality={f.quality} /></Table.Td>
                         {!selectMode && (
                           <Table.Td className="files-cell-actions">
                             <Group gap={2} wrap="nowrap" justify="flex-end">
@@ -386,7 +386,7 @@ const SKELETON_NAME_WIDTHS = ['72%', '58%', '66%', '50%', '62%', '54%']
 function FileRowSkeletons() {
   return SKELETON_NAME_WIDTHS.map((nameWidth, i) => (
     <Table.Tr key={i} aria-hidden>
-      <Table.Td> <Group gap={6} wrap="nowrap"> <Skeleton h={15} w={15} radius="xs" /> <Skeleton h={14} w={nameWidth} /> </Group> </Table.Td>
+      <Table.Td><Group gap={6} wrap="nowrap"><Skeleton h={15} w={15} radius="xs" /><Skeleton h={14} w={nameWidth} /></Group></Table.Td>
       <Table.Td><Skeleton h={18} w={44} radius="sm" /></Table.Td>
       <Table.Td><Skeleton h={18} w={78} radius="sm" /></Table.Td>
       <Table.Td><Skeleton h={14} w={64} /></Table.Td>

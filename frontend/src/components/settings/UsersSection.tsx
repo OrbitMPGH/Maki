@@ -133,7 +133,7 @@ export function UsersSection() {
               {phase === 'pending' &&
                 Array.from({ length: 3 }, (_, r) => (
                   <Table.Tr key={r} aria-hidden>
-                    <Table.Td data-stack="lead"><Group gap={10} wrap="nowrap"> <Skeleton circle h={28} w={28} /> <Skeleton h={10} w={r === 1 ? 72 : 104} /> </Group></Table.Td>
+                    <Table.Td data-stack="lead"><Group gap={10} wrap="nowrap"><Skeleton circle h={28} w={28} /><Skeleton h={10} w={r === 1 ? 72 : 104} /></Group></Table.Td>
                     <Table.Td><Skeleton h={10} w={88} /></Table.Td>
                     <Table.Td><Skeleton h={10} w={40} /></Table.Td>
                     <Table.Td><Skeleton h={10} w={64} /></Table.Td>
@@ -148,7 +148,7 @@ export function UsersSection() {
                   <Table.Tr key={user.id} data-muted={user.disabled || undefined}>
                     <Table.Td data-stack="lead">
                       <Group gap={10} wrap="nowrap">
-                        <span className="user-avatar" aria-hidden> {name.charAt(0).toUpperCase()} </span>
+                        <span className="user-avatar" aria-hidden>{name.charAt(0).toUpperCase()}</span>
                         <Text fz="sm" fw={600} c="var(--ink-hi)">{name}</Text>
                         {user.id === me?.id && (<LightBadge color="var(--brand)"><Trans>You</Trans></LightBadge>)}
                         {user.disabled && (<LightBadge color="var(--neutral)" leftSection={<IconBan size={12} aria-hidden />}><Trans>Disabled</Trans></LightBadge>)}
@@ -158,7 +158,7 @@ export function UsersSection() {
                       {user.isAdmin ? (<LightBadge color="var(--brand)" leftSection={<IconShield size={12} />}><Trans>Administrator</Trans></LightBadge>) : (<LightBadge color="var(--neutral)"><Plural value={granted} one="# permission" other="# permissions" /></LightBadge>)}
                     </Table.Td>
                     <Table.Td>
-                      {rating ? (<LightBadge color={rating.color} leftSection={<rating.Icon size={12} />}> {renderLabel(rating.label)} </LightBadge>) : (<Text fz="xs" c="var(--ink-3)">{renderLabel(CONTENT_RATING_LABELS[user.maxContentRating] ?? user.maxContentRating)}</Text>)}
+                      {rating ? (<LightBadge color={rating.color} leftSection={<rating.Icon size={12} />}>{renderLabel(rating.label)}</LightBadge>) : (<Text fz="xs" c="var(--ink-3)">{renderLabel(CONTENT_RATING_LABELS[user.maxContentRating] ?? user.maxContentRating)}</Text>)}
                     </Table.Td>
                     <Table.Td c="var(--ink-3)" data-label={t`Last sign-in`}>{user.lastLoginAt ? <TimeAgo value={user.lastLoginAt} /> : <Trans>Never</Trans>}</Table.Td>
                     <Table.Td ta="right" data-stack="end">
@@ -286,7 +286,7 @@ function UserModal({ target, opened, onExited, onClose }:  { target: UserSummary
             <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="lg" verticalSpacing="md">
               {permissionGroups.map((group) => (
                 <Stack key={group.key} gap={6} className="user-permission-group">
-                  <div className="user-form-heading"> {group.icon} {group.label} </div>
+                  <div className="user-form-heading">{group.icon} {group.label}</div>
                   {grantable .filter((permission) => permission.group === group.key)
                     .map((permission) => (
                       <Checkbox

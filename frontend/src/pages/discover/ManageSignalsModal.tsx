@@ -225,7 +225,7 @@ function AnimeSignalsPanel({ onClose }: { onClose: () => void }) {
     setSyncError('')
     try { await sync.mutateAsync() } catch (cause) { setSyncError(errorText(cause)) }
   }
-  const closeOnly = (<ModalFooter> <DefBtn onClick={onClose}><Trans>Close</Trans></DefBtn> </ModalFooter>)
+  const closeOnly = (<ModalFooter><DefBtn onClick={onClose}><Trans>Close</Trans></DefBtn></ModalFooter>)
   if (!data) {
     return (
       <Stack gap="sm">
@@ -347,7 +347,7 @@ function SignalRow({ row, busy, onClear, onExclude, onHide }:  {
             <Menu.Dropdown>
               {actions.map((action) => {
                 const ActionGlyph = action.icon
-                return <Menu.Item key={action.label} leftSection={<ActionGlyph size={16} />} onClick={action.run}> {action.label} </Menu.Item>
+                return <Menu.Item key={action.label} leftSection={<ActionGlyph size={16} />} onClick={action.run}>{action.label}</Menu.Item>
               })}
             </Menu.Dropdown>
           </Menu>

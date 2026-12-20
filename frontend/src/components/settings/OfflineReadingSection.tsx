@@ -171,8 +171,8 @@ function SavedSeriesGroup({ seriesId, title, records, progress }:  { seriesId: n
     <Stack gap={4}>
       <Group justify="space-between" wrap="nowrap" gap="xs">
         <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
-          <Anchor component={Link} to={`/series/${seriesId}`} className="series-title" underline="hover"> {seriesTitle} </Anchor>
-          <Hint className="tnum" style={{ flexShrink: 0 }}> {size} </Hint>
+          <Anchor component={Link} to={`/series/${seriesId}`} className="series-title" underline="hover">{seriesTitle}</Anchor>
+          <Hint className="tnum" style={{ flexShrink: 0 }}>{size}</Hint>
         </Group>
         <Tooltip label={t`Remove this series from the device`}>
           <ActionIcon variant="subtle" color="var(--danger)" onClick={() => setConfirmSeries(true)} aria-label={t`Remove ${seriesTitle} from this device`}>
@@ -186,7 +186,7 @@ function SavedSeriesGroup({ seriesId, title, records, progress }:  { seriesId: n
         return (
           <Group key={record.chapterId} justify="space-between" wrap="nowrap" gap="xs" pl="sm">
             <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
-              <Text size="sm" truncate className="tnum"> {label} </Text>
+              <Text size="sm" truncate className="tnum">{label}</Text>
               {record.reason === 'auto' && (
                 <Tooltip label={t`Saved by Keep upcoming chapters, removed once read`}><Badge size="xs" variant="light" color="var(--neutral)"><Trans>Automatic</Trans></Badge></Tooltip>
               )}
@@ -218,7 +218,7 @@ function SavedSeriesGroup({ seriesId, title, records, progress }:  { seriesId: n
 }
 
 function OfflineStateText({ record, saving }: { record: OfflineChapter; saving: SaveProgress | undefined }) {
-  if (record.state === 'error') { return <Text size="xs" c="var(--danger)"><Trans>Not saved</Trans> </Text> }
+  if (record.state === 'error') { return <Text size="xs" c="var(--danger)"><Trans>Not saved</Trans></Text> }
   if (record.state === 'saving' || record.state === 'stale') {
     const done = saving?.done ?? 0
     const total = saving?.total ?? record.pageCount
@@ -233,5 +233,5 @@ function OfflineStateText({ record, saving }: { record: OfflineChapter; saving: 
     )
   }
   const size = formatBytes(record.bytes)
-  return <Hint className="tnum"> {size} </Hint>
+  return <Hint className="tnum">{size}</Hint>
 }

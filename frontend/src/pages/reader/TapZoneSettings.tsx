@@ -40,7 +40,7 @@ export default function TapZoneSettings({ prefs, onPrefs, vertical, preview = fa
   const layout = TAP_LAYOUTS.find((entry) => entry.value === prefs.tapLayout) ?? TAP_LAYOUTS[0]
   const width = prefs.tapWidth
   const hint = vertical ? t`In Continuous a band at the top goes back and one at the bottom goes forward. The layouts apply to Single and Double.` : renderLabel(layout.hint)
-  const field = (props: ComponentProps<typeof DrillField>) => (<div className={bleed ? 'reader-settings-inline-row' : undefined}> <DrillField {...props} /> </div>)
+  const field = (props: ComponentProps<typeof DrillField>) => (<div className={bleed ? 'reader-settings-inline-row' : undefined}><DrillField {...props} /></div>)
   return (
     <Stack gap={10}>
       {field({

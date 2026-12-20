@@ -10,7 +10,7 @@ const Cards = () => (
 )
 const meta = {
   component: SettingsIndex, tags: ['ai-generated'], parameters: { layout: 'padded' }, args: { entries },
-  render: (args) => (<div style={{ display: 'grid', gridTemplateColumns: '1fr 220px', gap: 24 }}> <Cards /> <SettingsIndex {...args} /> </div>),
+  render: (args) => (<div style={{ display: 'grid', gridTemplateColumns: '1fr 220px', gap: 24 }}><Cards /><SettingsIndex {...args} /></div>),
 } satisfies Meta<typeof SettingsIndex>
 
 export default meta

@@ -45,7 +45,7 @@ export default function SidebarFooter({ onNavigate, actions }: { onNavigate?: ()
       : null
   return (
     <div className="nav-footer">
-      <div className="nav-footer-account"> <UserMenu onNavigate={onNavigate} /> {actions} </div>
+      <div className="nav-footer-account"><UserMenu onNavigate={onNavigate} />{actions}</div>
       {notice && (
         <div className="nav-footer-notice">
           <a href={notice.href} target="_blank" rel="noreferrer" className="nav-footer-link" onClick={notice.onClick}>{notice.icon} {notice.label}<IconArrowUpRight /></a>
@@ -109,7 +109,7 @@ function VersionLabel({ version, unofficial, latestVersion, isSkipped }:  {
           <span className="nav-footer-dot" />
           <span className="nav-footer-version-text">v{shown}</span>
         </button>
-      ) : (<span className="nav-footer-version"> <span className="nav-footer-version-text">v{shown}</span> </span>)}
+      ) : (<span className="nav-footer-version"><span className="nav-footer-version-text">v{shown}</span></span>)}
     </Tooltip>
   )
 }

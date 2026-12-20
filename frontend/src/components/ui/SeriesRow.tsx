@@ -38,7 +38,7 @@ export const SeriesRow = memo(function SeriesRow({ series, selectMode, selected,
       <Thumb className="row-cover" src={series.coverUrl} size="lg" width={thumbSize} />
       <div className="row-body">
         <div className="row-header">
-          <span className="row-title series-title" data-lines="1" title={series.title}> {series.displayTitle} </span>
+          <span className="row-title series-title" data-lines="1" title={series.title}>{series.displayTitle}</span>
           {series.year && <span className="row-year">{series.year}</span>}
           {offline === 'saved' && (
             <LightBadge color="var(--ok)" data-offline-badge="saved" data-tip={t`Saved on this device`} leftSection={<IconDeviceMobileCheck size={12} />}>
@@ -50,7 +50,7 @@ export const SeriesRow = memo(function SeriesRow({ series, selectMode, selected,
               <span className="offline-badge-label">{t`Not available offline`}</span>
             </LightBadge>
           )}
-          <LightBadge color={statusColor(status.color)} leftSection={<status.Icon size={12} />}> {renderLabel(status.label)} </LightBadge>
+          <LightBadge color={statusColor(status.color)} leftSection={<status.Icon size={12} />}>{renderLabel(status.label)}</LightBadge>
           <span
             className="cover-badge cover-badge-circle" data-dim={series.monitored || undefined} data-tip={monitoredTip} role="img"
             aria-label={monitoredTip} style={{ flexShrink: 0 }}
@@ -71,7 +71,7 @@ export const SeriesRow = memo(function SeriesRow({ series, selectMode, selected,
           {unread === 0 && (
             <LightBadge color="var(--brand)" leftSection={<IconCircleCheckFilled size={12} />} data-tip={t`All downloaded chapters read`}><Trans>Read</Trans></LightBadge>
           )}
-          <div className="row-bar"> <div className="cover-bar-fill" data-complete={complete || undefined} style={{ width: `${pct}%` }} /> </div>
+          <div className="row-bar"><div className="cover-bar-fill" data-complete={complete || undefined} style={{ width: `${pct}%` }} /></div>
           {complete && <IconCircleCheckFilled size={13} style={{ color: 'var(--ok)', flexShrink: 0 }} />}
           <span
             className="cover-count tnum" data-nothing-wanted={nothingWanted || undefined}

@@ -94,7 +94,7 @@ export function LibraryTableHeader({ columns, selectMode, sort, sortDir, sorts, 
   )
 }
 
-export function LibraryTableBody({ innerRef, children }:  { innerRef?: Ref<HTMLDivElement>; children: ReactNode }) { return (<div ref={innerRef} role="rowgroup" className="library-table-body"> {children} </div>) }
+export function LibraryTableBody({ innerRef, children }:  { innerRef?: Ref<HTMLDivElement>; children: ReactNode }) { return (<div ref={innerRef} role="rowgroup" className="library-table-body">{children}</div>) }
 const Empty = () => <span className="library-table-empty">–</span>
 export const LibraryTableRow = memo(function LibraryTableRow({ series, columns, selectMode, selected, readTracking, onToggle, offline, tagsById, profileNames, sourceLabel }:  {
   series: SeriesDto; columns: readonly LibraryColumn[]; selectMode: boolean; selected: boolean; readTracking: boolean;
@@ -108,7 +108,7 @@ export const LibraryTableRow = memo(function LibraryTableRow({ series, columns, 
     switch (column) {
       case 'status': {
         const status = seriesStatusVisual(series.status)
-        return <LightBadge color={statusColor(status.color)} leftSection={<status.Icon size={12} />}> {renderLabel(status.label)} </LightBadge>
+        return <LightBadge color={statusColor(status.color)} leftSection={<status.Icon size={12} />}>{renderLabel(status.label)}</LightBadge>
       }
       case 'chapters': {
         const { total, have, pct, complete } = progress
@@ -123,17 +123,17 @@ export const LibraryTableRow = memo(function LibraryTableRow({ series, columns, 
         const { unread } = progress
         if (unread === null) return <Empty />
         if (unread === 0) {
-          return <LightBadge color="var(--brand)" leftSection={<IconCircleCheckFilled size={12} />} data-tip={t`All downloaded chapters read`}> <Trans>Read</Trans> </LightBadge>
+          return <LightBadge color="var(--brand)" leftSection={<IconCircleCheckFilled size={12} />} data-tip={t`All downloaded chapters read`}><Trans>Read</Trans></LightBadge>
         }
         const tip = plural(unread, { one: '# unread', other: '# unread' })
-        return <span className="cover-badge cover-badge-unread" data-tip={tip} role="img" aria-label={tip}> {unread} </span>
+        return <span className="cover-badge cover-badge-unread" data-tip={tip} role="img" aria-label={tip}>{unread}</span>
       }
       case 'added':
         return <span className="tnum">{formatRecentDate(series.added)}</span>
       case 'lastRead':
-        return series.lastReadAt ? (<span className="tnum" title={formatCalendarDate(series.lastReadAt)}> {relativeTime(series.lastReadAt, 'narrow')} </span>) : (<Empty />)
+        return series.lastReadAt ? (<span className="tnum" title={formatCalendarDate(series.lastReadAt)}>{relativeTime(series.lastReadAt, 'narrow')}</span>) : (<Empty />)
       case 'released':
-        return series.latestChapterAt ? (<span className="tnum" title={formatCalendarDate(series.latestChapterAt)}> {relativeTime(series.latestChapterAt, 'narrow')} </span>) : (<Empty />)
+        return series.latestChapterAt ? (<span className="tnum" title={formatCalendarDate(series.latestChapterAt)}>{relativeTime(series.latestChapterAt, 'narrow')}</span>) : (<Empty />)
       case 'size':
         return series.sizeOnDisk != null ? <span className="tnum">{formatBytes(series.sizeOnDisk)}</span> : <Empty />
       case 'sources': {
@@ -164,7 +164,7 @@ export const LibraryTableRow = memo(function LibraryTableRow({ series, columns, 
         const at = series.nextCheckAt
         if (!at) return <Empty />
         const due = new Date(at).getTime() <= Date.now()
-        return due ? (<LightBadge color="var(--info)"><Trans>Due</Trans></LightBadge>) : (<span className="tnum" title={formatCalendarDate(at)}> {relativeTime(at, 'narrow')} </span>)
+        return due ? (<LightBadge color="var(--info)"><Trans>Due</Trans></LightBadge>) : (<span className="tnum" title={formatCalendarDate(at)}>{relativeTime(at, 'narrow')}</span>)
       }
       case 'year':
         return series.year != null ? <span className="tnum">{series.year}</span> : <Empty />
@@ -182,7 +182,7 @@ export const LibraryTableRow = memo(function LibraryTableRow({ series, columns, 
         if (tags.length === 0) return <Empty />
         return (
           <span className="library-table-chips" data-tip={tags.map((tag) => tag.label).join(', ')}>
-            {tags.map((tag) => (<TagChip key={tag.id} size="sm" dot={`var(--mantine-color-${tag.color}-6)`}> {tag.label} </TagChip>))}
+            {tags.map((tag) => (<TagChip key={tag.id} size="sm" dot={`var(--mantine-color-${tag.color}-6)`}>{tag.label}</TagChip>))}
           </span>
         )
       }
@@ -210,12 +210,12 @@ export const LibraryTableRow = memo(function LibraryTableRow({ series, columns, 
           }}
         >
           <Thumb className="library-table-thumb" src={series.coverUrl} size="sm" />
-          <span className="library-table-name series-title" data-lines="1" title={series.title}> {series.displayTitle} </span>
+          <span className="library-table-name series-title" data-lines="1" title={series.title}>{series.displayTitle}</span>
           {offline === 'saved' && (<LightBadge color="var(--ok)" data-offline-badge="saved" data-tip={t`Saved on this device`}><IconDeviceMobileCheck size={12} /></LightBadge>)}
           {offline === 'unavailable' && (<LightBadge color="var(--neutral)" data-offline-badge="unavailable" data-tip={t`Not available offline`}><IconCloudOff size={12} /></LightBadge>)}
         </Link>
       </div>
-      {columns.map((c) => (<div key={c} role="cell" className="library-table-td" data-col={c}> {cell(c)} </div>))}
+      {columns.map((c) => (<div key={c} role="cell" className="library-table-td" data-col={c}>{cell(c)}</div>))}
     </div>
   )
 })

@@ -156,7 +156,7 @@ function NameSourcePill({ source }: { source: CreditNameSource }) {
   const renderLabel = useLabel()
   if (source === 'none') return null
   const visual = NAME_SOURCES[source]
-  return <Badge size="xs" variant="light" color={visual.color} className="credit-pill"> {renderLabel(visual.label)} </Badge>
+  return <Badge size="xs" variant="light" color={visual.color} className="credit-pill">{renderLabel(visual.label)}</Badge>
 }
 
 function GroupList({ groups, current, onSelect }:  { groups: CreditGroup[]; current: CreditGroup | null; onSelect: (group: CreditGroup) => void }) {
@@ -218,7 +218,7 @@ function GroupDetail({ group, groups }: { group: CreditGroup; groups: CreditGrou
       <section className="credit-group-head" aria-label={groupTitle}>
         <Group gap="xs" wrap="wrap">
           {group.kind === 'site' && <IconMegaphone size={18} className="credit-group-head-icon" aria-hidden />}
-          <Text fw={600} size="lg" className="credit-group-title"> {groupTitle} </Text>
+          <Text fw={600} size="lg" className="credit-group-title">{groupTitle}</Text>
           <NameSourcePill source={group.nameSource} />
         </Group>
         <Hint>
@@ -234,14 +234,14 @@ function GroupDetail({ group, groups }: { group: CreditGroup; groups: CreditGrou
           <ModalNote tone="neutral"><Trans>Ads an aggregator site pastes into chapters. They never name a group, so they never give one to chapters.</Trans></ModalNote>
         ) : group.key === 'unnamed' ? (<ModalNote tone="neutral"><Trans>Maki could not read a group name off these. Name each notice below, or mark it as a site ad.</Trans></ModalNote>) : (
           <>
-            {group.nameSource !== 'none' && (<Text size="sm" c="var(--ink-2)"> {renderLabel(NAME_SOURCES[group.nameSource].hint)} </Text>)}
+            {group.nameSource !== 'none' && (<Text size="sm" c="var(--ink-2)">{renderLabel(NAME_SOURCES[group.nameSource].hint)}</Text>)}
             {alsoReadAs && (<Hint className="credit-group-variants"><Trans>Also read as {alsoReadAs}</Trans></Hint>)}
             <GroupNameForm key={group.name ?? ''} group={group} />
             <MergeGroup group={group} groups={groups} />
           </>
         )}
       </section>
-      {detailPhase === 'pending' ? (<Stack gap="sm" aria-hidden className="delayed-fallback"> <Skeleton h={140} radius="md" /> <Skeleton h={140} radius="md" /> </Stack>) : detailPhase === 'offline' ? (<EmptyState compact title={t`Not available offline`} />) : detailPhase === 'error' || !data ? (<ListError title={t`Couldn't load these notices`} error={detail.error} onRetry={detail.refetch} />) : (
+      {detailPhase === 'pending' ? (<Stack gap="sm" aria-hidden className="delayed-fallback"><Skeleton h={140} radius="md" /><Skeleton h={140} radius="md" /></Stack>) : detailPhase === 'offline' ? (<EmptyState compact title={t`Not available offline`} />) : detailPhase === 'error' || !data ? (<ListError title={t`Couldn't load these notices`} error={detail.error} onRetry={detail.refetch} />) : (
         <>
           <section aria-label={t`Notices`}>
             <Text size="sm" fw={500} mb="xs"><Trans>Notices</Trans></Text>
@@ -253,7 +253,7 @@ function GroupDetail({ group, groups }: { group: CreditGroup; groups: CreditGrou
           </section>
           <section aria-label={t`Where it appears`}>
             <Text size="sm" fw={500} mb="xs"><Trans>Where it appears</Trans></Text>
-            {data.series.length === 0 ? (<Muted><Trans>No chapter in the library carries these any more.</Trans></Muted>) : (<Stack gap="md"> {data.series.map((series) => (<SeriesChapters key={series.seriesId} series={series} />))} </Stack>)}
+            {data.series.length === 0 ? (<Muted><Trans>No chapter in the library carries these any more.</Trans></Muted>) : (<Stack gap="md">{data.series.map((series) => (<SeriesChapters key={series.seriesId} series={series} />))}</Stack>)}
           </section>
         </>
       )}
@@ -436,7 +436,7 @@ function NoticeCard({ notice, knownNames, readsLike }:  { notice: CreditNotice; 
             />
           </Text>
         </Group>
-        {excerpt && (<Text size="xs" className="credit-notice-excerpt" lineClamp={3} title={excerpt}> {excerpt} </Text>)}
+        {excerpt && (<Text size="xs" className="credit-notice-excerpt" lineClamp={3} title={excerpt}>{excerpt}</Text>)}
         {invite && (<Hint className="credit-notice-invite"><IconBrandDiscord aria-hidden /> discord.gg/{invite}</Hint>)}
         <NoticeName notice={notice} knownNames={knownNames} readsLike={readsLike} onSave={(groupName) => change({ groupName })} busy={update.isPending} />
         <div className="credit-notice-controls">
@@ -473,7 +473,7 @@ function NoticeName({ notice, knownNames, readsLike, onSave, busy }:  { notice: 
       <Text size="sm">
         {likeGroup ? (<Trans>Reads like {likeGroup}</Trans>) : groupName ? (
           notice.groupSource === 'confirmed' ? (<Trans>Group: {groupName}, set by you</Trans>) : (<Trans>Group: {groupName}, from chapters</Trans>)
-        ) : suggested ? (<Trans>Suggested name: {suggested}</Trans>) : (<span className="credit-muted"><Trans>No group name</Trans> </span>)}
+        ) : suggested ? (<Trans>Suggested name: {suggested}</Trans>) : (<span className="credit-muted"><Trans>No group name</Trans></span>)}
       </Text>
       {likeGroup && (<Button size="compact-xs" variant="light" onClick={() => onSave(likeGroup)} loading={busy}><Trans>Confirm</Trans></Button>)}
       <Popover opened={opened} onChange={setOpened} position="bottom-start" withinPortal trapFocus>
@@ -493,7 +493,7 @@ function NoticeName({ notice, knownNames, readsLike, onSave, busy }:  { notice: 
               <TextInput label={t`Group name for this notice`} value={draft} maxLength={100} data-autofocus onChange={onVal(setDraft)} />
               {picks.length > 0 && (
                 <Group gap={4} wrap="wrap" aria-label={t`Other groups`} role="group">
-                  {picks.map((name) => (<DefBtn key={name} size="compact-xs" onClick={() => setDraft(name)}> {name} </DefBtn>))}
+                  {picks.map((name) => (<DefBtn key={name} size="compact-xs" onClick={() => setDraft(name)}>{name}</DefBtn>))}
                 </Group>
               )}
               <Group gap="xs" justify="space-between">
@@ -517,7 +517,7 @@ function SeriesChapters({ series }: { series: CreditGroupSeries }) {
   return (
     <div className="credit-series">
       <div className="credit-series-head">
-        <Text size="sm" fw={600} className="credit-series-title"> {series.title} </Text>
+        <Text size="sm" fw={600} className="credit-series-title">{series.title}</Text>
         <Hint>
           <MetaList
             inline
@@ -531,8 +531,8 @@ function SeriesChapters({ series }: { series: CreditGroupSeries }) {
       <div className="modal-list">
         {shown.map((chapter) => (
           <div key={chapter.chapterId} className="modal-list-row credit-chapter-row">
-            <Text size="sm" className="credit-chapter-label">{chapter.label} {chapter.title && (<Text component="span" size="sm" c="var(--ink-3)"> {' '} {chapter.title} </Text>)}</Text>
-            {chapter.group ? (<Badge size="sm" variant="light" color="var(--neutral)" className="credit-pill credit-chapter-group"> {chapter.group} </Badge>) : (<Text size="xs" className="credit-group-missing"><Trans>No group</Trans></Text>)}
+            <Text size="sm" className="credit-chapter-label">{chapter.label} {chapter.title && (<Text component="span" size="sm" c="var(--ink-3)">{' '} {chapter.title}</Text>)}</Text>
+            {chapter.group ? (<Badge size="sm" variant="light" color="var(--neutral)" className="credit-pill credit-chapter-group">{chapter.group}</Badge>) : (<Text size="xs" className="credit-group-missing"><Trans>No group</Trans></Text>)}
           </div>
         ))}
       </div>
@@ -576,7 +576,7 @@ function ApplyDialog({ group, title, onClose }: { group: CreditGroup | null; tit
               />
             </ModalNote>
           )}
-          {result.warnings.map((warning) => (<ModalNote key={warning} tone="warn"> {warning} </ModalNote>))}
+          {result.warnings.map((warning) => (<ModalNote key={warning} tone="warn">{warning}</ModalNote>))}
           <ModalFooter><Button onClick={close}><Trans>Done</Trans></Button></ModalFooter>
         </Stack>
       ) : (
@@ -600,11 +600,11 @@ function GroupsSkeleton() {
       <div className="credit-groups-list">
         <div className="modal-list">
           {[64, 48, 56, 40].map((width, i) => (
-            <div key={i} className="modal-list-row"><Stack gap={6} style={{ flex: 1 }}> <Skeleton h={12} w={`${width}%`} /> <Skeleton h={10} w={`${width - 12}%`} /> </Stack></div>
+            <div key={i} className="modal-list-row"><Stack gap={6} style={{ flex: 1 }}><Skeleton h={12} w={`${width}%`} /><Skeleton h={10} w={`${width - 12}%`} /></Stack></div>
           ))}
         </div>
       </div>
-      <div className="credit-groups-detail"> <Stack gap="sm"> <Skeleton h={20} w="40%" /> <Skeleton h={140} radius="md" /> </Stack> </div>
+      <div className="credit-groups-detail"><Stack gap="sm"><Skeleton h={20} w="40%" /><Skeleton h={140} radius="md" /></Stack></div>
     </div>
   )
 }

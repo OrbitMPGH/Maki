@@ -62,7 +62,7 @@ function AchievementCard({ achievement }: { achievement: Achievement }) {
         <Group justify="space-between" wrap="nowrap" gap="xs">
           <Group gap={8} wrap="nowrap" style={{ minWidth: 0 }}>
             <AchievementBadge icon={achievement.icon} tier={achievement.tier} earned={earned} />
-            <Text fw={600} size="sm" lineClamp={1}> {achievement.name} </Text>
+            <Text fw={600} size="sm" lineClamp={1}>{achievement.name}</Text>
           </Group>
           {earned ? (
             achievement.graded && achievement.tierName ? (
@@ -75,13 +75,13 @@ function AchievementCard({ achievement }: { achievement: Achievement }) {
             ) : (<Badge size="sm" variant="light" color="var(--ok)" style={{ flexShrink: 0 }}><Trans>Earned</Trans></Badge>)
           ) : (<IconLock opacity={0.5} />)}
         </Group>
-        <Hint lineClamp={2}> {achievement.description} </Hint>
+        <Hint lineClamp={2}>{achievement.description}</Hint>
         {achievement.graded && (
           <>
             <Progress value={progress * 100} color={earned ? tierColor(achievement.tier) : 'var(--neutral)'} aria-label={achievement.name} />
             <Group justify="space-between" gap="xs">
-              <Hint> {formatValue(achievement, achievement.value)} </Hint>
-              {next !== null && (<Tooltip label={t`Next tier at ${nextValue}`}><Hint> / {nextValue} </Hint></Tooltip>)}
+              <Hint>{formatValue(achievement, achievement.value)}</Hint>
+              {next !== null && (<Tooltip label={t`Next tier at ${nextValue}`}><Hint>/ {nextValue}</Hint></Tooltip>)}
             </Group>
           </>
         )}

@@ -17,7 +17,7 @@ function linkify(text: string, keyPrefix: string): ReactNode[] {
     if (trailing) url = url.slice(0, url.length - trailing[0].length)
     if (url.length <= 'https://'.length) continue
     if (start > last) parts.push(text.slice(last, start))
-    parts.push(<a key={`${keyPrefix}-${start}`} href={url} target="_blank" rel="noopener noreferrer nofollow"> {url} </a>)
+    parts.push(<a key={`${keyPrefix}-${start}`} href={url} target="_blank" rel="noopener noreferrer nofollow">{url}</a>)
     last = start + url.length
   }
   if (last < text.length) parts.push(text.slice(last))
@@ -30,7 +30,7 @@ function Spoiler({ children }: { children: ReactNode }) {
   const trigger = revealed ? undefined : { 'aria-label': t`Spoiler, press to reveal`, ...pressable(() => setRevealed(true)), }
   return (
     <span className="note-spoiler" data-revealed={revealed || undefined} {...trigger}>
-      <span className="note-spoiler-content" aria-hidden={!revealed || undefined}> {children} </span>
+      <span className="note-spoiler-content" aria-hidden={!revealed || undefined}>{children}</span>
     </span>
   )
 }

@@ -72,7 +72,7 @@ export function SettingsSection({ id, title, description, actions, status, dirty
   return (
     <section className="settings-section" aria-labelledby={titleId} data-dirty={unsaved || undefined}>
       <div ref={headRef} className="settings-section-head">
-        <h2 id={titleId} className="settings-section-title"> {title} <NewSettingPill id={id} /> </h2>
+        <h2 id={titleId} className="settings-section-title">{title} <NewSettingPill id={id} /></h2>
         {(status || shownActions || unsaved || showSaved) && (
           <Group gap="xs" wrap="nowrap" className="settings-section-actions">
             {showSaved && (<span className="settings-section-saved" aria-hidden="true"><IconCheck size={13} aria-hidden /><Trans>Saved</Trans></span>)}
@@ -88,7 +88,7 @@ export function SettingsSection({ id, title, description, actions, status, dirty
           </Group>
         )}
       </div>
-      {shownDescription && (<div className="settings-section-desc"> <SettingsHelp>{shownDescription}</SettingsHelp> </div>)}
+      {shownDescription && (<div className="settings-section-desc"><SettingsHelp>{shownDescription}</SettingsHelp></div>)}
       <Panel {...panelProps}><SettingsSavedContext value={flashSaved}><MantineThemeProvider theme={SETTINGS_FIELDS}>{children}</MantineThemeProvider></SettingsSavedContext></Panel>
     </section>
   )

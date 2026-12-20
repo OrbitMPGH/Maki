@@ -46,7 +46,7 @@ export function ScrobbleSection() {
   ) =>
     setForm((f) => (f ? { ...f, [secret]: null, [flag]: false, clearSecrets: [...(f.clearSecrets ?? []), secret] } : f))
   const removeSaved = (label: string, onClear: () => void) => (
-    <Tooltip label={label}><SubtleIcon size="sm" aria-label={label} onClick={onClear}> <IconTrash /> </SubtleIcon></Tooltip>
+    <Tooltip label={label}><SubtleIcon size="sm" aria-label={label} onClick={onClear}><IconTrash /></SubtleIcon></Tooltip>
   )
   const appSecretSaved = (secret: 'aniListClientSecret' | 'malClientSecret') => !!data?.[`${secret}Set`] && !form?.clearSecrets?.includes(secret)
   const dirty = form !== null && data !== undefined && withoutLibraries(form) !== withoutLibraries(data)
@@ -285,7 +285,7 @@ function ImportListSettingsAdmin() { const form = useImportListInstanceForm(); r
 function ImportListSettingsCard({ form }: { form?: ReturnType<typeof useImportListInstanceForm> }) {
   return (
     <SettingsSection id="import-lists" title={<Trans>Import lists</Trans>} dirty={form?.dirty} saving={form?.saving} onDiscard={form?.reset} onSave={form?.save} panelProps={{ p: 0 }}>
-      {form && (<SettingsRowsBlock> <ImportListInstanceControls form={form} /> </SettingsRowsBlock>)}
+      {form && (<SettingsRowsBlock><ImportListInstanceControls form={form} /></SettingsRowsBlock>)}
       <ImportListsSection />
     </SettingsSection>
   )

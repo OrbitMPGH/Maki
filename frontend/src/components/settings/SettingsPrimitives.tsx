@@ -7,7 +7,7 @@ export { FormModal, type FormModalProps } from '../FormModal'
 type MoveButton = ReturnType<typeof useReorderFocus>
 
 export function IconAction({ label, icon, tooltip = true, variant = 'subtle', ...props }:  { label: string; icon: ReactNode; tooltip?: boolean } & Omit<ActionIconProps, 'children'> & Pick<ComponentProps<'button'>, 'onClick' | 'disabled' | 'type' | 'draggable'>) {
-  const button = (<ActionIcon variant={variant} aria-label={label} {...props}> {icon} </ActionIcon>)
+  const button = (<ActionIcon variant={variant} aria-label={label} {...props}>{icon}</ActionIcon>)
   return tooltip ? <Tooltip label={label}>{button}</Tooltip> : button
 }
 

@@ -114,7 +114,7 @@ function GateReadingList() {
         ? [62, 48, 55].map((w) => (
             <div key={w} className="next-up-row" aria-hidden>
               <Skeleton w={28} h={42} radius="xs" />
-              <span className="next-up-copy"> <Skeleton h={12} w={`${w}%`} /> <Skeleton h={10} w="24%" mt={4} /> </span>
+              <span className="next-up-copy"><Skeleton h={12} w={`${w}%`} /> <Skeleton h={10} w="24%" mt={4} /></span>
             </div>
           ))
         : items.map(({ chapterId, coverUrl, seriesTitle, chapterLabel }) => (

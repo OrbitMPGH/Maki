@@ -56,7 +56,7 @@ const ArchivedRow = memo(function ArchivedRow({ series, selected, selectMode, re
       <Thumb src={series.coverUrl} size="md" aria-hidden data-series-cover={series.id} />
       <div className="archived-row-main">
         <div className="archived-row-title series-title" data-lines="1">
-          {selectMode ? (displayTitle) : (<Link to={`/series/${series.id}`} className="stats-series-link"> {displayTitle} </Link>)}
+          {selectMode ? (displayTitle) : (<Link to={`/series/${series.id}`} className="stats-series-link">{displayTitle}</Link>)}
         </div>
         <div className="archived-row-meta tnum">
           {showRead && t`Read ${read} of ${total}`}
@@ -108,6 +108,6 @@ export const ArchivedList = forwardRef<HTMLDivElement, { series: SeriesDto[] } &
   ref,
 ) {
   return (
-    <Panel p={0} className="archived-list"><div ref={ref}> {series.map((s) => (<ArchivedRow key={s.id} series={s} selected={selectedIds.has(s.id)} {...rowProps} />))} </div></Panel>
+    <Panel p={0} className="archived-list"><div ref={ref}>{series.map((s) => (<ArchivedRow key={s.id} series={s} selected={selectedIds.has(s.id)} {...rowProps} />))}</div></Panel>
   )
 })

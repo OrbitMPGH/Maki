@@ -111,7 +111,7 @@ function CompactNote({ note, folded, anchored, onOpen }: { note: NoteDto; folded
         {shared ? <IconUsers size={12} aria-label={t`Shared`} /> : <IconLock size={12} aria-label={t`Private`} />}
         {folded && (<span className="notes-margin-show"><Trans>Show</Trans></span>)}
       </button>
-      {!note.deleted && !folded && (<div className="notes-margin-text"> <NoteBody text={note.body} /> </div>)}
+      {!note.deleted && !folded && (<div className="notes-margin-text"><NoteBody text={note.body} /></div>)}
       {replies > 0 && (<span className="notes-margin-replies"><Plural value={replies} one="# reply" other="# replies" /></span>)}
     </article>
   )

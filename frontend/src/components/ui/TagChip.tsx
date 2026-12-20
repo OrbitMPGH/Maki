@@ -12,13 +12,13 @@ export function TagChip({ children, dot, active, onClick, href, size = 'md', cou
   const inner = (
     <>
       {dot && <span className="tag-dot" style={{ '--bucket': dot } as CSSProperties} />}
-      <span className="tag-chip-body"> {children} {count != null && <span className="tag-chip-count tnum">{formatNumber(count)}</span>} </span>
+      <span className="tag-chip-body">{children} {count != null && <span className="tag-chip-count tnum">{formatNumber(count)}</span>}</span>
     </>
   )
   const shared = { className: cls, 'data-active': active || undefined, 'data-size': size === 'sm' ? 'sm' : undefined, ...rest }
-  if (href) { return <Link to={href} data-interactive {...shared}> {inner} </Link> }
+  if (href) { return <Link to={href} data-interactive {...shared}>{inner}</Link> }
   if (onClick) { return <button type="button" onClick={onClick} aria-pressed={active === undefined ? undefined : active} data-interactive {...shared}>{inner}</button> }
   return <span {...shared}>{inner}</span>
 }
 
-export function TagChips({ children, className, style }:  { children: ReactNode; className?: string; style?: CSSProperties }) { return (<div className={className ? `tag-chips ${className}` : 'tag-chips'} style={style}> {children} </div>) }
+export function TagChips({ children, className, style }:  { children: ReactNode; className?: string; style?: CSSProperties }) { return (<div className={className ? `tag-chips ${className}` : 'tag-chips'} style={style}>{children}</div>) }

@@ -62,7 +62,7 @@ export function NotificationPrefsSection() {
       </thead>
       {cats.map((category) => (
         <tbody key={category.id}>
-          <tr className="notify-matrix-category"> <th scope="rowgroup" colSpan={3}> {renderLabel(category.label)} </th> </tr>
+          <tr className="notify-matrix-category"><th scope="rowgroup" colSpan={3}>{renderLabel(category.label)}</th></tr>
           {category.types.map((type) => {
             const label = renderLabel(INBOX_TYPE_LABELS[type])
             const description = INBOX_TYPE_DESCRIPTIONS[type]
@@ -71,8 +71,8 @@ export function NotificationPrefsSection() {
             return (
               <tr key={type}>
                 <th scope="row">
-                  <Text size="sm"> {label} {entryId && <NewSettingPill id={entryId} />} </Text>
-                  {description && (<Hint> {renderLabel(description)} </Hint>)}
+                  <Text size="sm">{label} {entryId && <NewSettingPill id={entryId} />}</Text>
+                  {description && (<Hint>{renderLabel(description)}</Hint>)}
                 </th>
                 <td className="notify-matrix-check">
                   <label className="notify-matrix-hit">
@@ -128,7 +128,7 @@ export function NotificationPrefsSection() {
         icon={IconListCheck} action={<Trans>Choose events</Trans>} onClick={() => setOpen(true)}
       />
       <FormModal opened={open} onClose={() => setOpen(false)} size={MODAL_SIZE.xwide} fullScreen={phone} title={t`Notification events`} gap={false} status={<Trans>Push needs Bell on, and push turned on for this device.</Trans>} actions={<Button onClick={() => setOpen(false)}><Trans>Done</Trans></Button>}>
-        <div className="notify-columns"> {columns.map((cats) => (<div key={cats[0].id}>{matrix(cats)}</div>))} </div>
+        <div className="notify-columns">{columns.map((cats) => (<div key={cats[0].id}>{matrix(cats)}</div>))}</div>
       </FormModal>
     </SettingsSection>
   )

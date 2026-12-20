@@ -330,7 +330,7 @@ export function DiscoverDetailModal({ item: requestedItem, inLibrarySeriesId: op
                           {scoreWordShown && <span className="discover-bar-word">{scoreWordShown}</span>}
                         </span>
                       ) : null,
-                      <span key="status" style={{ color: `var(--${statusToken(status.color)})` }}> {renderLabel(status.label)} </span>,
+                      <span key="status" style={{ color: `var(--${statusToken(status.color)})` }}>{renderLabel(status.label)}</span>,
                       chapters != null ? plural(chapters, { one: '# chapter', other: '# chapters' }) : null,
                       year,
                     ]}
@@ -348,7 +348,7 @@ export function DiscoverDetailModal({ item: requestedItem, inLibrarySeriesId: op
             </div>
           </div>
           <Box className="series-hero" data-compact data-trail={trailing || undefined}>
-            <div className="discover-hero-art-clip" aria-hidden> <HeroBackdrop coverUrl={cover} /> </div>
+            <div className="discover-hero-art-clip" aria-hidden><HeroBackdrop coverUrl={cover} /></div>
             {trail && trailing && (
               <TrailBar trail={trail} actions={actions} onBack={back} panelOpen={panel === 'band'} onPanel={(opened) => setPanel(opened ? 'band' : null)} seriesIdFor={seriesIdFor} />
             )}
@@ -361,7 +361,7 @@ export function DiscoverDetailModal({ item: requestedItem, inLibrarySeriesId: op
                     </span>
                   ) : (<Skeleton animate={!isError} className="discover-poster-skeleton" w={176} h={264} radius="var(--radius-hero)" style={{ flexShrink: 0 }} />)}
                   <div className="hero-column hero-continue" style={{ flex: 1, minWidth: 0 }}>
-                    {reason && (<div className="hero-kicker"> <reason.Glyph size={13} /> {reason.text} </div>)}
+                    {reason && (<div className="hero-kicker"><reason.Glyph size={13} />{reason.text}</div>)}
                     <Title order={1} className="series-hero-title" data-length={titleLength} title={title || undefined}>{title || (isError ? t`Couldn't load this title` : '')}</Title>
                     <HeroChips status={detail?.status ?? item?.status ?? ''} contentRating={detail?.contentRating} typeLabel={typeLabel} year={year} hasAnime={detail?.hasAnime}>
                       {readerHint && (
@@ -450,7 +450,7 @@ export function DiscoverDetailModal({ item: requestedItem, inLibrarySeriesId: op
                 <Panel>
                   <Stack gap="md">
                     <PanelTitle order={2} icon={IconFileText}><Trans>Synopsis</Trans></PanelTitle>
-                    {isLoading && !detail && !item.description && (<Stack gap="xs"> <Skeleton h={12} /> <Skeleton h={12} /> <Skeleton h={12} w="70%" /> </Stack>)}
+                    {isLoading && !detail && !item.description && (<Stack gap="xs"><Skeleton h={12} /><Skeleton h={12} /><Skeleton h={12} w="70%" /></Stack>)}
                     {isError && !detail && (
                       <Group gap="sm">
                         <Muted><Trans>Couldn't load the details for this title.</Trans></Muted>
@@ -481,7 +481,7 @@ export function DiscoverDetailModal({ item: requestedItem, inLibrarySeriesId: op
                         </>
                     )}
                     {isLoading && !detail && item.description && (
-                      <><Divider color="var(--hairline)" /><Group gap={6} aria-hidden> {[64, 76, 58, 70].map((w) => (<Skeleton key={w} h={28} w={w} radius="sm" />))} </Group></>
+                      <><Divider color="var(--hairline)" /><Group gap={6} aria-hidden>{[64, 76, 58, 70].map((w) => (<Skeleton key={w} h={28} w={w} radius="sm" />))}</Group></>
                     )}
                     {detail && detail.genres.length > 0 && (
                       <>

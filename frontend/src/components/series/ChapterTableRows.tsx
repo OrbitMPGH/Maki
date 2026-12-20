@@ -182,9 +182,9 @@ export const ChapterRow = memo(function ChapterRow({
           )}
         </LightTd>
         <LightTd className="chapter-released">
-          <LightText c="var(--ink-3)" className="tnum chapter-label"> {c.releaseDate ? formatCalendarDate(c.releaseDate) : '-'} </LightText>
+          <LightText c="var(--ink-3)" className="tnum chapter-label">{c.releaseDate ? formatCalendarDate(c.releaseDate) : '-'}</LightText>
         </LightTd>
-        <LightTd> <LightText c="var(--ink-3)" lineClamp={1}> {displayChapterTitle(c)} </LightText> </LightTd>
+        <LightTd><LightText c="var(--ink-3)" lineClamp={1}>{displayChapterTitle(c)}</LightText></LightTd>
         <LightTd>
           {!c.hasFile || !c.fileSourceName ? (
               <LightText c="var(--ink-3)" className="chapter-source-empty">
@@ -195,7 +195,7 @@ export const ChapterRow = memo(function ChapterRow({
                 const origin = fileOrigin(c.fileSourceName, c.fileReleaseName)
                 return (
                     <LightGroup gap={4} wrap="wrap">
-                      <HoverTooltip label={origin.hint} disabled={!origin.hint}><LightBadge color="var(--neutral)"> {origin.label} </LightBadge></HoverTooltip>
+                      <HoverTooltip label={origin.hint} disabled={!origin.hint}><LightBadge color="var(--neutral)">{origin.label}</LightBadge></HoverTooltip>
                       <FileQualityBadge quality={c.fileQuality} />
                     </LightGroup>
                 )
@@ -467,7 +467,7 @@ export const ChapterSpanRow = memo(function ChapterSpanRow({ span, rows, readPro
                 {span.label}
               </LightBadge>
             </span>
-            <LightText fw={600} className="tnum chapter-label chapter-number"> {spanRangeLabel(span)} </LightText>
+            <LightText fw={600} className="tnum chapter-label chapter-number">{spanRangeLabel(span)}</LightText>
           </LightGroup>
         </LightTd>
         <LightTd />
@@ -522,7 +522,7 @@ const VOLUME_STRIP_ORDER: VolumeStripKind[] = [ 'read', 'watched', 'downloaded',
 const VOLUME_STRIP_SEGMENT_LIMIT = 30
 
 function VolumeStrip({ kinds }: { kinds: VolumeStripKind[] }) {
-  if (kinds.length <= VOLUME_STRIP_SEGMENT_LIMIT) { return <span className="volume-strip" aria-hidden> {kinds.map((kind, i) => <i key={i} data-kind={kind} />)} </span> }
+  if (kinds.length <= VOLUME_STRIP_SEGMENT_LIMIT) { return <span className="volume-strip" aria-hidden>{kinds.map((kind, i) => <i key={i} data-kind={kind} />)}</span> }
   const counts = new Map<VolumeStripKind, number>()
   for (const kind of kinds) counts.set(kind, (counts.get(kind) ?? 0) + 1)
   return (
@@ -621,7 +621,7 @@ export const ChapterVolumeRow = memo(function ChapterVolumeRow({
               readTracking && readCount > 0 && <Trans key="read">{readCount} read</Trans>, readTracking && watchedCount > 0 && <Trans key="watched">{watchedCount} watched</Trans>,
               queuedCount > 0 && <Trans key="queued">{queuedCount} queued</Trans>,
               fileMissingCount > 0 && (<span key="missing" className="chapter-volume-count-warn">{plural(fileMissingCount, { one: '# file missing', other: '# files missing' })}</span>),
-              failedCount > 0 && (<span key="failed" className="chapter-volume-count-danger"><Trans>{failedCount} failed</Trans> </span>),
+              failedCount > 0 && (<span key="failed" className="chapter-volume-count-danger"><Trans>{failedCount} failed</Trans></span>),
               removedCount > 0 && <Trans key="removed">{removedCount} removed</Trans>, notWantedCount > 0 && <Trans key="unwanted">{notWantedCount} not wanted</Trans>,
             ]}
         />
@@ -629,7 +629,7 @@ export const ChapterVolumeRow = memo(function ChapterVolumeRow({
   )
   return (
       <>
-      {gapBefore && (<tr className="chapter-volume-gap" aria-hidden> <td colSpan={columnCount} /> </tr>)}
+      {gapBefore && (<tr className="chapter-volume-gap" aria-hidden><td colSpan={columnCount} /></tr>)}
       <LightTr data-row-idx={rowIndex} data-pinned-volume={pinned ? 'true' : undefined} className="chapter-volume-row">
         <LightTd onClick={(e) => e.stopPropagation()}>
           <HoverTooltip
@@ -662,7 +662,7 @@ export const ChapterVolumeRow = memo(function ChapterVolumeRow({
             >
               <IconChevronRight className="chapter-volume-chevron" />
               <span className="chapter-volume-title">{name}</span>
-              {hasNumbers && (<span id={rangeId} className="chapter-volume-range tnum"> {chapterRangeLabel(minNum, maxNum)} </span>)}
+              {hasNumbers && (<span id={rangeId} className="chapter-volume-range tnum">{chapterRangeLabel(minNum, maxNum)}</span>)}
             </div>
             {covering.map((season) => (
                 <LightBadge key={season.key} color="var(--anime)" leftSection={<IconDeviceTv size={12} />} className="chapter-volume-season">{season.label}</LightBadge>
@@ -670,7 +670,7 @@ export const ChapterVolumeRow = memo(function ChapterVolumeRow({
           </div>
           {progressSpan === 0 && progress}
         </LightTd>
-        {progressSpan > 0 && (<LightTd colSpan={progressSpan} className="chapter-volume-progress"> {progress} </LightTd>)}
+        {progressSpan > 0 && (<LightTd colSpan={progressSpan} className="chapter-volume-progress">{progress}</LightTd>)}
         <LightTd className="chapter-volume-actions" onClick={(e) => e.stopPropagation()}>
           <LightGroup gap={2} wrap="nowrap" justify="flex-end">
             {canDownload ? (
@@ -748,8 +748,8 @@ function ChapterNotesCount({ chapter, counts, name, spoilerGuard, onOpenSheet }:
   const label = t`Notes on ${name}: ${mine} yours, ${shared} shared`
   const button = (
     <button type="button" className="chapter-notes-button" aria-label={label} onClick={() => (phone ? onOpenSheet(chapter.id) : setOpened((open) => !open))}>
-      {mine > 0 && (<span className="chapter-notes-count" data-kind="mine"> <IconNote /> {mine} </span>)}
-      {shared > 0 && (<span className="chapter-notes-count" data-kind="shared"> <IconUsers /> {shared} </span>)}
+      {mine > 0 && (<span className="chapter-notes-count" data-kind="mine"><IconNote /> {mine}</span>)}
+      {shared > 0 && (<span className="chapter-notes-count" data-kind="shared"><IconUsers /> {shared}</span>)}
     </button>
   )
   if (phone) { return <HoverTooltip label={label}>{button}</HoverTooltip> }

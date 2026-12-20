@@ -17,7 +17,7 @@ export function RangeControl({ preset, onPresetChange, year, onYearChange, month
         <SegmentedControl
           size={size} value={preset} onChange={(v) => onPresetChange(v as RangePreset)}
           data={RANGE_OPTIONS.map((o) => ({
-            value: o.value, label: (<> <span className="stats-range-full">{label(o.label)}</span> <span className="stats-range-short" aria-hidden>{label(o.short)}</span> </>),
+            value: o.value, label: (<><span className="stats-range-full">{label(o.label)}</span><span className="stats-range-short" aria-hidden>{label(o.short)}</span></>),
           }))}
           aria-label={t`Time range`}
         />

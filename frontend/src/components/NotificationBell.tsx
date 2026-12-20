@@ -58,7 +58,7 @@ export function NotificationBell({ position = 'bottom-end' }: { position?: 'bott
         {phase === 'pending' ? (
           <Box px="sm" pb="sm" aria-busy className="delayed-fallback"><VisuallyHidden><Trans>Loading…</Trans></VisuallyHidden><SkeletonRows rows={4} height={44} gap={6} /></Box>
         ) : phase === 'offline' ? (<Box px="sm" pb="sm"><EmptyState compact title={t`Not available offline`} /></Box>) : phase === 'error' ? (<Box px="sm" pb="sm"><ListError title={t`Couldn't load notifications`} error={error} onRetry={refetch} /></Box>) : phase === 'empty' ? (<Box px="sm"><EmptyState compact mood="pleased" title={t`No notifications yet`} /></Box>) : (
-          <ScrollArea.Autosize mah={380} type="auto"><Stack gap={0}> {items.map((item) => (<NotificationRow key={item.id} item={item} onOpen={open} />))} </Stack></ScrollArea.Autosize>
+          <ScrollArea.Autosize mah={380} type="auto"><Stack gap={0}>{items.map((item) => (<NotificationRow key={item.id} item={item} onOpen={open} />))}</Stack></ScrollArea.Autosize>
         )}
         <Box px="sm" py={8} style={{ borderTop: '1px solid var(--mantine-color-default-border)' }}>
           <Button variant="light" size="xs" fullWidth onClick={() => { close(); navigate('/notifications') }}>
@@ -74,14 +74,14 @@ function NotificationRow({ item, onOpen }:  { item: InboxItem; onOpen: (item: In
   return (
     <UnstyledButton onClick={() => onOpen(item)} px="sm" py={8} className="inbox-row" data-read={String(item.read)}>
       <Group gap="xs" wrap="nowrap" align="flex-start">
-        <Box mt={2}> <NotificationVisual item={item} size={26} /> </Box>
+        <Box mt={2}><NotificationVisual item={item} size={26} /></Box>
         <Stack gap={2} style={{ minWidth: 0 }}>
           <Group gap={6} wrap="nowrap">
             <Text size="xs" fw={item.read ? 500 : 650} lineClamp={1} style={{ minWidth: 0 }}><UnreadMark read={item.read} />{item.title}</Text>
             <RepeatPill count={item.repeatCount} />
           </Group>
-          <Hint lineClamp={2}> {item.body} </Hint>
-          <Text fz="var(--type-micro)" lh={1.5} c="var(--ink-4)"> {relativeTime(item.createdAt, 'narrow')} </Text>
+          <Hint lineClamp={2}>{item.body}</Hint>
+          <Text fz="var(--type-micro)" lh={1.5} c="var(--ink-4)">{relativeTime(item.createdAt, 'narrow')}</Text>
         </Stack>
       </Group>
     </UnstyledButton>
@@ -105,7 +105,7 @@ export function LevelIcon({ level, type }: { level: InboxItem['level']; type: In
 
 export function UnreadMark({ read = false }: { read?: boolean }) {
   const { t } = useLingui()
-  return <> <span className="inbox-unread-dot" data-read={read ? 'true' : 'false'} aria-hidden /> {!read && <VisuallyHidden>{t`Unread`} </VisuallyHidden>} </>
+  return <><span className="inbox-unread-dot" data-read={read ? 'true' : 'false'} aria-hidden />{!read && <VisuallyHidden>{t`Unread`}</VisuallyHidden>}</>
 }
 
 export function RepeatPill({ count }: { count?: number }) {
@@ -120,13 +120,13 @@ export function RepeatPill({ count }: { count?: number }) {
 
 export function InboxToastTitle({ title, count }: { title: string; count?: number }) {
   if (!count || count < 2) return title
-  return <Group gap={6} wrap="nowrap" component="span"> {title} <RepeatPill count={count} /> </Group>
+  return <Group gap={6} wrap="nowrap" component="span">{title}<RepeatPill count={count} /></Group>
 }
 
 export function NotificationVisual({ item, size }: { item: InboxItem; size: number }) {
   const thumbSize = size < 30 ? 'sm' : 'md'
-  if (item.badge) { return <span className="inbox-visual-slot" data-size={thumbSize}> <AchievementBadge icon={item.badge.icon} tier={item.badge.tier} size={thumbSize} /> </span> }
-  if (!item.coverUrl) { return <span className="inbox-visual-slot" data-size={thumbSize}> <LevelIcon level={item.level} type={item.type} /> </span> }
+  if (item.badge) { return <span className="inbox-visual-slot" data-size={thumbSize}><AchievementBadge icon={item.badge.icon} tier={item.badge.tier} size={thumbSize} /></span> }
+  if (!item.coverUrl) { return <span className="inbox-visual-slot" data-size={thumbSize}><LevelIcon level={item.level} type={item.type} /></span> }
   return (
     <Thumb src={item.coverUrl} size={thumbSize}>
       {item.level !== 'info' && (<span className="inbox-cover-badge"><IconAlertTriangle size={11} color={item.level === 'error' ? 'var(--danger)' : 'var(--warn)'} /></span>)}

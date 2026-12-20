@@ -144,7 +144,7 @@ function useTermPage(nested: boolean) {
 }
 
 function TermPages({ pageKey, containerRef, main, tagPage }: { pageKey: string | null; containerRef: RefObject<HTMLDivElement | null>; main: ReactNode; tagPage: ReactNode }) {
-  return <div ref={containerRef}> <DrillPanes page={pageKey ?? ''} depth={pageKey ? 1 : 0} bleed={4}> {pageKey ? tagPage : main} </DrillPanes> </div>
+  return <div ref={containerRef}><DrillPanes page={pageKey ?? ''} depth={pageKey ? 1 : 0} bleed={4}>{pageKey ? tagPage : main}</DrillPanes></div>
 }
 
 export function TermFilters({ controls, heading = true }: { controls: TermFilterControls; heading?: boolean }) {
@@ -666,5 +666,5 @@ export function FilterMatchCount({ filters, feed = 'Popular', genre }: { filters
   const { data, isFetching } = useDiscoverCount(request)
   const count = data?.count
   if (count == null) return isFetching ? <span className="delayed-fallback" style={{ display: 'inline-flex' }}><Loader size="xs" /></span> : null
-  return <Muted style={{ opacity: isFetching ? 0.6 : 1 }}> <Plural value={count} one="# series matches" other="# series match" /> </Muted>
+  return <Muted style={{ opacity: isFetching ? 0.6 : 1 }}><Plural value={count} one="# series matches" other="# series match" /></Muted>
 }

@@ -224,11 +224,11 @@ export function SignalsCard({ layout = 'full' }: { layout?: 'full' | 'feed' }) {
 <div className="signals-feed-body">
                 {recent.map(([item, ...earlier], index) => (
                   <div key={item.id} className="signals-feed-group">
-                    {dayOf(item) !== dayOf(recent[index - 1]?.[0]) && (<Text className="signals-feed-day"> <DayLabel value={item.occurredAtUtc} /> </Text>)}
+                    {dayOf(item) !== dayOf(recent[index - 1]?.[0]) && (<Text className="signals-feed-day"><DayLabel value={item.occurredAtUtc} /></Text>)}
                     <div className="signals-feed-row">
                       <SeriesThumb url={item.coverUrl} alt="" large />
                       <div className="signals-feed-main">
-                        <Text className="signals-feed-title" truncate> {item.title ?? untitled(item.mangaBakaId)} </Text>
+                        <Text className="signals-feed-title" truncate>{item.title ?? untitled(item.mangaBakaId)}</Text>
                         {[item, ...earlier].map((event) => (
                           <div key={event.id} className="signals-feed-line">
                             <SignalStatus {...statusOf(event)} />
@@ -257,7 +257,7 @@ export function SignalsCard({ layout = 'full' }: { layout?: 'full' | 'feed' }) {
                         <div key={item.mangaBakaId} className="signals-feed-row">
                           <SeriesThumb url={item.coverUrl} alt="" large />
                           <div className="signals-feed-main">
-                            <Text className="signals-feed-title" truncate> {item.title ?? untitled(item.mangaBakaId)} </Text>
+                            <Text className="signals-feed-title" truncate>{item.title ?? untitled(item.mangaBakaId)}</Text>
                             <div className="signals-feed-line"><SignalStatus {...info.status} /><span className="signals-feed-phrase">{info.phrase}</span></div>
                           </div>
                         </div>
@@ -291,7 +291,7 @@ function SignalsSkeleton({ figures }: { figures: boolean }) {
         {Array.from({ length: 4 }, (_, i) => (
           <div key={i} className="signals-feed-row">
             <Skeleton w={36} h={54} radius="sm" />
-            <div className="signals-feed-main"> <Skeleton h={14} w={`${50 + (i % 3) * 12}%`} /> <Skeleton h={12} w="40%" mt={8} /> </div>
+            <div className="signals-feed-main"><Skeleton h={14} w={`${50 + (i % 3) * 12}%`} /><Skeleton h={12} w="40%" mt={8} /></div>
           </div>
         ))}
       </Panel>
@@ -300,7 +300,7 @@ function SignalsSkeleton({ figures }: { figures: boolean }) {
 }
 
 export function AvoidRow({ avoids, stacked }: { avoids: AvoidanceLabel[]; stacked?: boolean }) {
-  const label = (<Text size="sm" fw={600} className={stacked ? 'taste-portrait-label' : undefined}><Trans>You seem to avoid</Trans> </Text>)
+  const label = (<Text size="sm" fw={600} className={stacked ? 'taste-portrait-label' : undefined}><Trans>You seem to avoid</Trans></Text>)
   const chips = (
     <Group gap={6} wrap="wrap" align="center">
       {!stacked && label}
@@ -336,7 +336,7 @@ export function AvoidRow({ avoids, stacked }: { avoids: AvoidanceLabel[]; stacke
     </Group>
   )
   if (!stacked) return chips
-  return <div> {label} {chips} </div>
+  return <div>{label} {chips}</div>
 }
 
 function dismissalEnded(item: FeedbackActivity): boolean {

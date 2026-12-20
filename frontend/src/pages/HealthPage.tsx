@@ -136,7 +136,7 @@ interface HistoryEntry { id: number; createdAt: string; kind: string; message: s
 
 function Status({ value, hint }: { value: string; hint?: boolean }) {
   const renderLabel = useLabel()
-  return <StatusDot tone={hint ? 'info' : tone(value)} live={value === 'running'}> {renderLabel(STATUS_LABEL[value] ?? value)} </StatusDot>
+  return <StatusDot tone={hint ? 'info' : tone(value)} live={value === 'running'}>{renderLabel(STATUS_LABEL[value] ?? value)}</StatusDot>
 }
 
 export default function HealthPage() {
@@ -283,7 +283,7 @@ export default function HealthPage() {
         figures={[
           {
             label: t`Server issues`, value: issues, tone: issuesTone,
-            mark: (<span className="brand-mark empty-state-mark"> <IconBrandMark mood={overview.isPending ? 'awake' : issues > 0 ? 'asking' : 'pleased'} size={40} /> </span>),
+            mark: (<span className="brand-mark empty-state-mark"><IconBrandMark mood={overview.isPending ? 'awake' : issues > 0 ? 'asking' : 'pleased'} size={40} /></span>),
           },
           { label: t`Open file problems`, value: overview.data?.openFindings ?? 0, tone: 'warn' },
           { label: t`Files scanned`, value: overview.data?.files ?? 0 },
@@ -711,7 +711,7 @@ function CasesBar({ cases, active, select, pending, disabled, onImportAll }:  {
                 <ul className="health-copy-list">
                   {cases.outside.map((o) => {
                     const { folder, count: inFolder } = o
-                    return <li key={folder}> <MonoValue value={folder} fz="var(--type-meta)" /> <Text size="xs" c="var(--ink-4)" className="tnum">{formatNumber(inFolder)}</Text> </li>
+                    return <li key={folder}><MonoValue value={folder} fz="var(--type-meta)" /> <Text size="xs" c="var(--ink-4)" className="tnum">{formatNumber(inFolder)}</Text></li>
                   })}
                 </ul>
               )}
@@ -1105,7 +1105,7 @@ function CheckRow({ check, run, variant, primary = false, groupStatus }:  { chec
       </div>
     </Collapse>
   )
-  if (card) { return <Panel p="sm" className="health-attention"> <CheckSignal status={check.status} /> {message} {actions} {series} </Panel> }
+  if (card) { return <Panel p="sm" className="health-attention"><CheckSignal status={check.status} /> {message} {actions} {series}</Panel> }
   return (
     <div className="health-check" data-acknowledged={check.acknowledged || undefined} data-own-status={(groupStatus !== undefined && check.status !== groupStatus) || undefined}>
       {message}
@@ -1116,7 +1116,7 @@ function CheckRow({ check, run, variant, primary = false, groupStatus }:  { chec
   )
 }
 
-function ReviewSkeleton() { return <Stack gap="md" aria-hidden> <Skeleton h={14} w="50%" /> <Skeleton h={10} w="80%" /> <Skeleton h={120} /> </Stack> }
+function ReviewSkeleton() { return <Stack gap="md" aria-hidden><Skeleton h={14} w="50%" /><Skeleton h={10} w="80%" /><Skeleton h={120} /></Stack> }
 
 function FileReview({ id, close, openFile, openOperation }:  { id: number; close: () => void; openFile: (id: number) => void; openOperation: (id: number) => void }) {
   const { t } = useLingui()
@@ -1159,7 +1159,7 @@ function FileReview({ id, close, openFile, openOperation }:  { id: number; close
                   />
                 </Text>
                 <Text size="xs" c="var(--ink-4)" mt={4} style={{ overflowWrap: 'anywhere' }}>SHA-256: {data.file.contentHash ?? <Trans>Unavailable</Trans>}</Text>
-                {data.analysis.problems .filter((p) => p.kind === 'incomplete') .map((p, i) => (<Text key={i} size="xs" c="var(--info)" mt={4}> {p.message} </Text>))}
+                {data.analysis.problems .filter((p) => p.kind === 'incomplete') .map((p, i) => (<Text key={i} size="xs" c="var(--info)" mt={4}>{p.message}</Text>))}
                 <Muted mt="sm">
                   <Trans>Affected chapters:</Trans>{' '}
                   {span ?? (data.chapters.map((c) => c.title ?? c.id).join(', ') || <Trans>None linked</Trans>)}

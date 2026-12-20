@@ -476,7 +476,7 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
         {problems && (
           <ModalNote tone="danger">
             <Text size="sm" fw={600}>{t`The definition has problems`}</Text>
-            <List size="sm" spacing={2}> {problems.map((p, i) => <List.Item key={`${p.code}-${i}`}>{p.error}</List.Item>)} </List>
+            <List size="sm" spacing={2}>{problems.map((p, i) => <List.Item key={`${p.code}-${i}`}>{p.error}</List.Item>)}</List>
           </ModalNote>
         )}
         {otherError && <ModalNote tone="danger">{errorText(otherError)}</ModalNote>}
@@ -484,7 +484,7 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
         {identity && (
           <ModalNote tone="warn">
             <Text size="sm" fw={600}>{identity.error}</Text>
-            <List size="sm" spacing={2}> {identity.reasons.map((r) => <List.Item key={r}>{reasonLabels[r] ?? r}</List.Item>)} </List>
+            <List size="sm" spacing={2}>{identity.reasons.map((r) => <List.Item key={r}>{reasonLabels[r] ?? r}</List.Item>)}</List>
             <Group justify="flex-end" mt="xs"><XsBtn loading={save.isPending} onClick={() => runSave(true)}><Trans>Save anyway</Trans></XsBtn></Group>
           </ModalNote>
         )}

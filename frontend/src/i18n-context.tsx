@@ -32,7 +32,7 @@ export function AppI18nProvider({ children }: { children: React.ReactNode }) {
   }, [])
   useEffect(() => { document.documentElement.lang = locale; document.documentElement.dir = 'ltr' }, [locale])
   const value = useMemo(() => ({ locale, setLocale, followBrowser, locales: SUPPORTED_LOCALES }), [locale, setLocale, followBrowser])
-  return <I18nChoiceContext.Provider value={value}> <I18nProvider i18n={i18n}>{children}</I18nProvider> </I18nChoiceContext.Provider>
+  return <I18nChoiceContext.Provider value={value}><I18nProvider i18n={i18n}>{children}</I18nProvider></I18nChoiceContext.Provider>
 }
 
 export function useLanguageSync(serverLanguage: string | undefined): void {

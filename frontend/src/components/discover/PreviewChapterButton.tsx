@@ -102,7 +102,7 @@ export function PreviewChapterButton({ providerId, title, onRead, compact = fals
       >
         <span className="tnum">{label}</span>
       </Button>
-      <Text size="xs" ta="center" c={failure ? 'var(--danger)' : 'var(--ink-4)'} aria-live="polite"> {caption} </Text>
+      <Text size="xs" ta="center" c={failure ? 'var(--danger)' : 'var(--ink-4)'} aria-live="polite">{caption}</Text>
     </Stack>
   )
 }

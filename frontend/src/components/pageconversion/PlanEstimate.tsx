@@ -275,6 +275,6 @@ function ConvertedEarlier({ lines, inTrash, stale }:  { lines: EstimateConverted
   )
 }
 
-function Line({ children }: { children: ReactNode }) { return <Text component="li" size="sm"> {children} </Text> }
+function Line({ children }: { children: ReactNode }) { return <Text component="li" size="sm">{children}</Text> }
 
-function SectionLabel({ children }: { children: ReactNode }) { return <Text component="h3" size="sm" fw={600} c="var(--ink-hi)"> {children} </Text> }
+function SectionLabel({ children }: { children: ReactNode }) { return <Text component="h3" size="sm" fw={600} c="var(--ink-hi)">{children}</Text> }

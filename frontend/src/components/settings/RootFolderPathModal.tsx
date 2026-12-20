@@ -121,12 +121,12 @@ export function RootFolderPathModal({ folder, onClose }: { folder: RootFolder | 
                   </Stack>
                 </ModalNote>
               )}
-              {result.warnings.map((code) => (<ModalNote key={code} tone="warn"> <WarningNote code={code} /> </ModalNote>))}
+              {result.warnings.map((code) => (<ModalNote key={code} tone="warn"><WarningNote code={code} /></ModalNote>))}
             </>
           )}
           {busy.length > 0 && (
             <ModalNote tone="danger">
-              <Stack gap={4}>{busy.map((code) => (<span key={code}> <BusyNote code={code} /> </span>))}<span><Trans>Check again once it has finished.</Trans></span></Stack>
+              <Stack gap={4}>{busy.map((code) => (<span key={code}><BusyNote code={code} /></span>))}<span><Trans>Check again once it has finished.</Trans></span></Stack>
             </ModalNote>
           )}
           <ModalFooter status={ !result ? (<Trans>Check the new path before saving.</Trans>) : unchanged ? (<Trans>This is already the root folder's path.</Trans>) : null }>

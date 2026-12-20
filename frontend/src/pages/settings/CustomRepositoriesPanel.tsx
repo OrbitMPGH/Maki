@@ -38,7 +38,7 @@ function IdentityConfirm({ error, onConfirm, loading }: { error: unknown; onConf
   return (
     <ModalNote tone="warn">
       <Text size="sm" fw={600}>{identity.error}</Text>
-      <List size="sm" spacing={2}> {identity.reasons.map((r) => <List.Item key={r}>{reasons[r] ?? r}</List.Item>)} </List>
+      <List size="sm" spacing={2}>{identity.reasons.map((r) => <List.Item key={r}>{reasons[r] ?? r}</List.Item>)}</List>
       <Group justify="flex-end" mt="xs"><XsBtn loading={loading} onClick={onConfirm}><Trans>Go ahead anyway</Trans></XsBtn></Group>
     </ModalNote>
   )
@@ -128,7 +128,7 @@ function EntryAction({ repository, entry, onUpdate }:  {
       {action}
       {install.error && !identity && (
         <Stack gap={2} align="flex-end">
-          <Text size="xs" c="var(--danger)" ta="right"> {errorText(install.error)} </Text>
+          <Text size="xs" c="var(--danger)" ta="right">{errorText(install.error)}</Text>
           {steps ?.filter((s) => s.status === 'failed')
             .map((s) => {
               const name = s.name
@@ -193,7 +193,7 @@ function RepositoryCard({ repository, onUpdate }: { repository: CustomRepository
                         <MetaList items={[languageName(entry.language) ?? entry.language, <Trans key="version">version {entry.version}</Trans>]} />
                       </Text>
                     </td>
-                    <td data-end style={{ paddingBlock: 6 }}> <EntryAction repository={repository} entry={entry} onUpdate={onUpdate} /> </td>
+                    <td data-end style={{ paddingBlock: 6 }}><EntryAction repository={repository} entry={entry} onUpdate={onUpdate} /></td>
                   </tr>
                 ))}
               </tbody>

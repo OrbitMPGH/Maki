@@ -13,7 +13,7 @@ export function DrillRow({ icon: Icon, label, value, active, chevron = true, dis
     <UnstyledButton ref={ref} className="drill-row" onClick={onClick} disabled={disabled} {...attrs}>
       <Icon size={16} className="drill-row-icon" aria-hidden />
       <span className="drill-row-label">{label}</span>
-      {value != null && (<span className="drill-row-value" data-active={active || undefined}> {value} </span>)}
+      {value != null && (<span className="drill-row-value" data-active={active || undefined}>{value}</span>)}
       {chevron && <IconChevronRight className="drill-row-chevron" aria-hidden />}
     </UnstyledButton>
   )
@@ -23,7 +23,7 @@ export function DrillBack({ title, onBack, ref, className = 'drill-panel-back' }
   const { t } = useLingui()
   return (
     <UnstyledButton ref={ref} className={`drill-back ${className}`} onClick={onBack}>
-      <span className="drill-back-icon" aria-hidden> <IconArrowLeft /> </span>
+      <span className="drill-back-icon" aria-hidden><IconArrowLeft /></span>
       <VisuallyHidden>{t`Back`}</VisuallyHidden>
       <span>{title}</span>
     </UnstyledButton>
@@ -48,7 +48,7 @@ export function DrillChoices({ label, heading, value, options, onPick }:  { labe
   }
   return (
     <div role="radiogroup" aria-label={heading ? undefined : label} aria-labelledby={heading ? headingId : undefined} className="drill-choices" onKeyDown={onKeyDown}>
-      {heading && (<div id={headingId} className="drill-choices-heading"> {heading} </div>)}
+      {heading && (<div id={headingId} className="drill-choices-heading">{heading}</div>)}
       {options.map((o) => {
         const checked = o.value === value
         return (
@@ -56,7 +56,7 @@ export function DrillChoices({ label, heading, value, options, onPick }:  { labe
             key={o.value} role="radio" aria-checked={checked} data-checked={checked || undefined} data-value={o.value}
             tabIndex={o.value === tabStop ? 0 : -1} disabled={o.disabled} className="drill-choice" onClick={() => onPick(o.value)}
           >
-            <span className="drill-choice-check" aria-hidden> {checked && <IconCheck />} </span>
+            <span className="drill-choice-check" aria-hidden>{checked && <IconCheck />}</span>
             <span className="drill-choice-text"><span className="drill-choice-label">{o.label}</span>{o.hint && <span className="drill-choice-hint">{o.hint}</span>}</span>
           </UnstyledButton>
         )
@@ -68,7 +68,7 @@ export function DrillChoices({ label, heading, value, options, onPick }:  { labe
 export function DrillField({ icon: Icon, title, help, children }:  { icon?: IconComponent; title: ReactNode; help?: ReactNode; children: ReactNode }) {
   return (
     <div className="drill-field">
-      <div className="drill-field-title" aria-hidden> {Icon && <Icon size={16} />} <span>{title}</span> </div>
+      <div className="drill-field-title" aria-hidden>{Icon && <Icon size={16} />}<span>{title}</span></div>
       {children}
       {help && <div className="drill-field-help">{help}</div>}
     </div>

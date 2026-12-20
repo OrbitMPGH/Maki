@@ -25,8 +25,8 @@ export function ModalHeading({ title, description }: { title: ReactNode; descrip
   }, [hasDescription, titleId, descriptionId])
   return (
     <>
-      <span ref={ref} id={titleId} className="modal-heading-title"> {title} </span>
-      {description && (<span id={descriptionId} className="modal-heading-description"> {description} </span>)}
+      <span ref={ref} id={titleId} className="modal-heading-title">{title}</span>
+      {description && (<span id={descriptionId} className="modal-heading-description">{description}</span>)}
     </>
   )
 }

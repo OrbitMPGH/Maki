@@ -24,7 +24,7 @@ export function RailSkeleton({ count = 12, engine = false, title = false, titleW
             {engine ? (
               <div className="rail-skeleton-engine">
                 <Skeleton radius="var(--radius-cover)" style={{ aspectRatio: '2 / 3' }} />
-                <div className="rail-skeleton-why"> <Skeleton h={10} w="58%" /> <Skeleton h={10} w="76%" /> </div>
+                <div className="rail-skeleton-why"><Skeleton h={10} w="58%" /><Skeleton h={10} w="76%" /></div>
               </div>
             ) : (<Skeleton radius="var(--radius-cover)" style={{ aspectRatio: '2 / 3' }} />)}
           </div>

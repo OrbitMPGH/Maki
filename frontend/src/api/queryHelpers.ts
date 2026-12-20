@@ -41,17 +41,19 @@ export function useApiMutation<TData = void, TVars = void, TContext = unknown>(
   })
 }
 
+type OptimisticMutationOptions<TData, TVars> = Omit<ApiMutationOptions<TData, TVars, { previous: [QueryKey, unknown][] }>, 'onMutate' | 'onError' | 'onSettled'>
+
 export function useOptimisticMutation<TData, TVars, TCache extends object>(
   mutationFn: (vars: TVars) => Promise<TData>,
   queryKey: QueryKey,
   toPatch: (vars: TVars) => Partial<TCache>,
-  { seededBySave, ...opts }: ApiMutationOptions<TData, TVars, { previous: [QueryKey, unknown][] }> & { seededBySave?: boolean } = {},
+  { seededBySave, ...opts }: OptimisticMutationOptions<TData, TVars> & { seededBySave?: boolean } = {},
 ) { const qc = useQueryClient(); return useApiMutation(mutationFn, { ...optimisticMerge<TVars, TCache>(qc, queryKey, toPatch, { seededBySave }), ...opts }) }
 
 export function useSeriesMutation<TData, TVars extends { seriesId: number }, TSeries extends { id: number }>(
   mutationFn: (vars: TVars) => Promise<TData>,
   toPatch: (vars: TVars) => Partial<TSeries>,
-  opts: ApiMutationOptions<TData, TVars, { previous: [QueryKey, unknown][] }> = {},
+  opts: OptimisticMutationOptions<TData, TVars> = {},
 ) { const qc = useQueryClient(); return useApiMutation(mutationFn, { ...optimisticSeries<TVars, TSeries>(qc, toPatch), ...opts }) }
 
 export const qHook = <T>(key: KeyLike, path: string, opts?: Omit<UseQueryOptions<T>, 'queryKey' | 'queryFn'>) =>
@@ -80,7 +82,7 @@ export const delHook = <TData = void, TVars = void>(
 
 export function settingsPair<T extends object, TVars = T>(
   name: string,
-  opts?: ApiMutationOptions<T, TVars, { previous: [QueryKey, unknown][] }> & {
+  opts?: OptimisticMutationOptions<T, TVars> & {
     seededBySave?: boolean
     toPatch?: (vars: TVars) => Partial<T>
     toBody?: (vars: TVars) => unknown
@@ -96,7 +98,7 @@ export function settingsPair<T extends object, TVars = T>(
       (v) => apiPut<T>(path, toBody ? toBody(v) : v),
       key,
       toPatch ?? ((v) => v as unknown as Partial<T>),
-      seededBySave ? { seededBySave, setQuery: key, ...mutOpts } : { invalidate: [key], ...mutOpts },
+      seededBySave ? { seededBySave, setQuery: key, ...mutOpts } : mutOpts,
     ),
   ] as const
 }

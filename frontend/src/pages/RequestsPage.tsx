@@ -147,7 +147,7 @@ export default function RequestsPage() {
         </Tabs.List>
       </Tabs>
       {(shownApproveError || reject.isError || remove.isError || edit.isError) && (
-        <Callout tone="danger" role="alert" mb="md"> {errorText(shownApproveError ?? reject.error ?? remove.error ?? edit.error)} </Callout>
+        <Callout tone="danger" role="alert" mb="md">{errorText(shownApproveError ?? reject.error ?? remove.error ?? edit.error)}</Callout>
       )}
       <div className="tab-panel-stage" {...tabFade}>
         <StaleNote query={requestsQuery} />
@@ -157,7 +157,7 @@ export default function RequestsPage() {
               <Panel key={i} p="sm">
                 <div className="requests-row">
                   <Skeleton w={56} h={84} radius="var(--radius-thumb)" />
-                  <div className="requests-row-main"> <Skeleton h={18} w="45%" /> <Skeleton h={14} w="65%" mt={10} /> </div>
+                  <div className="requests-row-main"><Skeleton h={18} w="45%" /><Skeleton h={14} w="65%" mt={10} /></div>
                 </div>
               </Panel>
             ))}
@@ -188,9 +188,9 @@ export default function RequestsPage() {
                     <Thumb src={r.coverUrl} size="lg" data-series-cover={r.seriesId ?? undefined} />
                     <div className="requests-row-main">
                       <Group gap="xs">
-                        <Text className="series-title"> {r.title} </Text>
-                        {r.year && (<Muted className="tnum"> {r.year} </Muted>)}
-                        <Badge size="sm" variant="light" color={STATUS_COLOR[r.status]}> {renderLabel(STATUS_LABEL[r.status])} </Badge>
+                        <Text className="series-title">{r.title}</Text>
+                        {r.year && (<Muted className="tnum">{r.year}</Muted>)}
+                        <Badge size="sm" variant="light" color={STATUS_COLOR[r.status]}>{renderLabel(STATUS_LABEL[r.status])}</Badge>
                         <Badge size="sm" variant="light" color="var(--neutral)">{r.kind === 'NewSeries' ? t`New series` : t`Chapters`}</Badge>
                       </Group>
                       <Group gap="xs" mt={4}>
@@ -211,7 +211,7 @@ export default function RequestsPage() {
                           ) : (<Trans>Adjusted, asked for {askedFor}</Trans>)}
                         </Hint>
                       )}
-                      {r.note && (<Text size="sm" mt={4} style={{ whiteSpace: 'pre-line' }}> {r.note} </Text>)}
+                      {r.note && (<Text size="sm" mt={4} style={{ whiteSpace: 'pre-line' }}>{r.note}</Text>)}
                       {r.status !== 'Pending' && (r.status !== 'Processing' || r.resolutionNote) && (
                         <Hint mt={4}>
                           {resolutionNote && r.status !== 'Processing' ? (

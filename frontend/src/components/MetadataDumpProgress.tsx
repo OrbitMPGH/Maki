@@ -46,11 +46,11 @@ export function DumpProgressBar({ progress }: { progress: DumpProgress }) {
   return (
     <Stack gap={6}>
       <Group justify="space-between" gap="xs" wrap="nowrap">
-        <Text size="sm" fw={500}> {phaseLabel} </Text>
-        {percent !== null && (<Muted> {formatPercent(percent / 100)} </Muted>)}
+        <Text size="sm" fw={500}>{phaseLabel}</Text>
+        {percent !== null && (<Muted>{formatPercent(percent / 100)}</Muted>)}
       </Group>
       {percent === null ? (<Progress.Root data-indeterminate="" role="progressbar" aria-label={phaseLabel}><Progress.Section value={0} withAria={false} /></Progress.Root>) : (<Progress value={percent} aria-label={phaseLabel} />)}
-      <Hint> {dumpDetail(progress)} </Hint>
+      <Hint>{dumpDetail(progress)}</Hint>
     </Stack>
   )
 }

@@ -87,16 +87,16 @@ export function ReadingWeeks({ days, summary, hosted, loading }:  { days: Heatma
         </div>
         <div className="reading-weeks-grid" role="img" aria-label={t`Read on ${daysRead} of the last ${daysSoFar} days`}>
           <span className="reading-weeks-month" aria-hidden />
-          {weekdays.map((letter, i) => (<span key={`d${i}`} className="reading-weeks-weekday" aria-hidden> {letter} </span>))}
+          {weekdays.map((letter, i) => (<span key={`d${i}`} className="reading-weeks-weekday" aria-hidden>{letter}</span>))}
           {weeks.rows.map((row) => (
             <Fragment key={row.days[0].date}>
-              <span className="reading-weeks-month" aria-hidden> {row.month !== null && monthName(row.month, 'short')} </span>
+              <span className="reading-weeks-month" aria-hidden>{row.month !== null && monthName(row.month, 'short')}</span>
               {row.days.map((cell) => {
                 const level = cell.future ? 0 : heatLevel(cell.chapters, cell.seconds)
                 const shade = level > 0 ? HEAT_SHADES[level] : undefined
                 const mark = cell.today || cell.monthStart !== null ? String(Number(cell.date.slice(8))) : null
                 const monthMark = (!cell.today && cell.monthStart !== null) || undefined
-                if (cell.future) { return <span key={cell.date} className="reading-weeks-day" data-future data-month={monthMark}> {mark} </span> }
+                if (cell.future) { return <span key={cell.date} className="reading-weeks-day" data-future data-month={monthMark}>{mark}</span> }
                 const cellDate = formatDate(`${cell.date}T00:00:00`)
                 const chapters = cell.chapters
                 const label = chapters === 0 && cell.seconds === 0 ? t`${cellDate}: nothing read` : plural(chapters, { one: `${cellDate}: # chapter`, other: `${cellDate}: # chapters` })
@@ -122,7 +122,7 @@ export function ReadingWeeks({ days, summary, hosted, loading }:  { days: Heatma
             <span className="reading-weeks-l"><Trans>Time read</Trans></span>
           </div>
           <div className="reading-weeks-fig">
-            <span className="reading-weeks-n figure tnum"> {formatNumber(daysRead)} <small>/{formatNumber(daysSoFar)}</small> </span>
+            <span className="reading-weeks-n figure tnum">{formatNumber(daysRead)} <small>/{formatNumber(daysSoFar)}</small></span>
             <span className="reading-weeks-l"><Trans>Days read</Trans></span>
           </div>
         </div>

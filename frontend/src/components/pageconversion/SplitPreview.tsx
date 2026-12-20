@@ -88,7 +88,7 @@ export function SplitPreview({ height }: { height: number }) {
         )}
       </Stack>
       <Stack gap={4}>
-        <Text size="sm" fw={500}> {seriesTitle} </Text>
+        <Text size="sm" fw={500}>{seriesTitle}</Text>
         <Muted>
           <Trans>
             {chapterLabel}, page {pageNumber}, {pageHeight} px tall
@@ -110,8 +110,8 @@ export function SplitPreview({ height }: { height: number }) {
 function StripBeside({ strip, children }: { strip: ReactNode; children: ReactNode }) {
   return (
     <Group align="flex-start" gap="md" wrap="nowrap">
-      <Box style={{ flexShrink: 0 }} aria-hidden> {strip} </Box>
-      <Stack gap={8} style={{ flex: 1, minWidth: 0 }}> {children} </Stack>
+      <Box style={{ flexShrink: 0 }} aria-hidden>{strip}</Box>
+      <Stack gap={8} style={{ flex: 1, minWidth: 0 }}>{children}</Stack>
     </Group>
   )
 }

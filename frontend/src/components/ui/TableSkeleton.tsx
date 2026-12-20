@@ -7,11 +7,11 @@ export function TableSkeleton({ columns, rows = 6, rowHeight }:  { columns: numb
   return (
     <Panel p={0} className="table-panel table-skeleton" aria-hidden>
       <Table className="panel-table" verticalSpacing="sm">
-        <Table.Thead><Table.Tr>{Array.from({ length: columns }, (_, c) => (<Table.Th key={c}> <Skeleton h={8} w={c === 0 ? 64 : 44} /> </Table.Th>))}</Table.Tr></Table.Thead>
+        <Table.Thead><Table.Tr>{Array.from({ length: columns }, (_, c) => (<Table.Th key={c}><Skeleton h={8} w={c === 0 ? 64 : 44} /></Table.Th>))}</Table.Tr></Table.Thead>
         <Table.Tbody>
           {Array.from({ length: rows }, (_, r) => (
             <Table.Tr key={r} h={rowHeight}>
-              {Array.from({ length: columns }, (_, c) => (<Table.Td key={c}> <Skeleton h={10} w={WIDTHS[(r + c * 2) % WIDTHS.length]} /> </Table.Td>))}
+              {Array.from({ length: columns }, (_, c) => (<Table.Td key={c}><Skeleton h={10} w={WIDTHS[(r + c * 2) % WIDTHS.length]} /></Table.Td>))}
             </Table.Tr>
           ))}
         </Table.Tbody>

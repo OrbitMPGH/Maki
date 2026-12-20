@@ -47,7 +47,7 @@ function DropFolderWaiting({ onOpen }: { onOpen: (entry: DropFolderPending) => v
         {status.pending.map((p) => (
           <Group key={p.path} justify="space-between" wrap="nowrap" gap="sm">
             <Stack gap={0} style={{ minWidth: 0 }}>
-              <Text size="sm" style={{ overflowWrap: 'anywhere' }}> {p.name} </Text>
+              <Text size="sm" style={{ overflowWrap: 'anywhere' }}>{p.name}</Text>
               <Text size="xs" c={p.reason === 'failed' ? 'var(--danger)' : 'var(--ink-3)'}>
                 <PendingReason reason={p.reason} />
                 {p.seriesTitles.length > 0 && `: ${p.seriesTitles.join(', ')}`}
@@ -117,7 +117,7 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
               <Trans>Up</Trans>
             </XsBtn>
             <Text size="sm" className="modal-mono-text" style={{ overflowWrap: 'anywhere' }}>{listing?.path || t`Top`}</Text>
-            {browse.isFetching && (<span className="delayed-fallback" style={{ display: 'inline-flex' }}> <Loader size="xs" /> </span>)}
+            {browse.isFetching && (<span className="delayed-fallback" style={{ display: 'inline-flex' }}><Loader size="xs" /></span>)}
           </Group>
           {browse.isError && (
             <Note tone="danger" role="alert" action={ <XsBtn onClick={() => void browse.refetch()}><Trans>Retry</Trans></XsBtn>}>
@@ -127,16 +127,16 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
           <Stack gap={2} className="manual-import-browser" style={{ maxHeight: 320, overflowY: 'auto' }}>
             {listing?.folders.map((f) => (
               <UnstyledButton key={f.path} onClick={() => open(f.path)} className="manual-import-entry">
-                <Group gap="xs" wrap="nowrap"> <IconFolder color="var(--brand)" /> <Text size="sm">{f.name}</Text> </Group>
+                <Group gap="xs" wrap="nowrap"><IconFolder color="var(--brand)" /><Text size="sm">{f.name}</Text></Group>
               </UnstyledButton>
             ))}
             {listing?.files.map((f) => (
               <UnstyledButton key={f.path} onClick={() => setPicked(f.path)} className="manual-import-entry" data-active={picked === f.path || undefined}>
                 <Group gap="xs" wrap="nowrap" justify="space-between">
-                  <Group gap="xs" wrap="nowrap"><IconFileZip color="var(--ink-3)" /><Text size="sm" fw={picked === f.path ? 600 : undefined}> {f.name} </Text></Group>
+                  <Group gap="xs" wrap="nowrap"><IconFileZip color="var(--ink-3)" /><Text size="sm" fw={picked === f.path ? 600 : undefined}>{f.name}</Text></Group>
                   <Group gap="xs" wrap="nowrap">
-                    {fileLabel(f) ? (<Badge size="sm" variant="light"> {fileLabel(f)} </Badge>) : (<Badge size="sm" variant="light" color="var(--warn)"><Trans>unrecognized</Trans></Badge>)}
-                    <Hint> {formatBytes(f.size)} </Hint>
+                    {fileLabel(f) ? (<Badge size="sm" variant="light">{fileLabel(f)}</Badge>) : (<Badge size="sm" variant="light" color="var(--warn)"><Trans>unrecognized</Trans></Badge>)}
+                    <Hint>{formatBytes(f.size)}</Hint>
                   </Group>
                 </Group>
               </UnstyledButton>
@@ -156,7 +156,7 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
       </Panel>
       {picked === null || seriesId === null ? (<EmptyState compact framed mood="asking" title={t`Pick a path and a series`} />) : plan.isLoading ? (<DelayedLoader py={24} size="sm" />) : plan.isError ? (
         <Note tone="danger" role="alert" action={ <XsBtn onClick={() => void plan.refetch()}><Trans>Retry</Trans></XsBtn>}>{errorText(plan.error)}</Note>
-      ) : plan.data?.error ? (<Note tone="danger" role="alert"> {plan.data.error} </Note>) : (
+      ) : plan.data?.error ? (<Note tone="danger" role="alert">{plan.data.error}</Note>) : (
         plan.data && (
           <Panel p="md">
             <Stack gap="sm">
@@ -206,8 +206,8 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
                               }}
                             />
                           </Table.Td>
-                          <Table.Td><Text size="sm">{fileName}</Text>{f.label && (<Hint> {f.label} </Hint>)}</Table.Td>
-                          <Table.Td> <Text size="sm">{f.chapters.join(', ') || '-'}</Text> </Table.Td>
+                          <Table.Td><Text size="sm">{fileName}</Text>{f.label && (<Hint>{f.label}</Hint>)}</Table.Td>
+                          <Table.Td><Text size="sm">{f.chapters.join(', ') || '-'}</Text></Table.Td>
                           <Table.Td>
                             {f.chapters.length === 0 ? (<Badge size="sm" variant="light" color="var(--warn)"><Trans>no matching chapter</Trans></Badge>) : (
                               <Group gap={4}>

@@ -937,7 +937,7 @@ export default function ReaderPage() {
   }
   const guessing = autoWanted && webtoon === undefined
   if (!isError && (isLoading || (manifest && (resumedFor !== manifest.chapterId || guessing)))) {
-    return <div className="reader-root"> <Center h="100dvh"> <div className="reader-page-skeleton" aria-hidden /> </Center> </div>
+    return <div className="reader-root"><Center h="100dvh"><div className="reader-page-skeleton" aria-hidden /></Center></div>
   }
   if (!manifest || (isError && resumedFor !== manifest.chapterId)) {
     const unreadable = !isError || (error instanceof ApiError && error.status === 404)
@@ -1092,9 +1092,9 @@ export default function ReaderPage() {
       {mode === 'vertical' && prefs.progressRail && !atEnd && (
         <ProgressRail tracker={stripTracker} count={shownCount} first={first} active={chrome} strip={chrome && stripOpen} onHold={setRailHeld} />
       )}
-      {prefs.showPageNumber && !chrome && !atEnd && (<div className="reader-page-badge"> {pageNumber} / {shownCount} </div>)}
+      {prefs.showPageNumber && !chrome && !atEnd && (<div className="reader-page-badge">{pageNumber} / {shownCount}</div>)}
       {!atEnd && <PageStatus pageNumber={pageNumber} pageCount={shownCount} />}
-      {mode === 'vertical' && !atEnd && isAdaptiveDebugEnabled() && (<Suspense fallback={null}> <LazyAdaptiveDebugHud /> </Suspense>)}
+      {mode === 'vertical' && !atEnd && isAdaptiveDebugEnabled() && (<Suspense fallback={null}><LazyAdaptiveDebugHud /></Suspense>)}
     </div>
   )
 }

@@ -24,7 +24,7 @@ export function AccessibilitySection() {
   const system = t`Match system`
   const updatePref = <K extends keyof A11yPrefs>(key: K, value: A11yPrefs[K]) => { setA11yPref(key, value); setSavedAt(Date.now()) }
   const toggle = (id: string, key: 'largeTargets' | 'underlineLinks' | 'readableFont' | 'wideSpacing', label: string) => (
-    <div id={`setting-${id}`}> <Switch checked={prefs[key]} onChange={(e) => updatePref(key, e.currentTarget.checked)} label={label} /> </div>
+    <div id={`setting-${id}`}><Switch checked={prefs[key]} onChange={(e) => updatePref(key, e.currentTarget.checked)} label={label} /></div>
   )
   return (
     <SettingsSection id="accessibility" title={<Trans>Accessibility</Trans>} description={<Trans>Saved on this device only.</Trans>} savedAt={savedAt}>

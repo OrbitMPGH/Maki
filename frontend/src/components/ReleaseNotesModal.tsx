@@ -33,7 +33,7 @@ function Inline({ text }: { text: string }) {
 }
 
 function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
-  return <Anchor href={href} target="_blank" rel="noreferrer" c="var(--brand-fg)" inherit> {children} </Anchor>
+  return <Anchor href={href} target="_blank" rel="noreferrer" c="var(--brand-fg)" inherit>{children}</Anchor>
 }
 
 export function ReleaseNotesBody({ notes }: { notes: string }) {
@@ -51,7 +51,7 @@ export function ReleaseNotesBody({ notes }: { notes: string }) {
           case 'list':
             return <BulletList key={i} nodes={nestListItems(b.items)} />
           default:
-            return <Text key={i} size="sm" c="var(--ink-2)"> <Inline text={b.text} /> </Text>
+            return <Text key={i} size="sm" c="var(--ink-2)"><Inline text={b.text} /></Text>
         }
       })}
     </Stack>

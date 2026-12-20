@@ -72,7 +72,7 @@ export function RatingImportModal({ service, label, opened, onClose }:  { servic
         <Stack gap={0}>
           <div className="modal-row modal-row-head" aria-hidden>
             <span style={{ width: 16 }} />
-            <span className="modal-row-grow"> <Skeleton h={8} w={48} /> </span>
+            <span className="modal-row-grow"><Skeleton h={8} w={48} /></span>
             <Skeleton h={8} w={28} />
             <span style={{ width: 16 }} />
             <Skeleton h={8} w={28} />
@@ -80,7 +80,7 @@ export function RatingImportModal({ service, label, opened, onClose }:  { servic
           {[70, 52, 62, 44, 58].map((w) => (
             <div key={w} className="modal-row" aria-hidden>
               <Skeleton h={16} w={16} />
-              <span className="modal-row-grow"> <Skeleton h={10} w={`${w}%`} /> </span>
+              <span className="modal-row-grow"><Skeleton h={10} w={`${w}%`} /></span>
               <Skeleton h={10} w={28} />
               <span style={{ width: 16 }} />
               <Skeleton h={10} w={28} />
@@ -106,7 +106,7 @@ export function RatingImportModal({ service, label, opened, onClose }:  { servic
           {items.map((i) => (
             <label key={i.seriesId} className="modal-row" style={{ cursor: 'pointer' }}>
               <Checkbox aria-label={i.title} size="xs" checked={selected.has(i.seriesId)} onChange={() => toggle(i.seriesId)} />
-              <Text size="sm" lineClamp={1} className="modal-row-grow" c="var(--ink-hi)"> {i.title} </Text>
+              <Text size="sm" lineClamp={1} className="modal-row-grow" c="var(--ink-hi)">{i.title}</Text>
               <span className="modal-score-old tnum">{i.localRating ? formatDecimal(i.localRating) : '-'}</span>
               <IconArrowRight aria-hidden style={{ color: 'var(--ink-4)' }} />
               <span className="modal-score-new tnum">{formatDecimal(i.remoteScore)}</span>

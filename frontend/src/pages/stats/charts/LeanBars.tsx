@@ -21,7 +21,7 @@ export function LeanBars({ items, max = 8 }: { items: GenreLeanDto[]; max?: numb
         return (
           <Fragment key={item.name}>
             <span className="stats-lean-name">{label(GENRE_LABELS, item.name)}</span>
-            <span className="stats-lean-track"> {tone && <span className={`stats-lean-bar ${tone}`} style={{ width: `${widthPct}%` }} />} </span>
+            <span className="stats-lean-track">{tone && <span className={`stats-lean-bar ${tone}`} style={{ width: `${widthPct}%` }} />}</span>
             <span className={`stats-lean-value ${tone ?? ''}`}>{valueLabel}</span>
           </Fragment>
         )

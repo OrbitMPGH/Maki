@@ -33,4 +33,7 @@ public record EmbeddingOptions(string ModelsRootDirectory, string VectorDbPath, 
         : Path.Combine(ModelDirectory, ModelFileName + "_data");
     public string MergesPath => Path.Combine(ModelDirectory, "merges.txt");
     public string VocabPath => Path.Combine(ModelDirectory, VocabFileName);
+
+    /// <summary>Durable memory-mapped prebuilt embedding base installed from compact wire downloads.</summary>
+    public string DurableBasePath => Path.ChangeExtension(VectorDbPath, ".mkemb");
 }

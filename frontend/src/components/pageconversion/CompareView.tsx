@@ -112,7 +112,7 @@ export function CompareView({ originalUrl, encodedUrl, encodedLabel, loading }: 
         </div>
       </div>
       <span className="pc-compare-tag" data-side="left">{t`Original`}</span>
-      {!flipped && (<span className="pc-compare-tag" data-side="right"> {encodedLabel} </span>)}
+      {!flipped && (<span className="pc-compare-tag" data-side="right">{encodedLabel}</span>)}
       {!flipped && (
         <div
           className="pc-compare-divider" style={{ left: dividerX }} role="slider" tabIndex={0} aria-label={t`Comparison divider`}

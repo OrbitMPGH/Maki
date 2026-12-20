@@ -146,12 +146,12 @@ function FileRow({ file, deferred }: { file: ImportPlanFile; deferred: boolean }
   return (
     <div className="import-plan-file" data-warn={warn || undefined}>
       <div className="import-plan-file-name">
-        <Text size="xs" lineClamp={1} title={name} className="modal-mono-text" style={{ overflowWrap: 'anywhere' }}> {name} </Text>
-        {odd && (<Hint> <FileAction file={file} /> </Hint>)}
-        {warn && (<Text size="xs" c="var(--warn)"> <ExpectedLink file={file} deferred={deferred} /> </Text>)}
+        <Text size="xs" lineClamp={1} title={name} className="modal-mono-text" style={{ overflowWrap: 'anywhere' }}>{name}</Text>
+        {odd && (<Hint><FileAction file={file} /></Hint>)}
+        {warn && (<Text size="xs" c="var(--warn)"><ExpectedLink file={file} deferred={deferred} /></Text>)}
       </div>
       <Text size="xs" c={warn ? 'var(--warn)' : 'var(--ink-2)'} className="tnum import-plan-file-link"><LinkCell file={file} deferred={deferred} /></Text>
-      <Hint className="tnum import-plan-file-size"> {formatBytes(size > 0 ? size : null)} </Hint>
+      <Hint className="tnum import-plan-file-size">{formatBytes(size > 0 ? size : null)}</Hint>
     </div>
   )
 }
@@ -163,7 +163,7 @@ function FolderFacts({ plan }: { plan: ImportPlan }) {
   const unlinked = files.filter((f) => f.unlinked).length
   const lone = files.filter((f) => f.loneFile).length
   const skipped = plan.skipped?.length ?? 0
-  if (plan.error) { return <Text span size="xs" c="var(--danger)"> {plan.error} </Text> }
+  if (plan.error) { return <Text span size="xs" c="var(--danger)">{plan.error}</Text> }
   return (
     <MetaList
       inline
@@ -184,7 +184,7 @@ function FolderFacts({ plan }: { plan: ImportPlan }) {
         built > 0 && <Plural key="built" value={built} one="# CBZ built" other="# CBZs built" />,
         unlinked > 0 && (<Text key="unlinked" span size="xs" c="var(--warn)"><Plural value={unlinked} one="# stays unlinked" other="# stay unlinked" /></Text>),
         lone > 0 && (<Text key="lone" span size="xs" c="var(--warn)"><Plural value={lone} one="# file with no number" other="# files with no number" /></Text>),
-        skipped > 0 && (<Text key="skipped" span size="xs" c="var(--warn)"><Plural value={skipped} one="# left out" other="# left out" /> </Text>),
+        skipped > 0 && (<Text key="skipped" span size="xs" c="var(--warn)"><Plural value={skipped} one="# left out" other="# left out" /></Text>),
       ]}
     />
   )
@@ -196,14 +196,14 @@ function FolderHead({ plan }: { plan: ImportPlan }) {
   const title = seriesTitle ?? folderName
   return (
     <span className="import-plan-folder-line">
-      <Text span size="sm" className="modal-mono-text" style={{ overflowWrap: 'anywhere' }}> {folderName} </Text>
+      <Text span size="sm" className="modal-mono-text" style={{ overflowWrap: 'anywhere' }}>{folderName}</Text>
       {!plan.error && plan.folderAction !== 'keep' && (
         <>
           <IconArrowRight className="import-plan-arrow" aria-hidden />
-          <Text span size="sm" className="modal-mono-text" style={{ overflowWrap: 'anywhere' }}> {targetFolderName} </Text>
+          <Text span size="sm" className="modal-mono-text" style={{ overflowWrap: 'anywhere' }}>{targetFolderName}</Text>
         </>
       )}
-      {plan.kind === 'restore' ? (<Badge size="sm" variant="light" color="var(--brand)">{t({ message: `Restore ${title}`, context: 'series' })}</Badge>) : (plan.existingSeriesId !== null && (<Badge size="sm" variant="light" color="var(--brand)"><Trans>In library</Trans> </Badge>))}
+      {plan.kind === 'restore' ? (<Badge size="sm" variant="light" color="var(--brand)">{t({ message: `Restore ${title}`, context: 'series' })}</Badge>) : (plan.existingSeriesId !== null && (<Badge size="sm" variant="light" color="var(--brand)"><Trans>In library</Trans></Badge>))}
     </span>
   )
 }
@@ -229,7 +229,7 @@ function FolderBody({ plan }: { plan: ImportPlan }) {
         {seriesFolderName !== targetFolderName && <Trans>New downloads go to {seriesFolderName}.</Trans>}{' '}
         {plan.writesCover && <Trans>Writes the series cover into the folder as cover.jpg.</Trans>}
       </Hint>
-      {files.length > 0 && (<div className="import-plan-files"> {files.map((f) => (<FileRow key={f.name} file={f} deferred={plan.linkDeferred} />))} </div>)}
+      {files.length > 0 && (<div className="import-plan-files">{files.map((f) => (<FileRow key={f.name} file={f} deferred={plan.linkDeferred} />))}</div>)}
       {skipped.length > 0 && (
         <Stack gap={2}>
           <Text size="xs" fw={600} c="var(--warn)"><Plural value={skipped.length} one="# file is left out" other="# files are left out" /></Text>
@@ -253,15 +253,15 @@ function FolderBody({ plan }: { plan: ImportPlan }) {
 function FolderRow({ plan, defaultOpen }: { plan: ImportPlan; defaultOpen: boolean }) {
   const [opened, setOpened] = useState(defaultOpen)
   const bodyId = useId()
-  const text = (<span className="import-plan-folder-text"><FolderHead plan={plan} /><Hint span> <FolderFacts plan={plan} /> </Hint></span>)
-  if (plan.error) { return <div className="import-plan-folder"> <div className="import-plan-folder-head">{text}</div> </div> }
+  const text = (<span className="import-plan-folder-text"><FolderHead plan={plan} /><Hint span><FolderFacts plan={plan} /></Hint></span>)
+  if (plan.error) { return <div className="import-plan-folder"><div className="import-plan-folder-head">{text}</div></div> }
   return (
     <div className="import-plan-folder" data-open={opened || undefined}>
       <UnstyledButton className="import-plan-folder-head" aria-expanded={opened} aria-controls={bodyId} onClick={() => setOpened((o) => !o)}>
         {text}
         <IconChevronDown className="import-plan-chevron" aria-hidden />
       </UnstyledButton>
-      <Collapse expanded={opened} id={bodyId}>{opened && (<div className="import-plan-folder-body"> <FolderBody plan={plan} /> </div>)}</Collapse>
+      <Collapse expanded={opened} id={bodyId}>{opened && (<div className="import-plan-folder-body"><FolderBody plan={plan} /></div>)}</Collapse>
     </div>
   )
 }
@@ -304,7 +304,7 @@ function PlanList({ plans }: { plans: ImportPlan[] }) {
         />
       </Group>
       {filter === 'look' && (<Hint><Trans>Folders that need a look. The rest are registered as they are.</Trans></Hint>)}
-      {shown.length === 0 ? (<Muted py="md" ta="center"><Trans>No folder matches.</Trans></Muted>) : (<div className="import-plan-folders"> {shown.map((p) => (<FolderRow key={p.folderName} plan={p} defaultOpen={false} />))} </div>)}
+      {shown.length === 0 ? (<Muted py="md" ta="center"><Trans>No folder matches.</Trans></Muted>) : (<div className="import-plan-folders">{shown.map((p) => (<FolderRow key={p.folderName} plan={p} defaultOpen={false} />))}</div>)}
     </Stack>
   )
 }
@@ -330,7 +330,7 @@ export function ImportPlanModal({ rootFolderId, items, onClose }:  { rootFolderI
       {deferred && (<ModalNote tone="info"><Trans>Chapters below are read off the file names until sources are found.</Trans></ModalNote>)}
         {plan.isPending && (
           <div className="import-plan-folders" aria-busy="true">
-            {[52, 40, 46].map((w) => (<div key={w} className="import-plan-folder-head"> <Skeleton h={12} w={`${w}%`} /> </div>))}
+            {[52, 40, 46].map((w) => (<div key={w} className="import-plan-folder-head"><Skeleton h={12} w={`${w}%`} /></div>))}
           </div>
         )}
         {plan.isError && <ModalNote tone="danger">{errorText(plan.error)}</ModalNote>}

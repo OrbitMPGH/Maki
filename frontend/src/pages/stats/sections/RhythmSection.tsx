@@ -135,7 +135,7 @@ export default function RhythmSection({ userId, range }: StatsSectionProps) {
           />
           <div className="stats-habits-footer">
             <span className="stats-habits-footer-label">{t`Bookmarks added`}</span>
-            <span className="figure tnum" data-zero={bookmarksAdded === 0 || undefined}> {formatNumber(bookmarksAdded)} </span>
+            <span className="figure tnum" data-zero={bookmarksAdded === 0 || undefined}>{formatNumber(bookmarksAdded)}</span>
           </div>
         </Panel>
       </div>

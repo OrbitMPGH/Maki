@@ -91,7 +91,7 @@ export function ReadingHeatmap({ days }: { days: HeatmapDay[] }) {
       <Box ref={scrollRef} mt="xs" className="stats-heatmap-scroll" role="region" aria-label={t`Reading days`} tabIndex={0}>
         <div className="stats-heatmap-inner">
           <div className="stats-heatmap-months">
-            {columns.map((_, i) => { const label = monthLabels.find((m) => m.index === i); return <span key={i} className="stats-heatmap-month"> {label?.label ?? ''} </span> })}
+            {columns.map((_, i) => { const label = monthLabels.find((m) => m.index === i); return <span key={i} className="stats-heatmap-month">{label?.label ?? ''}</span> })}
           </div>
           <div ref={gridRef} className="stats-heatmap-grid">
             {columns.map((column, i) => (

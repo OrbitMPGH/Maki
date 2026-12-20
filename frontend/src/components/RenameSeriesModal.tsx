@@ -32,7 +32,7 @@ function RenameRow({ from, to }: { from: string; to: string }) {
   return (
     <div className="rename-row">
       <span className="rename-from">{from}</span>
-      <span className="rename-to">{head} {change && (<mark className="rename-change" data-short={change.length <= SHORT_CHANGE || undefined}> {change} </mark>)} {tail}</span>
+      <span className="rename-to">{head} {change && (<mark className="rename-change" data-short={change.length <= SHORT_CHANGE || undefined}>{change}</mark>)} {tail}</span>
     </div>
   )
 }
@@ -74,13 +74,13 @@ export function RenameSeriesModal({ seriesId, opened, onClose }:  { seriesId: nu
             <Trans>Rename files</Trans>
           </Button>
         )}</>}>
-      {isLoading && (<Stack gap="xs" aria-hidden> {[0, 1, 2, 3].map((i) => (<Skeleton key={i} h={12} w={i % 2 ? '70%' : '85%'} />))} </Stack>)}
+      {isLoading && (<Stack gap="xs" aria-hidden>{[0, 1, 2, 3].map((i) => (<Skeleton key={i} h={12} w={i % 2 ? '70%' : '85%'} />))}</Stack>)}
         {phase === 'offline' && <EmptyState compact title={t`Not available offline`} />}
         {phase === 'error' && (<ListError title={t`Couldn't preview the renames`} error={preview.error} onRetry={refetch} />)}
         {plan && !plan.hasChanges && (<EmptyState compact mood="pleased" title={t`The folder and every file already match the current naming formats.`} />)}
         {conflicted && (
           <Callout tone="warn" title={<Trans>Two chapters want one name</Trans>}>
-            {plan?.conflicts.map((c) => (<Text key={c} size="sm"> {c} </Text>))}
+            {plan?.conflicts.map((c) => (<Text key={c} size="sm">{c}</Text>))}
             <Muted mt={4}>
               <Trans>
                 Add {chapterLanguageToken} to the chapter format to tell them apart.

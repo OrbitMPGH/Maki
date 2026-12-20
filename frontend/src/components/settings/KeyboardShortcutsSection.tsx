@@ -197,7 +197,7 @@ export function KeyboardShortcutsSection() {
       id="keyboard-shortcuts" title={<Trans>Keyboard shortcuts</Trans>}
       actions={ changed && loaded && (<Button size="xs" variant="subtle" onClick={resetAll}><Trans>Reset all</Trans></Button>) }
     >
-      {!open && (<VisuallyHidden role="status" aria-live="polite"> {status} </VisuallyHidden>)}
+      {!open && (<VisuallyHidden role="status" aria-live="polite">{status}</VisuallyHidden>)}
       {isError && !data ? (
         <Group gap="sm" justify="space-between">
           <Text size="sm" c="var(--danger-fg)"><Trans>Couldn't load your shortcuts.</Trans></Text>
@@ -215,7 +215,7 @@ export function KeyboardShortcutsSection() {
                 />
               )}
             </SettingsGroupTitle>
-            {customised.length > 0 && customised.length <= 3 && (<Muted> {formatList(customised.map((action) => i18n._(action.label)))} </Muted>)}
+            {customised.length > 0 && customised.length <= 3 && (<Muted>{formatList(customised.map((action) => i18n._(action.label)))}</Muted>)}
           </Stack>
           <DefBtn leftSection={<IconKeyboard />} disabled={!loaded} onClick={() => setOpen(true)} style={{ flexShrink: 0 }}>
             <Trans>Edit shortcuts</Trans>
@@ -223,10 +223,10 @@ export function KeyboardShortcutsSection() {
         </Group>
       )}
       <FormModal opened={open} onClose={close} size={MODAL_SIZE.xwide} fullScreen={phone} closeOnEscape={recording === null} title={t`Keyboard shortcuts`} gap={false} status={
-            undoFrom ? (<Button size="xs" variant="subtle" onClick={() => undoReset(undoFrom)}><Trans>Undo reset</Trans></Button>) : changed && loaded ? (<Button size="xs" variant="subtle" onClick={resetAll}><Trans>Reset all</Trans> </Button>) : undefined
+            undoFrom ? (<Button size="xs" variant="subtle" onClick={() => undoReset(undoFrom)}><Trans>Undo reset</Trans></Button>) : changed && loaded ? (<Button size="xs" variant="subtle" onClick={resetAll}><Trans>Reset all</Trans></Button>) : undefined
           } actions={<Button onClick={close}><Trans>Done</Trans></Button>}>
-        <VisuallyHidden role="status" aria-live="polite"> {status} </VisuallyHidden>
-        <div ref={listRef} className="shortcut-columns"> {columns.map((groups) => (<div key={groups[0]}>{groups.map(renderGroup)}</div>))} </div>
+        <VisuallyHidden role="status" aria-live="polite">{status}</VisuallyHidden>
+        <div ref={listRef} className="shortcut-columns">{columns.map((groups) => (<div key={groups[0]}>{groups.map(renderGroup)}</div>))}</div>
       </FormModal>
     </SettingsSection>
   )

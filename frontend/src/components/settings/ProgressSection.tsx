@@ -43,12 +43,12 @@ function browserTimeZone(): string { try { return Intl.DateTimeFormat().resolved
 function ProgressSkeleton() {
   return (
     <Stack gap="md" className="delayed-fallback" aria-busy>
-      <Group gap="sm" wrap="nowrap"> <Skeleton h={20} w={36} radius="xl" /> <Skeleton h={12} w={220} radius="sm" /> </Group>
+      <Group gap="sm" wrap="nowrap"><Skeleton h={20} w={36} radius="xl" /><Skeleton h={12} w={220} radius="sm" /></Group>
       <Group gap="sm" wrap="nowrap" align="flex-start">
         <Skeleton h={20} w={36} radius="xl" />
-        <Stack gap={8}> <Skeleton h={12} w={180} radius="sm" /> <Skeleton h={10} w={380} maw="100%" radius="sm" /> </Stack>
+        <Stack gap={8}><Skeleton h={12} w={180} radius="sm" /><Skeleton h={10} w={380} maw="100%" radius="sm" /></Stack>
       </Group>
-      <Stack gap={6}> <Skeleton h={12} w={90} radius="sm" /> <Skeleton h={36} radius="sm" /> <Skeleton h={10} w={200} radius="sm" /> </Stack>
+      <Stack gap={6}><Skeleton h={12} w={90} radius="sm" /><Skeleton h={36} radius="sm" /><Skeleton h={10} w={200} radius="sm" /></Stack>
       <Stack gap="xs">
         <Skeleton h={12} w={110} radius="sm" />
         <Skeleton h={10} w={70} radius="sm" />
@@ -123,7 +123,7 @@ export function ProgressSection() {
           <SettingsGroupTitle><Trans>Reading goals</Trans></SettingsGroupTitle>
           {(summary?.goals ?? []).map((goal) => (
             <Group key={goal.id} justify="space-between" wrap="nowrap">
-              <Text size="sm"> {periods.find((p) => p.value === goal.period)?.label}: {goalAmount(goal)} </Text>
+              <Text size="sm">{periods.find((p) => p.value === goal.period)?.label}: {goalAmount(goal)}</Text>
               <ActionIcon variant="subtle" color="var(--danger)" onClick={() => setDeletingGoal(goal)} aria-label={t`Remove goal`}><IconTrash /></ActionIcon>
             </Group>
           ))}
@@ -145,7 +145,7 @@ export function ProgressSection() {
         loading={deleteGoal.isPending} onConfirm={() => deletingGoal && deleteGoal.mutate(deletingGoal.id, { onSuccess: () => setDeletingGoal(null) }) }
       >
         <Stack gap="xs">
-          {deletingGoal && (<Text size="sm" fw={600}> {periods.find((p) => p.value === deletingGoal.period)?.label}: {goalAmount(deletingGoal)} </Text>)}
+          {deletingGoal && (<Text size="sm" fw={600}>{periods.find((p) => p.value === deletingGoal.period)?.label}: {goalAmount(deletingGoal)}</Text>)}
           <Text size="sm"><Trans>Your reading history is not affected. You can set a new goal at any time.</Trans></Text>
         </Stack>
       </ConfirmDialog>

@@ -24,8 +24,8 @@ import type { StatsSectionProps } from './types'
 function HabitsSkeleton() {
   return (
     <Stack gap="lg" aria-hidden>
-      <div className="stats-grid-side"><Panel p="md"> <Skeleton h={140} radius="md" /> </Panel><Panel p="md"> <ChartSkeleton h={140} /> </Panel></div>
-      <SimpleGrid cols={{ base: 1, md: 3 }} spacing="lg">{[0, 1, 2].map((i) => (<Panel p="md" key={i}> <Skeleton h={120} radius="md" /> </Panel>))}</SimpleGrid>
+      <div className="stats-grid-side"><Panel p="md"><Skeleton h={140} radius="md" /></Panel><Panel p="md"><ChartSkeleton h={140} /></Panel></div>
+      <SimpleGrid cols={{ base: 1, md: 3 }} spacing="lg">{[0, 1, 2].map((i) => (<Panel p="md" key={i}><Skeleton h={120} radius="md" /></Panel>))}</SimpleGrid>
     </Stack>
   )
 }
@@ -34,7 +34,7 @@ function BehaviourRow({ item, format }:  { item: BehaviourSeries; format: (item:
   return (
     <li className="stats-row">
       <SeriesThumb url={item.coverUrl} alt={item.title} seriesId={item.seriesId} />
-      <div style={{ minWidth: 0 }}> <div className="stats-row-title"> <SeriesLink id={item.seriesId} title={item.title} /> </div> </div>
+      <div style={{ minWidth: 0 }}><div className="stats-row-title"><SeriesLink id={item.seriesId} title={item.title} /></div></div>
       {format(item)}
     </li>
   )
@@ -93,7 +93,7 @@ export default function HabitsSection({ userId, range }: StatsSectionProps) {
             <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 12 }}>
               <RingProgress
                 size={92} thickness={9} roundCaps sections={[{ value: (finishRate ?? 0) * 100, color: 'var(--brand)' }]}
-                label={ <Text ta="center" fw={700} className="figure"> {finishRate !== null ? formatPercent(finishRate, 0) : '-'} </Text>}
+                label={ <Text ta="center" fw={700} className="figure">{finishRate !== null ? formatPercent(finishRate, 0) : '-'}</Text>}
               />
             </div>
             <FigureStrip

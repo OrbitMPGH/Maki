@@ -30,7 +30,7 @@ export function LazyOverlay({ open, onFailed, children }:  { open: boolean; onFa
         onFailed?.()
       }}
     >
-      <Suspense fallback={null}> {children(committed, handleExited)} <Committed onCommit={setCommitted} /> </Suspense>
+      <Suspense fallback={null}>{children(committed, handleExited)}<Committed onCommit={setCommitted} /></Suspense>
     </LazyBoundary>
   )
 }

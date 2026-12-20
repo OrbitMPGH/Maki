@@ -36,7 +36,7 @@ export function PosterSkeletons({ count = 0, density, viewMode = 'grid', colsByD
         {Array.from({ length: visibleCount }, (_, i) => (
           <div key={i} className={`series-row ${density}`}>
             <Skeleton radius="var(--radius-thumb)" style={{ width: thumbSize, height: thumbSize * 1.5, flexShrink: 0 }} />
-            <div className="row-body"> <Skeleton h={14} w="42%" mb="sm" /> <Skeleton h={10} w="68%" mb="sm" /> <Skeleton h={10} w="24%" /> </div>
+            <div className="row-body"><Skeleton h={14} w="42%" mb="sm" /><Skeleton h={10} w="68%" mb="sm" /><Skeleton h={10} w="24%" /></div>
           </div>
         ))}
       </Stack>
@@ -58,7 +58,7 @@ export function NextPageSkeleton({ density, viewMode }:  { density: ViewPrefs['d
         {Array.from({ length: 3 }, (_, i) => (
           <div key={i} className={`series-row ${density}`}>
             <Skeleton radius="var(--radius-thumb)" style={{ width: thumbSize, height: thumbSize * 1.5, flexShrink: 0 }} />
-            <div className="row-body"> <Skeleton h={14} w="42%" mb="sm" /> <Skeleton h={10} w="68%" mb="sm" /> <Skeleton h={10} w="24%" /> </div>
+            <div className="row-body"><Skeleton h={14} w="42%" mb="sm" /><Skeleton h={10} w="68%" mb="sm" /><Skeleton h={10} w="24%" /></div>
           </div>
         ))}
       </Stack>

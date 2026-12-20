@@ -33,7 +33,7 @@ export function ReviewList({ data, isLoading, isError = false, error, onRetry }:
     <>
       {isLoading && (<Stack gap="xs" mt="md" aria-hidden><Skeleton h={14} w="40%" /><Skeleton h={12} /><Skeleton h={12} /><Skeleton h={12} w="70%" /></Stack>)}
       {isError && !data && (<div style={{ marginTop: 'var(--mantine-spacing-sm)' }}><ListError title={t`Couldn't load reviews`} error={error} onRetry={onRetry} /></div>)}
-      {data && data.reviews.length > 0 && (<div className="review-list"> {data.reviews.map((review, i) => (<ReviewRow key={i} review={review} />))} </div>)}
+      {data && data.reviews.length > 0 && (<div className="review-list">{data.reviews.map((review, i) => (<ReviewRow key={i} review={review} />))}</div>)}
       {data && data.quickTakes.length > 0 && (
         <div className="review-quick-takes">
           <Hint fw={600} mb={4}><Trans>Quick takes</Trans></Hint>
@@ -41,7 +41,7 @@ export function ReviewList({ data, isLoading, isError = false, error, onRetry }:
             {data.quickTakes.map((take, i) => (
               <article key={i} className="review-row">
                 <ReviewByline review={take} />
-                <Muted style={{ overflowWrap: 'anywhere', lineHeight: 1.6 }}> {take.text} </Muted>
+                <Muted style={{ overflowWrap: 'anywhere', lineHeight: 1.6 }}>{take.text}</Muted>
               </article>
             ))}
           </div>
@@ -58,9 +58,9 @@ function ReviewRow({ review }: { review: MangaReview }) {
   return (
     <article className="review-row">
       <ReviewByline review={review} />
-      {review.title && (<Text size="sm" fw={600} c="var(--ink-hi)" mb={4} style={{ overflowWrap: 'anywhere' }}> {review.title} </Text>)}
+      {review.title && (<Text size="sm" fw={600} c="var(--ink-hi)" mb={4} style={{ overflowWrap: 'anywhere' }}>{review.title}</Text>)}
       <Spoiler maxHeight={72} showLabel={t`Show more`} hideLabel={t`Show less`} attributes={{ content: { 'aria-label': t`Review by ${author}` } }}>
-        <Muted style={{ whiteSpace: 'pre-line', overflowWrap: 'anywhere', lineHeight: 1.6 }}> {review.text} </Muted>
+        <Muted style={{ whiteSpace: 'pre-line', overflowWrap: 'anywhere', lineHeight: 1.6 }}>{review.text}</Muted>
       </Spoiler>
     </article>
   )
@@ -77,8 +77,8 @@ function ReviewByline({ review }: { review: MangaReview }) {
       <Group gap="xs" wrap="wrap" style={{ minWidth: 0 }}>
         <SourceMark site={review.source} />
         {review.score != null && (<ScoreInline score={review.score * 10} />)}
-        <Text size="sm" fw={600} c="var(--ink-hi)"> {review.author} </Text>
-        {review.tags.map((tag) => (<TagChip key={tag} size="sm"> {tag} </TagChip>))}
+        <Text size="sm" fw={600} c="var(--ink-hi)">{review.author}</Text>
+        {review.tags.map((tag) => (<TagChip key={tag} size="sm">{tag}</TagChip>))}
         {likes > 0 && (
           <Tooltip label={helpful}><span className="review-likes tnum" role="img" aria-label={helpful}><IconThumbUp size={12} aria-hidden />{formatNumber(likes)}</span></Tooltip>
         )}
@@ -88,7 +88,7 @@ function ReviewByline({ review }: { review: MangaReview }) {
           href={review.url} target="_blank" rel="noopener noreferrer" size="xs" c="var(--ink-3)" underline="hover"
           style={{ whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', minHeight: 22 }}
         >
-          <Group gap={3} wrap="nowrap"><Trans>Full review</Trans> <IconExternalLink size={12} /></Group>
+          <Group gap={3} wrap="nowrap"><Trans>Full review</Trans><IconExternalLink size={12} /></Group>
         </Anchor>
       )}
     </Group>
@@ -107,5 +107,5 @@ function SourceMark({ site }: { site: string }) {
 
 function UnavailableNote({ site }: { site: string }) {
   const { label } = siteInfo(site)
-  return <Note tone="warn" mt><Trans>{label} didn't respond, so its reviews are missing for now.</Trans> </Note>
+  return <Note tone="warn" mt><Trans>{label} didn't respond, so its reviews are missing for now.</Trans></Note>
 }

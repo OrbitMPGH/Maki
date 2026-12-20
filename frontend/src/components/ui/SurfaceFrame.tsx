@@ -6,5 +6,5 @@ type Props = Omit<ComponentPropsWithoutRef<'div'>, 'children'> &  { children?: R
 
 export function SurfaceFrame({ children, className, width = 'wide', pageStyle = 'standard', ...others }: Props) {
   const classes = ['surface-frame', `surface-frame--${width}`, `surface-frame--${pageStyle}`, className] .filter(Boolean) .join(' ')
-  return <div {...others} className={classes} data-page-style={pageStyle}> {children} </div>
+  return <div {...others} className={classes} data-page-style={pageStyle}>{children}</div>
 }

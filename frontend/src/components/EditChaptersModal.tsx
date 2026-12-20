@@ -117,12 +117,12 @@ export function EditChaptersModal({ chapters, seriesChapters, opened, onClose }:
             </Group>
             <TextInput label={t`Title`} value={title} onChange={onVal(setTitle)} />
             {needsTitle && (<Muted><Trans>A chapter with no number or volume needs a title.</Trans></Muted>)}
-            {!needsTitle && refused > 0 ? (<ModalNote><Trans>{mergeLabel} is already a chapter, and this one can't be merged into it.</Trans></ModalNote>) : (!needsTitle && merges > 0 && (<ModalNote><Trans>{mergeLabel} is already a chapter. Saving merges the two.</Trans> </ModalNote>))}
+            {!needsTitle && refused > 0 ? (<ModalNote><Trans>{mergeLabel} is already a chapter, and this one can't be merged into it.</Trans></ModalNote>) : (!needsTitle && merges > 0 && (<ModalNote><Trans>{mergeLabel} is already a chapter. Saving merges the two.</Trans></ModalNote>))}
           </Stack>
         ) : (
           <Stack gap="sm">
             {numbered.length > 0 && (<NumberInput label={t`Start numbering at`} value={start} onChange={setStart} min={0} decimalScale={3} allowNegative={false} data-autofocus />)}
-            {preview && (<Text size="sm" c="var(--ink-2)" className="tnum"> {preview} </Text>)}
+            {preview && (<Text size="sm" c="var(--ink-2)" className="tnum">{preview}</Text>)}
             {shifting && unnumbered.length > 0 && (
               <Muted>
                 {plural(unnumbered.length, {
@@ -157,7 +157,7 @@ export function EditChaptersModal({ chapters, seriesChapters, opened, onClose }:
             )}
           </Stack>
         )}
-        {saveError && (<ModalNote tone="danger" role="alert"> {errorText(saveError)} </ModalNote>)}
+        {saveError && (<ModalNote tone="danger" role="alert">{errorText(saveError)}</ModalNote>)}
         <ModalFooter status={single ? undefined : plural(held.length, { one: '# chapter selected', other: '# chapters selected' })}>
           <DefBtn onClick={onClose} disabled={pending}><Trans>Cancel</Trans></DefBtn>
           <Button type="submit" loading={pending} disabled={blocked}><Trans>Save</Trans></Button>

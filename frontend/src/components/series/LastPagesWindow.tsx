@@ -120,7 +120,7 @@ export function LastPagesStripScroll({ data, tail = TAIL, className, winRef, tab
                     }}
                   />
                 )}
-                {starts && (<span className="lp-cut" aria-hidden> <i>{serverChapterLabel(p.chapterLabel, false)}</i> </span>)}
+                {starts && (<span className="lp-cut" aria-hidden><i>{serverChapterLabel(p.chapterLabel, false)}</i></span>)}
                 {isHere && (<div ref={hereRef} className="lp-here" style={{ top: `${hereAt * 100}%` }} aria-hidden><b>{t`Here`}</b></div>)}
               </div>
             )

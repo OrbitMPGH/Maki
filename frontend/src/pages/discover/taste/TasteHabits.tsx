@@ -29,15 +29,15 @@ function LengthBars({ length, finishedCount }: { length: LengthSweetSpot; finish
     <div className="taste-length">
       <div className="taste-length-head">
         <Text size="sm" fw={600}><Trans>The length you finish</Trans></Text>
-        <Text span className="taste-stops-finished tnum"> <IconCircleCheck aria-hidden /> {finishedCount} </Text>
+        <Text span className="taste-stops-finished tnum"><IconCircleCheck aria-hidden /> {finishedCount}</Text>
       </div>
       {[
         { key: 'finished', label: t`You finish`, value: length.finished, icon: IconCircleCheck },
         { key: 'stalled', label: t`You stall on`, value: length.stalled, icon: IconPlayerPause },
       ].map((row) => (
         <div key={row.key} className="taste-length-row" data-kind={row.key}>
-          <span className="taste-length-label"> <row.icon size={16} aria-hidden /> {row.label} </span>
-          <span className="taste-length-track" aria-hidden> <b style={{ width: `${Math.max(2, (row.value / scale) * 100)}%` }} /> </span>
+          <span className="taste-length-label"><row.icon size={16} aria-hidden /> {row.label}</span>
+          <span className="taste-length-track" aria-hidden><b style={{ width: `${Math.max(2, (row.value / scale) * 100)}%` }} /></span>
           <span className="taste-length-value tnum">{plural(Math.round(row.value), { one: '# chapter', other: '# chapters' })}</span>
         </div>
       ))}
@@ -111,7 +111,7 @@ function StopCurve({ behaviour, onFilters }:  { behaviour: ReadingBehaviour; onF
           </div>
         </div>
       )}
-      {behaviour.length ? (<LengthBars length={behaviour.length} finishedCount={finished} />) : (seriesFinished > 0 && (<Text className="taste-stops-finished tnum"> <IconCircleCheck aria-hidden /> {finished} </Text>))}
+      {behaviour.length ? (<LengthBars length={behaviour.length} finishedCount={finished} />) : (seriesFinished > 0 && (<Text className="taste-stops-finished tnum"><IconCircleCheck aria-hidden /> {finished}</Text>))}
     </Panel>
   )
 }
@@ -120,7 +120,7 @@ function CoverTrio({ title, icon: TrioIcon, items }: { title: string; icon: type
   if (items.length === 0) return null
   return (
     <div className="taste-trio">
-      <Text size="sm" fw={600} className="taste-trio-title"> <TrioIcon size={16} aria-hidden /> {title} </Text>
+      <Text size="sm" fw={600} className="taste-trio-title"><TrioIcon size={16} aria-hidden /> {title}</Text>
       <div className="taste-trio-covers">
         {items.map((item) => (
           <Link key={item.seriesId} to={`/series/${item.seriesId}`} className="taste-trio-item" title={item.title}>
@@ -185,13 +185,13 @@ function Pace({ behaviour }: { behaviour: ReadingBehaviour }) {
           <CoverTrio title={t`You slow down for`} icon={IconClock} items={savoured} />
           <CoverTrio title={t`You tear through`} icon={IconLightning} items={devoured} />
         </div>
-      ) : (pace !== null && (<Muted mt="md"><Trans>Not enough timed chapters yet.</Trans> </Muted>))}
+      ) : (pace !== null && (<Muted mt="md"><Trans>Not enough timed chapters yet.</Trans></Muted>))}
       <div className="taste-read-figures">
         {biggestDayCount !== null && (<span><b className="tnum">{formatNumber(biggestDayCount)}</b><Trans>chapters, biggest day</Trans></span>)}
         <span><b className="tnum">{formatNumber(readingDays)}</b><Trans>reading days</Trans></span>
         {medianChaptersPerReadingDay !== null && (<span><b className="tnum">{formatDecimal(medianChaptersPerReadingDay)}</b><Trans>chapters a day</Trans></span>)}
       </div>
-      {timedNote && (<Text size="xs" c="var(--ink-4)" mt="sm"> {timedNote} </Text>)}
+      {timedNote && (<Text size="xs" c="var(--ink-4)" mt="sm">{timedNote}</Text>)}
     </Panel>
   )
 }
@@ -270,12 +270,12 @@ function Binge({ binge, onFilters }: { binge: BingeHabit; onFilters: (filters: R
 export function TasteHabits({ behaviour, onFilters }:  { behaviour: ReadingBehaviour; onFilters: (filters: RecommendationFilters) => void }) {
   return (
     <>
-      <div className="taste-read"> <StopCurve behaviour={behaviour} onFilters={onFilters} /> <Pace behaviour={behaviour} /> </div>
+      <div className="taste-read"><StopCurve behaviour={behaviour} onFilters={onFilters} /><Pace behaviour={behaviour} /></div>
       {behaviour.binge && <Binge binge={behaviour.binge} onFilters={onFilters} />}
     </>
   )
 }
 
 export function StatsLink({ section, children }: { section: 'habits' | 'taste'; children: React.ReactNode }) {
-  return <Button component={Link} to={`/stats?section=${section}`} variant="subtle" size="compact-sm" color="var(--ink-2)"> {children} </Button>
+  return <Button component={Link} to={`/stats?section=${section}`} variant="subtle" size="compact-sm" color="var(--ink-2)">{children}</Button>
 }

@@ -8,8 +8,19 @@ import { fileURLToPath } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const src = fs.readFileSync(path.join(here, '../../frontend/src/lib/icons.tsx'), 'utf8')
+const assetsDir = path.join(here, '../../frontend/node_modules/@phosphor-icons/core/assets')
+const readSvgPath = (file, weight) => {
+  const svg = fs.readFileSync(path.join(assetsDir, weight, weight === 'regular' ? `${file}.svg` : `${file}-${weight}.svg`), 'utf8')
+  const m = svg.match(/<path d="([^"]+)"\/>/)
+  if (!m) throw new Error(`@phosphor-icons/core: missing path in ${file}-${weight}.svg`)
+  return m[1]
+}
 const icons = {}
-for (const m of src.matchAll(/make\('(\w+)', '([^']+)'(?:, '([^']+)')?\)/g)) icons[m[1]] = m[3] ? [m[2], m[3]] : [m[2]]
+for (const m of src.matchAll(/export const (Icon\w+)\s*=\s*make\('([^']+)'(?:,\s*(1))?\)/g)) {
+  const [file, fixed] = m[2].split(':')
+  const regular = readSvgPath(file, fixed ?? 'regular')
+  icons[m[1]] = m[3] ? [regular, readSvgPath(file, 'bold')] : [regular]
+}
 
 const fill = `
 function makiIcons(root) {

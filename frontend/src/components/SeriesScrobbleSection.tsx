@@ -43,7 +43,7 @@ function ReviewControls({ kavitaSeriesId, service }:  { kavitaSeriesId: number; 
           >
             <Trans>Use</Trans>
           </Button>
-          <Anchor href={c.url} target="_blank" rel="noopener noreferrer" size="xs" lineClamp={1} style={{ minWidth: 0 }}> {c.title} </Anchor>
+          <Anchor href={c.url} target="_blank" rel="noopener noreferrer" size="xs" lineClamp={1} style={{ minWidth: 0 }}>{c.title}</Anchor>
         </Group>
       ))}
       <Group
@@ -113,12 +113,12 @@ export function SeriesScrobbleSection({ seriesId }: { seriesId: number }) {
                               <StatusDot tone={statusToken(trackerConnectionVisual(true, true).color)} role="img" aria-label={t`Connected`} style={{ flexShrink: 0 }} />
                             </Tooltip>
                           ) : (<StatusDot tone={statusToken(trackerConnectionVisual(false, true).color)} aria-hidden style={{ flexShrink: 0 }} />)}
-                          <Text size="sm" fw={600}> {s.label} </Text>
+                          <Text size="sm" fw={600}>{s.label}</Text>
                           {!s.connected && (<Hint style={{ whiteSpace: 'nowrap' }}><Trans>Not connected</Trans></Hint>)}
                           {s.url && (<Anchor href={s.url} target="_blank" rel="noopener noreferrer" title={t`Open entry`} underline="hover"><IconExternalLink size={13} /></Anchor>)}
                         </Group>
                       </Table.Td>
-                      {(s.reviewReason || s.method === 'ignored') && (<Table.Td> <Text size="sm" className="tnum"> {progressLabel(s)} </Text> </Table.Td>)}
+                      {(s.reviewReason || s.method === 'ignored') && (<Table.Td><Text size="sm" className="tnum">{progressLabel(s)}</Text></Table.Td>)}
                       {s.reviewReason ? (
                         <Table.Td colSpan={2}>
                           <Group gap={8} align="flex-start" wrap="wrap">
@@ -128,7 +128,7 @@ export function SeriesScrobbleSection({ seriesId }: { seriesId: number }) {
                         </Table.Td>
                       ) : s.method === 'ignored' ? (<Table.Td colSpan={2}><StatusDot tone="neutral"><Trans>Ignored</Trans></StatusDot></Table.Td>) : (
                         <>
-                          <Table.Td> <Text size="sm" className="tnum"> {progressLabel(s)} </Text> </Table.Td>
+                          <Table.Td><Text size="sm" className="tnum">{progressLabel(s)}</Text></Table.Td>
                           <Table.Td>
                             {s.error ? (
                               <Stack gap={2} maw={320}>
@@ -139,7 +139,7 @@ export function SeriesScrobbleSection({ seriesId }: { seriesId: number }) {
                               (() => { const visual = trackerStatusVisual(s.status ?? ''); return <StatusDot tone={statusToken(visual.color)}>{renderLabel(visual.label)}</StatusDot> })()
                             ) : (<Muted><Trans>Not yet synced</Trans></Muted>)}
                           </Table.Td>
-                          <Table.Td><Muted className="tnum"> {s.syncedAt ? <TimeAgo value={s.syncedAt} /> : '-'} </Muted></Table.Td>
+                          <Table.Td><Muted className="tnum">{s.syncedAt ? <TimeAgo value={s.syncedAt} /> : '-'}</Muted></Table.Td>
                         </>
                       )}
                     </Table.Tr>

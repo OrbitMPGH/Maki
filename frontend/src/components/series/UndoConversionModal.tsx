@@ -33,7 +33,7 @@ export function UndoConversionModal({ opened, onClose, seriesId, history }:  { o
           const restored = plural(result.restored, { one: 'Restored # file', other: 'Restored # files' })
           notifications.show({
             color: result.restored > 0 && result.skipped === 0 ? 'var(--ok)' : 'var(--warn)', title: result.restored > 0 ? restored : now`Nothing was restored`,
-            message: result.reasons.length > 0 ? (<> {result.reasons.map((reason, i) => (<div key={i}>{reason}</div>))} </>) : undefined,
+            message: result.reasons.length > 0 ? (<>{result.reasons.map((reason, i) => (<div key={i}>{reason}</div>))}</>) : undefined,
           })
           close()
         },
@@ -62,7 +62,7 @@ export function UndoConversionModal({ opened, onClose, seriesId, history }:  { o
             {settings.length > 0 && (
               <Group gap={4} wrap="wrap">
                 <span><Trans>Converted with</Trans></span>
-                {settings.map((setting) => (<Badge key={setting} size="sm" variant="light" color="var(--neutral)"> {setting} </Badge>))}
+                {settings.map((setting) => (<Badge key={setting} size="sm" variant="light" color="var(--neutral)">{setting}</Badge>))}
               </Group>
             )}
           </Stack>

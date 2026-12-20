@@ -43,7 +43,7 @@ export function DiscoverSeedStrip({ seedIds, label, selected, onSelect }:  { see
               <span className="discover-seed-body"><span className="discover-seed-title">{s.displayTitle}</span><span className="discover-seed-meta">{progressOf(s)}</span></span>
             </>
           )
-          if (!onSelect) { return <Link key={s.id} to={`/series/${s.id}`} className="discover-seed" data-tip={s.displayTitle}> {body} </Link> }
+          if (!onSelect) { return <Link key={s.id} to={`/series/${s.id}`} className="discover-seed" data-tip={s.displayTitle}>{body}</Link> }
           const on = selected === s.mangaBakaId
           return (
             <button
@@ -51,7 +51,7 @@ export function DiscoverSeedStrip({ seedIds, label, selected, onSelect }:  { see
               data-tip={on ? t`Show picks from every series` : t`Only picks from ${s.displayTitle}`} onClick={() => onSelect(on ? null : (s.mangaBakaId as number))}
             >
               {body}
-              {on && (<span className="discover-seed-clear" aria-hidden> <IconX size={11} /> </span>)}
+              {on && (<span className="discover-seed-clear" aria-hidden><IconX size={11} /></span>)}
             </button>
           )
         })}

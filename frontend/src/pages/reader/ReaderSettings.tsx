@@ -51,7 +51,7 @@ function LayoutGlyph({ mode }: { mode: ReaderPrefs['mode'] }) {
   return (
     <svg width="40" height="30" viewBox="0 0 40 30" aria-hidden>
       {mode === 'paged' && <rect x="12" y="2" width="16" height="26" {...page} />}
-      {mode === 'double' && (<> <rect x="3" y="2" width="16" height="26" {...page} /> <rect x="21" y="2" width="16" height="26" {...page} /> </>)}
+      {mode === 'double' && (<><rect x="3" y="2" width="16" height="26" {...page} /><rect x="21" y="2" width="16" height="26" {...page} /></>)}
       {mode === 'vertical' && (
         <><rect x="13" y="-6" width="14" height="14" {...page} /><rect x="13" y="10" width="14" height="14" {...page} /><rect x="13" y="26" width="14" height="14" {...page} /></>
       )}
@@ -59,9 +59,9 @@ function LayoutGlyph({ mode }: { mode: ReaderPrefs['mode'] }) {
   )
 }
 
-function SubPage({ title, onBack, backRef, children }:  { title: string; onBack: () => void; backRef: React.Ref<HTMLButtonElement>; children: ReactNode }) { return (<div> <DrillBack ref={backRef} className="reader-settings-back" title={title} onBack={onBack} /> {children} </div>) }
+function SubPage({ title, onBack, backRef, children }:  { title: string; onBack: () => void; backRef: React.Ref<HTMLButtonElement>; children: ReactNode }) { return (<div><DrillBack ref={backRef} className="reader-settings-back" title={title} onBack={onBack} />{children}</div>) }
 
-function Field(props: ComponentProps<typeof DrillField>) { return <div className="reader-settings-inline-row"> <DrillField {...props} /> </div> }
+function Field(props: ComponentProps<typeof DrillField>) { return <div className="reader-settings-inline-row"><DrillField {...props} /></div> }
 
 export default function ReaderSettings({
   opened,
@@ -248,14 +248,14 @@ export default function ReaderSettings({
                       <Menu.Target>
                         <UnstyledButton className="reader-settings-chip" data-expanded={profileMenu || undefined} aria-label={t`Reading profile: ${profileName}`}>
                           <IconUserCircle aria-hidden />
-                          <Text fz="xs" fw={600} c="inherit" truncate> {profileName} </Text>
+                          <Text fz="xs" fw={600} c="inherit" truncate>{profileName}</Text>
                           <IconChevronDown size={12} aria-hidden className="reader-settings-chip-caret" />
                         </UnstyledButton>
                       </Menu.Target>
                       <Menu.Dropdown className="reader-settings-profiles reader-dark" data-mantine-color-scheme="dark">
                         <Menu.Label><Trans>Reading profile</Trans></Menu.Label>
                         <Menu.RadioGroup value={String(selection)} onChange={(value) => onSelection(value === 'auto' || value === 'series' ? value : Number(value))}>
-                          {profileData.map((option) => (<Menu.RadioItem key={option.value} value={option.value} closeMenuOnClick> {option.label} </Menu.RadioItem>))}
+                          {profileData.map((option) => (<Menu.RadioItem key={option.value} value={option.value} closeMenuOnClick>{option.label}</Menu.RadioItem>))}
                         </Menu.RadioGroup>
                       </Menu.Dropdown>
                     </Menu>
@@ -268,7 +268,7 @@ export default function ReaderSettings({
                       </Button>
                     </Tooltip>
                   </Group>
-                  <Text className="reader-settings-scope" fz="xs" c="var(--ink-3)" mt={6}> {editsAffect} </Text>
+                  <Text className="reader-settings-scope" fz="xs" c="var(--ink-3)" mt={6}>{editsAffect}</Text>
                 </div>
                 <div>
                   <div role="radiogroup" aria-label={t`Layout`} className="reader-settings-tiles">
@@ -279,7 +279,7 @@ export default function ReaderSettings({
                           checked={prefs.mode === layout.value} onChange={() => onPrefs({ mode: layout.value })}
                         />
                         <LayoutGlyph mode={layout.value} />
-                        <Text fz="xs" fw={prefs.mode === layout.value ? 600 : 500} c="inherit"> {layout.label} </Text>
+                        <Text fz="xs" fw={prefs.mode === layout.value ? 600 : 500} c="inherit">{layout.label}</Text>
                       </label>
                     ))}
                   </div>

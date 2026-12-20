@@ -74,7 +74,7 @@ export function RecommendationModelSwitch({ status, onSelect, busy, description 
         ) : (<Progress mt="sm" value={pct ?? 0} color={status?.lastError ? 'var(--danger)' : undefined} aria-label={t`Model download progress`} />)
       )}
       <Group justify="space-between">
-        <Text size="sm" mt="sm"> {line} </Text>
+        <Text size="sm" mt="sm">{line}</Text>
         <XsBtn mt="sm" loading={download.isPending} disabled={!status || running || switching || download.isPending || off}
           onClick={() =>
             download.mutate(undefined, {

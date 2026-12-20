@@ -126,21 +126,21 @@ export function UpscalingSetupWizard({ opened, rerun, state, onClose, onFinished
 }
 
 function Facts({ items }: { items: [Icon, ReactNode][] }) {
-  return <ul className="upscale-facts"> {items.map(([FactIcon, text], i) => (<li key={i}> <FactIcon size={16} /> <span>{text}</span> </li>))} </ul>
+  return <ul className="upscale-facts">{items.map(([FactIcon, text], i) => (<li key={i}><FactIcon size={16} /> <span>{text}</span></li>))}</ul>
 }
 
 function CardHead({ icon: CardIcon, name, badge, indicator }: { icon: Icon; name: ReactNode; badge?: ReactNode; indicator?: boolean }) {
   return (
     <span className="upscale-device-head">
-      <span className="upscale-setup-tile upscale-device-dim"> <CardIcon size={18} /> </span>
-      <span className="upscale-device-name"> <span className="upscale-device-dim">{name}</span> {badge} </span>
+      <span className="upscale-setup-tile upscale-device-dim"><CardIcon size={18} /></span>
+      <span className="upscale-device-name"><span className="upscale-device-dim">{name}</span> {badge}</span>
       {indicator && <Radio.Indicator />}
     </span>
   )
 }
 
 function DeviceChoice({ value, icon, name, badge, children }:  { value: UpscaleSetupDevice; icon: Icon; name: ReactNode; badge?: ReactNode; children: ReactNode }) {
-  return <Radio.Card value={value} className="upscale-device"> <CardHead icon={icon} name={name} badge={badge} indicator /> {children} </Radio.Card>
+  return <Radio.Card value={value} className="upscale-device"><CardHead icon={icon} name={name} badge={badge} indicator /> {children}</Radio.Card>
 }
 
 function useGpuUnavailable(engine: UpscaleEngineState | undefined) {
@@ -205,14 +205,14 @@ function DeviceStep({ state, value, onChange }:  { state: UpscalingState; value:
     <section className="upscale-device" data-disabled="" aria-labelledby={unavailableTitle}>
       <span id={unavailableTitle}>
         <CardHead
-          icon={IconGraphicsCard} name={<Trans>Intel GPU</Trans>} badge={ <Badge size="sm" variant="light" color={BADGE_COLOURS[unavailable.tone]}> {unavailable.badge} </Badge>}
+          icon={IconGraphicsCard} name={<Trans>Intel GPU</Trans>} badge={ <Badge size="sm" variant="light" color={BADGE_COLOURS[unavailable.tone]}>{unavailable.badge}</Badge>}
         />
       </span>
       <div className="upscale-device-dim">
         <Facts items={[[IconLightning, t`A page takes a fraction of a second.`], [IconCpu, t`The CPU stays almost idle, so the rest of the server is not slowed.`],]} />
       </div>
       <Stack gap={8} align="flex-start">
-        <Text size="xs" c="var(--ink-2)"> {unavailable.text} </Text>
+        <Text size="xs" c="var(--ink-2)">{unavailable.text}</Text>
         {unavailable.recheck && (
           <Group gap="xs">
             <XsBtn leftSection={<IconRefresh />} loading={rescan.isPending}
@@ -249,7 +249,7 @@ function DeviceStep({ state, value, onChange }:  { state: UpscalingState; value:
         label={t`Where should pages be upscaled?`} value={value} onChange={(next) => onChange(next as UpscaleSetupDevice)}
         styles={{ label: { marginBottom: 'var(--mantine-spacing-sm)', fontWeight: 600, color: 'var(--ink-hi)' } }}
       >
-        <div className="upscale-devices"> {gpuUnavailable} {gpuChoice} {cpuChoice} </div>
+        <div className="upscale-devices">{gpuUnavailable} {gpuChoice} {cpuChoice}</div>
       </Radio.Group>
       {otherIntegrated && (
         <Note tone="info">
@@ -280,7 +280,7 @@ function MeasureRow({ step, label, detail, result }: { step: UpscaleMeasureStep;
     step.state === 'done' ? result : step.state === 'run' && percent !== null ? `${percent}%` : step.state === 'fail' ? t`Failed` : step.state === 'pause' ? t`Paused` : undefined
   return (
     <li className="upscale-task" data-state={step.state}>
-      <span className="upscale-task-mark" aria-hidden> {mark} </span>
+      <span className="upscale-task-mark" aria-hidden>{mark}</span>
       <span className="upscale-task-label">{label}</span>
       <span className="upscale-task-result">{right}</span>
       {(live || step.state === 'fail') && <span className="upscale-task-detail">{detail}</span>}
@@ -306,7 +306,7 @@ function MeasureStep({ state, measure, startFailed, onRetry, onUseCpu }:  { stat
       </Callout>
     )
   }
-  if (!measure) { return <Group gap="sm"> <Loader size="sm" /> <Muted><Trans>Starting</Trans> </Muted> </Group> }
+  if (!measure) { return <Group gap="sm"><Loader size="sm" /><Muted><Trans>Starting</Trans></Muted></Group> }
   const pageTime = (seconds: number | null) => {
     if (seconds === null) return ''
     const time = formatSeconds(seconds)
@@ -348,7 +348,7 @@ function MeasureStep({ state, measure, startFailed, onRetry, onUseCpu }:  { stat
   const pageLine = seconds ? t`A page takes about ${seconds} s with Maki 2x.` : ''
   let box: ReactNode = null
   const callout = (tone: CalloutTone, title: ReactNode, text: ReactNode, actions?: ReactNode, icon?: Icon) => (
-    <Callout tone={tone} title={title} actions={actions} role="status" icon={icon}> <Text size="sm" c="var(--ink-2)"> {text} </Text> </Callout>
+    <Callout tone={tone} title={title} actions={actions} role="status" icon={icon}><Text size="sm" c="var(--ink-2)">{text}</Text></Callout>
   )
   if (measure.state === 'failed') {
     if (measure.failedStep === 'runtime') {
@@ -427,7 +427,7 @@ function QualityDots({ value }: { value: ModelRating }) {
   return (
     <span className="upscale-quality" role="img" aria-label={t`Quality: ${word}`}>
       <span aria-hidden><Trans>Quality</Trans></span>
-      <span className="upscale-quality-dots" aria-hidden> {[1, 2, 3, 4, 5].map((n) => (<i key={n} data-on={n <= value || undefined} />))} </span>
+      <span className="upscale-quality-dots" aria-hidden>{[1, 2, 3, 4, 5].map((n) => (<i key={n} data-on={n <= value || undefined} />))}</span>
       <span aria-hidden>{word}</span>
     </span>
   )
@@ -516,8 +516,8 @@ function FinishStep({ state, result, models, rerun }:  { state: UpscalingState; 
       <Text fw={600} c="var(--ink-hi)">{rerun ? <Trans>Save this setup?</Trans> : <Trans>Ready to turn on</Trans>}</Text>
       <dl className="upscale-recap">
         <dt><Trans>Runs on</Trans></dt>
-        <dd> {runsOn[0]} {runsOn[1] && <small>{runsOn[1]}</small>} </dd>
-        {engine && (<><dt><Trans>CPU engine</Trans></dt><dd> {engine[0]} {engine[1] && <small>{engine[1]}</small>} </dd></>)}
+        <dd>{runsOn[0]} {runsOn[1] && <small>{runsOn[1]}</small>}</dd>
+        {engine && (<><dt><Trans>CPU engine</Trans></dt><dd>{engine[0]} {engine[1] && <small>{engine[1]}</small>}</dd></>)}
         <dt><Trans>Models</Trans></dt>
         <dd>{formatList(picked.map((m) => nameOf(m.id)))} {seconds && models.includes(DEFAULT_MODEL) && <small>{t`Maki 2x takes about ${seconds} s a page.`}</small>}</dd>
         <dt><Trans>Next</Trans></dt>
@@ -555,7 +555,7 @@ export function UpscalingSetupSummary({ state, onRunSetup, onAdvanced, markProps
   const warnings: string[] = []
   if (onGpu && leading) { SummaryIcon = IconGraphicsCard; const name = gpuDisplayName(leading.device); title = t`Runs on ${name}` } else if (onOpenVino) { title = t`Runs on the CPU with OpenVINO` } else { title = t`Runs on the CPU with ONNX Runtime` }
   if (legacy) {
-    badge = (<Badge size="sm" variant="light" color="var(--info)"><Trans>Setup not run</Trans> </Badge>)
+    badge = (<Badge size="sm" variant="light" color="var(--info)"><Trans>Setup not run</Trans></Badge>)
     const name = discrete && !onGpu ? gpuLabel(discrete) : ''
     lines.push(
       discrete && !onGpu
@@ -574,11 +574,11 @@ export function UpscalingSetupSummary({ state, onRunSetup, onAdvanced, markProps
       } else if (state.settings.device === setup.device) {
         SummaryIcon = IconGraphicsCard
         title = t`Runs on the CPU until ${name} is tested`
-        badge = (<Badge size="sm" variant="light" color="var(--warn)"><Trans>Test pending</Trans> </Badge>)
+        badge = (<Badge size="sm" variant="light" color="var(--warn)"><Trans>Test pending</Trans></Badge>)
         lines.push(t`Maki finishes testing it in the background and switches to it then.`)
       }
     } else if (measuring || (setup.pending && !onOpenVino && state.settings.cpuEngine === 'auto' && engine?.openVino)) {
-      badge = (<Badge size="sm" variant="light" color="var(--warn)"><Trans>Measuring pending</Trans> </Badge>)
+      badge = (<Badge size="sm" variant="light" color="var(--warn)"><Trans>Measuring pending</Trans></Badge>)
       lines.push(t`Maki finishes measuring when the server is idle.`)
     } else if (onOpenVino && setup.engine === 'openvino') {
       lines.push(ratio ? `${t`OpenVINO measured ${ratio} times as fast as ONNX Runtime on this server.`} ${pageLine}`.trim() : pageLine)
@@ -591,11 +591,11 @@ export function UpscalingSetupSummary({ state, onRunSetup, onAdvanced, markProps
   }
   return (
     <div className="upscale-setup-box" id="setting-upscaling-setup" {...markProps}>
-      <span className="upscale-setup-tile upscale-setup-tile-lg"> <SummaryIcon size={20} /> </span>
+      <span className="upscale-setup-tile upscale-setup-tile-lg"><SummaryIcon size={20} /></span>
       <div className="upscale-setup-text">
-        <div className="upscale-setup-title"> {title} {badge} <NewSettingPill id="upscaling-setup" /> </div>
-        {lines.filter(Boolean).map((line, i) => (<div key={i} className="upscale-setup-line"> {line} </div>))}
-        {warnings.map((line, i) => (<Note key={i} tone="warn"> {line} </Note>))}
+        <div className="upscale-setup-title">{title} {badge}<NewSettingPill id="upscaling-setup" /></div>
+        {lines.filter(Boolean).map((line, i) => (<div key={i} className="upscale-setup-line">{line}</div>))}
+        {warnings.map((line, i) => (<Note key={i} tone="warn">{line}</Note>))}
       </div>
       <div className="upscale-setup-actions">
         <DefBtn leftSection={legacy ? <IconWand /> : <IconRefresh />} onClick={onRunSetup}>

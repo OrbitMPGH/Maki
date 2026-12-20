@@ -47,10 +47,10 @@ export function UpgradeNowResultModal({ opened, onClose, result }:  { opened: bo
                 const measurement = candidate.probed ? measurementText(candidate) : null
                 return (
                   <div key={`${candidate.mappingId}-${candidate.sourceChapterId}`} className="modal-row">
-                    <Text size="sm" truncate style={{ flexShrink: 0, maxWidth: '45%' }}> {sourceLabel(candidate.sourceName)} </Text>
+                    <Text size="sm" truncate style={{ flexShrink: 0, maxWidth: '45%' }}>{sourceLabel(candidate.sourceName)}</Text>
                     <div style={{ flex: 1, minWidth: 0, textAlign: 'right' }}>
-                      <Muted> {reasonText} </Muted>
-                      {measurement && (<Text size="xs" c="var(--ink-4)" className="tnum"> {measurement} </Text>)}
+                      <Muted>{reasonText}</Muted>
+                      {measurement && (<Text size="xs" c="var(--ink-4)" className="tnum">{measurement}</Text>)}
                     </div>
                   </div>
                 )

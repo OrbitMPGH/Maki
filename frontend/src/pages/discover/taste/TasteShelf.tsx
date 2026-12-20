@@ -14,8 +14,8 @@ function ShelfCover({ pick, titled = true }: { pick: TasteShelfPick; titled?: bo
   return (
     <Link to={`/series/${pick.seriesId}`} className="cover-card" aria-label={titled ? undefined : pick.title}>
       <div className="cover-poster">
-        {pick.coverUrl ? (<img {...fadeInImage} src={smallCoverUrl(pick.coverUrl)} srcSet={coverSrcSet(pick.coverUrl)} sizes="180px" alt="" loading="lazy" decoding="async" />) : (<div className="cover-placeholder" aria-hidden> {titled && pick.title} </div>)}
-        {titled && (<> <div className="cover-scrim" /> <div className="cover-meta"> <span className="cover-title">{pick.title}</span> </div> </>)}
+        {pick.coverUrl ? (<img {...fadeInImage} src={smallCoverUrl(pick.coverUrl)} srcSet={coverSrcSet(pick.coverUrl)} sizes="180px" alt="" loading="lazy" decoding="async" />) : (<div className="cover-placeholder" aria-hidden>{titled && pick.title}</div>)}
+        {titled && (<><div className="cover-scrim" /><div className="cover-meta"><span className="cover-title">{pick.title}</span></div></>)}
       </div>
     </Link>
   )
@@ -46,7 +46,7 @@ function State({ pick }: { pick: TasteShelfPick }) {
     )
   }
   if (!pick.ready) return null
-  return <span className="taste-shelf-state" data-tone="ready"> <IconCircleCheck aria-hidden /><Trans>Ready to read</Trans> </span>
+  return <span className="taste-shelf-state" data-tone="ready"><IconCircleCheck aria-hidden /><Trans>Ready to read</Trans></span>
 }
 const PICK_MIN = 150
 const PICK_GAP = 16
@@ -62,11 +62,11 @@ export function TasteShelf({ picks }: { picks: TasteShelfPick[] }) {
   return (
     <Panel className="taste-shelf">
       <div className="taste-shelf-lead">
-        <div className="taste-shelf-lead-cover"> <ShelfCover pick={lead} titled={false} /> </div>
+        <div className="taste-shelf-lead-cover"><ShelfCover pick={lead} titled={false} /></div>
         <div className="taste-shelf-lead-text">
           <h3 className="taste-shelf-lead-title">{lead.title}</h3>
           <FitBar fit={lead.fit} />
-          <Text className="taste-shelf-reason"> <Reason pick={lead} /> </Text>
+          <Text className="taste-shelf-reason"><Reason pick={lead} /></Text>
           <State pick={lead} />
           <Button component={Link} to={startTo} leftSection={<IconBook />} mt="xs">{lead.onHold ? <Trans>Pick it back up</Trans> : <Trans>Start reading</Trans>}</Button>
         </div>
@@ -77,7 +77,7 @@ export function TasteShelf({ picks }: { picks: TasteShelfPick[] }) {
             <div key={pick.seriesId} className="taste-shelf-pick">
               <ShelfCover pick={pick} />
               <FitBar fit={pick.fit} />
-              <Text className="taste-shelf-reason" size="sm"> <Reason pick={pick} /> </Text>
+              <Text className="taste-shelf-reason" size="sm"><Reason pick={pick} /></Text>
               <State pick={pick} />
             </div>
           ))}

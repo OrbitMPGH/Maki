@@ -178,7 +178,7 @@ export function HomeSectionsSection() {
 export function AppearanceSection() {
   return (
     <SettingsSection id="appearance" title={<Trans>Appearance</Trans>} description={<Trans>Saved on this device only.</Trans>}>
-      <Stack gap={14}> <AppearancePicker /> <MotionSwitches /> </Stack>
+      <Stack gap={14}><AppearancePicker /><MotionSwitches /></Stack>
     </SettingsSection>
   )
 }

@@ -27,7 +27,7 @@ export function PushNotificationsSection() {
             Maki to your home screen, open it from there, and come back to this card.
           </Trans>
         </Callout>
-      ) : !pushSupported() ? (<Text size="sm" c="var(--ink-2)"> {t`This browser does not support push notifications.`} </Text>) : (<PushControls />)}
+      ) : !pushSupported() ? (<Text size="sm" c="var(--ink-2)">{t`This browser does not support push notifications.`}</Text>) : (<PushControls />)}
     </SettingsSection>
   )
 }

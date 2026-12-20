@@ -101,7 +101,7 @@ export function CustomRailForm({ rail, draft, onSaved, onCancel, placementLocked
     else create.mutate(body, options)
   }
   const matchCount = count != null && <Plural value={count} one="# title matches" other="# titles match" />
-  const cancelButton = onCancel && (<DefBtn onClick={onCancel}><Trans>Cancel</Trans> </DefBtn>)
+  const cancelButton = onCancel && (<DefBtn onClick={onCancel}><Trans>Cancel</Trans></DefBtn>)
   const saveButton = (<Button loading={pending} onClick={save} leftSection={rail ? undefined : <IconPlus />}>{rail ? <Trans>Save</Trans> : <Trans>Add rail</Trans>}</Button>)
   return (
       <Stack gap="md">
@@ -178,9 +178,9 @@ export function CustomRailForm({ rail, draft, onSaved, onCancel, placementLocked
             {source === 'catalogue' && (<Switch label={t`Leave out series in your library`} checked={excludeOwned} onChange={onChk(setExcludeOwned)} />)}
           </Stack>
         )}
-        {saveError && (<Note tone="danger" role="alert"> {saveError} </Note>)}
-        {inModal ? (<ModalFooter status={matchCount}> {cancelButton} {saveButton} </ModalFooter>) : (
-          <Group justify="space-between"><Muted> {matchCount} </Muted><Group gap="xs"> {cancelButton} {saveButton} </Group></Group>
+        {saveError && (<Note tone="danger" role="alert">{saveError}</Note>)}
+        {inModal ? (<ModalFooter status={matchCount}>{cancelButton} {saveButton}</ModalFooter>) : (
+          <Group justify="space-between"><Muted>{matchCount}</Muted><Group gap="xs">{cancelButton} {saveButton}</Group></Group>
         )}
       </Stack>
   )

@@ -23,7 +23,7 @@ public static class RestoreBootstrap {
                 var live = paths.DatabasePath + suffix;
                 if (!File.Exists(live)) continue;
                 File.Move(live, live + PreRestoreSuffix, overwrite: true);
-
+                // Stamp mtime on the pre-restore copy because PurgeStalePreRestoreCopies ages it by LastWriteTimeUtc.
                 File.SetLastWriteTimeUtc(live + PreRestoreSuffix, UtcNow);
                 renamed.Add(live);
             }

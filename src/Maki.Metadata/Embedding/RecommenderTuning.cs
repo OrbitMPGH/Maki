@@ -57,4 +57,12 @@ public sealed record RecommenderTuning {
     public double AvoidZSpan { get; init; } = 2.0;
     public bool UseFeelVectors { get; init; } = true;
     public double FeelMinSeedShare { get; init; } = 0.6;
+
+    /// <summary>
+    /// Normalizes EASE, co-read, and vote graph channel scores against the maximum positive score
+    /// among eligible candidates (indexed, not excluded, and matching the active filter plan) rather
+    /// than all touched nodes. Prevents excluded or filtered-out titles from compressing eligible
+    /// channel scores. Eval knob: <c>normeligible</c>.
+    /// </summary>
+    public bool NormalizeEligibleChannels { get; init; }
 }

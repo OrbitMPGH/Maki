@@ -190,7 +190,7 @@ export function ImportListsSection() {
   const unmatched = review.filter((s) => s.reason === 'Unmatched').length
   if (reviewing && data && review.length === 0) setReviewing(false)
   if (!data) return <SettingsRowsState query={query} errorTitle={t`Couldn't load import lists`}>{null}</SettingsRowsState>
-  const reviewButton = (<XsBtn onClick={() => setReviewing(true)}><Trans>Review</Trans> </XsBtn>)
+  const reviewButton = (<XsBtn onClick={() => setReviewing(true)}><Trans>Review</Trans></XsBtn>)
   const connected = data.trackers.filter((tr) => tr.connected)
   const unconnected = data.trackers.filter((tr) => !tr.connected)
   const names = formatList(unconnected.map((tr) => tr.label))
@@ -237,7 +237,7 @@ export function ImportListsSection() {
         </SettingsRowsBlock>
       )}
       <FormModal opened={reviewing} onClose={() => setReviewing(false)} size={MODAL_SIZE.wide} title={t`Not matched or ignored`} gap={false} actions={<Button onClick={() => setReviewing(false)}><Trans>Done</Trans></Button>}>
-        <SettingsRows> {review.map((s) => (<SkipRow key={s.id} skip={s} trackerLabel={trackerLabelFor(data, s.service)} />))} </SettingsRows>
+        <SettingsRows>{review.map((s) => (<SkipRow key={s.id} skip={s} trackerLabel={trackerLabelFor(data, s.service)} />))}</SettingsRows>
       </FormModal>
     </>
   )

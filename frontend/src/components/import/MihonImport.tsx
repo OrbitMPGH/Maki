@@ -148,7 +148,7 @@ export function MihonImport() {
     return (
       <Panel>
         <Stack gap="sm">
-          <Callout tone="danger" role="alert"> {message} </Callout>
+          <Callout tone="danger" role="alert">{message}</Callout>
           <Text size="sm" c="var(--ink-2)">
             <Trans>
               {done} of {total} matched before this stopped. Retry to carry on, or review what matched so far. The
@@ -192,7 +192,7 @@ export function MihonImport() {
           placeholder={t`Choose a .tachibk file`} accept=".tachibk,.proto.gz,.gz" leftSection={<IconFileZip />} value={file}
           onChange={(f) => { setFile(f); setError(null); setParsed(null) }} clearable
         />
-        {error && (<Callout tone="danger" role="alert"> {error} </Callout>)}
+        {error && (<Callout tone="danger" role="alert">{error}</Callout>)}
         {parsed && parsed.manga.length === 0 && (
           <Text size="sm" c="var(--ink-2)">
             <Plural

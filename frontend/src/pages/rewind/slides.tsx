@@ -53,14 +53,14 @@ function useCountUp(target: number): number {
 
 function BigNumber({ value, suffix }: { value: number; suffix: ReactNode }) {
   const shown = useCountUp(value)
-  return <div> <Text className="rewind-big-number tnum">{formatNumber(shown)}</Text> <Text className="rewind-big-suffix">{suffix}</Text> </div>
+  return <div><Text className="rewind-big-number tnum">{formatNumber(shown)}</Text><Text className="rewind-big-suffix">{suffix}</Text></div>
 }
 
 function GenreLabel({ name }: { name: string }) { const renderLabel = useLabel(); return <>{renderLabel(GENRE_LABELS[name] ?? name)}</> }
 
 function Poster({ url, delay = 0 }: { url: string | null; delay?: number }) {
   if (!url) return null
-  return <Reveal delay={delay}> <img {...fadeInImage} className="rewind-poster" src={url} alt="" /> </Reveal>
+  return <Reveal delay={delay}><img {...fadeInImage} className="rewind-poster" src={url} alt="" /></Reveal>
 }
 
 function CoverFan({ urls, muted }: { urls: (string | null)[]; muted?: boolean }) {
@@ -129,7 +129,7 @@ export function buildSlides(stats: ActivityStats, label: string): RewindSlide[] 
     node: (
       <div className="auth-content">
         <div className="auth-identity">
-          <Reveal> <span className="brand-mark auth-brand-mark"> <IconBrandMark /> </span> </Reveal>
+          <Reveal><span className="brand-mark auth-brand-mark"><IconBrandMark /></span></Reveal>
           <Reveal delay={0.25}><h2 className="auth-wordmark"><Trans>Your {label}</Trans></h2></Reveal>
         </div>
       </div>
@@ -281,7 +281,7 @@ export function buildSlides(stats: ActivityStats, label: string): RewindSlide[] 
       node: (
         <Stack align="center" gap="sm">
           <Reveal>
-            <Text className="rewind-title"> <GenreLabel name={topGenreName} /> </Text>
+            <Text className="rewind-title"><GenreLabel name={topGenreName} /></Text>
             <Text className="rewind-caption">
               <Trans comment="Caption under a value shown large above it on a Rewind slide; it finishes the sentence the value starts">was what you kept coming back to</Trans>
             </Text>
@@ -289,7 +289,7 @@ export function buildSlides(stats: ActivityStats, label: string): RewindSlide[] 
           {(stats.topGenres.length > 1 || stats.topTags.length > 0) && (
             <Reveal delay={0.7}>
               <TagChips className="rewind-chip-row">
-                {stats.topGenres.slice(1, 6).map((g) => (<TagChip key={g.name} dot="var(--brand)"> <GenreLabel name={g.name} /> </TagChip>))}
+                {stats.topGenres.slice(1, 6).map((g) => (<TagChip key={g.name} dot="var(--brand)"><GenreLabel name={g.name} /></TagChip>))}
                 {stats.topTags.slice(0, 4).map((tag) => (<TagChip key={tag.name}>{tag.name}</TagChip>))}
               </TagChips>
             </Reveal>
@@ -338,7 +338,7 @@ export function buildSlides(stats: ActivityStats, label: string): RewindSlide[] 
       backdrop: onlyFinished?.coverUrl,
       node: (
         <Stack align="center" gap="sm">
-          {onlyFinished ? (<Poster url={onlyFinished.coverUrl} />) : (<Reveal> <CoverFan urls={stats.finished.map((s) => s.coverUrl)} /> </Reveal>)}
+          {onlyFinished ? (<Poster url={onlyFinished.coverUrl} />) : (<Reveal><CoverFan urls={stats.finished.map((s) => s.coverUrl)} /></Reveal>)}
           <Reveal delay={0.2}>
             <Text className="rewind-title">
               {finishedCount === 1 ? (stats.finished[0].title) : (<Plural value={finishedCount} one="# series finished" other="# series finished" />)}
@@ -352,7 +352,7 @@ export function buildSlides(stats: ActivityStats, label: string): RewindSlide[] 
           {stats.finished.length > 1 && (
             <Reveal delay={0.65}>
               <Stack gap={4} align="center">
-                {stats.finished.slice(0, 5).map((s, i) => (<Text key={`${s.seriesId ?? s.title}-${i}`} className="rewind-list-line"> {s.title} </Text>))}
+                {stats.finished.slice(0, 5).map((s, i) => (<Text key={`${s.seriesId ?? s.title}-${i}`} className="rewind-list-line">{s.title}</Text>))}
               </Stack>
             </Reveal>
           )}
@@ -368,7 +368,7 @@ export function buildSlides(stats: ActivityStats, label: string): RewindSlide[] 
       spoken: sentences([countPhrase('dropped', droppedCount), droppedList]),
       node: (
         <Stack align="center" gap="sm">
-          <Reveal> <CoverFan urls={stats.dropped.map((s) => s.coverUrl)} muted /> </Reveal>
+          <Reveal><CoverFan urls={stats.dropped.map((s) => s.coverUrl)} muted /></Reveal>
           <Reveal delay={0.2}><Text className="rewind-title"><Plural value={droppedCount} one="# series dropped" other="# series dropped" /></Text></Reveal>
           <Reveal delay={0.65}>
             <Stack gap={4} align="center">
@@ -409,8 +409,8 @@ export function buildSlides(stats: ActivityStats, label: string): RewindSlide[] 
             <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="xl" className="rewind-summary-grid">
               {summary.map((entry) => (
                 <div key={entry.id}>
-                  <Text className="rewind-summary-number tnum"> {'shown' in entry ? entry.shown : formatNumber(entry.value)} </Text>
-                  <Text className="rewind-summary-label"> <SummaryLabel id={entry.id} value={entry.value} /> </Text>
+                  <Text className="rewind-summary-number tnum">{'shown' in entry ? entry.shown : formatNumber(entry.value)}</Text>
+                  <Text className="rewind-summary-label"><SummaryLabel id={entry.id} value={entry.value} /></Text>
                 </div>
               ))}
             </SimpleGrid>

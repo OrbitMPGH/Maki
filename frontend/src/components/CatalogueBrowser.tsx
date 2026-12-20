@@ -193,7 +193,7 @@ export function CatalogueBrowser({ scope, seededQuery, seededBrowse, placeholder
                   {items.length >= PAGE_SIZE ? (<Trans>{matchCount}+ matches</Trans>) : (<Plural value={items.length} one="# match" other="# matches" />)}
                 </Muted>
               )}
-              {hideSearch && filterSummary.length > 0 && (<Muted className="catalogue-filter-summary"> <MetaList inline items={filterSummary} /> </Muted>)}
+              {hideSearch && filterSummary.length > 0 && (<Muted className="catalogue-filter-summary"><MetaList inline items={filterSummary} /></Muted>)}
               {corrected && (
                 <Muted>
                   <Trans>
@@ -206,7 +206,7 @@ export function CatalogueBrowser({ scope, seededQuery, seededBrowse, placeholder
             </Group>
             <Group gap="xs">{!searching && <SortControl value={sort} options={sortOptions} onChange={setSort} />}<ViewPrefsControls prefs={prefs} /></Group>
           </Group>
-          {error && (<Callout tone="warn" role="alert" mb="md"> <ErrorMessage error={error} /> </Callout>)}
+          {error && (<Callout tone="warn" role="alert" mb="md"><ErrorMessage error={error} /></Callout>)}
           {loading && (<PosterSkeletons density={prefs.density} viewMode={prefs.viewMode} />)}
           {!loading && !error && items.length === 0 && (
             <EmptyState
@@ -252,7 +252,7 @@ function SmartSearchFallback({ fallback }: { fallback: SearchFallback }) {
   const queryClient = useQueryClient()
   const { data: status } = useRecommendationIndex(isAdmin && fallback === 'unavailable')
   const download = useDownloadPrebuiltIndex()
-  const settingsLink = (label: ReactNode) => (<Anchor component={Link} to={SEMANTIC_SETTINGS} size="sm"> {label} </Anchor>)
+  const settingsLink = (label: ReactNode) => (<Anchor component={Link} to={SEMANTIC_SETTINGS} size="sm">{label}</Anchor>)
   const downloadIndex = () =>
     download.mutate(undefined, {
       onSuccess: (r) => {
@@ -284,7 +284,7 @@ function SmartSearchFallback({ fallback }: { fallback: SearchFallback }) {
       </Group>
     )
   }
-  if (!isAdmin) { return <TagChip size="sm" dot="var(--warn)"><Trans>Title match only, an admin can set up search by meaning</Trans> </TagChip> }
+  if (!isAdmin) { return <TagChip size="sm" dot="var(--warn)"><Trans>Title match only, an admin can set up search by meaning</Trans></TagChip> }
   return (
     <Group gap="xs" wrap="nowrap">
       <TagChip size="sm" dot="var(--warn)"><Trans>Title match only, search by meaning needs its index</Trans></TagChip>

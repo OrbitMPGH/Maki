@@ -21,7 +21,7 @@ export function RatingPromptsSection() {
     const phase = listState(query)
     return (
       <SettingsSection id="rating-prompts" title={<Trans>Rating prompts</Trans>}>
-        {phase === 'error' ? (<ListError title={t`Couldn't load your rating prompt settings`} error={query.error} onRetry={query.refetch} retrying={query.isFetching} />) : phase === 'offline' ? (<EmptyState compact title={t`Not available offline`} />) : (<div className="delayed-fallback" aria-busy> <SkeletonRows rows={2} height={44} gap={12} /> </div>)}
+        {phase === 'error' ? (<ListError title={t`Couldn't load your rating prompt settings`} error={query.error} onRetry={query.refetch} retrying={query.isFetching} />) : phase === 'offline' ? (<EmptyState compact title={t`Not available offline`} />) : (<div className="delayed-fallback" aria-busy><SkeletonRows rows={2} height={44} gap={12} /></div>)}
       </SettingsSection>
     )
   }

@@ -41,7 +41,7 @@ function NextSync({ at }: { at: string }) {
   const { t } = useLingui()
   const left = new Date(at).getTime() - Date.now()
   const when = left < 60_000 ? t`in under a minute` : relativeTime(at, 'narrow')
-  return <span data-tip={formatDateTime(at)} data-tip-delay={300}> {left <= 0 ? <Trans>Due now</Trans> : <Trans>Next {when}</Trans>} </span>
+  return <span data-tip={formatDateTime(at)} data-tip-delay={300}>{left <= 0 ? <Trans>Due now</Trans> : <Trans>Next {when}</Trans>}</span>
 }
 
 function dedupeKeys(keys: string[]): string[] {
@@ -87,7 +87,7 @@ const serviceLabel = (connections: ScrobbleConnection[] | undefined, service: st
 
 function TrackerIcon({ service, size = 14 }: { service: string; size?: number }) {
   const icon = TRACKER_ICONS[service] ?? { site: service, monogram: service.slice(0, 2).toUpperCase(), color: 'var(--ink-3)' }
-  return <span className="scrobble-tracker-icon" style={{ color: icon.color }} aria-hidden> <MetadataSiteIcon site={icon.site} monogram={icon.monogram} size={size} /> </span>
+  return <span className="scrobble-tracker-icon" style={{ color: icon.color }} aria-hidden><MetadataSiteIcon site={icon.site} monogram={icon.monogram} size={size} /></span>
 }
 
 function TrackerMarks({ services, connections }: { services: string[]; connections: ScrobbleConnection[] }) {
@@ -97,7 +97,7 @@ function TrackerMarks({ services, connections }: { services: string[]; connectio
         const label = serviceLabel(connections, service)
         return (
           <Tooltip key={service} label={label} openDelay={150}>
-            <span className="scrobble-mark" role="img" aria-label={label}> <TrackerIcon service={service} size={13} /> </span>
+            <span className="scrobble-mark" role="img" aria-label={label}><TrackerIcon service={service} size={13} /></span>
           </Tooltip>
         )
       })}
@@ -138,7 +138,7 @@ function RecentSyncResult({ group, connections }: { group: ReturnType<typeof gro
     <div className="scrobble-result">
       {main && (
         <div className="scrobble-result-line">
-          <span className="scrobble-result-what"> <Progress outcome={main} /> {main.status && <TrackerStatus status={main.status} />} </span>
+          <span className="scrobble-result-what"><Progress outcome={main} /> {main.status && <TrackerStatus status={main.status} />}</span>
           <span className="scrobble-result-who">
             <TrackerMarks services={main.services} connections={connections} />
             <Muted span>
@@ -189,7 +189,7 @@ function FailureLine({ service, error, connections }: { service: string; error: 
       </span>
       {error && (
         <Collapse expanded={open} keepMounted={false} className="scrobble-result-detail-collapse">
-          <p className="scrobble-result-detail">{error}{backOff && <> {backOff}</>}</p>
+          <p className="scrobble-result-detail">{error}{backOff && <>{backOff}</>}</p>
         </Collapse>
       )}
     </li>
@@ -224,7 +224,7 @@ function ConnectionChip({ connection }: { connection: ScrobbleConnection }) {
           <TrackerIcon service={connection.service} size={14} />
           <span>{connection.label}</span>
           <span className="scrobble-connection-dot" style={{ background: dotColor }} aria-hidden />
-          {connection.connected ? (<VisuallyHidden>: {renderLabel(dot.label)}</VisuallyHidden>) : (<span className="scrobble-connection-state"> <dot.Icon size={13} color={dotColor} aria-hidden /> {renderLabel(dot.label)} </span>)}
+          {connection.connected ? (<VisuallyHidden>: {renderLabel(dot.label)}</VisuallyHidden>) : (<span className="scrobble-connection-state"><dot.Icon size={13} color={dotColor} aria-hidden /> {renderLabel(dot.label)}</span>)}
         </button>
       </Popover.Target>
       <Popover.Dropdown>
@@ -278,7 +278,7 @@ function ActivityLog({ data }: { data: ScrobbleStatus | undefined }) {
               <li key={key} className="scrobble-log-line" data-level={l.level}>
                 <TimeAgo value={l.timestamp} className="scrobble-log-time tnum" />
                 <span className="scrobble-log-service">{l.service && <TrackerMarks services={[l.service]} connections={data.connections} />}</span>
-                <span className="scrobble-log-text"> {l.title && <span className="scrobble-log-title">{l.title}</span>} {l.message} </span>
+                <span className="scrobble-log-text">{l.title && <span className="scrobble-log-title">{l.title}</span>} {l.message}</span>
               </li>
             )
           })}
@@ -307,7 +307,7 @@ function UnmatchedCard({ item }: { item: ScrobbleUnmatchedItem }) {
   return (
     <Panel p="md">
       <div className="cover-panel scrobble-review">
-        {href && (<Link to={href} className="series-cell-link" tabIndex={-1} aria-hidden> <Thumb src={item.coverUrl} size="lg" /> </Link>)}
+        {href && (<Link to={href} className="series-cell-link" tabIndex={-1} aria-hidden><Thumb src={item.coverUrl} size="lg" /></Link>)}
         <div className="cover-panel-body">
           <Group gap="xs">
             <StatusDot tone="warn" aria-hidden />
@@ -416,7 +416,7 @@ export default function ScrobblePage() {
         <Stack gap="sm">
           <SectionHeader icon={IconUserQuestion} title={t`Needs review`} count={data && data.unmatched.length > 0 ? data.unmatched.length : undefined} />
           {!data ? (<Skeleton h={90} aria-hidden />) : data.unmatched.length > 0 ? (
-            <Stack gap="sm"> {data.unmatched.map((u) => <UnmatchedCard key={`${u.kavitaSeriesId}-${u.service}`} item={u} />)} </Stack>
+            <Stack gap="sm">{data.unmatched.map((u) => <UnmatchedCard key={`${u.kavitaSeriesId}-${u.service}`} item={u} />)}</Stack>
           ) : (<EmptyState compact framed mood="pleased" title={t`Nothing needs review.`} />)}
         </Stack>
         <Stack gap="sm">
@@ -438,7 +438,7 @@ export default function ScrobblePage() {
                             <Hint className="scrobble-recent-when"><TimeAgo value={group.at} /></Hint>
                           </div>
                         </Table.Td>
-                        <Table.Td data-priority="low"> <Muted><TimeAgo value={group.at} /></Muted> </Table.Td>
+                        <Table.Td data-priority="low"><Muted><TimeAgo value={group.at} /></Muted></Table.Td>
                       </Table.Tr>
                     ))}
                   </Table.Tbody>

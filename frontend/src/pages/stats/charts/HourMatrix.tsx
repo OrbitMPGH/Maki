@@ -35,7 +35,7 @@ export function HourMatrix({ secondsByWeekdayHour }: { secondsByWeekdayHour: num
         </div>
         {WEEKDAYS.map((day) => (
           <div key={day} role="row" className="stats-matrix-row">
-            <span role="rowheader" className="stats-matrix-label"> {weekdayName(day, 'short')} </span>
+            <span role="rowheader" className="stats-matrix-label">{weekdayName(day, 'short')}</span>
             {HOURS.map((hour) => {
               const cellIndex = day * 24 + hour
               const seconds = secondsByWeekdayHour[cellIndex] ?? 0

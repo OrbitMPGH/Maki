@@ -59,7 +59,7 @@ function matchingAltTitle(label: string, others: (string | null | undefined)[], 
 export default function CommandPalette({ navItems }: Props) {
   const [opened, { open, close }] = useDisclosure(false)
   useShortcut('app.search', open, { inFields: true })
-  return <> <CommandPaletteTrigger onOpen={open} /> <CommandPaletteModal navItems={navItems} opened={opened} onClose={close} /> </>
+  return <><CommandPaletteTrigger onOpen={open} /><CommandPaletteModal navItems={navItems} opened={opened} onClose={close} /></>
 }
 
 export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalProps) {
@@ -257,15 +257,15 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
                       <Text {...(r.kind === 'series' ? { className: 'series-title', 'data-lines': 1 } : { size: 'sm', fw: 600, truncate: true })}>
                         {r.kind === 'search' ? r.label : markMatches(r.label, highlightTerms)}
                       </Text>
-                      {r.kind === 'series' && r.alt && (<Hint truncate> {markMatches(r.alt, highlightTerms)} </Hint>)}
-                      <Hint truncate> {r.sub} </Hint>
+                      {r.kind === 'series' && r.alt && (<Hint truncate>{markMatches(r.alt, highlightTerms)}</Hint>)}
+                      <Hint truncate>{r.sub}</Hint>
                     </Stack>
                   </Group>
                 ))}
               </Stack>
             </div>
           </ScrollArea.Autosize>
-          {query.trim() && seriesPhase === 'pending' && (<Box px="md" pb="xs" aria-busy className="delayed-fallback"> <SkeletonRows rows={2} height={44} gap={2} /> </Box>)}
+          {query.trim() && seriesPhase === 'pending' && (<Box px="md" pb="xs" aria-busy className="delayed-fallback"><SkeletonRows rows={2} height={44} gap={2} /></Box>)}
           {query.trim() && seriesPhase === 'offline' && (<Box px="md" pb="xs"><Note><Trans>Your library can't be searched offline.</Trans></Note></Box>)}
           {query.trim() && seriesPhase === 'error' && (
             <Box px="xs" pb="xs"><ListError title={t`Couldn't search your library`} error={seriesQuery.error} onRetry={seriesQuery.refetch} /></Box>

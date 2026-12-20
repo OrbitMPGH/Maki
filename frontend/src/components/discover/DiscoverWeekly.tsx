@@ -282,7 +282,7 @@ function Spine({ pick, index, selected, owned, saved, reason, onSelect, onOpen, 
       onClick={() => (selected ? onOpen(index) : onSelect(index))} onKeyDown={(e) => onKeyDown(e, index)} style={thumbHashStyle(item.thumbHash)}
     >
       {cover ? <img src={cover} alt="" loading="lazy" decoding="async" /> : <span className="weekly-spine-blank">{item.title}</span>}
-      {owned ? (<span className="weekly-spine-flag" data-owned aria-hidden><IconCheck size={12} /></span>) : saved ? (<span className="weekly-spine-flag" aria-hidden> <IconBookmarkFilled size={12} /> </span>) : null}
+      {owned ? (<span className="weekly-spine-flag" data-owned aria-hidden><IconCheck size={12} /></span>) : saved ? (<span className="weekly-spine-flag" aria-hidden><IconBookmarkFilled size={12} /></span>) : null}
       <span className="weekly-spine-open" aria-hidden><IconBook size={13} /><Trans>Details</Trans></span>
     </button>
   )
@@ -364,7 +364,7 @@ export function DiscoverWeeklySection({ enabled, seriesIdFor, onOpen }:  { enabl
 
 function WeeklyFailed({ error, onRetry, retrying }: { error: unknown; onRetry: () => unknown; retrying: boolean }) {
   const { t } = useLingui()
-  return <section className="weekly"> <WeeklyPlainHeading /> <ListError title={t`Couldn't load this week's picks`} error={error} onRetry={onRetry} retrying={retrying} /> </section>
+  return <section className="weekly"><WeeklyPlainHeading /><ListError title={t`Couldn't load this week's picks`} error={error} onRetry={onRetry} retrying={retrying} /></section>
 }
 
 function WeeklyStageSkeleton() { return <section className="weekly" aria-busy><WeeklyPlainHeading /><div className="weekly-stage weekly-stage-skeleton" aria-hidden /></section> }

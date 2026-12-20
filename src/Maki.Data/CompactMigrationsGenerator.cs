@@ -19,24 +19,40 @@ public sealed class CompactMigrationsDesignTimeServices : IDesignTimeServices
     {
         serviceCollection.AddSingleton<ICSharpSnapshotGenerator, CompactSnapshotGenerator>();
         serviceCollection.AddSingleton<IMigrationsCodeGenerator, CompactMigrationsGenerator>();
+        serviceCollection.AddSingleton<IMigrationsScaffolder, CompactMigrationsScaffolder>();
     }
 }
 
 /// <summary>
-/// Detects SQLite table-rebuild migration operations and computes the minimal closure of entity
-/// types required in a migration's `BuildTargetModel` for those rebuilds to succeed.
+/// Prevents `dotnet ef migrations remove` from overwriting `MakiDbContextModelSnapshot.cs` with an
+/// empty or partial `TargetModel` from a compact historical `.Designer.cs`.
+/// </summary>
+public sealed class CompactMigrationsScaffolder(MigrationsScaffolderDependencies dependencies)
+    : MigrationsScaffolder(dependencies)
+{
+    public override MigrationFiles RemoveMigration(string projectDir, string? rootNamespace, bool force, string? language, bool dryRun)
+        => throw SqliteMigrationRebuildDetector.CreateRemoveMigrationBlockedException();
+}
+
+/// <summary>
+/// Detects forward SQLite table-rebuild / model-dependent migration operations and computes the
+/// minimal closure of entity types required in `BuildTargetModel` for those operations to generate SQL.
 /// </summary>
 public static class SqliteMigrationRebuildDetector
 {
-    public static HashSet<string> GetRebuildTables(
-        IEnumerable<MigrationOperation> upOperations,
-        IEnumerable<MigrationOperation> downOperations)
+    public static InvalidOperationException CreateRemoveMigrationBlockedException()
+        => new("Compact migrations omit full historical BuildTargetModel snapshots, so 'dotnet ef migrations remove' cannot safely regenerate MakiDbContextModelSnapshot.cs. Delete the migration files and restore MakiDbContextModelSnapshot.cs with git instead.");
+    public static HashSet<string> GetRebuildTables(IEnumerable<MigrationOperation> upOperations)
     {
         var tables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         Collect(upOperations, tables);
-        Collect(downOperations, tables);
         return tables;
     }
+
+    public static HashSet<string> GetRebuildTables(
+        IEnumerable<MigrationOperation> upOperations,
+        IEnumerable<MigrationOperation> downOperations)
+        => GetRebuildTables(upOperations);
 
     public static HashSet<IEntityType> CollectRequiredEntityTypes(
         IEnumerable<IEntityType> allEntityTypes,
@@ -91,6 +107,8 @@ public static class SqliteMigrationRebuildDetector
             {
                 DropColumnOperation op => op.Table,
                 AlterColumnOperation op => op.Table,
+                RenameIndexOperation op => op.Table,
+                AddColumnOperation op when op.Comment is not null || op.ComputedColumnSql is not null || op.FindAnnotation("Sqlite:Autoincrement")?.Value is true => op.Table,
                 AddForeignKeyOperation op => op.Table,
                 DropForeignKeyOperation op => op.Table,
                 AddPrimaryKeyOperation op => op.Table,
@@ -198,7 +216,8 @@ public sealed class CompactMigrationsGenerator(
         IReadOnlyList<MigrationOperation> upOperations,
         IReadOnlyList<MigrationOperation> downOperations)
     {
-        _rebuildTablesByMigration[migrationName] = SqliteMigrationRebuildDetector.GetRebuildTables(upOperations, downOperations);
+        // Maki migrations are forward-only (see docs/agent-notes/infra.md); EF Core uses N's TargetModel only for Up().
+        _rebuildTablesByMigration[migrationName] = SqliteMigrationRebuildDetector.GetRebuildTables(upOperations);
         return base.GenerateMigration(migrationNamespace, migrationName, upOperations, downOperations);
     }
 

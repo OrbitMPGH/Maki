@@ -35,10 +35,10 @@ export function SignInSection() {
     <SettingsSection id="sign-in" title={<Trans>Sign-in</Trans>} panelProps={{ p: 0 }}>
       <div className="account-identity">
         <Muted><Trans>Signed in as</Trans></Muted>
-        <Text size="sm" fw={600} c="var(--ink-hi)"> {me?.userName} </Text>
+        <Text size="sm" fw={600} c="var(--ink-hi)">{me?.userName}</Text>
         {me?.isAdmin && (<Badge size="sm" variant="light"><Trans>Administrator</Trans></Badge>)}
       </div>
-      <SettingsRows> <PasswordRow /> <TwoFactorRow /> <SsoRow /> <SessionsRow /> </SettingsRows>
+      <SettingsRows><PasswordRow /> <TwoFactorRow /> <SsoRow /> <SessionsRow /></SettingsRows>
     </SettingsSection>
   )
 }
@@ -327,7 +327,7 @@ function TwoFactorRow() {
               back. Keep them somewhere you can reach without your authenticator.
             </Trans>
           </ModalNote>
-          <div className="account-codes"> {recoveryCodes?.map((recoveryCode) => (<span key={recoveryCode}>{recoveryCode}</span>))} </div>
+          <div className="account-codes">{recoveryCodes?.map((recoveryCode) => (<span key={recoveryCode}>{recoveryCode}</span>))}</div>
       </FormModal>
     </>
   )
@@ -387,7 +387,7 @@ function ApiKeysCard({ creating, onCloseCreate }: { creating: boolean; onCloseCr
         </SettingsRowsBlock>
       )}
       <ListState
-        query={keysQuery} count={fullKeys?.length} skeleton={ <SettingsRowsBlock> <SkeletonRows rows={1} /> </SettingsRowsBlock>} errorTitle={t`Couldn't load this section`}
+        query={keysQuery} count={fullKeys?.length} skeleton={ <SettingsRowsBlock><SkeletonRows rows={1} /></SettingsRowsBlock>} errorTitle={t`Couldn't load this section`}
         empty={ !creating && (<SettingsRowsBlock><EmptyState compact title={t`No keys yet`} description={t`Use one for a script or an app.`} /></SettingsRowsBlock>) }
       >
         <SettingsRows>
@@ -416,7 +416,7 @@ function ApiKeysCard({ creating, onCloseCreate }: { creating: boolean; onCloseCr
               it, revoke this one and create another.
             </Trans>
           </ModalNote>
-          {created && (<div className="account-secret"> <MonoValue value={created.secret} copy wrap /> </div>)}
+          {created && (<div className="account-secret"><MonoValue value={created.secret} copy wrap /></div>)}
       </FormModal>
       <ConfirmDialog
         opened={revoking !== null} onClose={() => setRevoking(null)} title={<Trans>Revoke {revokingName}?</Trans>} confirmLabel={<Trans>Revoke</Trans>}

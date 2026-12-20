@@ -65,7 +65,7 @@ function useAuthArt() {
   }
 }
 
-export function AuthBandShapes() { return <div className="auth-band-shapes"> {SHAPES.map((shade, i) => <span key={i} style={{ '--shade': `${shade}%` } as CSSProperties} />)} </div> }
+export function AuthBandShapes() { return <div className="auth-band-shapes">{SHAPES.map((shade, i) => <span key={i} style={{ '--shade': `${shade}%` } as CSSProperties} />)}</div> }
 
 export function AuthFrame({ title, subtitle, children, footer, cardFooter, mood = 'awake' }:  { title: string; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; cardFooter?: ReactNode; mood?: BrandMood }) {
   const { mode, mosaicUrl, onCoversLoad, onCoversError } = useAuthArt()
@@ -77,7 +77,7 @@ export function AuthFrame({ title, subtitle, children, footer, cardFooter, mood 
         <div className="auth-band-scrim" />
       </div>
       <div className="auth-content">
-        <div className="auth-identity"> <MoodMark mood={mood} /> <h1 className="auth-wordmark">Maki</h1> </div>
+        <div className="auth-identity"><MoodMark mood={mood} /><h1 className="auth-wordmark">Maki</h1></div>
         <div className="auth-column">
           <div className="auth-panel auth-card">
             <header className="auth-card-head">

@@ -19,8 +19,8 @@ export function SelectCards<T extends string>({ options, value, onChange, disabl
             key={o.value} className="select-card" disabled={disabled} onClick={() => { onChange(o.value) }} aria-pressed={active}
             data-active={active || undefined} data-included={inRange || undefined}
           >
-            <Text size="sm" fw={active ? 700 : 600}> {o.title} </Text>
-            <Hint mt={2}> {o.subtitle} </Hint>
+            <Text size="sm" fw={active ? 700 : 600}>{o.title}</Text>
+            <Hint mt={2}>{o.subtitle}</Hint>
           </UnstyledButton>
         )
       })}

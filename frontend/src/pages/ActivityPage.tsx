@@ -201,11 +201,11 @@ function QueueSeriesCell({ item, small }: { item: QueueItemDto; small?: boolean 
 }
 
 function UpgradeBadge({ isUpgrade }: { isUpgrade: boolean }) {
-  return <Badge size="sm" variant="light" color="var(--info)"> {isUpgrade ? <Trans>Upgrade</Trans> : <Trans>Replace</Trans>} </Badge>
+  return <Badge size="sm" variant="light" color="var(--info)">{isUpgrade ? <Trans>Upgrade</Trans> : <Trans>Replace</Trans>}</Badge>
 }
 
 function WhenCell({ value }: { value: string | null }) {
-  return <Table.Td data-priority="low"><Hint className="tnum" style={{ whiteSpace: 'nowrap' }}> {value ? <TimeAgo value={value} /> : '-'} </Hint></Table.Td>
+  return <Table.Td data-priority="low"><Hint className="tnum" style={{ whiteSpace: 'nowrap' }}>{value ? <TimeAgo value={value} /> : '-'}</Hint></Table.Td>
 }
 
 function RevertCell({ reverted, trashAvailable, loading, disabled, onRevert }:  { reverted: boolean; trashAvailable: boolean; loading: boolean; disabled: boolean; onRevert: () => void }) {
@@ -224,7 +224,7 @@ function RevertCell({ reverted, trashAvailable, loading, disabled, onRevert }:  
 function TablePanel({ minWidth, className, children }: { minWidth: number; className: string; children: ReactNode }) {
   return (
     <Panel p={0} className="table-panel">
-      <Table.ScrollContainer minWidth={minWidth}><Table className={`panel-table ${className}`} verticalSpacing="sm"> {children} </Table></Table.ScrollContainer>
+      <Table.ScrollContainer minWidth={minWidth}><Table className={`panel-table ${className}`} verticalSpacing="sm">{children}</Table></Table.ScrollContainer>
     </Panel>
   )
 }
@@ -298,7 +298,7 @@ const QueueRow = memo(function QueueRow({
       <Table.Td data-priority="low">
         {q.status === 'Resolving' ? (<Group gap={6} wrap="nowrap"><Loader size="xs" /><Muted><Trans>Finding source</Trans></Muted></Group>) : (
           <Stack gap={2}>
-            <Group gap={4} wrap="nowrap"> <Muted>{sourceLabel(q.sourceName)}</Muted> {upgradeBadge} </Group>
+            <Group gap={4} wrap="nowrap"><Muted>{sourceLabel(q.sourceName)}</Muted>{upgradeBadge}</Group>
             {transitionText && (<Text size="xs" c="var(--ink-3)" lineClamp={1} data-tip={transitionText} tabIndex={0}>{transitionText}</Text>)}
           </Stack>
         )}
@@ -482,7 +482,7 @@ export default function ActivityPage() {
     const isReverting = showRevert && (q.upgrade!.historyGroupId ? revertingGroup === q.upgrade!.historyGroupId : revertingRow === q.upgrade!.historyId)
     return (
       <Table.Tr key={q.id}>
-        {nested ? (<Table.Td className="series-cell-indent"> <Hint className="tnum">{queueItemLabel(q)}</Hint> </Table.Td>) : (<Table.Td><QueueSeriesCell item={q} small /></Table.Td>)}
+        {nested ? (<Table.Td className="series-cell-indent"><Hint className="tnum">{queueItemLabel(q)}</Hint></Table.Td>) : (<Table.Td><QueueSeriesCell item={q} small /></Table.Td>)}
         <Table.Td data-priority="low">
           <Stack gap={2}>
             <Group gap={4} wrap="nowrap">
@@ -701,7 +701,7 @@ export default function ActivityPage() {
           <Tabs.Tab value="upgrades"><Trans>Upgrades</Trans>{pendingProposals > 0 && <span className="series-tab-count tnum">{pendingProposals}</span>}</Tabs.Tab>
           <Tabs.Tab value="upcoming"><Trans>Upcoming</Trans></Tabs.Tab>
         </Tabs.List>
-        <Tabs.Panel value="upcoming"> <UpcomingView /> </Tabs.Panel>
+        <Tabs.Panel value="upcoming"><UpcomingView /></Tabs.Panel>
         <Tabs.Panel value="queue">
           <QueuePauseBanner canManage={canManageQueue} />
           {queue && (
@@ -758,7 +758,7 @@ export default function ActivityPage() {
               </Trans>
             </Hint>
           )}
-          {reviewing !== null && (<Suspense fallback={null}> <ImportReviewModal queueItemId={reviewing} onClose={() => setReviewing(null)} /> </Suspense>)}
+          {reviewing !== null && (<Suspense fallback={null}><ImportReviewModal queueItemId={reviewing} onClose={() => setReviewing(null)} /></Suspense>)}
           <ConfirmDialog
             opened={removingRelease !== null} onClose={() => setRemovingRelease(null)} title={<Trans>Remove this torrent?</Trans>}
             confirmLabel={<Trans>Remove</Trans>} loading={remove.isPending}

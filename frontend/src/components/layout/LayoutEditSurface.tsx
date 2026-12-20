@@ -826,7 +826,7 @@ function useCovers(
 
 function Covers({ urls }: { urls: string[] }) {
   if (urls.length === 0) return null
-  return <span className="layout-covers" aria-hidden> {urls.map((src, i) => (<img key={i} src={src} alt="" loading="lazy" />))} </span>
+  return <span className="layout-covers" aria-hidden>{urls.map((src, i) => (<img key={i} src={src} alt="" loading="lazy" />))}</span>
 }
 
 function Badges({ section, isNew, unavailable }:  { section: PageSection; isNew?: boolean; unavailable?: string | null }) {
@@ -843,7 +843,7 @@ function Badges({ section, isNew, unavailable }:  { section: PageSection; isNew?
           </Trans>
         </span>
       )}
-      {unavailable && (<span className="layout-edit-badge" data-tone="warn"> {unavailable} </span>)}
+      {unavailable && (<span className="layout-edit-badge" data-tone="warn">{unavailable}</span>)}
       {isNew && (<span className="layout-edit-badge" data-tone="brand"><Trans>New</Trans></span>)}
     </>
   )
@@ -931,7 +931,7 @@ function LayoutFrame({
           <button type="button" className="layout-frame-grip" aria-label={t`Move ${label}`} aria-keyshortcuts="ArrowUp ArrowDown" onKeyDown={onGripKey}>
             <IconGripVertical />
           </button>
-          {SectionIcon && (<span className="layout-frame-icon" aria-hidden> <SectionIcon size={16} /> </span>)}
+          {SectionIcon && (<span className="layout-frame-icon" aria-hidden><SectionIcon size={16} /></span>)}
           <span className="layout-frame-name">{label}</span>
           <Badges section={section} isNew={isNew} unavailable={unavailable} />
           {summary && <span className="layout-frame-summary">{summary}</span>}
@@ -973,8 +973,8 @@ function LayoutFrame({
             }}
           >
             <div className="layout-settings-head">
-              {SectionIcon && (<span className="layout-frame-icon" aria-hidden> <SectionIcon size={16} /> </span>)}
-              <span id={titleId} className="layout-settings-title" tabIndex={-1} data-autofocus> {label} </span>
+              {SectionIcon && (<span className="layout-frame-icon" aria-hidden><SectionIcon size={16} /></span>)}
+              <span id={titleId} className="layout-settings-title" tabIndex={-1} data-autofocus>{label}</span>
               <ActionIcon variant="subtle" color="var(--ink-2)" aria-label={t`Close`} onClick={closeToButton}><IconX /></ActionIcon>
             </div>
             {renderSettings()}
@@ -986,7 +986,7 @@ function LayoutFrame({
 }
 
 function RailInserter({ onAdd }: { onAdd: () => void }) {
-  return <div className="layout-insert"> <button type="button" className="layout-insert-button" onClick={onAdd}><IconPlus /><Trans>Add a rail here</Trans></button> </div>
+  return <div className="layout-insert"><button type="button" className="layout-insert-button" onClick={onAdd}><IconPlus /><Trans>Add a rail here</Trans></button></div>
 }
 
 export function LayoutEditLoading({ failed, onExit }: { failed?: boolean; onExit: () => void }) {

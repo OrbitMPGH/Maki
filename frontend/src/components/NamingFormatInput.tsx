@@ -17,14 +17,14 @@ export function NamingFormatInput({ label, labelExtra, description, placeholder,
   return (
     <>
       <TextInput
-        ref={input} label={ labelExtra ? (<> {label} {labelExtra} </>) : (label) } description={description} placeholder={placeholder} value={value}
+        ref={input} label={ labelExtra ? (<>{label} {labelExtra}</>) : (label) } description={description} placeholder={placeholder} value={value}
         error={error} spellCheck={false} styles={{ input: { fontFamily: 'var(--mantine-font-family-monospace)' } }}
         onChange={onVal(onChange)} onBlur={onCommit} rightSectionPointerEvents="all"
         rightSection={ <ActionIcon variant="light" aria-label={t`${label} tokens`} onClick={() => setPickerOpen(true)}><IconHelp /></ActionIcon>}
       />
       {(example || examplePending) && !error && (<Muted mt={4}>{example ? <Trans>Example: {example}</Trans> : '\u00a0'}</Muted>)}
       {examples && examples.length > 0 && !error && (
-        <Stack gap={2} mt={4}>{examples.map((item) => (<Muted key={item.label}> {item.label}: {item.value} </Muted>))}</Stack>
+        <Stack gap={2} mt={4}>{examples.map((item) => (<Muted key={item.label}>{item.label}: {item.value}</Muted>))}</Stack>
       )}
       <NamingTokenModal opened={pickerOpen} mode={mode} onClose={() => { setPickerOpen(false); onCommit() }} format={value} onChange={onChange} />
     </>

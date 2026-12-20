@@ -181,7 +181,7 @@ export function QueuePauseBanner({ canManage }: { canManage: boolean }) {
       <Stack gap="xs">
         {lines.map((line) => (
           <Group key={line.key} justify="space-between" wrap="nowrap">
-            <Text size="sm" fw={600} style={{ overflowWrap: 'anywhere' }}> {line.text} </Text>
+            <Text size="sm" fw={600} style={{ overflowWrap: 'anywhere' }}>{line.text}</Text>
             {canManage && line.resume && (
               <Button size="compact-sm" variant="light" leftSection={<IconPlayerPlay />} loading={line.pending} onClick={line.resume}><Trans>Resume</Trans></Button>
             )}

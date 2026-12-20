@@ -89,7 +89,7 @@ export function ConditionFieldPage({ page, groups, fields, pages, onChange }:  {
   return (
     <div>
       <DrillBack ref={pages.backRef} title={title} onBack={pages.back} />
-      <div className="drill-scroll"> <DrillChoices label={title} value={current} options={options} onPick={pick} /> </div>
+      <div className="drill-scroll"><DrillChoices label={title} value={current} options={options} onPick={pick} /></div>
     </div>
   )
 }

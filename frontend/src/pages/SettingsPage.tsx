@@ -37,7 +37,7 @@ const SettingsEntrySection = memo(function SettingsEntrySection({ entry }: { ent
     <Suspense
       fallback={
         <section className="settings-section" aria-busy="true">
-          <div className="settings-section-head"> <h2 className="settings-section-title">{renderLabel(entry.title)}</h2> </div>
+          <div className="settings-section-head"><h2 className="settings-section-title">{renderLabel(entry.title)}</h2></div>
           <Skeleton h={140} radius="md" />
         </section>
       }
@@ -70,7 +70,7 @@ function NewSettingFocus({ nested, children }: { nested: SettingsEntry[]; childr
         New in here: {names}.
       </Trans>
     ) : undefined
-  return <div className="new-setting-focus"> <SettingsFocusContext value={{ note }}>{children}</SettingsFocusContext> </div>
+  return <div className="new-setting-focus"><SettingsFocusContext value={{ note }}>{children}</SettingsFocusContext></div>
 }
 
 function NewSettingHome({ card, jumpTo }: { card: SettingsEntry; jumpTo: SettingsEntry }) {

@@ -145,7 +145,7 @@ function NavLinks({ sections, onNavigate, badges }:  { sections: ReturnType<type
               <Link key={item.path} to={item.path} className="nav-link" data-active={active} aria-current={current ? 'page' : active ? 'true' : undefined} onClick={onNavigate}>
                 <item.icon size={18} className="nav-icon" />
                 {_(item.label)}
-                {count > 0 && (<span className="nav-count tnum" data-tone={badge?.tone}> {count > 99 ? '99+' : count} </span>)}
+                {count > 0 && (<span className="nav-count tnum" data-tone={badge?.tone}>{count > 99 ? '99+' : count}</span>)}
               </Link>
             )
           })}
@@ -155,7 +155,7 @@ function NavLinks({ sections, onNavigate, badges }:  { sections: ReturnType<type
   )
 }
 
-function App() { return <AuthProvider> <NavHistoryProvider> <ScrollMemory /> <AuthGate /> <TipLayer /> </NavHistoryProvider> </AuthProvider> }
+function App() { return <AuthProvider><NavHistoryProvider><ScrollMemory /> <AuthGate /> <TipLayer /></NavHistoryProvider></AuthProvider> }
 
 function AuthGate() {
   const { pathname } = useLocation()
@@ -171,7 +171,7 @@ function AuthGate() {
       <DocumentTitle />
       <MetadataGate>
         {pathname.startsWith('/read/') ? (
-          <RouteErrorBoundary><Suspense fallback={<RouteFallback />}> <Routes> <Route path="/read/:chapterId" element={<ReaderPage />} /> </Routes> </Suspense></RouteErrorBoundary>
+          <RouteErrorBoundary><Suspense fallback={<RouteFallback />}><Routes><Route path="/read/:chapterId" element={<ReaderPage />} /></Routes></Suspense></RouteErrorBoundary>
         ) : (<AppShellRoutes />)}
       </MetadataGate>
     </DocumentTitleProvider>
@@ -373,8 +373,8 @@ function AppShellRoutes() {
             )}
           </Group>
           <Group gap={4} wrap="nowrap" className="app-header-actions">
-            {navCollapsed && (<Box visibleFrom="sm" className="app-header-search"> <CommandPaletteTrigger onOpen={openPalette} /> </Box>)}
-            <Box hiddenFrom={navCollapsed ? 'sm' : undefined}> <CommandPaletteTrigger onOpen={openPalette} variant="icon" /> </Box>
+            {navCollapsed && (<Box visibleFrom="sm" className="app-header-search"><CommandPaletteTrigger onOpen={openPalette} /></Box>)}
+            <Box hiddenFrom={navCollapsed ? 'sm' : undefined}><CommandPaletteTrigger onOpen={openPalette} variant="icon" /></Box>
             <ActivityButton />
             <NotificationBell />
           </Group>
@@ -394,7 +394,7 @@ function AppShellRoutes() {
             </SubtleIcon>
           </Tooltip>
         </Group>
-        {!navCollapsed && (<Box visibleFrom="sm"> <CommandPaletteTrigger onOpen={openPalette} /> </Box>)}
+        {!navCollapsed && (<Box visibleFrom="sm"><CommandPaletteTrigger onOpen={openPalette} /></Box>)}
         <AppShell.Section grow ref={navViewportRef} mt={{ base: 8, sm: 14 }} className="nav-scroll" onScroll={updateNavMore} data-fade-end={navMore || undefined}>
           <NavLinks sections={sections} onNavigate={close} badges={{ '/requests': { count: pendingRequests?.count ?? 0 }, '/health': { count: healthIssues, tone: healthTone } }} />
         </AppShell.Section>
@@ -412,14 +412,14 @@ function AppShellRoutes() {
         <RouteErrorBoundary>
           <Suspense fallback={<RouteFallback />}>
             <KeptPages homeEnabled={homeEnabled} Home={HomePage} Library={LibraryPage} Discover={DiscoverPage} />
-            <Routes> {routes.map(([path, render]) => (<Route key={path} path={path} element={render()} />))} </Routes>
+            <Routes>{routes.map(([path, render]) => (<Route key={path} path={path} element={render()} />))}</Routes>
           </Suspense>
         </RouteErrorBoundary>
       </AppShell.Main>
       <LazyOverlay open={paletteOpened} onFailed={() => { CommandPaletteModal.reset(); closePalette() }}>
         {(committed) => <CommandPaletteModal navItems={allItems} opened={committed && paletteOpened} onClose={closePalette} />}
       </LazyOverlay>
-      {isAdmin && wizardWanted && (<LazyBoundary onError={SetupWizard.reset}> <Suspense fallback={null}><SetupWizard /></Suspense> </LazyBoundary>)}
+      {isAdmin && wizardWanted && (<LazyBoundary onError={SetupWizard.reset}><Suspense fallback={null}><SetupWizard /></Suspense></LazyBoundary>)}
       {setup?.completed && langAnnounced && <Suspense fallback={null}><LanguageAnnouncementModal /></Suspense>}
       {setup?.completed && appearanceAnnounced && <Suspense fallback={null}><AppearanceAnnouncementModal /></Suspense>}
       {isAdmin && <MetadataDumpProgress quiet={!setup?.completed} />}

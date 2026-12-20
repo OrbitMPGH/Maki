@@ -11,7 +11,7 @@ const DetailSetter = createContext<((detail: string | null) => void) | null>(nul
 
 export function DocumentTitleProvider({ children }: { children: ReactNode }) {
   const [detail, setDetail] = useState<string | null>(null)
-  return <DetailSetter value={setDetail}> <DetailValue value={detail}>{children}</DetailValue> </DetailSetter>
+  return <DetailSetter value={setDetail}><DetailValue value={detail}>{children}</DetailValue></DetailSetter>
 }
 
 export function useDocumentTitle(detail: string | null | undefined) {

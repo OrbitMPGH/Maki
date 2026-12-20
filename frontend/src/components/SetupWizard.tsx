@@ -147,7 +147,7 @@ function LibraryStep() {
             <DefBtn onClick={() => setBrowsing(true)}><Trans>Browse</Trans></DefBtn>
             <Button onClick={add} loading={addFolder.isPending} disabled={!newPath.trim()}><Trans>Add folder</Trans></Button>
           </div>
-          {addFolder.error && (<Note tone="danger" role="alert"> {errorText(addFolder.error)} </Note>)}
+          {addFolder.error && (<Note tone="danger" role="alert">{errorText(addFolder.error)}</Note>)}
         </SetupPanel>
       </section>
       <FolderBrowserModal
@@ -341,7 +341,7 @@ function ServiceRow({ service }: { service: ServiceSpec }) {
 
 function ConnectionsStep() {
   const services = useServices()
-  return <div className="setup-panel setup-services"> {services.map((s) => (<ServiceRow key={s.name} service={s} />))} </div>
+  return <div className="setup-panel setup-services">{services.map((s) => (<ServiceRow key={s.name} service={s} />))}</div>
 }
 
 function SummaryLine({ tone, children, action }: { tone: Tone; children: ReactNode; action?: ReactNode }) {
@@ -439,7 +439,7 @@ function GuideRail({ steps, active, visited, onSelect }:  { steps: StepMeta[]; a
   return (
     <aside className="setup-rail">
       <div className="setup-rail-brand">
-        <span className="brand-mark setup-brand-mark"> <IconBrandMark /> </span>
+        <span className="brand-mark setup-brand-mark"><IconBrandMark /></span>
         <div><Text className="setup-rail-wordmark">Maki</Text><Text className="setup-rail-caption"><Trans>Setup</Trans></Text></div>
       </div>
       <nav aria-label={t`Setup steps`}>
@@ -535,7 +535,7 @@ function SetupGuide() {
             </div>
             <div className="setup-stage" ref={stageRef}>
               <div className="setup-stage-inner" key={step.id} data-direction={direction}>
-                <h2 className="setup-title" ref={titleRef} tabIndex={-1}> {step.title} </h2>
+                <h2 className="setup-title" ref={titleRef} tabIndex={-1}>{step.title}</h2>
                 {step.lead && <Text className="setup-lead">{step.lead}</Text>}
                 <div className="setup-content">
                   {step.id === 'welcome' && <WelcomeStep />}

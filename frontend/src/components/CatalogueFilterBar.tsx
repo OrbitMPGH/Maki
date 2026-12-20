@@ -170,7 +170,7 @@ function FilterButton({ slot, opened, onOpen, onClose }: { slot: FilterSlot; ope
       trigger={(ref) => (
         <UnstyledButton ref={ref} className="filter-bar-button" data-slot={set ? `${slot.id}:set` : slot.id} data-active={set || undefined} data-open={opened || undefined} aria-expanded={opened} onClick={() => (opened ? onClose() : onOpen())}>
           {set && slot.thumb ? slot.thumb : <SlotIcon size={16} aria-hidden className="filter-bar-button-icon" />}
-          {set ? <span className="filter-bar-button-value"><VisuallyHidden>{slot.label}: </VisuallyHidden>{slot.value}</span> : <span>{slot.label}</span>}
+          {set ? <span className="filter-bar-button-value"><VisuallyHidden>{slot.label}:</VisuallyHidden>{slot.value}</span> : <span>{slot.label}</span>}
           <IconChevronDown aria-hidden className="filter-bar-button-chevron" />
         </UnstyledButton>
       )}
@@ -208,7 +208,7 @@ function AddFilterButton({ slots, opened, onOpen, onClose }: { slots: FilterSlot
         {current ? (
           <div>
             {!termPage && <DrillBack ref={drill.backRef} title={current.title ?? current.label} onBack={drill.back} />}
-            <div className="filter-bar-pop-body"> <TermPageNest.Provider value={setTermPage}>{current.editor}</TermPageNest.Provider> </div>
+            <div className="filter-bar-pop-body"><TermPageNest.Provider value={setTermPage}>{current.editor}</TermPageNest.Provider></div>
           </div>
         ) : (
           <div className="filter-bar-drill-rows">
@@ -307,13 +307,13 @@ function TermsValue({ rules, renderGenre }: { rules: CatalogueRule[]; renderGenr
     const level = levelOf(term)
     const spoken = [level === 'any' ? null : levels[level], term.subtags ? t`with subtags` : null].filter(Boolean).join(', ')
     return (
-      <><TierDot level={level} />{term.subtags && <IconSitemap size={12} aria-hidden className="filter-bar-term-mark" />} {spoken && <VisuallyHidden> ({spoken})</VisuallyHidden>}</>
+      <><TierDot level={level} />{term.subtags && <IconSitemap size={12} aria-hidden className="filter-bar-term-mark" />} {spoken && <VisuallyHidden>({spoken})</VisuallyHidden>}</>
     )
   }
   const excluded = dropped.map((d) => label(d.term)).join(', ')
   return (
     <>
-      {kept.map(({ term, any }, i) => (<span key={`in:${term.kind}:${term.name}`} className="filter-bar-term"> {i > 0 && (any ? ' / ' : ', ')}{label(term)}{marks(term)} </span>))}
+      {kept.map(({ term, any }, i) => (<span key={`in:${term.kind}:${term.name}`} className="filter-bar-term">{i > 0 && (any ? ' / ' : ', ')}{label(term)}{marks(term)}</span>))}
       {dropped.length > 0 && (
         <span>
           <span aria-hidden>

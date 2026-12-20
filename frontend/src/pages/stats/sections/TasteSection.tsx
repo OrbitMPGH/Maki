@@ -233,7 +233,7 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
       <Panel p="md">
         <PanelTitle icon={IconTags}><Trans>Tags that keep showing up</Trans></PanelTitle>
         {!activity ? (<ChartSkeleton h={80} />) : activity.topTags.length === 0 ? (<EmptyState compact mood="asleep" title={t`No tag data yet`} />) : (
-          <TagChips>{activity.topTags.map((tag) => (<TagChip key={tag.name} active={tagTiers.get(tag.name) === 'filled'}> {tag.name} </TagChip>))}</TagChips>
+          <TagChips>{activity.topTags.map((tag) => (<TagChip key={tag.name} active={tagTiers.get(tag.name) === 'filled'}>{tag.name}</TagChip>))}</TagChips>
         )}
       </Panel>
     </>

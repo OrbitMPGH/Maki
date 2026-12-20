@@ -149,13 +149,13 @@ export function AnimeSignalsSection({ onOpenList }: { onOpenList: () => void }) 
               pending={setStrength.isPending} onChange={(next) => void changeStrength(next)}
             />
             <Group gap="xs">
-              <Hint> <AnimeSignalsStatusLine data={data} /> </Hint>
+              <Hint><AnimeSignalsStatusLine data={data} /></Hint>
               <Button size="xs" variant="subtle" onClick={onOpenList}><Plural value={total} one="Show all #" other="Show all #" /></Button>
             </Group>
           </Group>
         )}
         {data.enabled && !noTracker && data.pull && data.pull.length > 0 && <AnimePull pull={data.pull} />}
-        {data.enabled && !noTracker && preview.length > 0 && (<Stack gap={0}> {preview.map((entry) => (<AnimeSignalRow key={entry.key} entry={entry} />))} </Stack>)}
+        {data.enabled && !noTracker && preview.length > 0 && (<Stack gap={0}>{preview.map((entry) => (<AnimeSignalRow key={entry.key} entry={entry} />))}</Stack>)}
       </Stack>
     </Panel>
   )
@@ -195,7 +195,7 @@ function AnimePull({ pull }: { pull: AnimeGenrePull[] }) {
               <i data-kind="read" style={{ left: `${row.read * 100}%` }} />
               <i data-kind="anime" style={{ left: `${row.anime * 100}%` }} />
             </span>
-            <span className="taste-pull-values tnum"> <span data-kind="read">{read}</span> <span data-kind="anime">{anime}</span> </span>
+            <span className="taste-pull-values tnum"><span data-kind="read">{read}</span> <span data-kind="anime">{anime}</span></span>
           </div>
         )
       })}
@@ -217,7 +217,7 @@ function AnimeSignalStrengthControl({ value, topSeedWeight, pending, onChange }:
     }
   })()
   const topSeed = topSeedWeight !== undefined ? formatFixedDecimal(topSeedWeight, 2) : ''
-  const tooltipLabel = (<> {hint} {topSeedWeight !== undefined && (<>{' '}<Trans>A 10/10 anime seeds at {topSeed}, against 1.00 for an unrated book on your shelf.</Trans></>)} </>)
+  const tooltipLabel = (<>{hint} {topSeedWeight !== undefined && (<>{' '}<Trans>A 10/10 anime seeds at {topSeed}, against 1.00 for an unrated book on your shelf.</Trans></>)}</>)
   return (
     <Group gap="sm" wrap="wrap" align="center">
       <Text size="xs" fw={500}><Trans>How much they count</Trans></Text>
@@ -293,9 +293,9 @@ export function AnimeSignalRow({ entry }: { entry: AnimeSignalEntry }) {
           />
         </Muted>
       </div>
-      <div className="signals-col signals-col-services"><Muted> <MetaList inline items={entry.services.map(labelFor)} /> </Muted></div>
+      <div className="signals-col signals-col-services"><Muted><MetaList inline items={entry.services.map(labelFor)} /></Muted></div>
       <Text size="sm" c="var(--ink-2)" className="tnum signals-col signals-col-score">{score !== null ? (<ScoreInlineMark text={score} />) : statusLabel}</Text>
-      <div className="signals-col signals-col-role"> <SignalStatus {...role} /> </div>
+      <div className="signals-col signals-col-role"><SignalStatus {...role} /></div>
       <div className="signals-col signals-col-action">
         {showExclude && entry.supersededBy === 'ignored' && (
           <Button size="xs" variant="subtle" loading={signal.isPending} onClick={() => void setExcluded(false)}><Trans>Include</Trans></Button>

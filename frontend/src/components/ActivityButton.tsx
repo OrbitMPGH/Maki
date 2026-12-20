@@ -133,14 +133,14 @@ function ActivityRow({ item, held, onOpen }:  { item: QueueItemDto; held: 'pause
       <Group gap="xs" wrap="nowrap" align="flex-start">
         <Thumb src={item.seriesCoverUrl} size="sm" data-series-cover={item.seriesId} style={{ marginTop: 2 }} />
         <Stack gap={2} style={{ minWidth: 0, flex: 1 }}>
-          <Text className="series-title"> {item.seriesTitle} </Text>
-          <Hint lineClamp={1}> <MetaList inline items={[queueItemLabel(item), source]} /> </Hint>
+          <Text className="series-title">{item.seriesTitle}</Text>
+          <Hint lineClamp={1}><MetaList inline items={[queueItemLabel(item), source]} /></Hint>
           {working && item.pagesTotal > 0 ? (
             <Group gap="xs" wrap="nowrap">
               <Progress value={(item.pagesDone / item.pagesTotal) * 100} style={{ flex: 1 }} animated={item.status === 'Downloading'} aria-label={t`Download progress`} />
-              <Text fz="var(--type-micro)" lh={1.5} c="var(--ink-3)" className="tnum"> {item.pagesDone}/{item.pagesTotal} </Text>
+              <Text fz="var(--type-micro)" lh={1.5} c="var(--ink-3)" className="tnum">{item.pagesDone}/{item.pagesTotal}</Text>
             </Group>
-          ) : (<Text fz="var(--type-micro)" lh={1.5} c={needsImportReview(item.status) ? 'var(--warn)' : 'var(--ink-4)'}> {status} </Text>)}
+          ) : (<Text fz="var(--type-micro)" lh={1.5} c={needsImportReview(item.status) ? 'var(--warn)' : 'var(--ink-4)'}>{status}</Text>)}
         </Stack>
       </Group>
     </UnstyledButton>

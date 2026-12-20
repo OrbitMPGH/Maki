@@ -118,7 +118,7 @@ export function TastePortrait({ view, onView, insights, profile, canRecommend, o
             <span><b className="tnum">{formatNumber(summary.ratedSources)}</b> <Trans>rated</Trans></span>
             <Tooltip label={t`${pushingDown} pushing similar titles down`}>
               <span tabIndex={0}>
-                <b className="tnum taste-portrait-thumb" data-tone="up"> <IconThumbUp size="0.8em" aria-hidden /> {formatNumber(liked)} </b>{' '}
+                <b className="tnum taste-portrait-thumb" data-tone="up"><IconThumbUp size="0.8em" aria-hidden /> {formatNumber(liked)}</b>{' '}
                 <b className="tnum taste-portrait-thumb" data-tone="down"><IconThumbDown size="0.8em" aria-hidden />{formatNumber(disliked)}</b>{' '}
                 <Trans>thumbs</Trans>
               </span>

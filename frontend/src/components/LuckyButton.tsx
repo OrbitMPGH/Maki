@@ -13,7 +13,7 @@ const FLIP_STEPS = [50, 60, 70, 90, 120, 160, 220, 280]
 const HOLD_MS = 350
 
 export function DiceIcon({ size = 18, spinRef }: { size?: number; spinRef?: Ref<HTMLSpanElement> }) {
-  return <span ref={spinRef} className="lucky-dice"> <IconDice5 size={size} /> </span>
+  return <span ref={spinRef} className="lucky-dice"><IconDice5 size={size} /></span>
 }
 
 function flipSequence(pool: LuckyCandidate[], winner: LuckyCandidate): LuckyCandidate[] {

@@ -106,9 +106,9 @@ export function EditMetadataModal({ opened, onClose, series }:  { opened: boolea
       </Button>
     ) : null
   const fieldLabel = (field: MetadataField, label: ReactNode) => (
-    <Group gap={6} wrap="nowrap" component="span" style={{ display: 'inline-flex' }}> {label} {locked(field) && <MetadataLock label />} </Group>
+    <Group gap={6} wrap="nowrap" component="span" style={{ display: 'inline-flex' }}>{label} {locked(field) && <MetadataLock label />}</Group>
   )
-  const row = (field: EditableField, input: ReactNode) => (<Stack gap={2}> {input} {locked(field) && <Group justify="flex-end">{resetButton(field)}</Group>} </Stack>)
+  const row = (field: EditableField, input: ReactNode) => (<Stack gap={2}>{input} {locked(field) && <Group justify="flex-end">{resetButton(field)}</Group>}</Stack>)
   return (
     <FormModal opened={opened} onClose={close} size={MODAL_SIZE.default} title={<Trans>Edit metadata</Trans>} description={<Trans>Values you set here win over the provider until you reset them.</Trans>} gap="xs">
       <ModalNote tone="info"><Trans>A field you save is locked, so metadata refreshes leave it alone. It applies to everyone who can see this series.</Trans></ModalNote>

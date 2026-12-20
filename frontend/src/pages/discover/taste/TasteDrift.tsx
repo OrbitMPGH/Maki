@@ -26,9 +26,9 @@ function Quarter({ point }: { point: TasteDriftPoint }) {
   const examples = point.examples?.length ? point.examples : point.example ? [point.example] : []
   return (
     <Panel className="taste-quarter">
-      <div className="taste-quarter-head"><span className="taste-quarter-name tnum">{point.bucket}</span><Muted span className="tnum"> {count} </Muted></div>
+      <div className="taste-quarter-head"><span className="taste-quarter-name tnum">{point.bucket}</span><Muted span className="tnum">{count}</Muted></div>
       {point.distinctiveTags.length > 0 && (
-        <div className="taste-quarter-tags">{point.distinctiveTags.slice(0, TAGS).map((tag) => (<TagChip key={tag} dot="var(--neutral)" size="sm"> {tag} </TagChip>))}</div>
+        <div className="taste-quarter-tags">{point.distinctiveTags.slice(0, TAGS).map((tag) => (<TagChip key={tag} dot="var(--neutral)" size="sm">{tag}</TagChip>))}</div>
       )}
       <div className="taste-quarter-covers">
         {examples.map((m) => (
@@ -76,7 +76,7 @@ export function TasteDrift({ drift }: { drift: TasteDriftPoint[] }) {
       })}
       {upcoming && (
         <>
-          <div className="taste-quarter-link taste-quarter-link-next" aria-hidden> <span className="taste-quarter-line" /> </div>
+          <div className="taste-quarter-link taste-quarter-link-next" aria-hidden><span className="taste-quarter-line" /></div>
           <div className="taste-quarter-item taste-quarter-next" aria-hidden>
             <span className="taste-quarter-name tnum">{upcoming}</span>
             <Muted><Trans>Fills in as you read.</Trans></Muted>

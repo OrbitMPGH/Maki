@@ -85,7 +85,7 @@ function ChapterStage({ series, onBack, onPick }:  { series: SeriesDto; onBack: 
     <Stack gap="sm">
       <Group gap="xs" wrap="nowrap">
         <Button variant="subtle" color="var(--neutral)" size="xs" leftSection={<IconArrowLeft />} onClick={onBack}><Trans>Back</Trans></Button>
-        <Text fw={600} truncate="end"> {series.displayTitle} </Text>
+        <Text fw={600} truncate="end">{series.displayTitle}</Text>
       </Group>
       <ListState
         query={chaptersQuery} count={files.length} skeleton={<SkeletonRows rows={4} height={36} gap={2} />} errorTitle={t`Couldn't load this series' chapters`}
@@ -96,7 +96,7 @@ function ChapterStage({ series, onBack, onPick }:  { series: SeriesDto; onBack: 
             {files.map(({ file, pages, format }) => (
               <Button
                 key={file.fileId} variant="subtle" color="var(--neutral)" justify="space-between" fullWidth onClick={() => onPick(file)}
-                rightSection={ <Hint> <FileMeta pages={pages} format={format} /> </Hint> }
+                rightSection={ <Hint><FileMeta pages={pages} format={format} /></Hint> }
               >
                 {file.label}
               </Button>
@@ -127,7 +127,7 @@ function PageStage({ file, onBack, onCancel, onPick }:  { file: PickedFile; onBa
     <Stack gap="sm">
       <Group gap="xs" wrap="nowrap">
         <Button variant="subtle" color="var(--neutral)" size="xs" leftSection={<IconArrowLeft />} onClick={onBack}><Trans>Back</Trans></Button>
-        <Text fw={600} truncate="end"> {file.label} </Text>
+        <Text fw={600} truncate="end">{file.label}</Text>
       </Group>
       {isLoading && <DelayedLoader py={16} size="sm" />}
       {isError && (<Callout tone="danger" role="alert"><Trans>Maki can only preview pages from CBZ and ZIP files, and could not open this one.</Trans></Callout>)}

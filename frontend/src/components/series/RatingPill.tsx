@@ -55,7 +55,7 @@ function PillText({ value, soFar, preview }: { value: number | null; soFar: bool
 function Dashes({ value }: { value: number | null }) {
   return (
     <span className="rating-pill-bar" aria-hidden>
-      {SCORES.map((n) => (<span key={n} style={{ '--i': n - 1 } as CSSProperties}> <i style={{ width: `${fillOf(value, n) * 100}%` }} /> </span>))}
+      {SCORES.map((n) => (<span key={n} style={{ '--i': n - 1 } as CSSProperties}><i style={{ width: `${fillOf(value, n) * 100}%` }} /></span>))}
     </span>
   )
 }

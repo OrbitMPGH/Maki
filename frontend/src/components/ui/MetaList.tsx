@@ -6,5 +6,5 @@ export function MetaList({ items, inline, className, style }:  { items: ReactNod
   const classes = [inline ? 'meta-list meta-list-inline' : 'meta-list', className].filter(Boolean).join(' ')
   const Item = inline ? 'span' : 'li'
   const children = Children.map(shown, (item, i) => (<Item key={isValidElement(item) && item.key != null ? item.key : i}>{item}</Item>))
-  return inline ? (<span className={classes} style={style}> {children} </span>) : (<ul className={classes} style={style}> {children} </ul>)
+  return inline ? (<span className={classes} style={style}>{children}</span>) : (<ul className={classes} style={style}>{children}</ul>)
 }

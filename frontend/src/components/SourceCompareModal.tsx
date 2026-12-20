@@ -280,7 +280,7 @@ export function SourceCompareModal({ seriesId, opened, onClose, mode = 'compare'
               )}
               disabled={currentQuality.currentScore == null} maw={260}
             >
-              <Hint fw={500}> {currentQualityLine} </Hint>
+              <Hint fw={500}>{currentQualityLine}</Hint>
             </Tooltip>
           )}
           <Group justify="space-between" wrap="wrap" gap="sm">
@@ -427,10 +427,10 @@ export function SourceCompareModal({ seriesId, opened, onClose, mode = 'compare'
                           )}
                           <Tooltip label={scoreBreakdown(quality)} maw={260}><Hint><Trans>Score {score}</Trans></Hint></Tooltip>
                           {pick &&
-                            (quality.isUpgrade ? (<Badge size="sm" variant="light" color="var(--ok)"><Trans>Upgrade</Trans></Badge>) : (quality.reason && (<Hint> {upgradeReasonLabel(renderLabel, quality.reason)} </Hint>)))}
+                            (quality.isUpgrade ? (<Badge size="sm" variant="light" color="var(--ok)"><Trans>Upgrade</Trans></Badge>) : (quality.reason && (<Hint>{upgradeReasonLabel(renderLabel, quality.reason)}</Hint>)))}
                         </Group>
                       )}
-                      {quality && quality.matchedFormats.length > 0 && (<Hint mb={4} truncate> {quality.matchedFormats.join(', ')} </Hint>)}
+                      {quality && quality.matchedFormats.length > 0 && (<Hint mb={4} truncate>{quality.matchedFormats.join(', ')}</Hint>)}
                       {panel.status === 'ready' && panel.pages.some((x) => x !== null) && (
                         <Tooltip label={t`Total bytes across the pages shown. Bigger is not always better.`} maw={280}>
                           <Hint mb={6}><Trans>{weight} total</Trans></Hint>
@@ -511,7 +511,7 @@ export function SourceCompareModal({ seriesId, opened, onClose, mode = 'compare'
                   >
                     <IconChevronLeft />
                   </ActionIcon>
-                  <Text size="sm" fw={500} miw={110} ta="center"> {zoomName} </Text>
+                  <Text size="sm" fw={500} miw={110} ta="center">{zoomName}</Text>
                   <ActionIcon
                     variant="subtle" size="sm" data-disabled={zoomRank < 0 || zoomRank >= zoomRow.length - 1 || undefined}
                     aria-disabled={zoomRank < 0 || zoomRank >= zoomRow.length - 1 || undefined} onClick={() => zoomStep('source', 1)} aria-label={t`Next source`}

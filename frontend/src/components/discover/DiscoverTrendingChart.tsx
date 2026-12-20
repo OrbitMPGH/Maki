@@ -36,7 +36,7 @@ export function DiscoverTrendingChart({ items, seriesIdFor, onOpen }:  { items: 
           {cover ? (<img {...fadeInImage} src={cover} alt="" loading="lazy" decoding="async" />) : (<span className="discover-chart-blank" />)}
         </button>
         <div className="discover-chart-first-copy">
-          <button type="button" className="discover-chart-first-title" onClick={() => onOpen(first, source)}> {first.title} </button>
+          <button type="button" className="discover-chart-first-title" onClick={() => onOpen(first, source)}>{first.title}</button>
           <ChartFacts item={first} />
           <Climb value={first.climb} long />
           {synopsis && <p className="discover-chart-synopsis">{synopsis}</p>}
@@ -56,7 +56,7 @@ export function DiscoverTrendingChart({ items, seriesIdFor, onOpen }:  { items: 
           return (
             <li key={item.providerId}>
               <button type="button" className="discover-chart-row" onClick={() => onOpen(item, source)}>
-                <span className="discover-chart-row-rank tnum" aria-hidden> {i + 2} </span>
+                <span className="discover-chart-row-rank tnum" aria-hidden>{i + 2}</span>
                 {coverProps ? (<FadeCover {...coverProps} thumbHash={item.thumbHash} className="discover-chart-row-cover" loading="lazy" decoding="async" />) : (<span className="discover-chart-blank" />)}
                 <span className="discover-chart-row-copy"><span className="discover-chart-row-title">{item.title}</span><ChartFacts item={item} /><Climb value={item.climb} /></span>
               </button>
@@ -83,5 +83,5 @@ function ChartFacts({ item }: { item: RecommendationItem }) {
 function Climb({ value, long }: { value?: number | null; long?: boolean }) {
   if (value == null) return null
   const places = formatNumber(value)
-  return <span className="discover-chart-climb tnum"> <IconArrowUp size={12} /> {long ? <Plural value={value} one="# place this month" other="# places this month" /> : places} </span>
+  return <span className="discover-chart-climb tnum"><IconArrowUp size={12} /> {long ? <Plural value={value} one="# place this month" other="# places this month" /> : places}</span>
 }

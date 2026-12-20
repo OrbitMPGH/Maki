@@ -145,14 +145,14 @@ function TagDot({ color }: { color: string }) { return <i className="tag-dot" st
 function useTagOptions() { const { data: tags } = useTags(); return useMemo(() => (tags ?? []).map((tag) => ({ value: String(tag.id), label: tag.label })), [tags]) }
 
 function TagScope({ tagIds, tags }: { tagIds: number[]; tags: TagDto[] | undefined }) {
-  if (tagIds.length === 0) { return <Muted><Trans>All series</Trans> </Muted> }
+  if (tagIds.length === 0) { return <Muted><Trans>All series</Trans></Muted> }
   const byId = new Map((tags ?? []).map((tag) => [tag.id, tag]))
   return (
     <TagChips>
       {tagIds.map((id) => {
         const tag = byId.get(id)
         if (!tag) return null
-        return <TagChip key={id} size="sm" dot={`var(--mantine-color-${tag.color}-6)`}> {tag.label} </TagChip>
+        return <TagChip key={id} size="sm" dot={`var(--mantine-color-${tag.color}-6)`}>{tag.label}</TagChip>
       })}
     </TagChips>
   )
@@ -188,7 +188,7 @@ function ConfigField({ type, field, value, onChange }:  { type: NotificationType
 
 function TypeIcon({ type }: { type: NotificationType }) {
   const { icon: Icon, color } = typeStyle(type)
-  return <span style={{ color, display: 'inline-flex' }}> <Icon size={16} /> </span>
+  return <span style={{ color, display: 'inline-flex' }}><Icon size={16} /></span>
 }
 
 function ConnectionRowsSkeleton() {
@@ -208,7 +208,7 @@ function ConnectionRowsSkeleton() {
 function TypeBadge({ type }: { type: NotificationType }) {
   const renderLabel = useLabel()
   const { icon: Icon, color } = typeStyle(type)
-  return <Badge size="sm" variant="light" color={color} leftSection={<Icon size={12} />}> {renderLabel(typeLabel(type))} </Badge>
+  return <Badge size="sm" variant="light" color={color} leftSection={<Icon size={12} />}>{renderLabel(typeLabel(type))}</Badge>
 }
 
 export function NotificationsSection() {
@@ -279,7 +279,7 @@ export function NotificationsSection() {
           {connections.map((n) => (
             <SettingsRow
               key={n.id} title={n.name} chips={<TypeBadge type={n.type} />} status={deliveryStatus(n)}
-              summary={ <Group component="span" gap={6} wrap="wrap"> <TagScope tagIds={n.tagIds} tags={tags} /> <DeliveryDetail n={n} /> </Group>}
+              summary={ <Group component="span" gap={6} wrap="wrap"><TagScope tagIds={n.tagIds} tags={tags} /><DeliveryDetail n={n} /></Group>}
               aside={
                 <Group gap="xs" wrap="nowrap">
                   <ActionIcon variant="subtle" onClick={() => openEdit(n)} aria-label={t`Edit connection`}><IconPencil /></ActionIcon>
@@ -330,7 +330,7 @@ export function NotificationsSection() {
             <Text size="sm" fw={600} mt="xs"><Trans>Events</Trans></Text>
             {EVENT_GROUPS.filter((g) => !g.multiUserOnly || !singleUser).map((group) => (
               <Stack key={group.title.id} gap="xs">
-                <Hint fw={600}> {renderLabel(group.title)} </Hint>
+                <Hint fw={600}>{renderLabel(group.title)}</Hint>
                 {group.fields.map((f) => (
                   <Switch
                     key={f.key} label={renderLabel(f.label)} description={f.description ? renderLabel(f.description) : undefined}

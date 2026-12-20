@@ -29,7 +29,7 @@ export function SettingsRowsState({ query, errorTitle, rows = 2, children }:  { 
       </div>
     )
   }
-  if (phase === 'offline') { return <SettingsRowsBlock> <EmptyState compact title={t`Not available offline`} /> </SettingsRowsBlock> }
+  if (phase === 'offline') { return <SettingsRowsBlock><EmptyState compact title={t`Not available offline`} /></SettingsRowsBlock> }
   if (phase === 'error') { return <SettingsRowsBlock><ListError title={errorTitle} error={query.error} onRetry={query.refetch} retrying={query.isFetching} /></SettingsRowsBlock> }
   return children
 }
@@ -42,11 +42,11 @@ export function SettingsRow({ title, chips, status, summary, opened = false, onT
   const expandable = onToggle !== undefined && children !== undefined
   const text = (
     <span className="settings-row-text">
-      <span className="settings-row-line"> <span className="settings-row-title">{title}</span> {chips} </span>
+      <span className="settings-row-line"><span className="settings-row-title">{title}</span> {chips}</span>
       {summary && <span className="settings-row-summary">{summary}</span>}
     </span>
   )
-  const state = status && (<span className="settings-row-status"> <StatusDot tone={status.tone}>{status.label}</StatusDot> </span>)
+  const state = status && (<span className="settings-row-status"><StatusDot tone={status.tone}>{status.label}</StatusDot></span>)
   return (
     <div className="settings-row" data-open={(expandable && opened) || undefined}>
       {expandable ? (
@@ -55,8 +55,8 @@ export function SettingsRow({ title, chips, status, summary, opened = false, onT
           {state}
           <IconChevronDown className="settings-row-chevron" aria-hidden />
         </UnstyledButton>
-      ) : (<div className="settings-row-head"> {text} {state} {aside} </div>)}
-      {expandable && (<Collapse expanded={opened} id={bodyId}> <div className="settings-row-body">{lazy && !opened ? null : children}</div> </Collapse>)}
+      ) : (<div className="settings-row-head">{text} {state} {aside}</div>)}
+      {expandable && (<Collapse expanded={opened} id={bodyId}><div className="settings-row-body">{lazy && !opened ? null : children}</div></Collapse>)}
     </div>
   )
 }

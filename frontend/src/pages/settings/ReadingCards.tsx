@@ -311,7 +311,7 @@ function KavitaReadImportControl() {
       <Stack gap="xs" align="flex-start">
         <Button variant="light" loading={status?.running ?? false} onClick={() => start.mutate()}><Trans>Import read status</Trans></Button>
         {status?.running && (<Hint><Trans>Reading progress from Kavita…</Trans></Hint>)}
-        {!status?.running && status?.error && (<Text size="xs" c="var(--danger)"> {status.error} </Text>)}
+        {!status?.running && status?.error && (<Text size="xs" c="var(--danger)">{status.error}</Text>)}
         {!status?.running && !status?.error && result && <KavitaImportResultSummary result={result} />}
       </Stack>
     </div>

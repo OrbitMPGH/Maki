@@ -219,19 +219,19 @@ function FileRow({ file, skipped, imported, atCutoff, effects, lit, onLit, onTog
   const range = useRangeText(file.chapters)
   let effect
   if (file.chapters.length === 0)
-    effect = (<Text size="xs" c="var(--ink-4)"><Trans>no chapters matched</Trans> </Text>)
+    effect = (<Text size="xs" c="var(--ink-4)"><Trans>no chapters matched</Trans></Text>)
   else if (skipped && atCutoff)
-    effect = (<Badge size="sm" variant="light" color="var(--neutral)"><Trans>At cutoff</Trans> </Badge>)
+    effect = (<Badge size="sm" variant="light" color="var(--neutral)"><Trans>At cutoff</Trans></Badge>)
   else if (skipped) effect = null
   else if (!imported)
-    effect = (<Text size="xs" c="var(--ink-4)"><Trans>nothing new</Trans> </Text>)
+    effect = (<Text size="xs" c="var(--ink-4)"><Trans>nothing new</Trans></Text>)
   else
     effect = (
       <Group gap={10} wrap="nowrap">
         {effects.map(({ state, n }) => (
           <Group key={state} gap={4} wrap="nowrap" title={`${n} ${renderLabel(CELL_LABELS[state])}`}>
             <span className={`relink-swatch ${CELL_CLASS[state]}`} aria-hidden />
-            <Text size="sm" fw={600} c="var(--ink-hi)" className="tnum">{n}<VisuallyHidden> {renderLabel(CELL_LABELS[state])}</VisuallyHidden></Text>
+            <Text size="sm" fw={600} c="var(--ink-hi)" className="tnum">{n}<VisuallyHidden>{renderLabel(CELL_LABELS[state])}</VisuallyHidden></Text>
           </Group>
         ))}
       </Group>

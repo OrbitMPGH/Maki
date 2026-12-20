@@ -8,7 +8,7 @@ import type { DiscoverRail } from '@/api/hooks'
 const PEEK = 3
 
 export function DiscoverGenreWallSkeleton() {
-  return <div className="discover-genre-wall" aria-hidden> {Array.from({ length: 8 }, (_, i) => (<Skeleton key={i} h={80} radius="lg" />))} </div>
+  return <div className="discover-genre-wall" aria-hidden>{Array.from({ length: 8 }, (_, i) => (<Skeleton key={i} h={80} radius="lg" />))}</div>
 }
 export const DiscoverGenreWall = memo(function DiscoverGenreWall({ rails, onOpen }:  { rails: DiscoverRail[] | undefined; onOpen: (rail: DiscoverRail) => void }) {
   if (!rails) return <DiscoverGenreWallSkeleton />

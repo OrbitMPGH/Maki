@@ -33,8 +33,8 @@ export function DeclinedReleasesModal({ opened, onClose }: { opened: boolean; on
                 {rows.map((row) => (
                   <tr key={row.id}>
                     <td><Text size="sm" style={{ overflowWrap: 'anywhere' }}>{row.title}</Text><Hint>{row.indexer}</Hint></td>
-                    <td><Text className="series-title" component={Link} to={`/series/${row.seriesId}`} onClick={onClose}> {row.seriesTitle} </Text></td>
-                    <td><Text size="sm" c="var(--ink-2)" className="tnum"> <TimeAgo value={row.resolvedAtUtc ?? row.createdAtUtc} /> </Text></td>
+                    <td><Text className="series-title" component={Link} to={`/series/${row.seriesId}`} onClick={onClose}>{row.seriesTitle}</Text></td>
+                    <td><Text size="sm" c="var(--ink-2)" className="tnum"><TimeAgo value={row.resolvedAtUtc ?? row.createdAtUtc} /></Text></td>
                     <td style={{ textAlign: 'end' }}>
                       <XsBtn loading={unblock.isPending && unblock.variables === row.id}
                         onClick={() => unblock.mutate(row.id)} aria-label={t`Allow ${row.title} again`}

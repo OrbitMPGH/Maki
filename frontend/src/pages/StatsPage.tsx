@@ -53,7 +53,7 @@ function DeferredStatsSection({ index, children }: { index: number; children: Re
     const timer = window.setTimeout(() => setReady(true), 1200 + index * 250)
     return () => { observer?.disconnect(); window.clearTimeout(timer) }
   }, [index, ready])
-  if (!ready) { return <div ref={hostRef} style={{ minHeight: 280 }}> <Skeleton h={260} radius="md" /> </div> }
+  if (!ready) { return <div ref={hostRef} style={{ minHeight: 280 }}><Skeleton h={260} radius="md" /></div> }
   return <Suspense fallback={<Skeleton h={260} radius="md" />}>{children}</Suspense>
 }
 

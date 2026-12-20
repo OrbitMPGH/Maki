@@ -344,7 +344,7 @@ function FolderImport() {
         <Panel p="md">
           <Stack className="import-results" gap={4}>
             {importedCount > 0 && lastRunId && !doImport.isPending && (
-              <Group justify="flex-end"> <UndoBatchButton batchId={lastRunId} count={importedCount} onUndone={afterUndo} /> </Group>
+              <Group justify="flex-end"><UndoBatchButton batchId={lastRunId} count={importedCount} onUndone={afterUndo} /></Group>
             )}
             {linkingTotal > 0 && (
               <Text size="sm" c="var(--ink-2)" mb={4}>

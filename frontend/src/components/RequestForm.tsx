@@ -40,9 +40,9 @@ export function RequestForm({ chapterStart, chapterEnd, note, onChapterStart, on
       {onCancel ? (
         <ModalFooter>
           <DefBtn onClick={onCancel}><Trans>Cancel</Trans></DefBtn>
-          <Button type="submit" leftSection={<IconSend />} loading={pending} disabled={backwards}> {buttonLabel} </Button>
+          <Button type="submit" leftSection={<IconSend />} loading={pending} disabled={backwards}>{buttonLabel}</Button>
         </ModalFooter>
-      ) : (<Group grow={dense}><Button type="submit" leftSection={<IconSend />} loading={pending} disabled={backwards}> {buttonLabel} </Button></Group>)}
+      ) : (<Group grow={dense}><Button type="submit" leftSection={<IconSend />} loading={pending} disabled={backwards}>{buttonLabel}</Button></Group>)}
     </Stack>
   )
 }

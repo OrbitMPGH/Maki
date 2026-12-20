@@ -82,7 +82,7 @@ export default function ReadingTimelineChart({ data, bucketCount, metric, unit, 
             >
               <rect x={padLeft + i * slotW} y={padTop} width={slotW} height={plotH} fill={isHover ? 'color-mix(in srgb, var(--ink) 6%, transparent)' : 'transparent'} />
               {h > 0 && (<rect x={x} y={y} width={barW} height={h} rx={Math.min(3, barW / 2)} fill="var(--brand)" />)}
-              {showLabel && (<text x={cx} y={height - 6} textAnchor="middle" fill="var(--ink-3)" fontSize={11} className="tnum"> {d.bucket} </text>)}
+              {showLabel && (<text x={cx} y={height - 6} textAnchor="middle" fill="var(--ink-3)" fontSize={11} className="tnum">{d.bucket}</text>)}
             </g>
           )
         })}
@@ -97,7 +97,7 @@ export default function ReadingTimelineChart({ data, bucketCount, metric, unit, 
           }}
         >
           <div style={{ fontWeight: 600, color: 'var(--ink-hi)' }}>{active.bucket}</div>
-          <div style={{ color: 'var(--ink-2)' }} className="tnum"> {label}: {activeVal} {unit ?? ''} </div>
+          <div style={{ color: 'var(--ink-2)' }} className="tnum">{label}: {activeVal} {unit ?? ''}</div>
         </div>
       )}
     </div>

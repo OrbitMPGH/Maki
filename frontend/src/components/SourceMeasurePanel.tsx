@@ -21,7 +21,7 @@ function useProblemText() {
 export function ScoutCell({ progress, needsFlareSolverr }: { progress: ScoutSourceProgress; needsFlareSolverr: boolean }) {
   const problemText = useProblemText()
   const { done, planned } = progress
-  if (progress.state === 'waiting') { return <Hint><Trans>Waiting</Trans> </Hint> }
+  if (progress.state === 'waiting') { return <Hint><Trans>Waiting</Trans></Hint> }
   if (progress.state === 'measuring') {
     return (
       <Group gap={6} wrap="nowrap">
@@ -62,7 +62,7 @@ export function FoldCheckProgress({ foldCheck }: { foldCheck: FoldCheckSnapshot 
     <Callout tone="info" role="status" icon={IconArrowsMerge} mt="sm" mb="sm">
       <Text size="sm" fw={500}><Trans>Merging split chapters…</Trans></Text>
       <Progress value={100} mt={6} mb={4} animated aria-hidden />
-      <Hint> {parts.join(' · ')} </Hint>
+      <Hint>{parts.join(' · ')}</Hint>
     </Callout>
   )
 }
@@ -122,7 +122,7 @@ export function MeasureResult({ order, label, needsFlareSolverr, busy, onUseQual
           {failed.length > 0 ? (<Trans>Downloads now try {bestName} first. Sources that could not be measured are tried last.</Trans>) : (<Trans>Downloads now try {bestName} first.</Trans>)}
         </Text>
       ) : (<Text size="sm" mt={4}><Trans>{bestName} is already tried first, so nothing needs to change.</Trans></Text>)}
-      {failed.map((s) => (<Hint key={s.mappingId} mt={4}> {label(s.mappingId)}: {problemText(s, needsFlareSolverr(s.mappingId))} </Hint>))}
+      {failed.map((s) => (<Hint key={s.mappingId} mt={4}>{label(s.mappingId)}: {problemText(s, needsFlareSolverr(s.mappingId))}</Hint>))}
       {measured > 0 && differs && (
         <Group gap="xs" mt="sm">
           <Button size="xs" onClick={onUseQuality} loading={busy === 'quality'} disabled={busy === 'reorder'}><Trans>Use best quality first</Trans></Button>

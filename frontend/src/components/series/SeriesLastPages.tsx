@@ -61,7 +61,7 @@ export function LastPagesPanel({ state, seriesId, next }:  { state: SeriesLastPa
         <span className="dstrip-title">
           <IconPhotoScan aria-hidden />
           <Trans>Where you left off</Trans>
-          <span className="dstrip-sub tnum"> <LastPagesWhere data={state.data} next={next} /> </span>
+          <span className="dstrip-sub tnum"><LastPagesWhere data={state.data} next={next} /></span>
         </span>
         <div className="dstrip-actions">
           {surface.revealed && (<EnlargeLastPagesChip buttonRef={surface.enlargeBtnRef} onClick={surface.openEnlarged} />)}

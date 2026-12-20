@@ -44,7 +44,7 @@ export function FormModal({
           {actions ?? (
             <>
               <DefBtn onClick={onClose}>{cancelLabel ?? <Trans>Cancel</Trans>}</DefBtn>
-              <Button color={submitColor} loading={submitLoading} disabled={submitDisabled} onClick={onSubmit}> {submitLabel} </Button>
+              <Button color={submitColor} loading={submitLoading} disabled={submitDisabled} onClick={onSubmit}>{submitLabel}</Button>
             </>
           )}
         </ModalFooter>

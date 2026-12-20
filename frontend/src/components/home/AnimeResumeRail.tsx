@@ -45,7 +45,7 @@ export function AnimeResumeExpandModal({ opened, onClose, onOpen }:  { opened: b
     >
       {isError ? (<EmptyState title={t`Couldn't load this rail`} actionLabel={t`Retry`} onAction={() => void refetch()} />) : isLoading || !items ? (<PosterSkeletons density={density} />) : (
         <>
-          <Group justify="flex-end" mb="sm"> <DensityMenu value={density} onChange={setDensity} /> </Group>
+          <Group justify="flex-end" mb="sm"><DensityMenu value={density} onChange={setDensity} /></Group>
           <SimpleGrid cols={cols} spacing="md">
             {items.map((item) => (<div key={item.mangaBakaId} className="reading-card"><AnimeResumeCard item={item} onOpen={onOpen} /><AnimeResumeCardMenu item={item} /></div>))}
           </SimpleGrid>
@@ -141,7 +141,7 @@ const AnimeResumeCard = memo(function AnimeResumeCard({ item, onOpen }:  { item:
       </div>
     )
   }
-  return <Link to={`/series/${item.seriesId}`} className="cover-card"> <AnimeResumePoster item={item} /> </Link>
+  return <Link to={`/series/${item.seriesId}`} className="cover-card"><AnimeResumePoster item={item} /></Link>
 })
 
 function AnimeResumePoster({ item, children }: { item: HomeAnimeResumeItem; children?: ReactNode }) {
@@ -157,7 +157,7 @@ function AnimeResumePoster({ item, children }: { item: HomeAnimeResumeItem; chil
       </div>
       {children}
       <div className="cover-meta">
-        <span className="cover-title" title={item.seriesTitle}> {item.seriesTitle} </span>
+        <span className="cover-title" title={item.seriesTitle}>{item.seriesTitle}</span>
         <div className="cover-row"><span><Trans>Anime ends at ch. {item.coveredTo}</Trans></span></div>
       </div>
     </div>

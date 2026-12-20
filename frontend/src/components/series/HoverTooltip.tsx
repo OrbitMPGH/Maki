@@ -11,5 +11,5 @@ export function HoverTooltip({ children, accessibleLabel, ...props }: HoverToolt
   const hiddenText: ReactNode = accessibleLabel ?? (typeof props.label === 'function' ? undefined : props.label)
   const described = !props.disabled && hiddenText !== undefined && hiddenText !== null && hiddenText !== ''
   const target = described ? cloneElement(children, { 'aria-describedby': [children.props['aria-describedby'], tipId].filter(Boolean).join(' ') }) : children
-  return <> <Tooltip {...props} describedAtRest={described}>{target}</Tooltip> {described && <span id={tipId} hidden>{hiddenText}</span>} </>
+  return <><Tooltip {...props} describedAtRest={described}>{target}</Tooltip>{described && <span id={tipId} hidden>{hiddenText}</span>}</>
 }

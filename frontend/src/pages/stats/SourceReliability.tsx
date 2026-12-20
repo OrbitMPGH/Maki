@@ -52,14 +52,14 @@ export function SourceReliability({ sources, reliability }:  { sources: SourceUs
             const low = successRate !== null && successRate < 0.8
             return (
               <Table.Tr key={r.name}>
-                <Table.Td> <Text size="sm">{nameLabel(PROTOCOL_LABELS, r.name)}</Text> </Table.Td>
-                <Table.Td ta="right"> <Muted className="tnum"> {formatNumber(r.files)} </Muted> </Table.Td>
-                <Table.Td ta="right"> <Text size="sm" fw={600} className="tnum"> {formatBytes(r.bytes)} </Text> </Table.Td>
+                <Table.Td><Text size="sm">{nameLabel(PROTOCOL_LABELS, r.name)}</Text></Table.Td>
+                <Table.Td ta="right"><Muted className="tnum">{formatNumber(r.files)}</Muted></Table.Td>
+                <Table.Td ta="right"><Text size="sm" fw={600} className="tnum">{formatBytes(r.bytes)}</Text></Table.Td>
                 {showSuccess && (
                   <Table.Td ta="right">
                     {successRate === null ? (<Muted>{t`n/a`}</Muted>) : (
                       <div>
-                        <Text size="sm" fw={600} className="tnum" c={low ? 'var(--warn)' : undefined}> {formatPercent(successRate)} </Text>
+                        <Text size="sm" fw={600} className="tnum" c={low ? 'var(--warn)' : undefined}>{formatPercent(successRate)}</Text>
                         <Progress value={successRate * 100} size={4} color={low ? 'var(--warn)' : 'var(--ok)'} mt={4} aria-label={t`Success rate`} />
                       </div>
                     )}

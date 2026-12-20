@@ -67,8 +67,8 @@ function ChapterEndNotes({ chapterId, noteCount, onOpenNotes }:  { chapterId: nu
             const who = authorLabel(note)
             return (
               <div key={note.id} className="reader-end-note-item">
-                <span className="reader-end-note-head"> {who} <time dateTime={note.createdAt}>{formatDateTime(note.createdAt)}</time> </span>
-                <div className="reader-end-note-text"> <NoteBody text={note.body} /> </div>
+                <span className="reader-end-note-head">{who} <time dateTime={note.createdAt}>{formatDateTime(note.createdAt)}</time></span>
+                <div className="reader-end-note-text"><NoteBody text={note.body} /></div>
               </div>
             )
           })}
@@ -134,11 +134,11 @@ export default function ChapterEnd({ manifest, readingCounted, rtl, onNext, onSt
                   {finished ? (<Trans>You finished the series</Trans>) : unread === 0 ? (<Trans>You're caught up</Trans>) : (<Trans>Last chapter on disk</Trans>)}
                 </span>
               )}
-              <h1 ref={heading} tabIndex={-1} className="reader-end-title" style={{ outline: 'none' }}> {chapterLabel} </h1>
+              <h1 ref={heading} tabIndex={-1} className="reader-end-title" style={{ outline: 'none' }}>{chapterLabel}</h1>
               <span className="reader-end-series">{manifest.seriesTitle}</span>
               {seriesChapterCount > 0 && (
                 <div className="reader-end-meter">
-                  <div className="reader-end-meter-track"> <div className="reader-end-meter-fill" style={{ width: `${percent}%` }} /> </div>
+                  <div className="reader-end-meter-track"><div className="reader-end-meter-fill" style={{ width: `${percent}%` }} /></div>
                   <span className="tnum">
                     <Trans>
                       {readCount} of {seriesChapterCount} read

@@ -130,7 +130,7 @@ function Steering({ seeds }: { seeds: SteeringSeed[] }) {
           </DefBtn>
         </div>
       </div>
-      {error && (<Text size="xs" c="var(--danger)" mt="xs" role="alert"> {error} </Text>)}
+      {error && (<Text size="xs" c="var(--danger)" mt="xs" role="alert">{error}</Text>)}
     </Panel>
   )
 }
@@ -173,5 +173,5 @@ export function TasteSignalsTop({ lab }: { lab: FeedbackLabData }) {
   const adds = lab.recommendationAdds ?? null
   const showSteering = seeds.filter((s) => s.weight >= 1).length >= 3
   if (!showSteering && !adds) return null
-  return <div className="taste-sigtop" data-single={!showSteering || !adds || undefined}> {showSteering && <Steering seeds={seeds} />} {adds && <TookUp adds={adds} />} </div>
+  return <div className="taste-sigtop" data-single={!showSteering || !adds || undefined}>{showSteering && <Steering seeds={seeds} />} {adds && <TookUp adds={adds} />}</div>
 }

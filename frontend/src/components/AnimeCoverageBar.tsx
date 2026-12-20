@@ -155,7 +155,7 @@ export function AnimeCoverageBar({ start, end, totalChapters, readChapter, hideR
               </Group>
           )}
           {kindsPresent.map((k) => (
-              <Group key={k} gap={6} wrap="nowrap"><span className="anime-coverage-swatch" data-kind={k} /><Text size="xs" c="var(--ink-4)"> {renderLabel(KIND_LABEL[k])} </Text></Group>
+              <Group key={k} gap={6} wrap="nowrap"><span className="anime-coverage-swatch" data-kind={k} /><Text size="xs" c="var(--ink-4)">{renderLabel(KIND_LABEL[k])}</Text></Group>
           ))}
           {!hasOpen && covered !== null && domainMax > covered && (<Text size="xs" c="var(--ink-4)" className="tnum"><Trans>ch. {nextChapter} onward not adapted</Trans></Text>)}
         </Group>
@@ -171,7 +171,7 @@ export function AnimeCoverageBar({ start, end, totalChapters, readChapter, hideR
                 <Text size="xs" c="var(--ink-4)">{rawOpen ? <Trans>Hide source text</Trans> : <Trans>Show source text</Trans>}</Text>
                 <IconChevronDown size={13} style={{ transform: rawOpen ? 'rotate(180deg)' : undefined, transition: 'transform var(--dur-base) var(--ease)' }} />
               </UnstyledButton>
-              <Collapse expanded={rawOpen}> <div className="anime-coverage-raw">{raw}</div> </Collapse>
+              <Collapse expanded={rawOpen}><div className="anime-coverage-raw">{raw}</div></Collapse>
             </>
         )}
       </div>

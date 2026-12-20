@@ -135,8 +135,8 @@ export const RecommendationCard = memo(function RecommendationCard({ item, inLib
           <span className="discover-corner" data-saved="true" data-tip={t`On your shortlist`} aria-hidden="true"><IconBookmarkFilled /></span>
         ) : (<span className="discover-corner" data-add="true" data-tip={t`View and add`} aria-hidden="true"><IconPlus /></span>)}
         <div className="discover-meta">
-          {reason && (<span className="discover-reason" title={reason}> {reason} </span>)}
-          <span className="cover-title" title={item.title}> {item.title} </span>
+          {reason && (<span className="discover-reason" title={reason}>{reason}</span>)}
+          <span className="cover-title" title={item.title}>{item.title}</span>
           <DiscoverSub item={item} />
         </div>
       </div>
@@ -165,9 +165,9 @@ export const RecommendationRow = memo(function RecommendationRow({ item, inLibra
       <Thumb className="row-cover" src={posterUrl(item)} thumbHash={item.thumbHash} size="lg" width={thumbSize} data-series-cover={inLibrarySeriesId ?? undefined} />
       <div className="row-body">
         <div className="row-header">
-          <span className="row-title series-title" data-lines="1" title={item.title}> {item.title} </span>
+          <span className="row-title series-title" data-lines="1" title={item.title}>{item.title}</span>
           {item.year && <span className="row-year">{item.year}</span>}
-          <LightBadge color={statusColor(status.color)} leftSection={<status.Icon size={12} />}> {label(status.label)} </LightBadge>
+          <LightBadge color={statusColor(status.color)} leftSection={<status.Icon size={12} />}>{label(status.label)}</LightBadge>
           {owned && (<span className="cover-badge cover-badge-circle" data-tip={t`In library`} style={{ flexShrink: 0 }}><IconCheck size={12} /></span>)}
         </div>
         {reason && <div className="row-description">{reason}</div>}
@@ -281,22 +281,22 @@ export const EngineCard = memo(function EngineCard({ item, inLibrarySeriesId, on
         {owned ? (<span className="discover-corner" data-owned="true" data-tip={t`In library`} aria-hidden="true"><IconCheck /></span>) : saved ? (
           <span className="discover-corner" data-saved="true" data-tip={t`On your shortlist`} aria-hidden="true"><IconBookmarkFilled /></span>
         ) : (<span className="discover-corner" data-add="true" data-tip={t`View and add`} aria-hidden="true"><IconPlus /></span>)}
-        <div className="discover-meta"> <span className="cover-title" title={item.title}> {item.title} </span> <DiscoverSub item={item} /> </div>
+        <div className="discover-meta"><span className="cover-title" title={item.title}>{item.title}</span><DiscoverSub item={item} /></div>
       </div>
       {reasonInRail ? (
-        <div className="engine-why">{chips.length > 0 && (<span className="engine-why-chips"> {chips.map((c) => (<TagChip key={c} size="sm" title={c}> {c} </TagChip>))} </span>)}</div>
+        <div className="engine-why">{chips.length > 0 && (<span className="engine-why-chips">{chips.map((c) => (<TagChip key={c} size="sm" title={c}>{c}</TagChip>))}</span>)}</div>
       ) : (
         <div className="engine-why">
           {seed ? (
             <span className="engine-why-seed-row" title={text}>
               {seedCoverUrl && (<img {...fadeInImage} className="engine-why-seed" src={smallCoverUrl(seedCoverUrl)} alt="" loading="lazy" decoding="async" />)}
               <span className="engine-why-seed-body">
-                <span className="engine-why-kind"> <Glyph size={12} /> <span>{seed.label}</span> </span>
+                <span className="engine-why-kind"><Glyph size={12} /> <span>{seed.label}</span></span>
                 <span className="engine-why-seed-title">{seed.title}</span>
               </span>
             </span>
-          ) : (<span className="engine-why-line" title={text}> <Glyph size={13} /> <span className="engine-why-text">{shown}</span> </span>)}
-          {!seed && chips.length > 0 && (<span className="engine-why-chips"> {chips.map((c) => (<TagChip key={c} size="sm" title={c}> {c} </TagChip>))} </span>)}
+          ) : (<span className="engine-why-line" title={text}><Glyph size={13} /> <span className="engine-why-text">{shown}</span></span>)}
+          {!seed && chips.length > 0 && (<span className="engine-why-chips">{chips.map((c) => (<TagChip key={c} size="sm" title={c}>{c}</TagChip>))}</span>)}
         </div>
       )}
     </div>

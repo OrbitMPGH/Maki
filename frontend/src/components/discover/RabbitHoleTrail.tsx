@@ -44,7 +44,7 @@ function PanelStop({ stop, number, current, onOpen }:  { stop: TrailStop; number
           {saved ? <IconBookmarkFilled /> : <IconBookmark />}
         </ActionIcon>
       )}
-      <span className="trail-panel-title" title={title}> {Glyph && <Glyph size={12} aria-hidden />} {title} </span>
+      <span className="trail-panel-title" title={title}>{Glyph && <Glyph size={12} aria-hidden />} {title}</span>
     </div>
   )
 }
@@ -193,7 +193,7 @@ function GrowStop({ stop, index, current, ahead, tucked, open, onOpen }:  { stop
           tabIndex={tucked && !open ? -1 : undefined} aria-current={current ? 'step' : undefined} aria-label={t`Stop ${stopNumber}: ${title}`}
         >
           {cover ? (<img {...fadeInImage} src={cover} alt="" />) : (<span className="trail-stop-blank" />)}
-          <span className="trail-grow-number tnum" aria-hidden> {stopNumber} </span>
+          <span className="trail-grow-number tnum" aria-hidden>{stopNumber}</span>
         </UnstyledButton>
       </Tooltip>
       {open && !stop.origin && usable && (
@@ -204,7 +204,7 @@ function GrowStop({ stop, index, current, ahead, tucked, open, onOpen }:  { stop
           {saved ? <IconBookmarkFilled /> : <IconBookmark />}
         </ActionIcon>
       )}
-      <span className="trail-grow-title" title={title} aria-hidden={!open}> {Glyph && <Glyph size={12} aria-hidden />} {title} </span>
+      <span className="trail-grow-title" title={title} aria-hidden={!open}>{Glyph && <Glyph size={12} aria-hidden />} {title}</span>
     </div>
   )
 }
@@ -239,7 +239,7 @@ function TrailGrow({ trail, actions, seriesIdFor, open, onOpenChange }:  {
     if (tucked && (i === 0 || shown.has(i - 1))) {
       let hidden = 0
       while (i + hidden < trail.stops.length && !shown.has(i + hidden)) hidden++
-      items.push(<span key={`more-${i}`} className="trail-grow-more tnum" aria-hidden> {`+${hidden}`} </span>)
+      items.push(<span key={`more-${i}`} className="trail-grow-more tnum" aria-hidden>{`+${hidden}`}</span>)
     }
     items.push(
       <GrowStop

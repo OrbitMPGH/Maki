@@ -124,7 +124,7 @@ function animatePagedTiles(
 
 export function LastPagesEnlarged(props:  {
   data: LastPagesDto; next: string | null; originRef: RefObject<HTMLElement | null>; onClose: (refocus?: boolean) => void;
-}) { return <Portal> <LastPagesEnlargedDialog {...props} /> </Portal> }
+}) { return <Portal><LastPagesEnlargedDialog {...props} /></Portal> }
 
 function LastPagesEnlargedDialog({ data, next, originRef, onClose }:  { data: LastPagesDto; next: string | null; originRef: RefObject<HTMLElement | null>; onClose: (refocus?: boolean) => void }) {
   const { t } = useLingui()
@@ -298,7 +298,7 @@ function LastPagesEnlargedDialog({ data, next, originRef, onClose }:  { data: La
       <div className="lpe-backdrop" role="dialog" aria-modal="true" aria-label={t`Last pages`} data-state={closing ? 'closing' : 'open'} onClick={onBackdropClick} onKeyDown={onKeyDown}>
         <div ref={scrimRef} className="lpe-scrim" aria-hidden />
         <div ref={barRef} className="lpe-bar">
-          <span className="lpe-title"><IconPhotoScan aria-hidden /><span className="lpe-where tnum"> <LastPagesWhere data={data} next={next} /> </span></span>
+          <span className="lpe-title"><IconPhotoScan aria-hidden /><span className="lpe-where tnum"><LastPagesWhere data={data} next={next} /></span></span>
           <div className="lpe-bar-actions">
             <Link to={resumeHref} className="lpe-btn lpe-btn-read" onClick={leaveToReader}><IconBook aria-hidden /><Trans>Open in reader</Trans></Link>
             <button type="button" className="lpe-btn lpe-btn-close" aria-label={t`Close`} onClick={requestClose}><IconX aria-hidden /></button>

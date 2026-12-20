@@ -26,5 +26,5 @@ export default function ChapterEndOutlook({ seriesId }: { seriesId: number }) {
     text = t`The next chapter usually comes in ${range}`
   }
   const sure = span.kind !== 'soon' && span.kind !== 'late'
-  return <span className="reader-end-note reader-end-outlook"> {text} {sure && <> · {renderLabel(CONFIDENCE_LABEL[confidenceLevel(data.confidence)])}</>} </span>
+  return <span className="reader-end-note reader-end-outlook">{text} {sure && <>· {renderLabel(CONFIDENCE_LABEL[confidenceLevel(data.confidence)])}</>}</span>
 }

@@ -82,7 +82,7 @@ export function PlanTable({ value, onChange, rules, onRulesChange, scopeRequest,
       ))}
       <div className="pc-plan-row" role="row" data-default>
         <div className="pc-plan-name" role="cell">
-          <Text size="sm" fw={600}> {rowName(-1)} </Text>
+          <Text size="sm" fw={600}>{rowName(-1)}</Text>
           <Hint>{rules.length === 0 ? <Trans>Every file</Trans> : <Trans>Files no rule above matches</Trans>}</Hint>
         </div>
         <TargetCells rowLabel={rowName(-1)} targets={defaults} onOpen={(kind) => open(-1, kind)} />
@@ -116,7 +116,7 @@ function RuleRow({ index, total, rule, name, targets, defaultFormat, bucket, cou
     <div className="pc-plan-row" role="row" data-expanded={expanded || undefined}>
       <div className="pc-plan-name" role="cell">
         <UnstyledButton className="pc-plan-name-button" onClick={onToggle} aria-expanded={expanded}>
-          <Text size="sm" fw={600}> {number}. {name} </Text>
+          <Text size="sm" fw={600}>{number}. {name}</Text>
           <Hint lineClamp={2}>{summary ?? <Trans>Every file that reaches it</Trans>}</Hint>
         </UnstyledButton>
       </div>

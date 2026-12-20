@@ -121,14 +121,14 @@ function PosterSkeletons({ density = 'default', viewMode = 'grid' }:  { density?
 function DiscoverCatalogueSkeleton({ density }: { density: Density }) {
   return (
     <div aria-hidden>
-      <Group gap={24} wrap="wrap" mb="md" pb={10}> {[62, 84, 76, 68, 92].map((width) => (<Skeleton key={width} h={12} w={width} />))} </Group>
-      <Group justify="space-between" mb="sm"> <Skeleton h={10} w={64} /> <Skeleton h={24} w={88} radius="md" /> </Group>
+      <Group gap={24} wrap="wrap" mb="md" pb={10}>{[62, 84, 76, 68, 92].map((width) => (<Skeleton key={width} h={12} w={width} />))}</Group>
+      <Group justify="space-between" mb="sm"><Skeleton h={10} w={64} /><Skeleton h={24} w={88} radius="md" /></Group>
       <PosterSkeletons density={density} />
     </div>
   )
 }
 
-function DiscoverGenreSkeleton() { return <div aria-hidden> <Skeleton h={18} w={130} mt="xl" mb="sm" /> <DiscoverGenreWallSkeleton /> </div> }
+function DiscoverGenreSkeleton() { return <div aria-hidden><Skeleton h={18} w={130} mt="xl" mb="sm" /><DiscoverGenreWallSkeleton /></div> }
 
 function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget: HTMLElement | null }) {
   const { t } = useLingui()
@@ -424,7 +424,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
           toolsTarget,
         )}
       {!data && !error && (
-        <div className="series-tabs sub-tabs recommended-sub-tabs" aria-hidden>{[190, 170].map((w) => (<span key={w} className="series-tab"> <Skeleton h={12} w={w} /> </span>))}</div>
+        <div className="series-tabs sub-tabs recommended-sub-tabs" aria-hidden>{[190, 170].map((w) => (<span key={w} className="series-tab"><Skeleton h={12} w={w} /></span>))}</div>
       )}
       {showSubTabs && (
         <div className="series-tabs sub-tabs recommended-sub-tabs" role="tablist" aria-label={t`Recommendation views`} onKeyDown={onRovingKeyDown}>
@@ -491,7 +491,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
         </div>
       )}
       {error && !data && (<ListError title={t`Couldn't load recommendations`} error={error} onRetry={refetch} retrying={isFetching} />)}
-      {error && data && (<Callout tone="warn" role="alert"> {errorText(error)} </Callout>)}
+      {error && data && (<Callout tone="warn" role="alert">{errorText(error)}</Callout>)}
       {isFetching && !data && !error && (<PosterSkeletons density={density} viewMode={viewMode} />)}
       <div className="filter-results" data-stale={isPlaceholderData || undefined} aria-busy={isPlaceholderData || undefined}>
         {data && related.length === 0 && similarCount === 0 && (
@@ -696,7 +696,7 @@ function DiscoverBrowseTab({ refreshNonce, onRefresh, density, editing, onExitEd
           }
           chevron
         />
-        {recentRail.seedIds && recentRail.seedIds.length > 0 ? (<DiscoverSeedStrip seedIds={recentRail.seedIds} selected={recentSeed} onSelect={setRecentSeed} />) : (railSubtitle(recentRail) && (<Muted mb="sm"> {railSubtitle(recentRail)} </Muted>))}
+        {recentRail.seedIds && recentRail.seedIds.length > 0 ? (<DiscoverSeedStrip seedIds={recentRail.seedIds} selected={recentSeed} onSelect={setRecentSeed} />) : (railSubtitle(recentRail) && (<Muted mb="sm">{railSubtitle(recentRail)}</Muted>))}
         {recentSeed != null && (!seedItems || seedQuery.isPlaceholderData) ? (<RailSkeleton engine />) : (<EngineRailRow items={recentItems} seriesIdFor={seriesIdFor} onOpen={openDetail} savedFrom={sectionSource('recent')} />)}
       </div>
     ) : recentFetching ? (<RailSkeleton engine title />) : null,
@@ -781,7 +781,7 @@ function DiscoverBrowseTab({ refreshNonce, onRefresh, density, editing, onExitEd
           }}
           onExit={onExitEditing}
         />
-        {!editing && (<Group justify="center" mt="xl"> <AddRailButton placement="discover" /> </Group>)}
+        {!editing && (<Group justify="center" mt="xl"><AddRailButton placement="discover" /></Group>)}
         <LazyDiscoverDetailModal
           item={detailItem} feedbackContext={{ surface: 'browse' }} inLibrarySeriesId={detailItem ? seriesIdFor(detailItem) : null}
           rootFolders={rootFolders} onClose={closeDetail} savedFrom={detailSource}
@@ -897,7 +897,7 @@ export default function DiscoverPage() {
         </Tabs>
       )}
       <div className="tab-panel-stage" {...tabFade}>
-        {active === 'recommended' ? (<RecommendedTab prefs={viewPrefs} toolsTarget={tabTools} />) : active === 'taste' ? (<Suspense fallback={<DelayedLoader />}> <TasteTab /> </Suspense>) : active === 'shortlist' ? (<Suspense fallback={<DelayedLoader />}> <ShortlistTab /> </Suspense>) : (
+        {active === 'recommended' ? (<RecommendedTab prefs={viewPrefs} toolsTarget={tabTools} />) : active === 'taste' ? (<Suspense fallback={<DelayedLoader />}><TasteTab /></Suspense>) : active === 'shortlist' ? (<Suspense fallback={<DelayedLoader />}><ShortlistTab /></Suspense>) : (
           <DiscoverBrowseTab
             refreshNonce={refreshNonce} onRefresh={refreshRails} density={viewPrefs} editing={editing} onExitEditing={exitEditing}
             expanded={expanded} onExpand={expand} onCloseExpanded={closeExpanded}

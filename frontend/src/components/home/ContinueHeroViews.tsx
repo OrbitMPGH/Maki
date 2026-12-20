@@ -139,7 +139,7 @@ export function HomeHeroStage({ views }: { views: HomeHeroViews }) {
 }
 
 function CloseChip({ onClose }: { onClose: () => void }) {
-  return <button type="button" className="m-chip quiet" onClick={onClose}> <IconX size={13} aria-hidden /><Trans>Close</Trans> </button>
+  return <button type="button" className="m-chip quiet" onClick={onClose}><IconX size={13} aria-hidden /><Trans>Close</Trans></button>
 }
 
 function PagesWhere({ data }: { data: LastPagesDto }) {

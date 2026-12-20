@@ -74,7 +74,7 @@ function ReachList({ profile, onFind }:  { profile: TasteProfile; onFind: (filte
             const catalogueValue = row.catalogue === null ? '' : ratioText(row.catalogue)
             return (
               <div key={`${row.kind}:${facet.name}`} className="taste-reach-row" style={{ gridRow: i + 1 }}>
-                <Text size="sm" fw={600} lineClamp={2} className="taste-reach-name" title={name}> {name} </Text>
+                <Text size="sm" fw={600} lineClamp={2} className="taste-reach-name" title={name}>{name}</Text>
                 <span className="taste-reach-bars">
                   <RatioBar kind="shelf" value={row.shelf} scale={scale} tip={t`${name} turns up ${shelfValue} as often in what you read as on your shelf, across ${series}`} />
                   {withCatalogue && (
@@ -130,14 +130,14 @@ function HowDeep({ popularity }: { popularity: TastePopularity }) {
             {row.shares.map((share, i) =>
               share > 0 ? (
                 <Tooltip key={i} label={`${bands[i]}: ${formatPercent(share)}`}>
-                  <i data-band={i} style={{ flexGrow: share }}> {share >= 0.12 && <span className="tnum">{formatPercent(share)}</span>} </i>
+                  <i data-band={i} style={{ flexGrow: share }}>{share >= 0.12 && <span className="tnum">{formatPercent(share)}</span>}</i>
                 </Tooltip>
               ) : null,
             )}
           </span>
         </div>
       ))}
-      <div className="taste-deep-key"> {bands.map((band, i) => (<span key={band}> <i data-band={i} aria-hidden /> {band} </span>))} </div>
+      <div className="taste-deep-key">{bands.map((band, i) => (<span key={band}><i data-band={i} aria-hidden /> {band}</span>))}</div>
       {popularity.deepCuts.length > 0 && (
         <div className="taste-deep-side">
           <Hint fw={600}><Trans>Your deepest cuts, by catalogue popularity</Trans></Hint>
@@ -183,7 +183,7 @@ function RarelyOpened({ facets }: { facets: TasteUnderFacet[] }) {
                 </Hint>
                 <span className="taste-under-ratio tnum">{ratioText(facet.ratio)}</span>
               </div>
-              <span className="taste-under-track" aria-hidden> <b /> <i style={{ left: `${Math.min(100, facet.ratio * 100)}%` }} /> </span>
+              <span className="taste-under-track" aria-hidden><b /> <i style={{ left: `${Math.min(100, facet.ratio * 100)}%` }} /></span>
               <div className="taste-under-covers">
                 {facet.examples.map((ex) => (
                   <Link key={ex.seriesId} to={`/series/${ex.seriesId}`} className="taste-cover" title={ex.title} aria-label={ex.title}>

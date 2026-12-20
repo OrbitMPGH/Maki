@@ -94,12 +94,12 @@ function RuleList({ onAdd, onEdit, onCheck }:  { onAdd: (rootFolderId: number) =
               />
               <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
                 <Group gap={6} wrap="nowrap">
-                  <Badge variant="light" size="sm" circle aria-hidden> {position} </Badge>
+                  <Badge variant="light" size="sm" circle aria-hidden>{position}</Badge>
                   <VisuallyHidden>{t`Rule ${position}`}</VisuallyHidden>
                   <IconFolder aria-hidden />
                   <MonoValue value={pathOf(rule.rootFolderId)} copy wrap />
                 </Group>
-                <Hint> {summary(rule.groups)} </Hint>
+                <Hint>{summary(rule.groups)}</Hint>
               </Stack>
               <Group gap={2} wrap="nowrap">
                 <ActionIcon variant="subtle" aria-label={t`Move rule ${position} up`} {...moveButton(`${rule.id}:up`, index === 0 || reorder.isPending, () => move(index, -1))}>

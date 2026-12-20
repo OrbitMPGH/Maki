@@ -15,9 +15,9 @@ export function SettingsDrill({ page, depth, targets = [], onTarget, children }:
     document.addEventListener(SETTINGS_TARGET_EVENT, listener)
     return () => document.removeEventListener(SETTINGS_TARGET_EVENT, listener)
   }, [])
-  return (<div className="settings-drill"> <DrillPanes page={page} depth={depth} bleed={6}> {children} </DrillPanes> </div>)
+  return (<div className="settings-drill"><DrillPanes page={page} depth={depth} bleed={6}>{children}</DrillPanes></div>)
 }
 
 export function SettingsDrillPage({ children, ...attrs }: { children: ReactNode; 'data-new-control'?: string }) {
-  return (<Stack gap="md" className="settings-drill-page" {...attrs}> {children} </Stack>)
+  return (<Stack gap="md" className="settings-drill-page" {...attrs}>{children}</Stack>)
 }

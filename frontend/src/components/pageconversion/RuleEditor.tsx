@@ -223,7 +223,7 @@ export function RuleEditor({ index, rule, defaultFormat, onChange }:  { index: n
 }
 
 export function CountLine({ bucket, stale }: { bucket: ScopeBucket | undefined; stale: boolean }) {
-  if (!bucket) { return <Muted><Trans>Counting files</Trans> </Muted> }
+  if (!bucket) { return <Muted><Trans>Counting files</Trans></Muted> }
   const size = formatBytes(bucket.bytes)
   return (
     <Text size="sm" c="var(--ink-3)" aria-live="polite" style={{ opacity: stale ? 0.55 : 1 }}>

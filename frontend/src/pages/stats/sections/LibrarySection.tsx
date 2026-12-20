@@ -83,11 +83,11 @@ export default function LibrarySection({ range }: StatsSectionProps) {
   if (!stats) {
     return (
       <>
-        <StatsInsight> <Skeleton h={16} w={320} /> </StatsInsight>
+        <StatsInsight><Skeleton h={16} w={320} /></StatsInsight>
         <Stack gap="lg" aria-hidden>
           <TotalsTiles />
-          <div className="stats-grid-main"><Panel p="md"> <ChartSkeleton h={220} /> </Panel><Panel p="md"> <ChartSkeleton h={220} /> </Panel></div>
-          <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg"><Panel p="md"> <ChartSkeleton h={180} /> </Panel><Panel p="md"> <ChartSkeleton h={180} /> </Panel></SimpleGrid>
+          <div className="stats-grid-main"><Panel p="md"><ChartSkeleton h={220} /></Panel><Panel p="md"><ChartSkeleton h={220} /></Panel></div>
+          <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg"><Panel p="md"><ChartSkeleton h={180} /></Panel><Panel p="md"><ChartSkeleton h={180} /></Panel></SimpleGrid>
         </Stack>
       </>
     )
@@ -103,7 +103,7 @@ export default function LibrarySection({ range }: StatsSectionProps) {
     { key: 'status', label: t`By status`, items: statusItems }, { key: 'type', label: t`By type`, items: typeItems },
     { key: 'rating', label: t`Content rating`, items: ratingItems },
   ].filter((part) => part.items.some((item) => item.value > 0))
-  if (seriesCount === 0) { return <> <StatsInsight><Trans>Nothing in the library yet.</Trans> </StatsInsight> <TotalsTiles totals={stats.totals} /> </> }
+  if (seriesCount === 0) { return <><StatsInsight><Trans>Nothing in the library yet.</Trans></StatsInsight><TotalsTiles totals={stats.totals} /></> }
   return (
     <>
       <StatsInsight>
@@ -153,7 +153,7 @@ export default function LibrarySection({ range }: StatsSectionProps) {
             <PanelTitle icon={IconChartPie}>{t`Composition`}</PanelTitle>
             {composition.length === 0 ? (<EmptyState compact mood="asleep" title={t`No status, type or rating data yet.`} />) : (
               <Stack gap="md" mt="xs">
-                {composition.map((part) => (<div key={part.key}><Hint fw={600} mb={6}> {part.label} </Hint><SplitBar items={part.items} /></div>))}
+                {composition.map((part) => (<div key={part.key}><Hint fw={600} mb={6}>{part.label}</Hint><SplitBar items={part.items} /></div>))}
               </Stack>
             )}
           </Panel>
@@ -170,9 +170,9 @@ export default function LibrarySection({ range }: StatsSectionProps) {
                     <li className="stats-row" key={s.seriesId}>
                       <SeriesThumb url={s.coverUrl} alt={s.title} seriesId={s.seriesId} />
                       <div style={{ minWidth: 0 }}>
-                        <div className="stats-row-title"> <SeriesLink id={s.seriesId} title={s.title} /> </div>
+                        <div className="stats-row-title"><SeriesLink id={s.seriesId} title={s.title} /></div>
                         <div className="stats-row-sub">{fileCount(s.files)}</div>
-                        <div className="stats-row-meter"> <span style={{ width: `${share * 100}%` }} /> </div>
+                        <div className="stats-row-meter"><span style={{ width: `${share * 100}%` }} /></div>
                       </div>
                       <div className="stats-row-value">{formatBytes(s.bytes)}</div>
                     </li>
@@ -206,7 +206,7 @@ export default function LibrarySection({ range }: StatsSectionProps) {
         {stats.topGenres.length > 0 && (
           <Panel p="md">
             <PanelTitle icon={IconTags}>{t`Genres in the library`}</PanelTitle>
-            <TagChips> {stats.topGenres.map((g) => (<TagChip key={g.name}> {g.name} {formatNumber(g.count)} </TagChip>))} </TagChips>
+            <TagChips>{stats.topGenres.map((g) => (<TagChip key={g.name}>{g.name} {formatNumber(g.count)}</TagChip>))}</TagChips>
           </Panel>
         )}
       </Stack>

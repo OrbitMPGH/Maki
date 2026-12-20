@@ -86,9 +86,9 @@ export function PriorityList({ items, disabled, onChange, renderLabel, renderExt
             >
               <Group gap="sm" wrap="nowrap" miw={0} style={{ flex: 1 }}>
                 <IconGripVertical opacity={0.5} style={{ flexShrink: 0 }} />
-                <Muted w={20} style={{ flexShrink: 0 }}> {i + 1} </Muted>
+                <Muted w={20} style={{ flexShrink: 0 }}>{i + 1}</Muted>
                 <Group gap="xs" miw={0} style={{ rowGap: 4 }}>
-                  <Text size="sm" fw={500} truncate miw={0} maw="100%" c={disabled.includes(id) ? 'var(--ink-3)' : undefined}> {label} </Text>
+                  <Text size="sm" fw={500} truncate miw={0} maw="100%" c={disabled.includes(id) ? 'var(--ink-3)' : undefined}>{label}</Text>
                   {renderExtra?.(id)}
                 </Group>
               </Group>

@@ -132,21 +132,21 @@ function ShortlistRow({ entry, canAdd, requested, onOpen, onPreview }:  {
   const genres = item ? item.matchedGenres.slice(0, 3) : []
   const coverProps = item ? recommendationCoverProps(item) : null
   const hashStyle = item ? thumbHashStyle(item.thumbHash) : undefined
-  const coverNode = coverProps ? (<img {...coverProps} {...fadeInImage} alt="" loading="lazy" decoding="async" />) : (<div className="cover-placeholder" aria-hidden> {shown} </div>)
+  const coverNode = coverProps ? (<img {...coverProps} {...fadeInImage} alt="" loading="lazy" decoding="async" />) : (<div className="cover-placeholder" aria-hidden>{shown}</div>)
   return (
     <Panel className="shortlist-row" p="md" data-changed={isChanged(entry) || undefined}>
       {item ? (
         <button type="button" className="shortlist-cover" data-series-cover={ownedId ?? undefined} style={hashStyle} aria-label={t`View ${title}`} onClick={() => onOpen(item)}>
           {coverNode}
         </button>
-      ) : (<div className="shortlist-cover" data-gone="true" data-series-cover={ownedId ?? undefined}> {coverNode} </div>)}
+      ) : (<div className="shortlist-cover" data-gone="true" data-series-cover={ownedId ?? undefined}>{coverNode}</div>)}
       <div className="shortlist-body">
         <div className="shortlist-head">
-          {item ? (<button type="button" className="shortlist-title" onClick={() => onOpen(item)}> {shown} </button>) : (<span className="shortlist-title">{shown}</span>)}
+          {item ? (<button type="button" className="shortlist-title" onClick={() => onOpen(item)}>{shown}</button>) : (<span className="shortlist-title">{shown}</span>)}
           {item?.rating != null && (<ScoreInline score={item.rating} size="md" />)}
         </div>
-        {item ? (<Text component="div" size="sm" c="var(--ink-3)"> <MetaList items={meta} /> </Text>) : (<Muted><Trans>The catalogue no longer lists this title. You can still remove it.</Trans></Muted>)}
-        {genres.length > 0 && (<TagChips> {genres.map((g) => (<TagChip key={g} size="sm" dot="var(--neutral)"> {label(GENRE_LABELS[g] ?? g)} </TagChip>))} </TagChips>)}
+        {item ? (<Text component="div" size="sm" c="var(--ink-3)"><MetaList items={meta} /></Text>) : (<Muted><Trans>The catalogue no longer lists this title. You can still remove it.</Trans></Muted>)}
+        {genres.length > 0 && (<TagChips>{genres.map((g) => (<TagChip key={g} size="sm" dot="var(--neutral)">{label(GENRE_LABELS[g] ?? g)}</TagChip>))}</TagChips>)}
         {(change || (newChapters != null && newChapters > 0)) && (
           <Group gap="xs" wrap="wrap">
             {change && statusChange && (
@@ -169,11 +169,11 @@ function ShortlistRow({ entry, canAdd, requested, onOpen, onPreview }:  {
           />
         ) : note ? (
           <div className="shortlist-note">
-            <Text size="sm" c="var(--ink-2)"> {note} </Text>
+            <Text size="sm" c="var(--ink-2)">{note}</Text>
             <SubtleIcon size="sm" aria-label={t`Edit note`} onClick={startEdit}><IconPencil /></SubtleIcon>
           </div>
         ) : null}
-        <Text size="xs" c="var(--ink-4)"> {savedLine(entry)} </Text>
+        <Text size="xs" c="var(--ink-4)">{savedLine(entry)}</Text>
       </div>
       <div className="shortlist-actions">
         {item && !inLibrary && <PreviewChapterButton providerId={item.providerId} title={title} onRead={() => onPreview(entry)} />}
@@ -239,7 +239,7 @@ function Comparison() {
           <th scope="col"><Trans>Thumbs up</Trans></th>
         </tr>
       </thead>
-      <tbody>{rows.map(([what, shortlist, library, thumbs]) => (<tr key={what}> <th scope="row">{what}</th> <td>{shortlist}</td> <td>{library}</td> <td>{thumbs}</td> </tr>))}</tbody>
+      <tbody>{rows.map(([what, shortlist, library, thumbs]) => (<tr key={what}><th scope="row">{what}</th><td>{shortlist}</td><td>{library}</td><td>{thumbs}</td></tr>))}</tbody>
       </table>
     </div>
   )
@@ -274,7 +274,7 @@ function ShortlistSkeleton() {
         <Panel key={i} p="md">
           <Group wrap="nowrap" align="flex-start" gap="md">
             <Skeleton w={76} h={114} radius="sm" />
-            <Stack gap={8} style={{ flex: 1 }}> <Skeleton h={16} w="40%" /> <Skeleton h={12} w="55%" /> <Skeleton h={12} w="30%" /> </Stack>
+            <Stack gap={8} style={{ flex: 1 }}><Skeleton h={16} w="40%" /><Skeleton h={12} w="55%" /><Skeleton h={12} w="30%" /></Stack>
           </Group>
         </Panel>
       ))}

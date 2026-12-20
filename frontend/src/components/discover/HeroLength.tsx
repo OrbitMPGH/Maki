@@ -11,7 +11,7 @@ function emphasize(text: string, counts: { value: string; volume?: boolean }[]):
     const at = rest.indexOf(value)
     if (at < 0) continue
     if (at > 0) out.push(rest.slice(0, at))
-    out.push(<b key={out.length} data-volume={volume || undefined}> {value} </b>)
+    out.push(<b key={out.length} data-volume={volume || undefined}>{value}</b>)
     rest = rest.slice(at + value.length)
   }
   if (rest) out.push(rest)
@@ -27,5 +27,5 @@ export function HeroLength({ chapters, volumes, completed, extra }:  { chapters:
     figure = emphasize(t`${plural(chapters, { one: '# chapter', other: '# chapters' })} in ${plural(volumes, { one: '# volume', other: '# volumes' })}`, [chapterCount!, volumeCount!],)
   } else if (chapters != null) { figure = emphasize(plural(chapters, { one: '# chapter', other: '# chapters' }), [chapterCount!]) } else if (volumes != null) { figure = emphasize(plural(volumes, { one: '# volume', other: '# volumes' }), [volumeCount!]) }
   if (figure == null) return null
-  return <div className="hero-length"> <MetaList items={[<span key="figure" className="hero-length-figure"> <IconStack /> <span>{figure}</span> </span>, extra]} /> </div>
+  return <div className="hero-length"><MetaList items={[<span key="figure" className="hero-length-figure"><IconStack /> <span>{figure}</span></span>, extra]} /></div>
 }

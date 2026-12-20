@@ -84,7 +84,7 @@ export function RootFoldersSection() {
                       label={t`Downloads into the folder wait while its drive has less free space than this, and carry on by themselves once there is room. 0 never waits.`}
                       maw={280}
                     >
-                      <span> <RootFolderMinFreeInput folder={f} /> </span>
+                      <span><RootFolderMinFreeInput folder={f} /></span>
                     </Tooltip>
                     <ActionIcon variant="subtle" onClick={() => setEditing(f)} aria-label={t`Change root folder path`}><IconPencil /></ActionIcon>
                     <ActionIcon variant="subtle" color="var(--danger)" onClick={() => setDeleting({ id: f.id, path: f.path })} aria-label={t`Remove root folder`}>
@@ -112,7 +112,7 @@ export function RootFoldersSection() {
             <DefBtn onClick={() => setBrowsing(true)}><Trans>Browse</Trans></DefBtn>
             <Button type="submit" loading={addFolder.isPending}><Trans>Add</Trans></Button>
           </Group>
-          {addFolder.error && (<Note tone="danger" role="alert" mt> {errorText(addFolder.error)} </Note>)}
+          {addFolder.error && (<Note tone="danger" role="alert" mt>{errorText(addFolder.error)}</Note>)}
         </SettingsRowsBlock>
       </div>
       <FolderBrowserModal
@@ -129,7 +129,7 @@ export function RootFoldersSection() {
         loading={deleteFolder.isPending} onConfirm={() => deleting && deleteFolder.mutate(deleting.id, { onSuccess: () => setDeleting(null) }) }
       >
         <Stack gap="xs">
-          {deleting && (<Text component="div" size="sm"> <MonoValue value={deleting.path} copy wrap /> </Text>)}
+          {deleting && (<Text component="div" size="sm"><MonoValue value={deleting.path} copy wrap /></Text>)}
           <Text size="sm">
             <Trans>
               Files on disk are not touched. Every user's access to this folder is removed, and
@@ -253,7 +253,7 @@ export function NewSeriesDefaultsSection() {
           const ratingLabel = renderLabel(CONTENT_RATING_LABELS[rating])
           return (
             <Group key={rating} gap="sm" wrap="nowrap">
-              <Text size="sm" w={110} style={{ flexShrink: 0 }}> {ratingLabel} </Text>
+              <Text size="sm" w={110} style={{ flexShrink: 0 }}>{ratingLabel}</Text>
               <SegmentedControl
                 aria-label={t`Incognito for ${ratingLabel}`} size="xs" data={incognitoOptions} value={settings?.incognitoByRating?.[rating] ?? 'Off'} disabled={!settings}
                 onChange={(value) => patch({ incognitoByRating: { ...(settings?.incognitoByRating ?? {}), [rating]: value as IncognitoMode } }) }

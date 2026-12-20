@@ -10,7 +10,7 @@ export function SettingsSummaryRow({ label, summary, icon: Icon, action, onClick
 }) {
   return (
     <div className="settings-summary-row" {...attrs}>
-      <div className="settings-summary"><Text size="sm" fw={500}> {label} </Text><Text component="div" size="sm" c="var(--ink-3)"> {summary} </Text></div>
+      <div className="settings-summary"><Text size="sm" fw={500}>{label}</Text><Text component="div" size="sm" c="var(--ink-3)">{summary}</Text></div>
       <XsBtn leftSection={<Icon size={16} aria-hidden />} disabled={disabled} onClick={onClick} className="settings-summary-action">{action}</XsBtn>
     </div>
   )

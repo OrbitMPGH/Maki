@@ -49,7 +49,7 @@ export function PageConversionSection() {
               <Button component={Link} to="/settings/page-conversion" variant="default" size="xs" leftSection={<IconSettings />}><Trans>Change settings</Trans></Button>
             ) : (<Button component={Link} to="/settings/page-conversion" size="xs" leftSection={<IconSettings />}><Trans>Set up conversion</Trans></Button>)}
           </Group>
-          {status.settings.format && (<> <Divider /> <NewDownloads queued={status.library.queuedFiles} /> </>)}
+          {status.settings.format && (<><Divider /><NewDownloads queued={status.library.queuedFiles} /></>)}
           <Divider />
           <LibraryPass status={status} />
           <Divider />
@@ -71,7 +71,7 @@ function PageConversionSkeleton() {
         <Skeleton h={12} w={280} maw="100%" radius="sm" />
       </Stack>
       <Divider />
-      <Stack gap={6}> <Skeleton h={12} w={160} radius="sm" /> <Skeleton h={36} w={200} radius="sm" /> </Stack>
+      <Stack gap={6}><Skeleton h={12} w={160} radius="sm" /><Skeleton h={36} w={200} radius="sm" /></Stack>
     </Stack>
   )
 }
@@ -138,7 +138,7 @@ function LibraryPass({ status }: { status: PageConversionStatus }) {
           />
         )}
       </Muted>
-      {pass.currentFile && (<Hint truncate="end" title={pass.currentFile}> {pass.currentFile} </Hint>)}
+      {pass.currentFile && (<Hint truncate="end" title={pass.currentFile}>{pass.currentFile}</Hint>)}
       {totals && <PassTotals totals={totals} running={pass.state !== 'idle'} />}
       <Text size="sm" c="var(--ink-2)">
         <Plural
@@ -208,5 +208,5 @@ function PassTotals({ totals, running }:  { totals: NonNullable<PageConversionSt
 
 function SplitLine({ height }: { height: number }) {
   const pixels = formatNumber(height)
-  return <Hint><Trans>Pages taller than {pixels} px are split.</Trans> </Hint>
+  return <Hint><Trans>Pages taller than {pixels} px are split.</Trans></Hint>
 }

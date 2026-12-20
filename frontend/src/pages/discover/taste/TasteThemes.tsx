@@ -29,9 +29,9 @@ function ThemeRow({ group, maxShare, selected, controls, onSelect }:  { group: T
     <UnstyledButton className="taste-theme-row" aria-pressed={selected} aria-controls={controls} onClick={onSelect}>
       <span className="taste-theme-text">
         <span className="taste-theme-name">{group.label}</span>
-        <span className="taste-theme-meta tnum"> {seriesCount} {word && <> · {word}</>} </span>
+        <span className="taste-theme-meta tnum">{seriesCount} {word && <>· {word}</>}</span>
       </span>
-      <span className="taste-theme-bar" aria-hidden> <b style={{ width: `${width}%` }} /> </span>
+      <span className="taste-theme-bar" aria-hidden><b style={{ width: `${width}%` }} /></span>
       <span className="taste-theme-pct tnum">{formatPercent(group.share)}</span>
     </UnstyledButton>
   )
@@ -49,8 +49,8 @@ function ThemeStage({ group, id, covered, onOpen, seriesIdFor, onRecommend }:  {
   return (
     <Panel id={id} className="taste-stage">
       <div className="taste-stage-head">
-        <h3 className="taste-stage-title" aria-live="polite"> {group.label} </h3>
-        <Text span className="taste-stage-meta tnum"> {ofYours} </Text>
+        <h3 className="taste-stage-title" aria-live="polite">{group.label}</h3>
+        <Text span className="taste-stage-meta tnum">{ofYours}</Text>
         {group.seedIds.length > 0 && (
           <DefBtn size="compact-sm" leftSection={<IconCompass />} className="taste-stage-action" onClick={() => onRecommend(group)}>
             <Trans>More like this</Trans>
@@ -61,9 +61,9 @@ function ThemeStage({ group, id, covered, onOpen, seriesIdFor, onRecommend }:  {
         {group.examples.map((m: TasteMember) => (
           <Link key={m.seriesId} to={`/series/${m.seriesId}`} className="cover-card">
             <div className="cover-poster">
-              {m.coverUrl ? (<img {...fadeInImage} src={smallCoverUrl(m.coverUrl)} srcSet={coverSrcSet(m.coverUrl)} sizes="180px" alt="" loading="lazy" decoding="async" />) : (<div className="cover-placeholder" aria-hidden> {m.title} </div>)}
+              {m.coverUrl ? (<img {...fadeInImage} src={smallCoverUrl(m.coverUrl)} srcSet={coverSrcSet(m.coverUrl)} sizes="180px" alt="" loading="lazy" decoding="async" />) : (<div className="cover-placeholder" aria-hidden>{m.title}</div>)}
               <div className="cover-scrim" />
-              <div className="cover-meta"> <span className="cover-title">{m.title}</span> </div>
+              <div className="cover-meta"><span className="cover-title">{m.title}</span></div>
             </div>
           </Link>
         ))}

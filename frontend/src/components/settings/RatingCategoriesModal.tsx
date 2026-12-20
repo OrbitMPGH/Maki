@@ -42,7 +42,7 @@ export function RatingCategoriesEditor() {
             <div key={c.key} className="rating-categories-row" data-off={!c.enabled || undefined}>
               <Switch checked={c.enabled} disabled={full} aria-label={text} onChange={(e) => patch(c.key, { enabled: e.currentTarget.checked })} />
               <Group gap={8} wrap="nowrap" miw={0}>
-                <Text size="sm" truncate> {text} </Text>
+                <Text size="sm" truncate>{text}</Text>
                 {c.name != null && (<Badge size="xs" variant="light" color="var(--neutral)"><Trans>Custom</Trans></Badge>)}
               </Group>
               {c.enabled ? (

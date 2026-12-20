@@ -34,8 +34,8 @@ export function ConfirmDialog({
       opened={opened} onClose={onClose} closeOnEscape={false} centered zIndex={zIndex}
       title={
         <span className="confirm-title">
-          <span className="confirm-tile" data-tone={tone} aria-hidden> <TileIcon size={16} /> </span>
-          <span className="confirm-title-text"> <ModalHeading title={title} description={description} /> </span>
+          <span className="confirm-tile" data-tone={tone} aria-hidden><TileIcon size={16} /></span>
+          <span className="confirm-title-text"><ModalHeading title={title} description={description} /></span>
         </span>
       }
     >

@@ -73,8 +73,8 @@ export function UpcomingContent({ items, now }: { items: UpcomingSeriesDto[]; no
       </Stack>
       {within.length > 0 && (
         <>
-          <Box visibleFrom="sm"> <Panel p={0} className="upcoming-panel"> <UpcomingTimeline placed={within} today={today} /> </Panel> </Box>
-          <Box hiddenFrom="sm"> <UpcomingWeeks placed={within} today={today} /> </Box>
+          <Box visibleFrom="sm"><Panel p={0} className="upcoming-panel"><UpcomingTimeline placed={within} today={today} /></Panel></Box>
+          <Box hiddenFrom="sm"><UpcomingWeeks placed={within} today={today} /></Box>
         </>
       )}
       {late.length > 0 && (<UpcomingGroup title={t`Running late`} icon={IconClock}>{late.map((item) => (<UpcomingLine key={item.seriesId} item={item} late />))}</UpcomingGroup>)}
@@ -99,7 +99,7 @@ function UpcomingTimeline({ placed, today }: { placed: Placed[]; today: Date }) 
       <div className="upcoming-head">
         <div className="upcoming-name-cell" />
         <div className="upcoming-days">
-          {weeks.map((w) => (<div key={w.from} className="upcoming-week" style={{ gridColumn: `${w.from + 1} / ${w.to + 1}` }}> {formatRecentDate(w.day)} </div>))}
+          {weeks.map((w) => (<div key={w.from} className="upcoming-week" style={{ gridColumn: `${w.from + 1} / ${w.to + 1}` }}>{formatRecentDate(w.day)}</div>))}
           {days.map((d, i) => (
             <div key={i} className="upcoming-day tnum" data-today={i === 0 || undefined} data-weekend={d.getDay() === 0 || d.getDay() === 6 || undefined} title={formatWeekdayDate(d)}>
               {d.getDate()}
@@ -157,7 +157,7 @@ function UpcomingName({ item }: { item: UpcomingSeriesDto }) {
     <Link to={`/series/${seriesId}`} className="upcoming-name-cell upcoming-name">
       <Thumb src={coverUrl} size="sm" aria-hidden />
       <span className="upcoming-title series-title" data-lines="1">{title}</span>
-      {showsWindow && (<span className="upcoming-confidence tnum" data-level={confidenceLevel(outlook.confidence)}> {formatPercent(outlook.confidence)} </span>)}
+      {showsWindow && (<span className="upcoming-confidence tnum" data-level={confidenceLevel(outlook.confidence)}>{formatPercent(outlook.confidence)}</span>)}
     </Link>
   )
 }
@@ -181,14 +181,14 @@ function UpcomingLine({ item, late = false }: { item: UpcomingSeriesDto; late?: 
           </Text>
         )}
         {range && (<Text size="sm" c={late ? 'var(--warn)' : undefined}>{late ? <Trans>Later than expected. Maki guessed {range}.</Trans> : <Trans>Likely {range}</Trans>}</Text>)}
-        {range && (<Hint> {renderLabel(CONFIDENCE_LABEL[level])} </Hint>)}
+        {range && (<Hint>{renderLabel(CONFIDENCE_LABEL[level])}</Hint>)}
       </Stack>
     </div>
   )
 }
 
 function UpcomingGroup({ title, icon = IconCalendarEvent, children }: { title: string; icon?: Icon; children: ReactNode }) {
-  return <div> <SectionHeader icon={icon} title={title} /> <Stack gap="xs">{children}</Stack> </div>
+  return <div><SectionHeader icon={icon} title={title} /><Stack gap="xs">{children}</Stack></div>
 }
 
 function UpcomingWeeks({ placed, today }: { placed: Placed[]; today: Date }) {
@@ -206,7 +206,7 @@ function UpcomingWeeks({ placed, today }: { placed: Placed[]; today: Date }) {
         const weeksAhead = Math.round((week - thisWeek) / (7 * DAY_MS))
         const start = formatRecentDate(week)
         const title = weeksAhead === 0 ? t`This week` : weeksAhead === 1 ? t`Next week` : t`Week of ${start}`
-        return <UpcomingGroup key={week} title={title}> {members.map((p) => (<UpcomingLine key={p.item.seriesId} item={p.item} />))} </UpcomingGroup>
+        return <UpcomingGroup key={week} title={title}>{members.map((p) => (<UpcomingLine key={p.item.seriesId} item={p.item} />))}</UpcomingGroup>
       })}
     </Stack>
   )
@@ -216,11 +216,11 @@ const SKELETON_SPANS: [number, number][] = [[1, 5], [3, 9], [8, 12], [12, 19], [
 function UpcomingSkeleton() {
   return (
     <Stack gap="lg" aria-hidden data-testid="upcoming-skeleton">
-      <Stack gap="xs"><Skeleton h={12} w="min(36rem, 90%)" mt={4} mb={5} /><Group gap="md"> {[110, 110, 160].map((w, i) => (<Skeleton key={i} h={10} w={w} />))} </Group></Stack>
+      <Stack gap="xs"><Skeleton h={12} w="min(36rem, 90%)" mt={4} mb={5} /><Group gap="md">{[110, 110, 160].map((w, i) => (<Skeleton key={i} h={10} w={w} />))}</Group></Stack>
       <Box visibleFrom="sm">
         <Panel p={0} className="upcoming-panel">
           <div className="upcoming-timeline" style={{ '--upcoming-days': UPCOMING_DAYS } as CSSProperties}>
-            <div className="upcoming-head"><div className="upcoming-name-cell" /><div className="upcoming-head-skeleton"> <Skeleton h={10} w="30%" /> <Skeleton h={10} /> </div></div>
+            <div className="upcoming-head"><div className="upcoming-name-cell" /><div className="upcoming-head-skeleton"><Skeleton h={10} w="30%" /><Skeleton h={10} /></div></div>
             {SKELETON_SPANS.map(([from, to], i) => (
               <div key={i} className="upcoming-row">
                 <div className="upcoming-name-cell upcoming-name"><Skeleton w={28} h={42} radius="var(--mantine-radius-xs)" /><Skeleton h={12} w="60%" /></div>
@@ -235,7 +235,7 @@ function UpcomingSkeleton() {
           {[0, 1, 2].map((i) => (
             <div key={i} className="upcoming-line">
               <div className="upcoming-name-cell upcoming-name"><Skeleton w={28} h={42} radius="var(--mantine-radius-xs)" /><Skeleton h={12} w="55%" /></div>
-              <Stack gap={8} className="upcoming-line-text"> <Skeleton h={12} w="50%" /> <Skeleton h={10} w="30%" /> </Stack>
+              <Stack gap={8} className="upcoming-line-text"><Skeleton h={12} w="50%" /><Skeleton h={10} w="30%" /></Stack>
             </div>
           ))}
         </Stack>
@@ -248,7 +248,7 @@ function UpcomingLegend() {
   const renderLabel = useLabel()
   return (
     <Group gap="md" className="upcoming-legend">
-      <span className="upcoming-legend-item"> <span className="upcoming-bar" data-level="high" /> {renderLabel(CONFIDENCE_LABEL.high)} </span>
+      <span className="upcoming-legend-item"><span className="upcoming-bar" data-level="high" /> {renderLabel(CONFIDENCE_LABEL.high)}</span>
       <span className="upcoming-legend-item"><span className="upcoming-bar" data-level="medium" />{renderLabel(CONFIDENCE_LABEL.medium)}</span>
       <span className="upcoming-legend-item"><span className="upcoming-announced" /><Trans>Announced by the source</Trans></span>
       <span className="upcoming-legend-item">

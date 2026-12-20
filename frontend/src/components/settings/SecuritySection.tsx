@@ -231,7 +231,7 @@ export function NetworkSection() {
 }
 
 function SsoGroup({ title, children }: { title: ReactNode; children: ReactNode }) {
-  return <Stack gap="md" className="sso-group"> <SettingsGroupTitle>{title}</SettingsGroupTitle> {children} </Stack>
+  return <Stack gap="md" className="sso-group"><SettingsGroupTitle>{title}</SettingsGroupTitle>{children}</Stack>
 }
 
 function normalizeAuthority(value: string) {

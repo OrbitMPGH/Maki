@@ -14,7 +14,7 @@ export function ConnectionStatus({ testKey, configured = true }:  { testKey: Con
 export function ConnectionStatusView({ status, configured = true }:  { status: ConnectionTestStatus | null; configured?: boolean }) {
   const { t } = useLingui()
   const [tone, label] = !configured ? ['neutral', t`Not set up`] : !status ? ['neutral', t`Not tested`] : status.ok ? ['ok', t`Connected`] : ['danger', t`Failing`]
-  return <StatusDot tone={tone} role="status"> {label} </StatusDot>
+  return <StatusDot tone={tone} role="status">{label}</StatusDot>
 }
 
 export function ConnectionTestDetail({ testKey, mt = 'sm' }: { testKey: ConnectionTestKey | undefined; mt?: MantineSpacing }) {

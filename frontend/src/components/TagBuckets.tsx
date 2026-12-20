@@ -44,7 +44,7 @@ export function TagBuckets({ tags }: { tags: MangaBakaTag[] }) {
             <div className="tag-chips">
               {plain.map(({ name, description }) => {
                 const glossed = glossName(name, gloss)
-                const chip = (<span className="tag-chip"> <i className="tag-dot" /> <span>{glossed.label}</span> </span>)
+                const chip = (<span className="tag-chip"><i className="tag-dot" /> <span>{glossed.label}</span></span>)
                 if (glossed.entries.length === 0) return withTip(name, description, chip)
                 const sameWord = glossed.entries.length === 1 && glossed.entries[0].term.toLowerCase() === name.toLowerCase()
                 return <GlossaryTip key={name} entries={glossed.entries} note={sameWord ? null : description}>{chip}</GlossaryTip>
@@ -71,7 +71,7 @@ export function TagBuckets({ tags }: { tags: MangaBakaTag[] }) {
                   const glossed = glossName(name, gloss)
                   const tip = description ? t`Spoiler: ${description}` : null
                   const chip = (
-                    <span className="tag-chip spoiler-tag" data-revealed><i className="tag-dot" /><VisuallyHidden>{t`Spoiler:`} </VisuallyHidden><span>{glossed.label}</span></span>
+                    <span className="tag-chip spoiler-tag" data-revealed><i className="tag-dot" /><VisuallyHidden>{t`Spoiler:`}</VisuallyHidden><span>{glossed.label}</span></span>
                   )
                   if (glossed.entries.length === 0) return withTip(name, tip, chip)
                   return <GlossaryTip key={name} entries={glossed.entries} note={tip}>{chip}</GlossaryTip>

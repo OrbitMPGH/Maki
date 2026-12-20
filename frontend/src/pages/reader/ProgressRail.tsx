@@ -102,7 +102,7 @@ export default memo(function ProgressRail({ tracker, count, first = 0, active, s
       <div ref={track} className="reader-rail-track">
         <div className="reader-rail-fill" />
         <div className="reader-rail-thumb" />
-        {(drag !== null || hover) && count > 0 && (<div className="reader-rail-bubble" aria-hidden> {shownPage + 1} / {count} </div>)}
+        {(drag !== null || hover) && count > 0 && (<div className="reader-rail-bubble" aria-hidden>{shownPage + 1} / {count}</div>)}
       </div>
     </div>
   )

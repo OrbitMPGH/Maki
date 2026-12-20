@@ -117,7 +117,7 @@ export function RecommendationFeedbackMenu({ providerId, compact = false }:  { p
             <Plural value={count} one="Hidden # title" other="Hidden # titles" />
             {' '}
             <Trans>Restore any of them from Manage signals.</Trans>
-            {result.shortlistRemoved && <> <Trans>The ones on your shortlist left it.</Trans></>}
+            {result.shortlistRemoved && <><Trans>The ones on your shortlist left it.</Trans></>}
           </Text>,
         autoClose: 8000,
       })

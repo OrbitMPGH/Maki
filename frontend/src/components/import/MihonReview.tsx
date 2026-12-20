@@ -187,9 +187,9 @@ export function MihonReview({ parsed, rows, onStart }:  { parsed: MihonParseResp
                         </Tooltip>
                       </Table.Td>
                       <Table.Td>
-                        <Text size="sm" fw={600}> {title} </Text>
+                        <Text size="sm" fw={600}>{title}</Text>
                         <Group gap={4} mt={2}>
-                          {categories.map((c) => (<TagChip key={c} size="sm"> {c} </TagChip>))}
+                          {categories.map((c) => (<TagChip key={c} size="sm">{c}</TagChip>))}
                           {readCount > 0 && (<Hint><Plural value={readCount} one="# chapter read" other="# chapters read" /></Hint>)}
                         </Group>
                       </Table.Td>
@@ -215,9 +215,9 @@ export function MihonReview({ parsed, rows, onStart }:  { parsed: MihonParseResp
                           <Group wrap="nowrap" gap="xs">
                             <Thumb src={match.coverUrl} width={32} />
                             <div style={{ minWidth: 0 }}>
-                              <Text size="sm" lineClamp={1}> {match.title} {match.year ? ` (${match.year})` : ''} </Text>
+                              <Text size="sm" lineClamp={1}>{match.title} {match.year ? ` (${match.year})` : ''}</Text>
                               <Group gap={4}>
-                                {matchedBy && !choice?.manual && (<LightBadge color="var(--neutral)"> {label(MATCHED_BY_LABELS[matchedBy])} </LightBadge>)}
+                                {matchedBy && !choice?.manual && (<LightBadge color="var(--neutral)">{label(MATCHED_BY_LABELS[matchedBy])}</LightBadge>)}
                                 {library !== 'none' && (<LightBadge color={library === 'elsewhere' ? 'var(--warn)' : 'var(--ok)'}><Trans>In library</Trans></LightBadge>)}
                               </Group>
                             </div>

@@ -49,13 +49,13 @@ function ReadingSkeleton() {
   const { t } = useLingui()
   return (
     <>
-      <div className="stats-insight" aria-hidden> <Skeleton h="0.8em" w="75%" my="0.2em" /> <Skeleton h="0.8em" w="40%" my="0.2em" /> </div>
+      <div className="stats-insight" aria-hidden><Skeleton h="0.8em" w="75%" my="0.2em" /><Skeleton h="0.8em" w="40%" my="0.2em" /></div>
       <Stack gap="lg" aria-hidden>
         <FigureStrip loading className="stats-figures" figures={[t`Chapters`, t`Time read`, t`Pages`, t`Days active`, t`Started`, t`Finished`].map((label) => ({ label, value: 0 }),)} />
-        <div className="stats-grid-main">{[0, 1].map((i) => (<Panel p="md" key={i}> <Skeleton h={18} w={120} mb="md" /> <ChartSkeleton h={290} /> </Panel>))}</div>
+        <div className="stats-grid-main">{[0, 1].map((i) => (<Panel p="md" key={i}><Skeleton h={18} w={120} mb="md" /> <ChartSkeleton h={290} /></Panel>))}</div>
         <div>
           <SectionHeader icon={IconTrophy} title={t`What you read`} />
-          <SimpleGrid cols={{ base: 1, lg: 3 }} spacing="lg">{[0, 1, 2].map((i) => (<Panel p="md" key={i}> <Skeleton h={300} /> </Panel>))}</SimpleGrid>
+          <SimpleGrid cols={{ base: 1, lg: 3 }} spacing="lg">{[0, 1, 2].map((i) => (<Panel p="md" key={i}><Skeleton h={300} /></Panel>))}</SimpleGrid>
         </div>
       </Stack>
     </>

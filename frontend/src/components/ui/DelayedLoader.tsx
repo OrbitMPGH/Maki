@@ -14,5 +14,5 @@ export function DelayedLoader({ py = 80, size }: { py?: number; size?: MantineSi
     if (ref.current && started < now) ref.current.style.animationDelay = `${Math.round(WAIT_MS - (now - started))}ms`
     return () => { lastGoneAt = performance.now(); lastStartedAt = started }
   }, [])
-  return <Center ref={ref} py={py} className="delayed-fallback"> <Loader size={size} /> </Center>
+  return <Center ref={ref} py={py} className="delayed-fallback"><Loader size={size} /></Center>
 }

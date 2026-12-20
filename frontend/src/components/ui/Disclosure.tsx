@@ -10,13 +10,13 @@ export function Disclosure({ title, count, countLabel, summary, opened, onToggle
         <span className="disclosure-text">
           <span className="disclosure-line">
             <span className="disclosure-title">{title}</span>
-            {count != null && count > 0 && (<><span className="disclosure-count tnum" aria-hidden> {count} </span>{countLabel && <VisuallyHidden>{countLabel}</VisuallyHidden>}</>)}
+            {count != null && count > 0 && (<><span className="disclosure-count tnum" aria-hidden>{count}</span>{countLabel && <VisuallyHidden>{countLabel}</VisuallyHidden>}</>)}
           </span>
           {summary && !opened && <span className="disclosure-summary">{summary}</span>}
         </span>
         <IconChevronDown className="disclosure-chevron" aria-hidden />
       </UnstyledButton>
-      <Collapse expanded={opened} id={bodyId}> <div className="disclosure-body">{children}</div> </Collapse>
+      <Collapse expanded={opened} id={bodyId}><div className="disclosure-body">{children}</div></Collapse>
     </div>
   )
 }

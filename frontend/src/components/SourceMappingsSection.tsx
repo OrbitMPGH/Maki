@@ -425,13 +425,13 @@ export function SourceMappingsSection({ seriesId, seriesTitle, altTitles = [], m
                   {byQuality ? (
                     tryOrder.has(m.id) && (
                       <HoverTooltip label={t`Downloads try the best-scoring source first. Switch to Manual priority to set the order yourself.`} maw={260}>
-                        <Text size="sm" fw={600} tabIndex={0} pl={20} w="fit-content"> {i18n.number(tryOrder.get(m.id)!)} </Text>
+                        <Text size="sm" fw={600} tabIndex={0} pl={20} w="fit-content">{i18n.number(tryOrder.get(m.id)!)}</Text>
                       </HoverTooltip>
                     )
                   ) : (
                     <Group gap={4} wrap="nowrap">
-                      <span className="sources-drag-handle" aria-hidden {...reorder.handleProps(index)}> <IconGripVertical /> </span>
-                      <Text size="sm" fw={600}> {tryOrder.has(m.id) ? i18n.number(tryOrder.get(m.id)!) : null} </Text>
+                      <span className="sources-drag-handle" aria-hidden {...reorder.handleProps(index)}><IconGripVertical /></span>
+                      <Text size="sm" fw={600}>{tryOrder.has(m.id) ? i18n.number(tryOrder.get(m.id)!) : null}</Text>
                     </Group>
                   )}
                 </Table.Td>
@@ -534,7 +534,7 @@ export function SourceMappingsSection({ seriesId, seriesTitle, altTitles = [], m
                   </Group>
                 </Table.Td>
               </Table.Tr>
-              {open && (<Table.Tr id={detailsId} className="sources-table-details"><Table.Td colSpan={6}> <SourceMappingDetails mapping={m} /> </Table.Td></Table.Tr>)}
+              {open && (<Table.Tr id={detailsId} className="sources-table-details"><Table.Td colSpan={6}><SourceMappingDetails mapping={m} /></Table.Td></Table.Tr>)}
               </Fragment>
               )
               })}
@@ -551,13 +551,13 @@ export function SourceMappingsSection({ seriesId, seriesTitle, altTitles = [], m
                     <Group gap="xs" wrap="nowrap" align="flex-start">
                       {SOURCE_ICONS[name] && (<Image src={SOURCE_ICONS[name]} alt="" w={16} h={16} mt={3} fit="contain" style={{ flex: '0 0 auto' }} />)}
                       <Group gap={6} miw={0} style={{ rowGap: 4 }}>
-                        <Text fw={600} size="sm" truncate> {sourceLabel(name)} </Text>
+                        <Text fw={600} size="sm" truncate>{sourceLabel(name)}</Text>
                         {state === 'Matched' ? (<StatusDot tone="ok" style={{ flexShrink: 0 }}><Trans>Found</Trans></StatusDot>) : state === 'NoMatch' ? (<StatusDot tone="neutral" style={{ flexShrink: 0 }}><Trans>No match</Trans></StatusDot>) : state === 'Failed' ? (<StatusDot tone="warn" style={{ flexShrink: 0 }}><Trans>Search failed</Trans></StatusDot>) : (<StatusDot tone="info" live style={{ flexShrink: 0 }}><Trans>Searching</Trans></StatusDot>)}
                       </Group>
                     </Group>
                   </Table.Td>
-                  <Table.Td> <Skeleton height={12} width={28} radius="sm" animate={state === 'Searching'} /> </Table.Td>
-                  <Table.Td> <Skeleton height={20} width={72} radius="sm" animate={state === 'Searching'} /> </Table.Td>
+                  <Table.Td><Skeleton height={12} width={28} radius="sm" animate={state === 'Searching'} /></Table.Td>
+                  <Table.Td><Skeleton height={20} width={72} radius="sm" animate={state === 'Searching'} /></Table.Td>
                   <Table.Td ta="center" data-stack="end"><Skeleton height={16} width={30} radius="xl" mx="auto" animate={state === 'Searching'} /></Table.Td>
                   <Table.Td className="sources-row-actions">
                     <Group gap={6} wrap="nowrap" justify="flex-end" pr={3}>
@@ -583,14 +583,14 @@ export function SourceMappingsSection({ seriesId, seriesTitle, altTitles = [], m
                   <Stack gap={2} miw={0} style={{ flex: 1 }}>
                     <Group gap={6} wrap="nowrap">
                       {SOURCE_ICONS[n.sourceName] && (<Image src={SOURCE_ICONS[n.sourceName]} alt="" w={16} h={16} fit="contain" style={{ flex: '0 0 auto' }} />)}
-                      <Hint fw={600} truncate> {label} </Hint>
+                      <Hint fw={600} truncate>{label}</Hint>
                       <StatusDot tone="neutral" style={{ flexShrink: 0 }}><Trans>No match</Trans></StatusDot>
                     </Group>
                     <Text fw={600} size="sm" lineClamp={2} {...(n.url ? { component: 'a', href: n.url, target: '_blank', rel: 'noreferrer', className: 'source-name-link' } : {})}>
                       {n.title}
                     </Text>
-                    {(n.author || n.language) && (<Hint truncate> {[n.author, n.language?.toUpperCase()].filter(Boolean).join(' · ')} </Hint>)}
-                    {n.description && (<Hint lineClamp={2}> {n.description} </Hint>)}
+                    {(n.author || n.language) && (<Hint truncate>{[n.author, n.language?.toUpperCase()].filter(Boolean).join(' · ')}</Hint>)}
+                    {n.description && (<Hint lineClamp={2}>{n.description}</Hint>)}
                   </Stack>
                   <Group gap={6} wrap="nowrap" style={{ flexShrink: 0 }}>
                     <Button
@@ -751,8 +751,8 @@ export function SourceMappingsSection({ seriesId, seriesTitle, altTitles = [], m
                 <Group wrap="nowrap">
                   {resolved.coverUrl && <Thumb src={resolved.coverUrl} width={40} />}
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <Group gap="xs"><Text fw={600} size="sm"> {resolved.title} </Text><LightBadge color="var(--neutral)">{resolved.displayName}</LightBadge></Group>
-                    {resolved.url && (<Hint lineClamp={1}> {resolved.url} </Hint>)}
+                    <Group gap="xs"><Text fw={600} size="sm">{resolved.title}</Text><LightBadge color="var(--neutral)">{resolved.displayName}</LightBadge></Group>
+                    {resolved.url && (<Hint lineClamp={1}>{resolved.url}</Hint>)}
                   </div>
                 </Group>
               </Panel>
@@ -771,7 +771,7 @@ export function SourceMappingsSection({ seriesId, seriesTitle, altTitles = [], m
               <Panel key={r.sourceSeriesId} p="xs" style={{ cursor: 'pointer' }} {...pressable(() => sourceName && link(sourceName, r.sourceSeriesId, r.url), { role: false })}>
                 <Group wrap="nowrap">
                   {r.coverUrl && <Thumb src={r.coverUrl} width={40} />}
-                  <div style={{ flex: 1, minWidth: 0 }}><Text fw={600} size="sm"> {r.title} </Text>{r.url && (<Hint lineClamp={1}> {r.url} </Hint>)}</div>
+                  <div style={{ flex: 1, minWidth: 0 }}><Text fw={600} size="sm">{r.title}</Text>{r.url && (<Hint lineClamp={1}>{r.url}</Hint>)}</div>
                   {r.url && (
                     <HoverTooltip label={t`Open the page to check it's the right series`}>
                       <ActionIcon component="a" href={r.url} target="_blank" rel="noreferrer" variant="subtle" onClick={(e) => e.stopPropagation()} aria-label={t`Open source page`}>
@@ -787,7 +787,7 @@ export function SourceMappingsSection({ seriesId, seriesTitle, altTitles = [], m
         </Stack>
       </FormModal>
       )}
-      {compareOpen && (<Suspense fallback={null}> <LazySourceCompareModal seriesId={seriesId} opened onClose={() => setCompareOpen(false)} /> </Suspense>)}
+      {compareOpen && (<Suspense fallback={null}><LazySourceCompareModal seriesId={seriesId} opened onClose={() => setCompareOpen(false)} /></Suspense>)}
       {can('Admin') && setupSite !== null && (
         <Suspense fallback={null}>
           <LazyManageSourcesModal
@@ -823,7 +823,7 @@ function MappingQuality({ quality, tier }: { quality: SourceQualityDto | undefin
     <Stack gap={3} align="flex-start">
       {tier && (
         <HoverTooltip label={t`Best quality first compares a source's tier before its measured quality, in the order the series' upgrade profile ranks tiers.`} maw={260}>
-          <LightBadge color={QUALITY_TIER_COLOR[tier]} style={{ flexShrink: 0 }}> {renderLabel(QUALITY_TIER_LABELS[tier])} </LightBadge>
+          <LightBadge color={QUALITY_TIER_COLOR[tier]} style={{ flexShrink: 0 }}>{renderLabel(QUALITY_TIER_LABELS[tier])}</LightBadge>
         </HoverTooltip>
       )}
       {(quality || !tier) && <MappingMeasurement quality={quality} />}
@@ -952,7 +952,7 @@ function MappingLanguages({ mapping, supported, onChange }:  { mapping: SourceMa
   if (!supported) {
     return (
       <HoverTooltip label={t`${sourceName} publishes one language per series, so there is nothing to filter.`} maw={240}>
-        <Hint> {selected.join(', ') || 'en'} </Hint>
+        <Hint>{selected.join(', ') || 'en'}</Hint>
       </HoverTooltip>
     )
   }
@@ -960,7 +960,7 @@ function MappingLanguages({ mapping, supported, onChange }:  { mapping: SourceMa
     <Popover width={260} trapFocus position="bottom-start" withArrow shadow="md">
       <Group gap={4} wrap="nowrap">
         <HoverTooltip label={plural(selected.length, { one: '#× chapter row', other: '#× chapter rows' })} disabled={selected.length < 2}>
-          <Text size="xs" truncate title={selected.join(', ')}> {selected.join(', ')} </Text>
+          <Text size="xs" truncate title={selected.join(', ')}>{selected.join(', ')}</Text>
         </HoverTooltip>
         <Popover.Target>
           <ActionIcon variant="subtle" color="var(--ink-3)" data-row-action aria-label={t`Change chapter languages for ${sourceName}`} style={{ flexShrink: 0 }}>

@@ -125,11 +125,11 @@ export function ReleaseSearchModal({ seriesId, opened, onClose, titles = [] }:  
                       return (
                         <Table.Tr key={r.guid}>
                           <Table.Td>
-                            <Text size="sm" style={{ wordBreak: 'break-word' }}>{infoUrl ? (<a href={infoUrl} target="_blank" rel="noreferrer"> {title} </a>) : (title)}</Text>
-                            {spanText && (<Hint> {spanText} </Hint>)}
+                            <Text size="sm" style={{ wordBreak: 'break-word' }}>{infoUrl ? (<a href={infoUrl} target="_blank" rel="noreferrer">{title}</a>) : (title)}</Text>
+                            {spanText && (<Hint>{spanText}</Hint>)}
                           </Table.Td>
-                          <Table.Td> <Text size="sm" c="var(--ink-2)"> {indexer} </Text> </Table.Td>
-                          <Table.Td> <Text size="sm" className="tnum"> {formatBytes(size)} </Text> </Table.Td>
+                          <Table.Td><Text size="sm" c="var(--ink-2)">{indexer}</Text></Table.Td>
+                          <Table.Td><Text size="sm" className="tnum">{formatBytes(size)}</Text></Table.Td>
                           <Table.Td>
                             <Group gap={6} wrap="nowrap">
                               <Text size="sm" component="span" className="release-search-seeds tnum" data-health={seedHealth(seeders, belowMinimum)}>
@@ -158,7 +158,7 @@ export function ReleaseSearchModal({ seriesId, opened, onClose, titles = [] }:  
                                 label={
                                   <Stack gap={2}>
                                     <Text size="xs">{proposalCountsText(parsed)}</Text>
-                                    {parsed.reasons.map((code) => (<Text key={code} size="xs"> {proposalReasonLabel(renderLabel, code)} </Text>))}
+                                    {parsed.reasons.map((code) => (<Text key={code} size="xs">{proposalReasonLabel(renderLabel, code)}</Text>))}
                                     {relatedTitle && (<Hint>{t`Related series: ${relatedTitle}`}</Hint>)}
                                   </Stack>
                                 }

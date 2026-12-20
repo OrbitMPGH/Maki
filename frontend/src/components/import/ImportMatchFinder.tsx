@@ -39,7 +39,7 @@ export function ImportMatchFinder({ name, initialQuery, onPick, onClose, allowPa
           label={t`Search by title`} value={query} onChange={onVal(setQuery)}
           rightSection={search.isFetching ? <StatusDot tone="info" live aria-hidden /> : null} data-autofocus
         />
-        {phase === 'pending' && (<div className="delayed-fallback" aria-busy> <SkeletonRows rows={3} height={48} gap={4} /> </div>)}
+        {phase === 'pending' && (<div className="delayed-fallback" aria-busy><SkeletonRows rows={3} height={48} gap={4} /></div>)}
         {phase === 'offline' && <EmptyState compact title={t`Not available offline`} />}
         {phase === 'error' && (<ListError title={t`Couldn't search for that title`} error={search.error} onRetry={search.refetch} />)}
         {phase === 'empty' && <EmptyState compact mood="asking" title={t`Nothing found for that title.`} />}
@@ -49,7 +49,7 @@ export function ImportMatchFinder({ name, initialQuery, onPick, onClose, allowPa
               {results.map((r) => (
                 <UnstyledButton key={r.providerId} onClick={() => onPick(r)} disabled={picking} className="modal-list-row">
                   <Thumb src={r.coverUrl} size="sm" />
-                  <div style={{ minWidth: 0, flex: 1 }}><Text size="sm" fw={600} lineClamp={1}> {r.title} </Text>{r.year && (<Hint> {r.year} </Hint>)}</div>
+                  <div style={{ minWidth: 0, flex: 1 }}><Text size="sm" fw={600} lineClamp={1}>{r.title}</Text>{r.year && (<Hint>{r.year}</Hint>)}</div>
                   <IconChevronRight color="var(--ink-4)" aria-hidden />
                 </UnstyledButton>
               ))}

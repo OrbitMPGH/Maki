@@ -76,12 +76,12 @@ export function LinkChaptersModal({ seriesId, chapterIds, opened, onClose }:  { 
                     onClick={() => setPicked(f.relativePath)} disabled={!f.onDisk || link.isPending}
                   >
                     <Radio.Indicator checked={picked === f.relativePath} size="xs" />
-                    <span className="modal-mono" title={f.fileName}> {f.fileName} </span>
+                    <span className="modal-mono" title={f.fileName}>{f.fileName}</span>
                     {f.onDisk && f.status !== 'linked' && (
                       <Badge size="sm" variant="light" color="var(--warn)" leftSection={<IconLinkOff size={11} />}><Trans>Not linked</Trans></Badge>
                     )}
                     {f.parsedLabel && (<Badge size="sm" variant="light" color={f.isVolume ? 'var(--volume)' : 'var(--neutral)'} className="tnum">{f.parsedLabel}</Badge>)}
-                    <Text size="sm" c="var(--ink-4)" className="tnum modal-list-size"> {formatBytes(f.size)} </Text>
+                    <Text size="sm" c="var(--ink-4)" className="tnum modal-list-size">{formatBytes(f.size)}</Text>
                   </UnstyledButton>
                 ))}
                 {shown.length === 0 && (<EmptyState compact mood="asking" title={t`No file matches "${query}"`} actionLabel={t`Clear search`} onAction={() => setQuery('')} />)}

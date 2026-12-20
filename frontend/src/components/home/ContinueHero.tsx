@@ -39,7 +39,7 @@ export const ContinueHero = memo(function ContinueHero({ items, glance, queue = 
         {rest.length > 0 && (<div className="continue-tray"><SectionHeader icon={IconPlayerTrackNext} title={t`Next up`} count={rest.length} /><ReadingRail items={rest} /></div>)}
       </div>
     )
-  return <div className="continue-section" data-queue={queue}> {lane} {glance && <div className="continue-glance-below">{glance}</div>} </div>
+  return <div className="continue-section" data-queue={queue}>{lane} {glance && <div className="continue-glance-below">{glance}</div>}</div>
 })
 
 export function ContinueHeroSkeleton({ queue = 'tray' }: { queue?: HeroQueue }) {
@@ -48,19 +48,19 @@ export function ContinueHeroSkeleton({ queue = 'tray' }: { queue?: HeroQueue }) 
       <div className="continue-lead" data-queue={queue === 'beside' ? 'beside' : undefined}>
         <div className="continue-hero">
           <div className="continue-hero-body">
-            <div className="continue-hero-poster"> <Skeleton w="100%" h="100%" radius={0} /> </div>
+            <div className="continue-hero-poster"><Skeleton w="100%" h="100%" radius={0} /></div>
             <div className="continue-hero-copy">
               <Skeleton h={14} w={118} mb={8} />
               <Skeleton h={44} w="64%" radius="sm" />
-              <div className="continue-hero-when"> <Skeleton h={14} w={132} /> </div>
-              <Group gap="xs" mt={14}> <Skeleton h={18} w={96} /> <Skeleton h={14} w={76} /> </Group>
+              <div className="continue-hero-when"><Skeleton h={14} w={132} /></div>
+              <Group gap="xs" mt={14}><Skeleton h={18} w={96} /><Skeleton h={14} w={76} /></Group>
               <Skeleton h={6} w="min(440px, 100%)" mt={10} radius="xl" />
-              <div className="continue-hero-unread continue-hero-skeleton-slot"> <Skeleton h={26} w={84} radius="md" /> </div>
+              <div className="continue-hero-unread continue-hero-skeleton-slot"><Skeleton h={26} w={84} radius="md" /></div>
               <div className="continue-hero-actions"><Skeleton h={36} w={116} radius="md" /><Skeleton h={36} w={116} radius="md" /><Skeleton h={36} w={36} radius="md" /></div>
             </div>
           </div>
         </div>
-        {queue === 'beside' ? (<NextUpListSkeleton />) : (<div className="continue-tray"> <div className="section-header"> <Skeleton h={14} w={92} /> </div> <RailSkeleton flush /> </div>)}
+        {queue === 'beside' ? (<NextUpListSkeleton />) : (<div className="continue-tray"><div className="section-header"><Skeleton h={14} w={92} /></div><RailSkeleton flush /></div>)}
       </div>
     </div>
   )
@@ -136,7 +136,7 @@ const ContinueHeroCard = memo(function ContinueHeroCard({ item, glance }:  { ite
         </Link>
         <div ref={copyRef} className="continue-hero-copy">
           <div className="continue-hero-label">{started ? <Trans>Continue reading</Trans> : <Trans>New chapter</Trans>}</div>
-          <h2 className="continue-hero-title"> <Link to={`/series/${item.seriesId}`}>{seriesTitle}</Link> </h2>
+          <h2 className="continue-hero-title"><Link to={`/series/${item.seriesId}`}>{seriesTitle}</Link></h2>
           {lastRead && (<div className="continue-hero-when"><Trans>Last read {lastRead}</Trans></div>)}
           <div className="continue-hero-chapter">
             <span>{chapterLabel}</span>

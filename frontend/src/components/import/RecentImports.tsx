@@ -75,8 +75,8 @@ function FolderRow({ folder, onUndo, busy }:  { folder: ImportBatchFolder; onUnd
     <Group justify="space-between" wrap="nowrap" align="flex-start">
       <div style={{ minWidth: 0, flex: 1 }}>
         <Group gap={6} wrap="wrap">
-          <Text size="sm" fw={600} style={{ overflowWrap: 'anywhere' }}> {originalFolderName} </Text>
-          {folder.folderAction !== 'keep' && (<><IconArrowRight size={13} /><Text size="sm" style={{ overflowWrap: 'anywhere' }}> {folderName} </Text></>)}
+          <Text size="sm" fw={600} style={{ overflowWrap: 'anywhere' }}>{originalFolderName}</Text>
+          {folder.folderAction !== 'keep' && (<><IconArrowRight size={13} /><Text size="sm" style={{ overflowWrap: 'anywhere' }}>{folderName}</Text></>)}
           {!folder.createdSeries && (<Badge size="sm" variant="light" color="var(--brand)"><Trans>Existing series</Trans></Badge>)}
         </Group>
         <Text component="div" size="xs" c="var(--ink-3)">
